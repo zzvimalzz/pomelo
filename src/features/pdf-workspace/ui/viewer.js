@@ -99,10 +99,6 @@
     const linkService = new viewerLib.PDFLinkService({ eventBus });
     const findController = new viewerLib.PDFFindController({ linkService, eventBus });
     const colours = saved.pageColours ?? 'original';
-    // The editor is made with its tools put down. Annotations that are in the file are kept out of it: it would let them be changed with no
-    // way to write the change, so they stay as the annotation layer draws them.
-    lib.AnnotationLayer.prototype.hasEditableAnnotations = () => false;
-    lib.AnnotationLayer.prototype.getEditableAnnotations = () => [];
     const viewer = new viewerLib.PDFViewer({ container, viewer: viewerEl, eventBus, linkService, findController, annotationEditorMode: lib.AnnotationEditorType.NONE, annotationEditorHighlightColors: window.workspaceAnnotate.colours, removePageBorders: true, pageColors: window.workspaceColours.pageColors(colours) });
     window.workspaceColours.watch(viewer, viewerEl, colours, eventBus, lib.OPS);
     linkService.setViewer(viewer);

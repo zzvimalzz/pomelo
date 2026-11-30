@@ -287,12 +287,14 @@ async function bars() {
   const file = await makeDoc('Bars.pdf');
   const win = await open(fresh(true), file);
   const idle = await state(win);
-  check('the dock has Select, Highlight, Draw, Text and Eraser, and nothing is on', ['Select (V)', 'Highlight (H)', 'Draw (D)', 'Text (T)', 'Eraser (E)'].every((t) => idle.tools.includes(t)) && idle.on === '' && !idle.save, JSON.stringify(idle));
+  check('the dock has Select, Highlight, Draw, Text, Comment and Eraser, and nothing is on', ['Select (V)', 'Highlight (H)', 'Draw (D)', 'Text (T)', 'Comment (C)', 'Eraser (E)'].every((t) => idle.tools.includes(t)) && idle.on === '' && !idle.save, JSON.stringify(idle));
   check('the title row has only Save and the document buttons', (await js(win, `!document.getElementById('undobtn') && !document.getElementById('redobtn') && !document.getElementById('clearbtn')`)));
   await tool(win, 'Select');
   check('Select and Eraser have no option bar', (await barOf(win)) === '' && (await tool(win, 'Eraser'), (await barOf(win)) === '') && (await tool(win, 'Eraser'), true), await barOf(win));
   await tool(win, 'Highlight');
-  check('Highlight shows three colours and More colours', (await barOf(win)) === 'Yellow|Green|Pink|More colours', await barOf(win));
+  check('Highlight shows Highlight, Underline and Strike through, three colours and More colours', (await barOf(win)) === 'Highlight|Underline|Strike through|Yellow|Green|Pink|More colours', await barOf(win));
+  await tool(win, 'Comment');
+  check('Comment shows three colours and More colours', (await barOf(win)) === 'Yellow|Green|Pink|More colours', await barOf(win));
   await tool(win, 'Draw');
   check('Draw shows Pen and Marker, three colours with More colours, and three thicknesses', (await barOf(win)) === 'Pen|Marker|Black|Red|Blue|More colours|1 pt|2 pt|4 pt', await barOf(win));
   await tool(win, 'Text');
@@ -484,9 +486,200 @@ async function behaviour() {
   await closeAndWait(win);
 }
 
+const saveOver = async (win, file) => {
+  const before = fs.statSync(file).mtimeMs;
+  await js(win, `document.getElementById('savebtn').click()`);
+  await until('the saved file or the question about the original', async () => {
+    await js(win, `[...document.querySelectorAll('.card .btn')].find((b) => b.textContent === 'Replace')?.click()`);
+    return fs.statSync(file).mtimeMs !== before;
+  }, 15000);
+  await sleep(500);
+};
+
+// Waits until the page has read a new version of the document: the markers and the pages are drawn again.
+const reread = async (win, applied) => {
+  await until('the change to be written', () => calls.filter((c) => c === 'pdfws:apply').length > applied, 20000);
+  await sleep(1200);
+  await until('the pages', () => js(win, `!!document.querySelector('.page[data-loaded="true"] canvas') && !!document.querySelector('.textLayer span')`));
+  await sleep(500);
+};
+const applied = () => calls.filter((c) => c === 'pdfws:apply').length;
+
+const addMarks = (file, code) => {
+  const r = childProcess.spawnSync(python, ['-W', 'ignore', '-c', `import sys, pymupdf\nd = pymupdf.open(sys.argv[1])\np = d[0]\n${code}\nd.saveIncr()`, file], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+  if (r.status !== 0) throw new Error(r.stderr);
+};
+const pointOf = (at, x, y) => [at.page[0] + (at.page[2] * x) / 595, at.page[1] + (at.page[3] * y) / 842];
+const dragThrough = async (win, line) => {
+  await js(win, `document.querySelectorAll('.optbar').forEach((b) => { b.style.pointerEvents = 'none'; })`);
+  await drag(win, ...along(line, 0));
+  await js(win, `document.querySelectorAll('.optbar').forEach((b) => { b.style.pointerEvents = ''; })`);
+};
+const within = (rect, line, by) => rect.every((v, i) => (i < 2 ? v >= line[i] - by : v <= line[i] + by));
+
+async function overText() {
+  console.log('underline and strike through');
+  const file = await makeDoc('Over text.pdf');
+  const original = fs.readFileSync(file);
+  const win = await open(fresh(true), file);
+  calls.length = 0;
+  await tool(win, 'Highlight');
+  await click(win, 'Underline');
+  await dragThrough(win, (await where(win, 'Alpha', true)).line);
+  await reread(win, 0);
+  check('an underline is written at once and the tool stays in hand', (await state(win)).on === 'Highlight' && (await state(win)).save && !calls.includes('pdfws:put-revision'), JSON.stringify(await state(win)));
+  check('the bar still shows Underline chosen', (await js(win, `document.querySelector('.optbar .opt[aria-pressed="true"]')?.textContent`)) === 'Underline');
+  await click(win, 'Strike through');
+  await dragThrough(win, (await where(win, 'Second', true)).line);
+  await reread(win, 1);
+  await saveOver(win, file);
+  const saved = see(file);
+  const lines = [union(saved.words.filter((w) => ['Alpha', 'beta', 'gamma', 'delta'].includes(w.text))), union(saved.words.filter((w) => ['Second', 'line', 'of', 'the', 'page'].includes(w.text)))];
+  const [under, strike] = [saved.annots.find((a) => a.type === 'Underline'), saved.annots.find((a) => a.type === 'StrikeOut')];
+  check('the file holds an underline over the first line and a strike through over the second', under && strike && saved.annots.length === 2 && within(under.rect, lines[0], 9) && within(strike.rect, lines[1], 9)
+    && under.rect[2] - under.rect[0] >= 0.7 * (lines[0][2] - lines[0][0]), JSON.stringify([saved.annots.map((a) => [a.type, a.rect]), lines]));
+  check('both are yellow, have an appearance, and were added to the end of the file without repair', [under, strike].every((a) => a.ap && near(a.colors.stroke.map((c) => Math.round(c * 255)), [255, 216, 77], 2)) && fs.readFileSync(file).subarray(0, original.length).equals(original) && !saved.repaired);
+  await closeAndWait(win);
+}
+
+async function comments() {
+  console.log('comments');
+  const file = await makeDoc('Comments.pdf');
+  const win = await open(fresh(true), file);
+  calls.length = 0;
+  await tool(win, 'Comment');
+  const line = (await where(win, 'Alpha', true)).line;
+  await dragThrough(win, line);
+  check('selecting text with Comment opens a card with a field to type in, and writes nothing yet', (await js(win, `document.querySelectorAll('.ccard textarea').length === 1 && document.activeElement === document.querySelector('.ccard textarea')`)) && applied() === 0);
+  await type(win, 'Check this figure');
+  const at = await where(win);
+  const bare = pointOf(at, 300, 600);
+  await click(win, ...bare);
+  await reread(win, 0);
+  check('a click elsewhere writes the comment, and the page shows one marker for it', (await js(win, `document.querySelectorAll('.page .cmark').length`)) === 1 && (await state(win)).on === 'Comment' && (await js(win, `document.querySelectorAll('.ccard').length`)) === 0);
+
+  const calm = applied();
+  const spotAt = pointOf(at, 450, 400);
+  await click(win, ...spotAt);
+  check('a click on bare paper opens a card for a note there', (await js(win, `document.querySelectorAll('.ccard textarea').length`)) === 1);
+  await press(win, 'Escape');
+  await sleep(500);
+  check('a note closed empty writes nothing and leaves no marker', applied() === calm && (await js(win, `document.querySelectorAll('.ccard').length + document.querySelectorAll('.page .cmark').length`)) === 1);
+
+  await click(win, ...spotAt);
+  await type(win, 'A note on the page');
+  await press(win, 'Escape');
+  await reread(win, calm);
+  check('Esc writes a note that has words, and the page then holds two markers', (await js(win, `document.querySelectorAll('.page .cmark').length`)) === 2);
+
+  await js(win, `document.querySelector('.page .cmark').click()`);
+  await sleep(400);
+  const opened = await js(win, `({ value: document.querySelector('.ccard textarea')?.value, lit: [...document.querySelectorAll('.clight')].filter((n) => getComputedStyle(n).opacity === '1').length })`);
+  check('a marker opens its comment in a field and lights what it is about', opened.value === 'Check this figure' && opened.lit === 1, JSON.stringify(opened));
+  await js(win, `const f = document.querySelector('.ccard textarea'); f.focus(); f.select()`);
+  await type(win, 'Changed words');
+  await press(win, 'Escape');
+  await reread(win, calm + 1);
+  await saveOver(win, file);
+  const saved = see(file);
+  const said = saved.annots.find((a) => a.type === 'Highlight');
+  const note = saved.annots.find((a) => a.type === 'Text');
+  const words = saved.words.filter((w) => ['Alpha', 'beta', 'gamma', 'delta'].includes(w.text));
+  check('in the file the comment on text is a highlight that shows nothing and holds the words', said && said.opacity === 0 && said.content === 'Changed words' && within(said.rect, union(words), 9), JSON.stringify(said));
+  check('the note is a note annotation holding its words', note && note.content === 'A note on the page' && note.ap, JSON.stringify(note));
+
+  await js(win, `document.querySelector('.page .cmark').click()`);
+  await sleep(300);
+  await js(win, `document.querySelector('.ccard .cdel').click()`);
+  await reread(win, calm + 2);
+  await saveOver(win, file);
+  const after = see(file);
+  check('Delete on a comment takes the comment, and the mark that carried it, out of the file', !after.annots.some((a) => a.type === 'Highlight') && after.annots.some((a) => a.type === 'Text'), JSON.stringify(after.annots.map((a) => a.type)));
+  await closeAndWait(win);
+}
+
+async function others() {
+  console.log('annotations made by other programs');
+  const file = await makeDoc('Others.pdf');
+  addMarks(file, `r = p.search_for("Alpha beta gamma delta")[0]
+u = p.add_underline_annot(quads=[r.quad]); u.set_colors(stroke=(1, 0, 0)); u.update()
+s = p.add_rect_annot(pymupdf.Rect(300, 400, 400, 450)); s.set_colors(stroke=(0, 0, 1)); s.update()
+t = p.add_text_annot((450, 200), "Their note"); t.update()`);
+  const win = await open(fresh(true), file);
+  calls.length = 0;
+  check('a note made by another program shows as a marker', (await js(win, `document.querySelectorAll('.page .cmark').length`)) === 1);
+  const at = await where(win, 'Alpha', true);
+  await tool(win, 'Select');
+  const line = at.line;
+  await click(win, (line[0] + line[2]) / 2, (line[1] + line[3]) / 2);
+  check('clicking an underline with Select picks it, with a Delete button beside it', (await js(win, `document.querySelectorAll('.cpick').length === 1 && document.querySelectorAll('.clight.on').length === 1`)));
+  await js(win, `document.querySelector('.cpick').click()`);
+  await reread(win, 0);
+  const square = pointOf(await where(win), 350, 425);
+  await click(win, ...square);
+  check('a click on a box picks it and Delete takes it away', (await js(win, `document.querySelectorAll('.cpick').length`)) === 1);
+  await press(win, 'Delete');
+  await reread(win, 1);
+  await saveOver(win, file);
+  const saved = see(file);
+  check('what was picked is gone from the file, and the note is still there', saved.annots.map((a) => a.type).join() === 'Text', JSON.stringify(saved.annots.map((a) => a.type)));
+  await closeAndWait(win);
+
+  const again = await makeDoc('Others two.pdf');
+  addMarks(again, `s = p.add_rect_annot(pymupdf.Rect(300, 400, 400, 450)); s.set_colors(stroke=(0, 0, 1)); s.update()`);
+  const second = await open(fresh(true), again);
+  calls.length = 0;
+  await tool(second, 'Comment');
+  await click(second, ...pointOf(await where(second), 350, 425));
+  check('Comment on an annotation opens a card for it', (await js(second, `document.querySelectorAll('.ccard textarea').length`)) === 1);
+  await type(second, 'Why a box');
+  await press(second, 'Escape');
+  await reread(second, 0);
+  await saveOver(second, again);
+  const box = see(again).annots.find((a) => a.type === 'Square');
+  check('the words become the annotation\'s own contents', box && box.content === 'Why a box', JSON.stringify(box));
+  await closeAndWait(second);
+}
+
+// What 6.5.438 can edit when it comes from a file: a highlight, an ink stroke, a text box and a stamp.
+async function existing() {
+  console.log('marks that are already in the file, which the editor can change');
+  const make = async (name) => {
+    const file = await makeDoc(name);
+    addMarks(file, `r = p.search_for("Alpha beta gamma delta")[0]
+h = p.add_highlight_annot(quads=[r.quad]); h.set_colors(stroke=(1, 0.85, 0.3)); h.update()
+i = p.add_ink_annot([[(100, 500), (200, 540), (300, 500)]]); i.set_colors(stroke=(0, 0, 0)); i.set_border(width=2); i.update()
+f = p.add_freetext_annot(pymupdf.Rect(100, 600, 300, 640), "Their text", fontsize=14); f.update()
+s = p.add_stamp_annot(pymupdf.Rect(350, 600, 500, 680), stamp=0); s.update()`);
+    return file;
+  };
+  const file = await make('Existing.pdf');
+  const win = await open(fresh(true), file);
+  calls.length = 0;
+  await tool(win, 'Select');
+  await js(win, `document.querySelector('.well').focus(); document.getElementById('scroller').focus()`);
+  const ink = await js(win, `(() => { const r = document.querySelector('.inkEditor')?.getBoundingClientRect(); return r && [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  check('the editor offers the ink stroke, the text box, the stamp and the highlight for editing', (await js(win, `['.inkEditor', '.freeTextEditor', '.stampEditor', '.highlightEditor'].every((s) => !!document.querySelector(s))`)));
+  const before = see(file).annots.find((a) => a.type === 'Ink');
+  await click(win, ...ink);
+  await drag(win, ink, [ink[0] + 40, ink[1]]);
+  await sleep(400);
+  check('moving it marks the document as changed', (await state(win)).save);
+  await saveOver(win, file);
+  const moved = see(file).annots.find((a) => a.type === 'Ink');
+  check('an ink stroke moved with Select is moved in the file, not copied', moved && see(file).annots.filter((a) => a.type === 'Ink').length === 1 && moved.rect[0] > before.rect[0] + 8 && Math.abs(moved.rect[3] - moved.rect[1] - (before.rect[3] - before.rect[1])) < 1 && moved.ap, JSON.stringify([before?.rect, moved?.rect]));
+  await tool(win, 'Select');
+  await press(win, 'a', ['control']);
+  await press(win, 'Delete');
+  await saveOver(win, file);
+  const left = see(file).annots.map((a) => a.type).join();
+  check('selecting everything and deleting takes all four out of the file', left === '', left);
+  await closeAndWait(win);
+}
+
 app.whenReady().then(async () => {
   if (!python) console.log('  PDF engine not installed: the engine scenarios are skipped');
-  if (python) { await bars(); await behaviour(); await conditions(); await scaledPageText(); await otherTab(); }
+  if (python) { await bars(); await behaviour(); await conditions(); await scaledPageText(); await otherTab(); await overText(); await comments(); await others(); await existing(); }
   await withoutEngine();
   console.log(failed() ? `\n${failed()} failed` : '\nall passed');
   finish();

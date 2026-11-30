@@ -26,6 +26,8 @@ OPS = {
     "pages.blank": ("new", pages.blank),
     "pages.extract": ("output", pages.extract),
     "annot.add": ("annotate", annots.add),
+    "annot.update": ("annotate", annots.update),
+    "annot.delete": ("annotate", annots.delete),
 }
 
 

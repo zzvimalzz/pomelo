@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Markup that sits on a page without changing its content: a highlight over text, ink and a free text box.
+"""Markup that sits on a page without changing its content: a highlight, underline or strike through over text, ink, a free text box and a
+note, and changes to the markup a page already holds.
 
 Points arrive as the page shows them: in points from the top left corner of the page as it is displayed, turned as the page is turned.
 PyMuPDF draws in the page's own frame, which is not turned, so every point goes through the page's derotation matrix first. A colour is
 three whole numbers from 0 to 255. A page is counted from 1, in the document as the earlier operations of the list left it.
 """
+import re
+
 import pymupdf
 
 from .pages import pick
 
-KINDS = ("highlight", "ink", "freetext")
+KINDS = ("highlight", "underline", "strikeout", "ink", "freetext", "note")
+MAX_CONTENTS = 5000
 FONTS = {"Helvetica": "helv", "Times": "tiro", "Courier": "cour"}
 
 
@@ -36,12 +40,20 @@ def fade(annot, opacity):
         annot.set_opacity(opacity)
 
 
-def highlight(page, color, opacity, quads):
+def words(contents):
+    if not isinstance(contents, str) or not contents.strip() or len(contents) > MAX_CONTENTS or "\0" in contents:
+        raise ValueError("a comment holds 1 to 5000 characters")
+    return contents
+
+
+def over_text(page, kind, color, opacity, quads, contents):
     if not isinstance(quads, list) or not quads or any(not isinstance(q, list) or len(q) != 8 for q in quads):
-        raise ValueError("a highlight needs the quads of the text it covers")
-    made = page.add_highlight_annot(quads=[bounds(points(page, q)).quad for q in quads])
+        raise ValueError("a mark over text needs the quads of the text it covers")
+    made = getattr(page, "add_%s_annot" % kind)(quads=[bounds(points(page, q)).quad for q in quads])
     made.set_colors(stroke=rgb(color))
     fade(made, opacity)
+    if contents is not None:
+        made.set_info(content=words(contents))
     made.update()
 
 
@@ -71,13 +83,78 @@ def freetext(page, color, rect, text, size, font):
         raise ValueError("the text does not fit in its box")
 
 
-def add(doc, type, page, color, opacity=None, thickness=None, quads=None, paths=None, rect=None, text=None, size=None, font=None):
+def note(page, color, at, contents):
+    spot = points(page, at)
+    if len(spot) != 1:
+        raise ValueError("a note sits at one point")
+    made = page.add_text_annot(spot[0], words(contents), icon="Comment")
+    made.set_colors(stroke=rgb(color))
+    made.update()
+
+
+def add(doc, type, page, color, opacity=None, thickness=None, quads=None, paths=None, rect=None, text=None, size=None, font=None, contents=None, at=None):
     if type not in KINDS:
         raise ValueError("unknown kind of markup")
     shown = doc[pick(doc, [page])[0]]
-    if type == "highlight":
-        highlight(shown, color, opacity, quads)
+    if type in ("highlight", "underline", "strikeout"):
+        over_text(shown, type, color, opacity, quads, contents)
     elif type == "ink":
         ink(shown, color, opacity, thickness, paths)
+    elif type == "note":
+        note(shown, color, at, contents)
     else:
         freetext(shown, color, rect, text, size, font)
+
+
+def find(doc, page, xref):
+    shown = doc[pick(doc, [page])[0]]
+    for found in shown.annots():
+        if found.xref == xref:
+            return shown, found
+    raise ValueError("that markup is not on the page any more")
+
+
+def place_ink(shown, found, paths):
+    if not isinstance(paths, list) or not paths:
+        raise ValueError("ink needs at least one stroke")
+    native = ~shown.transformation_matrix
+    # The matrix leaves out where a crop box or media box starts, so it is corrected by where the first point was written in the file.
+    written = [float(n) for n in re.findall(r"-?\d*\.?\d+(?:[eE]-?\d+)?", shown.parent.xref_get_key(found.xref, "InkList")[1])]
+    if len(written) < 2 or not found.vertices or not found.vertices[0]:
+        raise ValueError("this ink has no stroke to place")
+    first = pymupdf.Point(found.vertices[0][0]) * native
+    by = pymupdf.Matrix(1, 0, 0, 1, written[0] - first.x, written[1] - first.y)
+    strokes = [[p * native * by for p in points(shown, stroke)] for stroke in paths]
+    # An ink annotation has no rectangle to set: its points are the only thing that places it, in the page's own space.
+    shown.parent.xref_set_key(found.xref, "InkList", "[%s]" % " ".join("[%s]" % " ".join("%g %g" % (p.x, p.y) for p in stroke) for stroke in strokes))
+    found.update()
+
+
+def update(doc, page, xref, color=None, opacity=None, rect=None, paths=None, contents=None):
+    shown, found = find(doc, page, xref)
+    kind = found.type[1]
+    if contents is not None and not contents.strip() and found.opacity == 0 and kind in ("Highlight", "Underline", "StrikeOut", "Squiggly"):
+        # A fully transparent mark is only there to carry its comment, so taking the comment away takes the mark too.
+        shown.delete_annot(found)
+        return
+    if color is not None:
+        found.set_colors(stroke=rgb(color))
+    fade(found, opacity)
+    if contents is not None:
+        if len(contents) > MAX_CONTENTS or "\0" in contents:
+            raise ValueError("a comment holds up to 5000 characters")
+        found.set_info(content=contents)
+    if rect is not None:
+        if kind not in ("FreeText", "Stamp"):
+            raise ValueError("this kind of markup cannot be moved")
+        found.set_rect(bounds(points(shown, rect)))
+    if paths is not None:
+        if kind != "Ink":
+            raise ValueError("only ink has strokes to place")
+        place_ink(shown, found, paths)
+    found.update()
+
+
+def delete(doc, page, xref):
+    shown, found = find(doc, page, xref)
+    shown.delete_annot(found)

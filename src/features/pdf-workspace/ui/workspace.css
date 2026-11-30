@@ -200,8 +200,17 @@
 
 .ccard { position: absolute; width: 240px; max-height: 260px; overflow: auto; padding: 10px; border-radius: 10px; pointer-events: auto; background: var(--bar); color: var(--txt);
   border: 1px solid var(--bar-line); box-shadow: 0 10px 30px rgba(0, 0, 0, .2); backdrop-filter: blur(20px); font: 12.5px var(--font); animation: card-in .24s var(--spring); }
-.ccard small { color: var(--faint); margin-bottom: 5px; }
+.ccard small { display: block; color: var(--faint); margin-bottom: 5px; }
 .ccard p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ccard .cedit { display: block; width: 100%; box-sizing: border-box; min-height: 64px; max-height: 180px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--field-line); background: var(--field); color: var(--txt); font: inherit; resize: vertical; }
+.ccard .cedit:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.ccard .cdel { display: block; margin: 8px 0 0 auto; padding: 4px 8px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.ccard .cdel:hover { background: var(--hover); color: var(--txt); }
+.ccard .cdel:focus-visible, .cpick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cpick { position: absolute; translate: -100% -100%; display: flex; align-items: center; gap: 5px; padding: 4px 9px 4px 7px; border-radius: 8px; pointer-events: auto; cursor: pointer; background: var(--bar); border: 1px solid var(--bar-line); color: var(--txt);
+  font: 600 12px var(--font); box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 4px 12px rgba(0, 0, 0, .12); animation: pop .22s var(--spring); }
+.cpick .i { width: 13px; height: 13px; }
+.cpick:hover { color: var(--accent-ink); }
 .ccard.out { left: calc(100% + 44px); }
 .ccard.out.left { left: auto; right: calc(100% + 44px); }
 .ccard.in { right: -2px; }
@@ -379,6 +388,10 @@ body[data-tool="eraser"] :is(.inkEditor, .freeTextEditor, .highlightEditor) :is(
 .well[data-dock="top"] .editpill { top: auto; bottom: 12px; }
 .well[data-dock="left"] .editpill { left: auto; right: 12px; }
 body.focus:not(.tooling) .editpill { display: none; }
+/* The smallest window is 600 px high, which a column dock with all its tools only fits when they are 28 px high. */
+@media (max-height: 680px) {
+  .well[data-dock="left"] .tool, .well[data-dock="right"] .tool { height: 28px; }
+}
 /* With both side panels open the smallest window leaves 366 px for the document. Below 700 px the bar keeps only its icons and drops the
    hint; below 440 px the chip shows only the number, the dock drops Previous, Next, Zoom out, Zoom in and the line between the markup tools and Pages (the page box, the zoom value and the keys remain) so the More button fits, and the fold button stands over the end of the dock instead of beside it. The bar
    wraps rather than run off the edge. */
@@ -388,9 +401,9 @@ body.focus:not(.tooling) .editpill { display: none; }
 }
 @container (max-width: 440px) {
   .dock .step, .zoomgroup .sm, .tools .sep { display: none; }
-  .tool { padding: 0 3px; }
+  .tool { padding: 0 2px; }
   .dock { gap: 0; }
-  .well[data-dock="left"] .tool, .well[data-dock="right"] .tool { height: 26px; }
+  .well[data-dock="left"] .tool, .well[data-dock="right"] .tool { height: 22px; }
   .well[data-dock="left"] .tools, .well[data-dock="right"] .tools { gap: 0; }
   .well[data-dock="left"] .dock, .well[data-dock="right"] .dock { padding: 2px 0; }
   .tool.on { gap: 0; }

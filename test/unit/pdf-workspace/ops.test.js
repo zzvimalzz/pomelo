@@ -25,6 +25,18 @@ const ink = { op: 'annot.add', type: 'ink', page: 1, color: [0, 0, 0], opacity: 
 const note = { op: 'annot.add', type: 'freetext', page: 1, color: [0, 0, 255], rect: [10, 10, 200, 40], text: 'Café 日本', size: 12, font: 'Times' };
 expect('a highlight, an ink stroke and a text box are allowed, come back as given, and are added in place', JSON.stringify(check([highlight, ink, note])) === JSON.stringify([highlight, ink, note]) && OPS['annot.add'].kind === 'annotate');
 expect('a key a kind of markup may leave out is not carried as undefined', !('opacity' in check([highlight])[0]));
+const underline = { op: 'annot.add', type: 'underline', page: 1, color: [255, 0, 0], quads: [quad] };
+const strike = { op: 'annot.add', type: 'strikeout', page: 1, color: [0, 0, 255], quads: [quad] };
+const comment = { ...highlight, opacity: 0, contents: 'Check this' };
+const spot = { op: 'annot.add', type: 'note', page: 3, color: [255, 216, 77], at: [100, 200], contents: 'A note' };
+const comesBack = (list) => check(list).every((op, i) => Object.keys(op).length === Object.keys(list[i]).length && Object.entries(op).every(([key, value]) => JSON.stringify(value) === JSON.stringify(list[i][key])));
+expect('an underline, a strike through, a comment on text and a note are allowed and come back as given', comesBack([underline, strike, comment, spot]));
+const edit = { op: 'annot.update', page: 2, xref: 14, contents: 'New words' };
+const moved = { op: 'annot.update', page: 2, xref: 15, rect: [10, 10, 90, 40], color: [1, 2, 3] };
+const gone = { op: 'annot.delete', page: 2, xref: 14 };
+const placed = { op: 'annot.update', page: 2, xref: 16, paths: [[10, 10, 50, 30, 90, 10]] };
+expect('changing and deleting what is already there is allowed by the number of its object, and edits in place', comesBack([edit, moved, placed, gone]) && OPS['annot.update'].kind === 'annotate' && OPS['annot.delete'].kind === 'annotate');
+expect('a comment may be cleared by an update with no text', !refused([{ ...edit, contents: '' }]));
 
 console.log('what is refused');
 const bad = {
@@ -65,6 +77,13 @@ const bad = {
   'a colour with two numbers': [{ ...note, color: [0, 0] }], 'a colour with a number over 255': [{ ...note, color: [0, 0, 256] }], 'a colour with a fraction': [{ ...note, color: [0, 0.5, 1] }], 'a colour written as text': [{ ...note, color: '#000000' }],
   'an opacity over 1': [{ ...ink, opacity: 1.5 }], 'an opacity under 0': [{ ...ink, opacity: -0.1 }], 'markup on page 0': [{ ...note, page: 0 }], 'markup on a page that is text': [{ ...note, page: '1' }],
   'markup with a key it does not take': [{ ...note, author: 'x' }],
+  'an underline with a comment': [{ ...underline, contents: 'x' }], 'an underline with no quads': [{ ...underline, quads: undefined }], 'a strike through with a thickness': [{ ...strike, thickness: 2 }],
+  'a note with no text': [{ ...spot, contents: undefined }], 'a note with blank text': [{ ...spot, contents: '  ' }], 'a note with no place': [{ ...spot, at: undefined }], 'a note at three numbers': [{ ...spot, at: [1, 2, 3] }],
+  'a note with quads': [{ ...spot, quads: [quad] }], 'a comment of 5001 characters': [{ ...comment, contents: 'x'.repeat(5001) }], 'a comment with a null character': [{ ...comment, contents: 'a\0b' }],
+  'an update that changes nothing': [{ op: 'annot.update', page: 1, xref: 5 }], 'an update with no object': [{ ...edit, xref: undefined }], 'an update of object 0': [{ ...edit, xref: 0 }], 'an update of a fractional object': [{ ...edit, xref: 1.5 }],
+  'an update of an object that is text': [{ ...edit, xref: '14' }], 'an update with a rectangle of three numbers': [{ ...moved, rect: [1, 2, 3] }], 'an update with a key it does not take': [{ ...edit, text: 'x' }],
+  'an update with both a rectangle and strokes': [{ ...placed, rect: [1, 2, 3, 4] }], 'an update with an empty list of strokes': [{ ...placed, paths: [] }],
+  'an update with a comment of 5001 characters': [{ ...edit, contents: 'x'.repeat(5001) }], 'a delete with no page': [{ ...gone, page: undefined }], 'a delete with a key it does not take': [{ ...gone, contents: 'x' }],
   'a good change followed by a bad one': [{ op: 'pages.delete', pages: [1] }, { op: 'pages.delete', pages: [0] }],
 };
 for (const [what, list] of Object.entries(bad)) expect(`${what} is refused`, refused(list));

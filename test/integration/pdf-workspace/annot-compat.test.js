@@ -104,6 +104,45 @@ const SECRET = { password: 'open-me' };
     expect('the text box starts at the corner it was given and holds the text', mine[2].content === 'Hello cafe' && near(mine[2].rect.slice(0, 2), box.slice(0, 2), 3), JSON.stringify([mine[2].rect, box]));
     if (mode !== 'locked') expect('it was appended: the file it started from is the start of the result', fs.readFileSync(out).subarray(0, fs.statSync(src).size).equals(fs.readFileSync(src)));
     else expect('a protected file stays protected with the same encryption', after.encrypted === before.encrypted && after.encrypted !== 'None', after.encrypted);
+
+    console.log(`${name}: marks over text, comments, and changing what is there`);
+    const second = at(`more-${mode}-${turn}.pdf`);
+    const spot = [w * 0.7, h * 0.3];
+    await run(out, second, list(
+      { op: 'annot.add', type: 'underline', page: 1, color: [255, 0, 0], quads: [quad] },
+      { op: 'annot.add', type: 'strikeout', page: 1, color: [0, 0, 255], quads: [quad] },
+      { op: 'annot.add', type: 'highlight', page: 1, color: [255, 216, 77], opacity: 0, quads: [quad], contents: 'Said about the line' },
+      { op: 'annot.add', type: 'note', page: 1, color: [255, 216, 77], at: spot, contents: 'A note on the page' },
+    ), mode === 'locked' ? SECRET : undefined);
+    const more = look(second, 'open-me').annots.filter((a) => a.type !== 'Link').slice(3);
+    expect('the underline, the strike through, the comment and the note are there with an appearance', more.map((a) => a.type).join() === 'Underline,StrikeOut,Highlight,Text' && more.every((a) => a.ap), more.map((a) => a.type).join());
+    expect('the underline and the strike through lie on the line, in the colours asked for', [more[0], more[1]].every((a) => near(a.rect, line, mode === 'unit' ? 14 : 7)) && near(more[0].colors.stroke.map((c) => Math.round(c * 255)), [255, 0, 0], 1) && near(more[1].colors.stroke.map((c) => Math.round(c * 255)), [0, 0, 255], 1), JSON.stringify([more[0].rect, more[1].rect, line]));
+    expect('the comment is a highlight that shows nothing and holds the words, so other readers list it as a comment', more[2].opacity === 0 && more[2].content === 'Said about the line' && !more[2].ink);
+    expect('the note sits where it was put, as the page is shown', near(more[3].rect.slice(0, 2), spot, mode === 'unit' ? 24 : 20) && more[3].content === 'A note on the page', JSON.stringify([more[3].rect, spot]));
+
+    const third = at(`changed-${mode}-${turn}.pdf`);
+    const ink = look(second, 'open-me').annots.find((a) => a.type === 'Ink');
+    const text = look(second, 'open-me').annots.find((a) => a.type === 'FreeText');
+    const xrefs = JSON.parse(python('import sys, json, pymupdf\nd = pymupdf.open(sys.argv[1])\nif d.needs_pass: d.authenticate(sys.argv[2])\nfound = {}\nfor a in d[0].annots(): found.setdefault(a.type[1], a.xref)\nprint(json.dumps(found))', second, 'open-me'));
+    await run(second, third, list(
+      { op: 'annot.update', page: 1, xref: xrefs.Ink, paths: [stroke.map((v, i) => v + (i % 2 ? 10 : 40))] },
+      { op: 'annot.update', page: 1, xref: xrefs.FreeText, rect: [text.rect[0], text.rect[1] + 30, text.rect[2], text.rect[3] + 30], contents: 'Changed words' },
+      { op: 'annot.update', page: 1, xref: xrefs.Underline, contents: 'Why underlined' },
+      { op: 'annot.update', page: 1, xref: xrefs.Highlight, color: [0, 200, 0] },
+      { op: 'annot.delete', page: 1, xref: xrefs.Text },
+    ), mode === 'locked' ? SECRET : undefined);
+    const changed = look(third, 'open-me').annots.filter((a) => a.type !== 'Link');
+    const of = (kind) => changed.find((a) => a.type === kind);
+    expect('an ink stroke is placed again by its points, keeps its size and has an appearance that shows', near(of('Ink').rect, [ink.rect[0] + 40, ink.rect[1] + 10, ink.rect[2] + 40, ink.rect[3] + 10], 2) && of('Ink').ink, JSON.stringify([of('Ink').rect, ink.rect]));
+    expect('a text box moves and its words change', near(of('FreeText').rect.slice(0, 2), [text.rect[0], text.rect[1] + 30], 3) && of('FreeText').content === 'Changed words' && of('FreeText').ink, JSON.stringify([of('FreeText').rect, text.rect]));
+    expect('an underline gets a comment, a highlight a colour, and a note can be deleted', of('Underline').content === 'Why underlined' && near(of('Highlight').colors.stroke.map((c) => Math.round(c * 255)), [0, 200, 0], 1) && !changed.some((a) => a.type === 'Text'), changed.map((a) => a.type).join());
+    expect('what was not touched is still there', changed.length === look(second, 'open-me').annots.filter((a) => a.type !== 'Link').length - 1);
+    const cleared = at(`cleared-${mode}-${turn}.pdf`);
+    const comment = look(third, 'open-me').annots;
+    const carrier = JSON.parse(python('import sys, json, pymupdf\nd = pymupdf.open(sys.argv[1])\nif d.needs_pass: d.authenticate(sys.argv[2])\nprint(json.dumps([a.xref for a in d[0].annots() if a.type[1] == "Highlight" and a.opacity == 0]))', third, 'open-me'));
+    await run(third, cleared, list({ op: 'annot.update', page: 1, xref: carrier[0], contents: '' }), mode === 'locked' ? SECRET : undefined);
+    expect('taking the words from a mark that shows nothing takes the mark', look(cleared, 'open-me').annots.filter((a) => a.type === 'Highlight').length === comment.filter((a) => a.type === 'Highlight').length - 1);
+    if (mode !== 'locked') expect('every one of these was appended: the file each started from is the start of the result', [[out, second], [second, third], [third, cleared]].every(([from, to]) => fs.readFileSync(to).subarray(0, fs.statSync(from).size).equals(fs.readFileSync(from))));
   }
 
   console.log('text in several scripts');
