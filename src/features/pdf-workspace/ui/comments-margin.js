@@ -277,7 +277,8 @@
     }
 
     // The lines of the text that is selected, joined where they touch, as boxes of the page in the points it is shown in and as fractions
-    // of the page. Only the text of the first page it reaches is taken.
+    // of the page. Only the text of the first page it reaches is taken. A tagged page wraps its lines in spans of their own, which are skipped:
+    // as a box one of those would cover every line inside it.
     function selection() {
       const found = getSelection();
       if (!found || found.isCollapsed || !found.rangeCount || !container.contains(found.anchorNode)) return null;
@@ -285,7 +286,7 @@
       let first = 0;
       const lines = [];
       for (const span of container.querySelectorAll('.textLayer span:not([role="img"])')) {
-        if (!range.intersectsNode(span)) continue;
+        if (span.firstElementChild || !range.intersectsNode(span)) continue;
         const part = document.createRange();
         part.selectNodeContents(span);
         if (range.compareBoundaryPoints(Range.START_TO_START, part) > 0) part.setStart(range.startContainer, range.startOffset);

@@ -9,7 +9,7 @@ const childProcess = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { PDFDocument, PDFName, PDFNumber, PDFRawStream, StandardFonts, degrees } = require('pdf-lib');
+const { PDFDocument, PDFName, PDFNumber, PDFRawStream, StandardFonts, beginMarkedContent, endMarkedContent, degrees } = require('pdf-lib');
 const { createWorkspace } = require('../../src/features/pdf-workspace');
 const { NO_ENGINE_SAVE_LIMIT } = require('../../src/features/pdf-workspace/documents');
 const { uniquePath, runPdfTool, detectEngines, probeLocked, checkPassword, asPdf, pdfSourceExts, convertFile, targetsFor, explainNoTargets } = require('../../src/features/conversion');
@@ -48,15 +48,17 @@ function fresh(engine) {
 
 // A page with two lines of text and, when asked, the page conditions that move where things sit: a turn, a media box that does not start
 // at 0, 0, a smaller crop box, a user unit, an annotation made by another program.
-async function makeDoc(name, { turn = 0, media = [0, 0, 595, 842], crop = null, unit = 0, link = false, bytes = 0 } = {}) {
+async function makeDoc(name, { turn = 0, media = [0, 0, 595, 842], crop = null, unit = 0, link = false, bytes = 0, tagged = false } = {}) {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const page = doc.addPage([595, 842]);
   page.setMediaBox(...media);
   if (crop) page.setCropBox(...crop);
   const [x, y, , h] = crop ?? media;
+  if (tagged) page.pushOperators(beginMarkedContent('P'));
   page.drawText('Alpha beta gamma delta', { x: x + 60, y: y + h - 120, size: 20, font });
   page.drawText('Second line of the page', { x: x + 60, y: y + h - 260, size: 20, font });
+  if (tagged) page.pushOperators(endMarkedContent());
   if (turn) page.setRotation(degrees(turn));
   if (unit) page.node.set(PDFName.of('UserUnit'), PDFNumber.of(unit));
   if (link) page.node.set(PDFName.of('Annots'), doc.context.obj([doc.context.register(doc.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [x + 60, y + h - 125, x + 200, y + h - 100], Border: [0, 0, 0], A: { S: 'URI', URI: 'https://example.com/' } }))]));
@@ -120,7 +122,23 @@ const watchChrome = (win) => js(win, `(() => {
     if (!document.body.classList.contains('tooling') || !q('.dock .tool.on')) found.push('tool');
     return found;
   };
-  new MutationObserver(() => { for (const part of bad()) if (!window.__blinks.includes(part)) window.__blinks.push(part); }).observe(document.body, { subtree: true, attributes: true, childList: true });
+  const note = () => { for (const part of bad()) if (!window.__blinks.includes(part)) window.__blinks.push(part); };
+  new MutationObserver(note).observe(document.body, { subtree: true, attributes: true, childList: true });
+  const pane = document.getElementById('scroller');
+  const height = pane.scrollHeight;
+  const top = pane.scrollTop;
+  const frame = () => {
+    if (pane.scrollHeight < height * 0.9 || Math.abs(pane.scrollTop - top) > 2) window.__blinks.push('scroll pane');
+    if (pane.classList.contains('scrolling')) window.__blinks.push('scroll bar');
+    const held = document.querySelector('.held');
+    if (held) {
+      const a = held.getBoundingClientRect();
+      const b = pane.getBoundingClientRect();
+      if (Math.abs(a.top - b.top) > 1 || Math.abs(a.left - b.left) > 1 || Math.abs(a.height - pane.clientHeight) > 1) window.__blinks.push('page edges');
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
 })()`);
 const blinks = (win) => js(win, 'window.__blinks.join()');
 const push = (win, title) => js(win, `[...document.querySelectorAll('.editpill button')].find((b) => b.title.startsWith(${JSON.stringify(title)})).click()`).then(() => sleep(500));
@@ -541,15 +559,17 @@ async function overText() {
   calls.length = 0;
   await tool(win, 'Highlight');
   await click(win, 'Underline');
-  await watchChrome(win);
   await dragThrough(win, (await where(win, 'Alpha', true)).line);
   await reread(win, 0);
-  check('while an underline is written the dock, the buttons, the undo tray and the option bar stay as they were', (await blinks(win)) === '', await blinks(win));
   check('an underline is written at once and the tool stays in hand', (await state(win)).on === 'Highlight' && (await state(win)).save && !calls.includes('pdfws:put-revision'), JSON.stringify(await state(win)));
   check('the bar still shows Underline chosen', (await js(win, `document.querySelector('.optbar .opt[aria-pressed="true"]')?.textContent`)) === 'Underline');
   await click(win, 'Strike through');
-  await dragThrough(win, (await where(win, 'Second', true)).line);
+  const struckLine = (await where(win, 'Second', true)).line;
+  await sleep(1200);
+  await watchChrome(win);
+  await dragThrough(win, struckLine);
   await reread(win, 1);
+  check('while a strike through is written the dock, the buttons, the undo tray, the option bar, the scroll pane and the page edges stay as they were', (await blinks(win)) === '', await blinks(win));
   await saveOver(win, file);
   const saved = see(file);
   const lines = [union(saved.words.filter((w) => ['Alpha', 'beta', 'gamma', 'delta'].includes(w.text))), union(saved.words.filter((w) => ['Second', 'line', 'of', 'the', 'page'].includes(w.text)))];
@@ -557,6 +577,26 @@ async function overText() {
   check('the file holds an underline over the first line and a strike through over the second', under && strike && saved.annots.length === 2 && within(under.rect, lines[0], 9) && within(strike.rect, lines[1], 9)
     && under.rect[2] - under.rect[0] >= 0.7 * (lines[0][2] - lines[0][0]), JSON.stringify([saved.annots.map((a) => [a.type, a.rect]), lines]));
   check('both are yellow, have an appearance, and were added to the end of the file without repair', [under, strike].every((a) => a.ap && near(a.colors.stroke.map((c) => Math.round(c * 255)), [255, 238, 0], 2)) && fs.readFileSync(file).subarray(0, original.length).equals(original) && !saved.repaired);
+
+  await closeAndWait(win);
+}
+
+async function tagged() {
+  console.log('a strike through over two lines of a tagged page');
+  const file = await makeDoc('Tagged.pdf', { tagged: true });
+  const win = await open(fresh(true), file);
+  calls.length = 0;
+  await tool(win, 'Highlight');
+  await click(win, 'Strike through');
+  const at = await where(win);
+  await js(win, `document.querySelectorAll('.optbar').forEach((b) => { b.style.pointerEvents = 'none'; })`);
+  await drag(win, pointOf(at, 62, 112), pointOf(at, 200, 573));
+  await js(win, `document.querySelectorAll('.optbar').forEach((b) => { b.style.pointerEvents = ''; })`);
+  await reread(win, 0);
+  await saveOver(win, file);
+  const strike = see(file).annots.find((a) => a.type === 'StrikeOut');
+  const quads = Array.from({ length: (strike?.points.length ?? 0) / 4 }, (_, i) => strike.points.slice(i * 4, i * 4 + 4).map((p) => p[1]));
+  check('over two lines of a tagged page it is one box for each line, not one tall box across both', quads.length === 2 && quads.every((ys) => Math.max(...ys) - Math.min(...ys) < 40), JSON.stringify(quads));
   await closeAndWait(win);
 }
 
@@ -675,8 +715,9 @@ k = p.add_strikeout_annot(quads=[r2.quad]); k.set_colors(stroke=(0, 0, 1)); k.up
   const third = await open(fresh(true), lines);
   calls.length = 0;
   await tool(third, 'Eraser');
-  await watchChrome(third);
   const rubbed = await where(third, 'Alpha', true);
+  await sleep(1200);
+  await watchChrome(third);
   await click(third, rubbed.line[0] + 25, (rubbed.line[1] + rubbed.line[3]) / 2);
   await reread(third, 0);
   check('the same while the Eraser takes a mark away', (await blinks(third)) === '', await blinks(third));
@@ -727,7 +768,7 @@ s = p.add_stamp_annot(pymupdf.Rect(350, 600, 500, 680), stamp=0); s.update()`);
 
 app.whenReady().then(async () => {
   if (!python) console.log('  PDF engine not installed: the engine scenarios are skipped');
-  if (python) { await bars(); await behaviour(); await conditions(); await scaledPageText(); await otherTab(); await overText(); await comments(); await others(); await existing(); }
+  if (python) { await bars(); await behaviour(); await conditions(); await scaledPageText(); await otherTab(); await overText(); await tagged(); await comments(); await others(); await existing(); }
   await withoutEngine();
   console.log(failed() ? `\n${failed()} failed` : '\nall passed');
   finish();

@@ -179,7 +179,7 @@
 /* On a dark page the text is light, so the layer darkens instead and its blue is a light one. */
 .pdfViewer.dim .annotationLayer:not(:has(:is(.textWidgetAnnotation, .buttonWidgetAnnotation, .choiceWidgetAnnotation))) { --link: #8ab4f8; mix-blend-mode: darken; }
 
-.held { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.held { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; }
 .heldpage { position: absolute; }
 .heldpage canvas { position: absolute; }
 .cmarks { position: absolute; inset: 0; z-index: 3; pointer-events: none; }

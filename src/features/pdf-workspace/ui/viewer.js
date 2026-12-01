@@ -70,6 +70,7 @@
   function restScrollbar(area) {
     let resting = null;
     area.addEventListener('scroll', () => {
+      if (window.workspaceViewer.reloading()) return;
       area.classList.add('scrolling');
       clearTimeout(resting);
       resting = setTimeout(() => area.classList.remove('scrolling'), 900);
@@ -152,7 +153,7 @@
       fitting = setTimeout(() => { const zoom = viewer.currentScaleValue; if (viewer.pagesCount && PRESETS.includes(zoom)) viewer.currentScaleValue = zoom; }, 120);
     }).observe(container);
     restScrollbar(container);
-    session = { viewer, linkService, history, container };
+    session = { viewer, linkService, history, container, viewerEl };
   }
 
   const openDocument = async (doc) => load((await loading).lib, doc);
@@ -183,17 +184,20 @@
     clearTimeout(thawing);
     held?.remove();
     held = null;
+    if (session) session.viewerEl.style.minHeight = '';
   }
 
   // A new version of the document starts with blank pages. A picture of the pages in view, with their markers, stands in until the new ones
   // are drawn, so a change to the file does not flash.
   function freeze() {
     thaw();
-    const { container } = session;
+    const { container, viewerEl } = session;
     if (getComputedStyle(container).visibility === 'hidden') return;
     const well = container.parentElement;
-    const area = well.getBoundingClientRect();
+    const area = container.getBoundingClientRect();
+    const edge = well.getBoundingClientRect();
     const made = window.pomeloUi.el('div', 'held');
+    Object.assign(made.style, { left: `${area.left - edge.left}px`, top: `${area.top - edge.top}px`, width: `${container.clientWidth}px`, height: `${container.clientHeight}px` });
     for (const page of container.querySelectorAll('.page')) {
       const r = page.getBoundingClientRect();
       if (r.bottom <= area.top || r.top >= area.bottom || r.right <= area.left || r.left >= area.right) continue;
@@ -215,6 +219,7 @@
       made.append(copy);
     }
     if (!made.children.length) return;
+    viewerEl.style.minHeight = `${viewerEl.offsetHeight}px`;
     held = made;
     well.append(held);
     thawing = setTimeout(thaw, 3000);
