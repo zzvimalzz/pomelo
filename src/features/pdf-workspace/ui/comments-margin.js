@@ -142,14 +142,17 @@
       } else {
         card.append(el('p', '', typed));
       }
-      const button = (cls, text, run) => {
-        const b = el('button', cls, text);
+      const button = (cls, glyph, title, run) => {
+        const b = el('button', cls);
         b.type = 'button';
+        b.innerHTML = icon(glyph);
+        b.title = title;
+        b.setAttribute('aria-label', title);
         b.onclick = run;
         return b;
       };
       const row = el('div', 'cbtns');
-      row.append(button('cdel', 'Delete', () => settle(true)), editing ? button('cok', 'Done', () => settle()) : button('cok', 'Edit', () => change(n, note)));
+      row.append(button('cdel', 'trash', 'Delete', () => settle(true)), editing ? button('cok', 'check', 'Done', () => settle()) : button('cok', 'pen', 'Edit', () => change(n, note)));
       card.append(row);
       note.mark.after(card);
       note.mark.classList.add('on');
@@ -250,9 +253,10 @@
       picked = { n, note, chip };
     }
 
-    // The eraser takes the marks the editor does not hold: they are hidden as the pointer passes over them and deleted together when it is let go.
+    // The eraser takes the marks the editor does not hold, except comments: they are hidden as the pointer passes over them and deleted
+    // together when it is let go. A comment goes through its own card.
     function erase(x, y) {
-      const target = hit(x, y, (note) => !note.own && !erased.has(note.id));
+      const target = hit(x, y, (note) => !note.own && !note.text && note.subtype !== 'Text' && !erased.has(note.id));
       if (!target || settle()) return;
       erased.set(target.note.id, target.n);
       for (const part of document.querySelectorAll(`[data-annotation-id="${target.note.id}"]`)) part.style.visibility = 'hidden';

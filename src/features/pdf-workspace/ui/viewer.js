@@ -220,6 +220,8 @@
     thawing = setTimeout(thaw, 3000);
   }
 
-  const api = { loadOptions, start, openDocument, show, clear, freeze, thaw, where, remember, restScrollbar, viewer: null };
+  const reloading = () => held !== null;
+
+  const api = { loadOptions, start, openDocument, show, clear, freeze, thaw, reloading, where, remember, restScrollbar, viewer: null };
   window.workspaceViewer = api;
 })();

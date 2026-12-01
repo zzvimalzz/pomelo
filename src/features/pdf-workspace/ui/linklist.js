@@ -271,7 +271,7 @@
       button.disabled = false;
       if (shown) { started = true; bar(); scan(); }
     });
-    eventBus.on('pagesdestroy', () => { reset(); button.disabled = true; });
+    eventBus.on('pagesdestroy', () => { reset(); if (!window.workspaceViewer.reloading()) button.disabled = true; });
     api.show = show;
   }
 

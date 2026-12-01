@@ -107,7 +107,8 @@
     return new Promise((resolve) => {
       const done = () => { eventBus.off('annotationeditormodechanged', done); resolve(); };
       eventBus.on('annotationeditormodechanged', done);
-      setTool(null);
+      if (resume) viewer.annotationEditorMode = { mode: lib.AnnotationEditorType.NONE };
+      else setTool(null);
       setTimeout(done, 400);
     });
   }
@@ -146,7 +147,7 @@
   // Writes now, and puts the tool back in hand when the page has read the new version, which puts every tool down.
   async function commit(ops) {
     resume = tool;
-    if (!(await flush(tab, ops))) resume = null;
+    if (!(await flush(tab, ops))) { resume = null; setMode(); }
   }
 
   function markText() {
@@ -200,7 +201,7 @@
 
   function sync() {
     const grid = !tool && document.body.classList.contains('tooling');
-    pill.hidden = !tab?.pdf || grid;
+    pill.hidden = !(tab?.pdf || window.workspaceViewer.reloading()) || grid;
     pill.undo.disabled = !(undoable || tab?.doc.canUndo);
     pill.redo.disabled = !(redoable || tab?.doc.canRedo);
     pill.clear.disabled = !tab?.edited;
@@ -383,12 +384,13 @@
     });
     // pdf.js puts the tool down when it loads another document.
     eventBus.on('pagesdestroy', () => {
-      tool = null;
       erasing = selecting = false;
       delete document.body.dataset.selecting;
       undoable = redoable = false;
       fonts.clear();
       ui.closePanel();
+      if (resume && window.workspaceViewer.reloading()) { sync(); return; }
+      tool = null;
       for (const b of buttons.values()) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); }
       document.body.classList.remove('tooling');
       delete document.body.dataset.tool;

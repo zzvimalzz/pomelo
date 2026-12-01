@@ -171,7 +171,7 @@
       now = -1;
       state = 0;
       window.workspaceResults.reset();
-      button.disabled = true;
+      if (!window.workspaceViewer.reloading()) button.disabled = true;
     });
 
     bind('find', () => { if (!button.disabled) open(); });

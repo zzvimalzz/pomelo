@@ -6,10 +6,10 @@
 
   const palette = (names, defaults) => ({ defaults: names.slice(0, defaults), all: names });
   const HIGHLIGHT = palette([
-    ['Yellow', '#ffd84d'], ['Green', '#7ee08a'], ['Pink', '#ff9fc0'], ['Blue', '#7cc4ff'], ['Orange', '#ffb366'], ['Purple', '#c9a6ff'],
-    ['Red', '#ff8a8a'], ['Teal', '#7fe3d4'], ['Lime', '#d4ee6a'], ['Lavender', '#b8b8ff'], ['Peach', '#ffcba4'], ['Mint', '#a8f0c6'],
-    ['Sky', '#a5d8ff'], ['Rose', '#ffc2d9'], ['Gold', '#ffe066'], ['Coral', '#ff9f80'], ['Aqua', '#66e0ff'], ['Lilac', '#e0b3ff'],
-    ['Grey', '#d0d0d4'], ['Brown', '#d9b38c'], ['Olive', '#c5d86d'], ['Magenta', '#ff7ad9'], ['Indigo', '#8fa0ff'], ['Sand', '#f0e0a0'],
+    ['Yellow', '#ffee00'], ['Green', '#39ff14'], ['Red', '#ff1744'], ['Pink', '#ff4fd8'], ['Blue', '#1f8bff'], ['Orange', '#ff8a00'],
+    ['Purple', '#b44dff'], ['Cyan', '#00f0ff'], ['Lime', '#c6ff00'], ['Magenta', '#ff00aa'], ['Teal', '#00ffb7'], ['Gold', '#ffc400'],
+    ['Coral', '#ff5a3c'], ['Sky', '#4dc3ff'], ['Mint', '#5dffa0'], ['Violet', '#7c4dff'], ['Rose', '#ff6ea8'], ['Indigo', '#536dfe'],
+    ['Aqua', '#18ffff'], ['Lemon', '#f4ff30'], ['Tangerine', '#ff6d00'], ['Crimson', '#ff003c'], ['Lilac', '#d77dff'], ['Grey', '#c7c7cf'],
   ], 3);
   const INK = palette([
     ['Black', '#1c1c1e'], ['Red', '#e84d6f'], ['Blue', '#2b6cd4'], ['White', '#ffffff'], ['Dark grey', '#4a4a50'], ['Grey', '#8e8e93'],

@@ -208,7 +208,8 @@
 .ccard .cedit { display: block; width: 100%; box-sizing: border-box; min-height: 64px; max-height: 180px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--field-line); background: var(--field); color: var(--txt); font: inherit; resize: vertical; }
 .ccard .cedit:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 .ccard .cbtns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
-.ccard .cdel, .ccard .cok { padding: 4px 10px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.ccard .cdel, .ccard .cok { display: grid; place-items: center; width: 30px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
+.ccard .cbtns .i { width: 16px; height: 16px; }
 .ccard .cdel:hover { background: var(--hover); color: var(--txt); }
 .ccard .cok { background: var(--accent-soft); color: var(--accent-ink); }
 .ccard .cok:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
@@ -386,7 +387,7 @@ body[data-tool="eraser"] :is(.page, .textLayer, .annotationEditorLayer, .inkEdit
 .ecur .i { width: 30px; height: 30px; fill: rgba(255, 255, 255, .85); stroke: currentColor; stroke-width: 1.8; }
 body[data-tool="eraser"] :is(.inkEditor, .freeTextEditor, .highlightEditor):hover { outline: 2px solid #e5484d; outline-offset: 1px; }
 body[data-tool="eraser"] :is(.inkEditor, .freeTextEditor, .highlightEditor) :is(.resizers, .editToolbar) { display: none !important; }
-.sw.more { background: conic-gradient(#ff5d5d, #ffd84d, #7ee08a, #4dd4ff, #8a7dff, #ff7ad9, #ff5d5d); }
+.sw.more { background: conic-gradient(#ff1744, #ffee00, #39ff14, #00f0ff, #1f8bff, #ff4fd8, #ff1744); }
 .optbar .swatches { position: relative; }
 .well .optbar .palette { left: 50%; translate: -50% 0; display: grid; grid-template-columns: repeat(6, 26px); gap: 8px; min-width: 0; padding: 12px; }
 .editpill { position: absolute; z-index: 5; top: 12px; left: 12px; display: flex; gap: 2px; padding: 4px; border-radius: 13px; background: var(--dock); border: 1px solid var(--bar-line); box-shadow: inset 0 1px 0 var(--bar-hi), 0 1px 2px rgba(0, 0, 0, .08), 0 12px 32px rgba(0, 0, 0, .16); }

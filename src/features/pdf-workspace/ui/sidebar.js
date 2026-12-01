@@ -74,6 +74,7 @@
     }
 
     function build() {
+      const before = window.workspaceViewer.reloading() ? [...list.querySelectorAll('.sheet')] : [];
       const grid = el('div', 'thumbs');
       for (let n = 1; n <= viewer.pagesCount; n++) {
         const b = el('button', 'thumb');
@@ -82,6 +83,7 @@
         b.dataset.n = String(n);
         b.setAttribute('aria-label', `Page ${n}`);
         const item = { button: b, sheet: el('span', 'sheet') };
+        if (before[n - 1]) item.sheet.append(...before[n - 1].childNodes);
         const view = viewer.getPageView(n - 1).viewport;
         b.style.setProperty('--r', String(view.height / view.width));
         b.append(item.sheet, String(n));
@@ -204,6 +206,7 @@
       visible.clear();
       current = null;
       outlined = false;
+      if (window.workspaceViewer.reloading()) return;
       list.replaceChildren();
       outlineList.replaceChildren();
       button.disabled = true;
