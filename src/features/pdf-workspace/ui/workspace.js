@@ -45,7 +45,7 @@
 
   // The pages are read again from the revision the main process now has, in the place the tab was left.
   function reopen(tab) {
-    if (tab === active && tab.shown) { tab.left = viewer.where(); viewer.clear(); }
+    if (tab === active && tab.shown) { tab.left = viewer.where(); viewer.freeze(); viewer.clear(); }
     tab.shown = false;
     release(tab.pdf);
     tab.pdf = null;
@@ -98,6 +98,7 @@
       active.shown = false;
     }
     window.workspaceOrganise.leave();
+    viewer.thaw();
     active = tab;
     showName(tab);
     savedNote.classList.remove('on');

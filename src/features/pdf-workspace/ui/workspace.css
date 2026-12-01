@@ -179,6 +179,9 @@
 /* On a dark page the text is light, so the layer darkens instead and its blue is a light one. */
 .pdfViewer.dim .annotationLayer:not(:has(:is(.textWidgetAnnotation, .buttonWidgetAnnotation, .choiceWidgetAnnotation))) { --link: #8ab4f8; mix-blend-mode: darken; }
 
+.held { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.heldpage { position: absolute; }
+.heldpage canvas { position: absolute; }
 .cmarks { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
 .cmark { position: absolute; left: calc(100% + 10px); width: 26px; height: 24px; padding: 0; display: grid; place-items: center; border-radius: 8px; cursor: pointer; pointer-events: auto;
   background: var(--bar); border: 1px solid var(--bar-line); color: var(--muted); box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 4px 12px rgba(0, 0, 0, .08);
@@ -204,9 +207,12 @@
 .ccard p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ccard .cedit { display: block; width: 100%; box-sizing: border-box; min-height: 64px; max-height: 180px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--field-line); background: var(--field); color: var(--txt); font: inherit; resize: vertical; }
 .ccard .cedit:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
-.ccard .cdel { display: block; margin: 8px 0 0 auto; padding: 4px 8px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.ccard .cbtns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.ccard .cdel, .ccard .cok { padding: 4px 10px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
 .ccard .cdel:hover { background: var(--hover); color: var(--txt); }
-.ccard .cdel:focus-visible, .cpick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ccard .cok { background: var(--accent-soft); color: var(--accent-ink); }
+.ccard .cok:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.ccard .cdel:focus-visible, .ccard .cok:focus-visible, .cpick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cpick { position: absolute; translate: -100% -100%; display: flex; align-items: center; gap: 5px; padding: 4px 9px 4px 7px; border-radius: 8px; pointer-events: auto; cursor: pointer; background: var(--bar); border: 1px solid var(--bar-line); color: var(--txt);
   font: 600 12px var(--font); box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 4px 12px rgba(0, 0, 0, .12); animation: pop .22s var(--spring); }
 .cpick .i { width: 13px; height: 13px; }

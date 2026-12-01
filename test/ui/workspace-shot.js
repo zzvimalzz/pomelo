@@ -547,7 +547,7 @@ app.whenReady().then(async () => {
     check(`${theme}: the marker of the commented highlight is level with it`, Math.abs((said.top + said.bottom) / 2 - centreOf(v, 510)) < 1.5, `${(said.top + said.bottom) / 2} vs ${centreOf(v, 510)}`);
     check(`${theme}: the note and the invisible highlight are almost at the same height, yet their markers do not overlap, the higher one level with its item`,
       Math.abs(note.top - quiet.top) >= 27 && Math.abs((quiet.top + quiet.bottom) / 2 - centreOf(v, 713)) < 1.5, JSON.stringify([note.top, quiet.top, centreOf(v, 713)]));
-    const cardState = () => js(win, `({ cards: [...document.querySelectorAll('.ccard')].map((c) => (c.querySelector('small')?.textContent ?? '') + c.querySelector('textarea').value), on: document.querySelectorAll('.cmark.on').length,
+    const cardState = () => js(win, `({ cards: [...document.querySelectorAll('.ccard')].map((c) => (c.querySelector('small')?.textContent ?? '') + (c.querySelector('textarea')?.value ?? c.querySelector('p').textContent)), on: document.querySelectorAll('.cmark.on').length,
       lit: [...document.querySelectorAll('.clight')].filter((n) => getComputedStyle(n).opacity === '1').length })`);
     await js(win, `document.querySelectorAll('.page[data-page-number="1"] .cmark')[2].click()`);
     await sleep(400);

@@ -34,8 +34,9 @@
     const date = /^D:(\d{4})(\d\d)?(\d\d)?/.exec(a.modificationDate || '');
     const when = date ? new Date(Number(date[1]), Number(date[2] || 1) - 1, Number(date[3] || 1)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
     const rect = boxes[0];
+    const text = a.contentsObj?.str.trim() ?? '';
     return {
-      xref: Number.parseInt(a.id, 10), subtype: a.subtype, text: a.contentsObj?.str.trim() ?? '', boxes, kind: a.subtype === 'Text' ? 'spot' : MARKUP.has(a.subtype) ? 'text' : 'box',
+      id: a.id, xref: Number.parseInt(a.id, 10), subtype: a.subtype, text, own: OWN_EDITOR.has(a.subtype) && !(a.subtype === 'Highlight' && text), boxes, kind: a.subtype === 'Text' ? 'spot' : MARKUP.has(a.subtype) ? 'text' : 'box',
       byline: [a.titleObj?.str, when].filter(Boolean).join(' · '), colour: a.color ? `rgb(${Array.from(a.color).join(',')})` : '',
       centre: (rect[1] + rect[3]) / 2,
     };
@@ -47,6 +48,8 @@
     let picked = null;
     let pressed = null;
     let saving = false;
+    let closing = null;
+    const erased = new Map();
 
     const onLeft = (n) => (viewer.spreadMode === 1 ? n % 2 === 1 : viewer.spreadMode === 2 ? n % 2 === 0 : false);
     const send = (ops) => {
@@ -63,6 +66,9 @@
       return note.lights;
     }
 
+    // Beside the page the card is level with its marker. Over the page it goes under what the comment is about, so it does not cover it.
+    const cardTop = (note, card) => (card.classList.contains('in') ? `calc(${Math.max(...note.boxes.map((b) => b[3])) * 100}% + 8px)` : note.mark.style.top);
+
     function layout(pageNumber, page) {
       const area = container.getBoundingClientRect();
       const rect = page.div.getBoundingClientRect();
@@ -74,7 +80,7 @@
         note.mark.style.top = `${(last / rect.height) * 100}%`;
         note.mark.classList.toggle('left', left);
         note.mark.classList.toggle('inside', room < ROOM);
-        if (open?.note === note) open.card.style.top = note.mark.style.top;
+        if (open?.note === note) open.card.style.top = cardTop(note, open.card);
       }
     }
 
@@ -94,7 +100,7 @@
         note.mark.setAttribute('aria-label', 'Comment');
         note.mark.innerHTML = `${icon('comment')}<i></i>`;
         if (note.colour) note.mark.lastChild.style.background = note.colour;
-        note.mark.onclick = () => { if (open?.note === note) settle(); else if (!settle()) show(n, note, note.text); };
+        note.mark.onclick = () => { if (open?.note === note) settle(); else if (!settle()) show(n, note, note.text, false); };
       }
       page.layer.append(...lights(note), note.mark);
       if (!page.notes.includes(note)) page.notes.push(note);
@@ -109,7 +115,9 @@
       if (page && note.draft) page.notes = page.notes.filter((x) => x !== note);
     }
 
-    function show(n, note, typed) {
+    // A new comment, and one being changed, show a field with Delete and Done. A comment that was in the file shows its words, with Delete
+    // and Edit.
+    function show(n, note, typed, editing) {
       unpick();
       const { div } = pages.get(n);
       const rect = div.getBoundingClientRect();
@@ -119,33 +127,58 @@
       const card = el('div', `ccard ${room > CARD_ROOM ? 'out' : 'in'}${left ? ' left' : ''}${note.mark.classList.contains('inside') ? ' inside' : ''}`);
       const byline = note.draft ? `You · ${today()}` : note.byline;
       if (byline) card.append(el('small', '', byline));
-      const field = el('textarea', 'cedit');
-      field.rows = 3;
-      field.maxLength = 5000;
-      field.value = typed;
-      field.setAttribute('aria-label', 'Comment');
-      const remove = el('button', 'cdel', 'Delete');
-      remove.type = 'button';
-      remove.onclick = () => settle(true);
-      card.append(field, remove);
-      card.style.top = note.mark.style.top;
+      let field = null;
+      if (editing) {
+        field = el('textarea', 'cedit');
+        field.rows = 3;
+        field.maxLength = 5000;
+        field.value = typed;
+        field.setAttribute('aria-label', 'Comment');
+        // pdf.js's own key handling, which in Select mode makes an empty stamp of a space, never sees what is typed here.
+        field.onkeydown = (e) => {
+          if (e.key === 'Escape' || (e.key === 'Enter' && e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); settle(); } else if (!e.ctrlKey && !e.metaKey && !e.altKey) e.stopPropagation();
+        };
+        card.append(field);
+      } else {
+        card.append(el('p', '', typed));
+      }
+      const button = (cls, text, run) => {
+        const b = el('button', cls, text);
+        b.type = 'button';
+        b.onclick = run;
+        return b;
+      };
+      const row = el('div', 'cbtns');
+      row.append(button('cdel', 'Delete', () => settle(true)), editing ? button('cok', 'Done', () => settle()) : button('cok', 'Edit', () => change(n, note)));
+      card.append(row);
       note.mark.after(card);
       note.mark.classList.add('on');
       lights(note).forEach((m) => m.classList.add('on'));
       open = { note, n, card, field };
-      field.focus();
+      card.style.top = cardTop(note, card);
+      field?.focus();
+    }
+
+    function closeCard() {
+      const { note, card } = open;
+      card.remove();
+      note.mark.classList.remove('on');
+      lights(note).forEach((m) => m.classList.remove('on'));
+      open = null;
+    }
+
+    function change(n, note) {
+      closeCard();
+      show(n, note, note.text, true);
     }
 
     // Closes the open card and gives back what it asks to write, which is nothing for a new comment that was left empty or an old one
     // that was not changed. A transparent mark that carries only a comment goes with its comment; the engine decides that.
     function take(removed = false) {
       if (!open) return [];
-      const { note, n, card, field } = open;
-      const text = removed ? '' : field.value.trim();
-      card.remove();
-      note.mark.classList.remove('on');
-      lights(note).forEach((m) => m.classList.remove('on'));
-      open = null;
+      const { note, n, field } = open;
+      const text = removed ? '' : field ? field.value.trim() : note.text;
+      closeCard();
       let ops = [];
       if (note.draft === 'text' && text) {
         ops = [{ op: 'annot.add', type: 'highlight', page: n, color: note.rgb, opacity: 0, quads: note.quads, contents: text }];
@@ -169,7 +202,7 @@
     function compose(n, note) {
       if (settle()) return;
       attach(n, note);
-      show(n, note, note.text);
+      show(n, note, note.text, true);
     }
 
     function pageAt(x, y) {
@@ -217,6 +250,21 @@
       picked = { n, note, chip };
     }
 
+    // The eraser takes the marks the editor does not hold: they are hidden as the pointer passes over them and deleted together when it is let go.
+    function erase(x, y) {
+      const target = hit(x, y, (note) => !note.own && !erased.has(note.id));
+      if (!target || settle()) return;
+      erased.set(target.note.id, target.n);
+      for (const part of document.querySelectorAll(`[data-annotation-id="${target.note.id}"]`)) part.style.visibility = 'hidden';
+      detach(target.n, target.note);
+    }
+
+    function erasures() {
+      const ops = [...erased].map(([id, n]) => ({ op: 'annot.delete', page: n, xref: Number.parseInt(id, 10) }));
+      erased.clear();
+      return ops;
+    }
+
     function removePicked() {
       if (!picked?.chip.offsetParent) return false;
       const { n, note } = picked;
@@ -261,6 +309,7 @@
 
     function begin(e, rgb) {
       if (saving || e.target.closest?.('.cmark, .ccard')) return;
+      if (closing && Math.abs(e.clientX - closing[0]) < CLICK && Math.abs(e.clientY - closing[1]) < CLICK) return;
       const marked = selection();
       if (marked) {
         getSelection().removeAllRanges();
@@ -282,7 +331,7 @@
 
     async function build({ source, pageNumber }) {
       const annotations = await source.pdfPage.getAnnotations();
-      const kept = open?.n === pageNumber ? { note: open.note, typed: open.field.value } : null;
+      const kept = open?.n === pageNumber ? { note: open.note, typed: open.field ? open.field.value : open.note.text, editing: !!open.field } : null;
       pages.get(pageNumber)?.layer.remove();
       if (open && !open.card.isConnected) open = null;
       const layer = el('div', 'cmarks');
@@ -295,7 +344,7 @@
       if (again) {
         if (kept.note.draft) again.mark = again.lights = null;
         attach(pageNumber, again);
-        show(pageNumber, again, kept.typed);
+        show(pageNumber, again, kept.typed, kept.editing);
       }
     }
 
@@ -306,13 +355,14 @@
     new ResizeObserver(layoutAll).observe(container);
     container.addEventListener('pointerdown', (e) => {
       pressed = [e.clientX, e.clientY];
-      if (!e.target.closest('.cmark, .ccard, .cpick')) { settle(); unpick(); }
+      if (!e.target.closest('.cmark, .ccard, .cpick')) { closing = open ? [e.clientX, e.clientY] : null; settle(); unpick(); }
     });
+    window.addEventListener('pointerup', () => { closing = null; });
     container.addEventListener('pointerup', (e) => {
       const click = pressed && Math.abs(e.clientX - pressed[0]) < CLICK && Math.abs(e.clientY - pressed[1]) < CLICK;
       pressed = null;
       if (!click || e.button !== 0 || window.workspaceAnnotate.tool() !== 'select' || e.target.closest(`.cmark, .ccard, .cpick, ${EDITORS}`)) return;
-      const target = hit(e.clientX, e.clientY, (note) => !OWN_EDITOR.has(note.subtype));
+      const target = hit(e.clientX, e.clientY, (note) => !note.own);
       if (target) pick(target);
     });
     document.addEventListener('keydown', (e) => {
@@ -323,6 +373,8 @@
     window.workspaceComments.begin = begin;
     window.workspaceComments.selection = selection;
     window.workspaceComments.unpick = unpick;
+    window.workspaceComments.erase = erase;
+    window.workspaceComments.erasures = erasures;
   }
 
   window.workspaceComments = { watch };

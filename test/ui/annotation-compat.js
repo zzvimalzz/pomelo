@@ -574,12 +574,20 @@ async function comments() {
 
   await js(win, `document.querySelector('.page .cmark').click()`);
   await sleep(400);
-  const opened = await js(win, `({ value: document.querySelector('.ccard textarea')?.value, lit: [...document.querySelectorAll('.clight')].filter((n) => getComputedStyle(n).opacity === '1').length })`);
-  check('a marker opens its comment in a field and lights what it is about', opened.value === 'Check this figure' && opened.lit === 1, JSON.stringify(opened));
-  await js(win, `const f = document.querySelector('.ccard textarea'); f.focus(); f.select()`);
+  const opened = await js(win, `({ text: document.querySelector('.ccard p')?.textContent, fields: document.querySelectorAll('.ccard textarea').length, buttons: [...document.querySelectorAll('.ccard button')].map((x) => x.textContent).join(), lit: [...document.querySelectorAll('.clight')].filter((n) => getComputedStyle(n).opacity === '1').length })`);
+  check('a marker opens its comment to read, with Delete and Edit, and lights what it is about', opened.text === 'Check this figure' && opened.fields === 0 && opened.buttons === 'Delete,Edit' && opened.lit === 1, JSON.stringify(opened));
+  await js(win, `[...document.querySelectorAll('.ccard button')].find((x) => x.textContent === 'Edit').click()`);
+  await sleep(300);
+  const editing = await js(win, `({ value: document.querySelector('.ccard textarea')?.value, buttons: [...document.querySelectorAll('.ccard button')].map((x) => x.textContent).join(), focus: document.activeElement === document.querySelector('.ccard textarea') })`);
+  check('Edit turns it into a field holding the words, with Delete and Done', editing.value === 'Check this figure' && editing.buttons === 'Delete,Done' && editing.focus, JSON.stringify(editing));
+  await js(win, `document.querySelector('.ccard textarea').select()`);
   await type(win, 'Changed words');
-  await press(win, 'Escape');
+  await js(win, `[...document.querySelectorAll('.ccard button')].find((x) => x.textContent === 'Done').click()`);
   await reread(win, calm + 1);
+  check('Done writes the words and closes the card', (await js(win, `document.querySelectorAll('.ccard').length`)) === 0);
+  await tool(win, 'Select');
+  await sleep(400);
+  check('with Select a comment on text draws no solid highlight over the words', (await js(win, `document.querySelectorAll('.highlightEditor').length`)) === 0);
   await saveOver(win, file);
   const saved = see(file);
   const said = saved.annots.find((a) => a.type === 'Highlight');
@@ -639,6 +647,24 @@ t = p.add_text_annot((450, 200), "Their note"); t.update()`);
   const box = see(again).annots.find((a) => a.type === 'Square');
   check('the words become the annotation\'s own contents', box && box.content === 'Why a box', JSON.stringify(box));
   await closeAndWait(second);
+
+  const lines = await makeDoc('Others three.pdf');
+  addMarks(lines, `r = p.search_for("Alpha beta gamma delta")[0]
+u = p.add_underline_annot(quads=[r.quad]); u.set_colors(stroke=(1, 0, 0)); u.update()
+r2 = p.search_for("Second line")[0]
+k = p.add_strikeout_annot(quads=[r2.quad]); k.set_colors(stroke=(0, 0, 1)); k.update()`);
+  const third = await open(fresh(true), lines);
+  calls.length = 0;
+  await tool(third, 'Eraser');
+  const rubbed = await where(third, 'Alpha', true);
+  await click(third, rubbed.line[0] + 25, (rubbed.line[1] + rubbed.line[3]) / 2);
+  await reread(third, 0);
+  const struck = await where(third, 'Second', true);
+  await click(third, struck.line[0] + 25, (struck.line[1] + struck.line[3]) / 2);
+  await reread(third, 1);
+  await saveOver(third, lines);
+  check('the Eraser takes an underline and a strike through, made by another program, out of the file', see(lines).annots.length === 0, JSON.stringify(see(lines).annots.map((x) => x.type)));
+  await closeAndWait(third);
 }
 
 // What 6.5.438 can edit when it comes from a file: a highlight, an ink stroke, a text box and a stamp.

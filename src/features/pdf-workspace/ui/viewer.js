@@ -99,6 +99,12 @@
     const linkService = new viewerLib.PDFLinkService({ eventBus });
     const findController = new viewerLib.PDFFindController({ linkService, eventBus });
     const colours = saved.pageColours ?? 'original';
+    // A highlight with a comment is the comment's own: the comments layer shows, edits and deletes it. A fully transparent one that carries
+    // only the words would be drawn solid by the editor, whose colour has no opacity of 0.
+    const editable = lib.AnnotationLayer.prototype.getEditableAnnotations;
+    lib.AnnotationLayer.prototype.getEditableAnnotations = function () {
+      return [...editable.call(this)].filter((a) => !(a.data.annotationType === lib.AnnotationType.HIGHLIGHT && a.data.contentsObj?.str.trim()));
+    };
     const viewer = new viewerLib.PDFViewer({ container, viewer: viewerEl, eventBus, linkService, findController, annotationEditorMode: lib.AnnotationEditorType.NONE, annotationEditorHighlightColors: window.workspaceAnnotate.colours, removePageBorders: true, pageColors: window.workspaceColours.pageColors(colours) });
     window.workspaceColours.watch(viewer, viewerEl, colours, eventBus, lib.OPS);
     linkService.setViewer(viewer);
@@ -129,6 +135,12 @@
       viewer.currentScaleValue = String(restore.zoom ?? saved.zoom ?? 'page-fit');
       container.scrollTop = restore.top ?? 0;
       restoring = false;
+    });
+    eventBus.on('pagerendered', () => {
+      if (!held) return;
+      const area = container.getBoundingClientRect();
+      const seen = [...container.querySelectorAll('.page')].filter((p) => { const r = p.getBoundingClientRect(); return r.bottom > area.top && r.top < area.bottom; });
+      if (seen.length && seen.every((p) => p.dataset.loaded === 'true')) { clearTimeout(thawing); thawing = setTimeout(thaw, 150); }
     });
     eventBus.on('scalechanging', ({ scale, presetValue }) => { if (!restoring) remember({ zoom: PRESETS.includes(presetValue) ? presetValue : Math.round(scale * 1000) / 1000 }); });
     eventBus.on('spreadmodechanged', ({ mode }) => { if (!restoring) remember({ layout: Object.keys(LAYOUTS)[mode] }); });
@@ -164,6 +176,50 @@
     session.linkService.setDocument(null, null);
   }
 
-  const api = { loadOptions, start, openDocument, show, clear, where, remember, restScrollbar, viewer: null };
+  let held = null;
+  let thawing = 0;
+
+  function thaw() {
+    clearTimeout(thawing);
+    held?.remove();
+    held = null;
+  }
+
+  // A new version of the document starts with blank pages. A picture of the pages in view, with their markers, stands in until the new ones
+  // are drawn, so a change to the file does not flash.
+  function freeze() {
+    thaw();
+    const { container } = session;
+    if (getComputedStyle(container).visibility === 'hidden') return;
+    const well = container.parentElement;
+    const area = well.getBoundingClientRect();
+    const made = window.pomeloUi.el('div', 'held');
+    for (const page of container.querySelectorAll('.page')) {
+      const r = page.getBoundingClientRect();
+      if (r.bottom <= area.top || r.top >= area.bottom || r.right <= area.left || r.left >= area.right) continue;
+      const style = getComputedStyle(page);
+      const copy = window.pomeloUi.el('div', 'heldpage');
+      Object.assign(copy.style, { left: `${r.left - area.left}px`, top: `${r.top - area.top}px`, width: `${r.width}px`, height: `${r.height}px`, background: style.backgroundColor, boxShadow: style.boxShadow });
+      for (const canvas of page.querySelectorAll('canvas')) {
+        const c = r.width && canvas.width ? window.pomeloUi.el('canvas') : null;
+        if (!c) continue;
+        const at = canvas.getBoundingClientRect();
+        c.width = canvas.width;
+        c.height = canvas.height;
+        Object.assign(c.style, { left: `${at.left - r.left}px`, top: `${at.top - r.top}px`, width: `${at.width}px`, height: `${at.height}px` });
+        c.getContext('2d').drawImage(canvas, 0, 0);
+        copy.append(c);
+      }
+      const marks = page.querySelector('.cmarks');
+      if (marks) copy.append(marks.cloneNode(true));
+      made.append(copy);
+    }
+    if (!made.children.length) return;
+    held = made;
+    well.append(held);
+    thawing = setTimeout(thaw, 3000);
+  }
+
+  const api = { loadOptions, start, openDocument, show, clear, freeze, thaw, where, remember, restScrollbar, viewer: null };
   window.workspaceViewer = api;
 })();

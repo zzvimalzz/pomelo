@@ -285,7 +285,12 @@
       selecting = left && !drawing && !!e.target.closest?.('.textLayer span:not([role="img"])');
       if (selecting) document.body.dataset.selecting = '';
     }, true);
-    window.addEventListener('pointerup', () => { drawing = selecting = erasing = false; delete document.body.dataset.selecting; });
+    window.addEventListener('pointerup', () => {
+      const erased = erasing ? window.workspaceComments.erasures() : [];
+      drawing = selecting = erasing = false;
+      delete document.body.dataset.selecting;
+      if (erased.length) commit(erased);
+    });
     container.addEventListener('pointerup', (e) => {
       if (e.button !== 0 || e.target.closest?.('.cmark, .ccard')) return;
       if (tool === 'comment') window.workspaceComments.begin(e, rgb(options.note));
@@ -298,6 +303,7 @@
       erasing = true;
       const box = e.target.closest?.(EDITORS);
       if (box) erase(box);
+      else window.workspaceComments.erase(e.clientX, e.clientY);
     }, true);
     container.addEventListener('pointerleave', () => { rubber.hidden = true; });
     container.addEventListener('pointermove', (e) => {
@@ -305,6 +311,7 @@
       if (!rubber.hidden) rubber.style.transform = `translate(${e.clientX - 5}px, ${e.clientY - 25}px)`;
       const box = erasing && document.elementFromPoint(e.clientX, e.clientY)?.closest(EDITORS);
       if (box) erase(box);
+      else if (erasing) window.workspaceComments.erase(e.clientX, e.clientY);
     }, true);
     document.addEventListener('pointerdown', (e) => {
       if (ui.panelUp() && !e.target.closest('.palette, .sw.more')) { ui.closePanel(); draw(); }
