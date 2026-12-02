@@ -133,6 +133,16 @@ app.whenReady().then(async () => {
   send('md', '500', '500'); send('mm', '530', '530'); await sleep(100); send('kd', 'ctrl'); await sleep(500);
   check('stays silent', events.length === 0); send('mu');
 
+  console.log('the wheel page crashes, and the next drag still shows a wheel');
+  events.length = 0;
+  selection = { files: [file], explorer: true };
+  overlay.win.webContents.forcefullyCrashRenderer();
+  await sleep(1000);
+  check('the window knows its page is gone', overlay.gone === true);
+  send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'ctrl'); await sleep(2000);
+  check('the page is loaded again and the wheel opens', overlay.gone === false && overlay.win.isVisible() && (await showing()).startsWith('convert '), await showing());
+  send('mu'); await sleep(900);
+
   console.log(failed() ? `\n${failed()} failed` : '\nall passed');
   finish();
 }).catch((e) => { console.error(e); finish(2); });

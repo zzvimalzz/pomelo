@@ -124,7 +124,7 @@ app.whenReady().then(async () => {
   jobs.on('change', (view) => toast.update(view));
 
   trigger = new Trigger(helper);
-  trigger.on('open', (files, { wheel: kind }) => flow.onOpen(files, false, kind));
+  trigger.on('open', (files, { wheel: kind }) => flow.onOpen(files, false, kind).catch((e) => log('wheel failed to open:', e.message)));
   trigger.on('switch', flow.onSwitch);
   trigger.on('unsupported', () => jobs.addInfo({ title: 'Nothing to convert here', detail: 'Drag a file or folder from Explorer or the desktop.' }));
   trigger.on('release', () => wheel.releaseSoon());

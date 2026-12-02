@@ -8,7 +8,7 @@ const { ipcMain } = require('electron');
 // isWheel(sender): the page that is allowed to send these. onCard(rect): where the card is in the page ({ x, y, width, height }), or null when there is none.
 function registerWheelIpc({ onLog, onReady, onDrop, onPick, onCancel, onUnlock, onCard, isWheel }) {
   ipcMain.on('overlay:log', (_e, msg) => onLog(msg));
-  ipcMain.once('overlay:ready', onReady);
+  ipcMain.on('overlay:ready', onReady);
   ipcMain.on('wheel:drop', (_e, { targetId, paths }) => onDrop(paths, targetId));
   ipcMain.on('wheel:pick', (_e, targetId) => onPick(String(targetId)));
   ipcMain.on('wheel:cancel', onCancel);
