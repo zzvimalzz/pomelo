@@ -19,7 +19,7 @@ const isText = (v) => typeof v === 'string' && v.length <= 1000 && !v.includes('
 const MAX_QUADS = 5000;
 const MAX_STROKES = 5000;
 const MAX_COORDINATES = 500000;
-const MARKUP_TYPES = ['highlight', 'ink', 'freetext'];
+const MARKUP_TYPES = ['highlight', 'underline', 'strikeout', 'ink', 'freetext', 'note'];
 const MARKUP_FONTS = ['Helvetica', 'Times', 'Courier'];
 const optional = (valid) => (v) => v === undefined || valid(v);
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -28,25 +28,43 @@ const isColour = (v) => Array.isArray(v) && v.length === 3 && v.every((c) => Num
 const isQuads = (v) => Array.isArray(v) && v.length > 0 && v.length <= MAX_QUADS && v.every((q) => Array.isArray(q) && q.length === 8 && q.every(isNumber));
 const isStrokes = (v) => Array.isArray(v) && v.length > 0 && v.length <= MAX_STROKES && v.every((s) => isPoints(s, 2)) && v.reduce((sum, s) => sum + s.length, 0) <= MAX_COORDINATES;
 const isMarkupText = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= 5000 && !v.includes('\0');
+const isComment = (v) => typeof v === 'string' && v.length <= 5000 && !v.includes('\0');
+const isPage = (v) => Number.isInteger(v) && v >= 1 && v <= MAX_PAGE;
+const isObject = (v) => Number.isInteger(v) && v >= 1 && v <= 2 ** 31;
 
-const MARKUP_FIELDS = { highlight: ['quads'], ink: ['paths', 'thickness'], freetext: ['rect', 'text', 'size', 'font'] };
-const markupFits = (op) => {
-  const wanted = MARKUP_FIELDS[op.type];
-  const found = [...new Set(Object.values(MARKUP_FIELDS).flat())].filter((key) => op[key] !== undefined);
-  return !!wanted && wanted.every((key) => found.includes(key)) && found.every((key) => wanted.includes(key));
+const MARKUP_FIELDS = {
+  highlight: { need: ['quads'], may: ['contents'] }, underline: { need: ['quads'], may: [] }, strikeout: { need: ['quads'], may: [] },
+  ink: { need: ['paths', 'thickness'], may: [] }, freetext: { need: ['rect', 'text', 'size', 'font'], may: [] }, note: { need: ['at', 'contents'], may: [] },
 };
+const SHAPE_KEYS = ['quads', 'paths', 'thickness', 'rect', 'text', 'size', 'font', 'contents', 'at'];
+const markupFits = (op) => {
+  const { need, may } = MARKUP_FIELDS[op.type] ?? {};
+  const found = SHAPE_KEYS.filter((key) => op[key] !== undefined);
+  return !!need && need.every((key) => found.includes(key)) && found.every((key) => need.includes(key) || may.includes(key));
+};
+const changesSomething = (op) => ['color', 'opacity', 'rect', 'paths', 'contents'].some((key) => op[key] !== undefined) && (op.rect === undefined || op.paths === undefined);
 
 const OPS = {
   'annot.add': {
     kind: 'annotate',
     fits: markupFits,
     keys: {
-      type: (v) => MARKUP_TYPES.includes(v), page: (v) => Number.isInteger(v) && v >= 1 && v <= MAX_PAGE, color: isColour,
+      type: (v) => MARKUP_TYPES.includes(v), page: isPage, color: isColour,
       opacity: optional((v) => isNumber(v) && v >= 0 && v <= 1), thickness: optional((v) => isNumber(v) && v > 0 && v <= 100),
       quads: optional(isQuads), paths: optional(isStrokes), rect: optional((v) => isPoints(v, 4) && v.length === 4),
       text: optional(isMarkupText), size: optional((v) => isNumber(v) && v >= 4 && v <= 200), font: optional((v) => MARKUP_FONTS.includes(v)),
+      contents: optional(isMarkupText), at: optional((v) => isPoints(v, 2) && v.length === 2),
     },
   },
+  'annot.update': {
+    kind: 'annotate',
+    fits: changesSomething,
+    keys: {
+      page: isPage, xref: isObject, color: optional(isColour), opacity: optional((v) => isNumber(v) && v >= 0 && v <= 1),
+      rect: optional((v) => isPoints(v, 4) && v.length === 4), paths: optional(isStrokes), contents: optional(isComment),
+    },
+  },
+  'annot.delete': { kind: 'annotate', keys: { page: isPage, xref: isObject } },
   'meta.set': { kind: 'direct', keys: { title: isText, author: isText, subject: isText, keywords: isText } },
   'pages.rotate': { kind: 'direct', keys: { pages: isPages, by: (v) => v === 90 || v === 180 || v === 270 } },
   'pages.delete': { kind: 'rewrite', keys: { pages: isPages } },

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Select, Highlight, Draw and Text tools: buttons in the dock, an option bar for the tool in use, and the pdf.js annotation editor that
-// does the drawing. What the editor holds is not written to the file as it is made. Before Save, before the Pages grid and before a copy is made it is
-// flushed: with the PDF engine each entry becomes an operation (annot.add) and the engine writes the next version; without it pdf.js saves
-// the file itself, for files up to the save limit. A classic script that adds window.workspaceAnnotate.
+// The Select, Highlight, Draw, Text and Comment tools: buttons in the dock, an option bar for the tool in use, and the pdf.js annotation
+// editor that does the drawing. What the editor holds is not written to the file as it is made. Before Save, before the Pages grid and before a
+// copy is made it is flushed: with the PDF engine each entry becomes an operation (annot.add, annot.update, annot.delete) and the engine writes
+// the next version; without it pdf.js saves the file itself, for files up to the save limit. Underline, Strike through and comments have no
+// editor, so each is written at once, together with whatever the editor holds. A classic script that adds window.workspaceAnnotate.
 (() => {
   const { el, icon } = window.pomeloUi;
   const { label, bind } = window.workspaceKeys;
@@ -14,10 +15,11 @@
   const SIZES = { min: 6, max: 72 };
   const FONTS = ['Helvetica', 'Times', 'Courier'];
   const TOO_LARGE = 'Saving changes to a file this large needs the PDF engine.';
-  const TOOLS = [['select', 'Select', 'cursor'], ['highlight', 'Highlight', 'highlight'], ['draw', 'Draw', 'pen'], ['text', 'Text', 'type'], ['eraser', 'Eraser', 'eraser']];
+  const TOOLS = [['select', 'Select', 'cursor'], ['highlight', 'Highlight', 'highlight'], ['draw', 'Draw', 'pen'], ['text', 'Text', 'type'], ['comment', 'Comment', 'comment'], ['eraser', 'Eraser', 'eraser']];
   const EDITORS = '.inkEditor, .freeTextEditor, .highlightEditor';
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
-  const options = { highlight: ui.HIGHLIGHT.defaults[0][1], kind: 'pen', ink: ui.INK.defaults[0][1], width: 2, size: 12, font: FONTS[0] };
+  const options = { mark: 'highlight', highlight: ui.HIGHLIGHT.defaults[0][1], note: ui.HIGHLIGHT.defaults[0][1], kind: 'pen', ink: ui.INK.defaults[0][1], width: 2, size: 12, font: FONTS[0] };
   const listeners = [];
   let tool = null;
   let tab = null;
@@ -28,6 +30,8 @@
   let undoable = false;
   let redoable = false;
   let setTool = () => {};
+  let setMode = () => {};
+  let resume = null;
   let bar = null;
   let manager = null;
   let drawing = false;
@@ -42,10 +46,10 @@
   const colours = ui.HIGHLIGHT.all.slice(0, 8).map(([name, value]) => `${name.toLowerCase()}=${value}`).join(',');
 
   // The entries of the editor that are markup: a form field's value is in the same storage and is not ours to write. A text box carries
-  // the font chosen for it, which pdf.js does not keep.
+  // the font chosen for it, which pdf.js does not keep. A mark that was in the file and is deleted is left with no type, only its id.
   function entries(pdf) {
     const { map } = pdf.annotationStorage.serializable;
-    return map ? [...map].filter(([, entry]) => typeof entry.annotationType === 'number').map(([id, entry]) => ({ ...entry, font: fonts.get(id) ?? FONTS[0] })) : [];
+    return map ? [...map].filter(([, entry]) => typeof entry.annotationType === 'number' || entry.deleted === true).map(([id, entry]) => ({ ...entry, font: fonts.get(id) ?? FONTS[0] })) : [];
   }
 
   function count() {
@@ -64,6 +68,21 @@
       const page = pages.get(entry.pageIndex);
       const viewport = page.getViewport({ scale: 1 });
       const shown = (flat) => { const out = []; for (let i = 0; i < flat.length; i += 2) out.push(...viewport.convertToViewportPoint(flat[i], flat[i + 1])); return out; };
+      const xref = Number(/^(\d+)R/.exec(entry.id ?? '')?.[1]);
+      const type = entry.annotationType;
+      if (xref && entry.deleted) {
+        ops.push({ op: 'annot.delete', page: entry.pageIndex + 1, xref });
+        continue;
+      }
+      if (xref) {
+        const moved = { op: 'annot.update', page: entry.pageIndex + 1, xref };
+        if (type === kinds.HIGHLIGHT || type === kinds.INK) moved.color = entry.color;
+        if (type === kinds.INK) moved.paths = entry.paths.points.map((line) => shown(Array.from(line)));
+        else if (type !== kinds.HIGHLIGHT) moved.rect = shown(entry.rect);
+        if (type === kinds.FREETEXT) moved.contents = entry.value;
+        ops.push(moved);
+        continue;
+      }
       const base = { op: 'annot.add', page: entry.pageIndex + 1, color: entry.color };
       const stroke = (points) => points.map((line) => shown(Array.from(line)));
       if (entry.annotationType === kinds.HIGHLIGHT && entry.quadPoints) {
@@ -88,34 +107,54 @@
     return new Promise((resolve) => {
       const done = () => { eventBus.off('annotationeditormodechanged', done); resolve(); };
       eventBus.on('annotationeditormodechanged', done);
-      setTool(null);
+      if (resume) viewer.annotationEditorMode = { mode: lib.AnnotationEditorType.NONE };
+      else setTool(null);
       setTimeout(done, 400);
     });
   }
 
   // Makes what the editor holds a version of the document. Resolves true when nothing is left to write, false when it was not written (a card
   // or a notice says why) and the markup is still in the editor. A written version makes the page read the document again.
-  async function flush(target) {
+  // `extra` is more operations to write in the same version. The card of a comment that is still open is written with them.
+  async function flush(target, extra = []) {
     if (!target?.pdf) return true;
-    if (target === tab) await putDown();
+    if (target === tab) {
+      await putDown();
+      extra = [...extra, ...window.workspaceComments.take()];
+    }
     const list = entries(target.pdf);
-    if (!list.length) return true;
+    if (!list.length && !extra.length) return true;
     const { token, size } = target.doc;
     let result;
     if (await window.workspaceApi.engine()) {
       try {
-        result = await window.workspaceApi.apply(token, await operations(target.pdf, list));
+        result = await window.workspaceApi.apply(token, [...(list.length ? await operations(target.pdf, list) : []), ...extra]);
       } catch (e) {
         await window.workspaceDialogs.choose("Can't save this markup", e.message, [{ label: 'OK', value: true, primary: true }]);
         return false;
       }
       if (result?.stop === 'no-engine') await window.workspaceDialogs.engineCard();
+    } else if (extra.length) {
+      await window.workspaceDialogs.engineCard();
     } else if (size > limit) {
       await window.workspaceDialogs.engineCard(TOO_LARGE);
     } else {
       result = await window.workspaceApi.putRevision(token, await target.pdf.saveDocument());
     }
     return !!result?.info;
+  }
+
+  // Writes now, and puts the tool back in hand when the page has read the new version, which puts every tool down.
+  async function commit(ops) {
+    resume = tool;
+    if (!(await flush(tab, ops))) { resume = null; setMode(); }
+  }
+
+  function markText() {
+    const found = window.workspaceComments.selection();
+    if (!found) return;
+    getSelection().removeAllRanges();
+    commit([{ op: 'annot.add', type: options.mark, page: found.page, color: rgb(options.highlight), quads: found.quads }]);
   }
 
   function step(way) {
@@ -147,6 +186,7 @@
     if (key === 'font') {
       for (const box of document.querySelectorAll('.freeTextEditor.selectedEditor')) { fonts.set(box.id, value); box.dataset.font = value; }
     } else if (tool === 'draw') { manager?.unselectAll(); manager?.unselectAll(); }
+    if (key === 'mark') setMode();
     draw();
     apply();
   };
@@ -161,7 +201,7 @@
 
   function sync() {
     const grid = !tool && document.body.classList.contains('tooling');
-    pill.hidden = !tab?.pdf || grid;
+    pill.hidden = !(tab?.pdf || window.workspaceViewer.reloading()) || grid;
     pill.undo.disabled = !(undoable || tab?.doc.canUndo);
     pill.redo.disabled = !(redoable || tab?.doc.canRedo);
     pill.clear.disabled = !tab?.edited;
@@ -173,7 +213,10 @@
 
   function draw() {
     const parts = [];
-    if (tool === 'highlight') parts.push(colourRow(ui.HIGHLIGHT, 'highlight', 'Highlight colour'));
+    if (tool === 'highlight') {
+      parts.push(choice('highlight', 'Highlight', 'mark', 'highlight'), choice('underline', 'Underline', 'mark', 'underline'), choice('strike', 'Strike through', 'mark', 'strikeout'), el('span', 'sep'), colourRow(ui.HIGHLIGHT, 'highlight', 'Highlight colour'));
+    }
+    if (tool === 'comment') parts.push(colourRow(ui.HIGHLIGHT, 'note', 'Comment colour'));
     if (tool === 'draw') {
       const widths = group('Thickness', 'swatches');
       for (const width of WIDTHS) {
@@ -204,6 +247,8 @@
     eventBus = bus;
     lib = viewerLib;
     const modes = { select: lib.AnnotationEditorType.STAMP, highlight: lib.AnnotationEditorType.HIGHLIGHT, draw: lib.AnnotationEditorType.INK, text: lib.AnnotationEditorType.FREETEXT, eraser: lib.AnnotationEditorType.STAMP };
+    const painting = () => tool === 'highlight' && options.mark === 'highlight';
+    setMode = () => { viewer.annotationEditorMode = { mode: tool && (tool === 'highlight' ? painting() : tool !== 'comment') ? modes[tool] : lib.AnnotationEditorType.NONE }; };
     bar = el('div', 'optbar');
     bar.hidden = true;
     bar.addEventListener('mousedown', (e) => e.preventDefault());
@@ -230,18 +275,28 @@
     // Over a page the highlighter is a dot of its colour, except over the words, where pdf.js's own cursor shows that a drag selects them.
     // A drag that began on the dot keeps it, wherever it goes, and a drag that began on a word keeps the words' cursor.
     container.addEventListener('pointermove', (e) => {
-      const aim = tool === 'highlight' && !selecting && !!e.target.closest?.('.textLayer') && !e.target.closest('.textLayer span:not([role="img"])');
+      const aim = painting() && !selecting && !!e.target.closest?.('.textLayer') && !e.target.closest('.textLayer span:not([role="img"])');
       dot.hidden = !(drawing || aim);
       if (!dot.hidden) dot.style.transform = `translate(${e.clientX - 9}px, ${e.clientY - 9}px)`;
     }, true);
     container.addEventListener('pointerleave', () => { if (!drawing) dot.hidden = true; });
     container.addEventListener('pointerdown', (e) => {
-      const left = tool === 'highlight' && e.button === 0;
+      const left = painting() && e.button === 0;
       drawing = left && !dot.hidden;
       selecting = left && !drawing && !!e.target.closest?.('.textLayer span:not([role="img"])');
       if (selecting) document.body.dataset.selecting = '';
     }, true);
-    window.addEventListener('pointerup', () => { drawing = selecting = erasing = false; delete document.body.dataset.selecting; });
+    window.addEventListener('pointerup', () => {
+      const erased = erasing ? window.workspaceComments.erasures() : [];
+      drawing = selecting = erasing = false;
+      delete document.body.dataset.selecting;
+      if (erased.length) commit(erased);
+    });
+    container.addEventListener('pointerup', (e) => {
+      if (e.button !== 0 || e.target.closest?.('.cmark, .ccard')) return;
+      if (tool === 'comment') window.workspaceComments.begin(e, rgb(options.note));
+      else if (tool === 'highlight' && options.mark !== 'highlight') markText();
+    });
     container.addEventListener('pointerdown', (e) => {
       if (tool !== 'eraser' || e.button !== 0) return;
       e.preventDefault();
@@ -249,6 +304,7 @@
       erasing = true;
       const box = e.target.closest?.(EDITORS);
       if (box) erase(box);
+      else window.workspaceComments.erase(e.clientX, e.clientY);
     }, true);
     container.addEventListener('pointerleave', () => { rubber.hidden = true; });
     container.addEventListener('pointermove', (e) => {
@@ -256,6 +312,7 @@
       if (!rubber.hidden) rubber.style.transform = `translate(${e.clientX - 5}px, ${e.clientY - 25}px)`;
       const box = erasing && document.elementFromPoint(e.clientX, e.clientY)?.closest(EDITORS);
       if (box) erase(box);
+      else if (erasing) window.workspaceComments.erase(e.clientX, e.clientY);
     }, true);
     document.addEventListener('pointerdown', (e) => {
       if (ui.panelUp() && !e.target.closest('.palette, .sw.more')) { ui.closePanel(); draw(); }
@@ -303,7 +360,8 @@
       document.body.classList.toggle('tooling', !!tool);
       if (tool) document.body.dataset.tool = tool;
       else delete document.body.dataset.tool;
-      viewer.annotationEditorMode = { mode: tool ? modes[tool] : lib.AnnotationEditorType.NONE };
+      setMode();
+      window.workspaceComments.unpick();
       if (tool === 'eraser') manager?.unselectAll();
       if (tool) { apply(); draw(); } else container.focus();
       bar.hidden = !tool || !bar.children.length;
@@ -320,14 +378,19 @@
       sync();
       setTimeout(() => { if (tab?.pdf) count(); });
     });
+    eventBus.on('pagesinit', () => {
+      if (resume && tab?.pdf) setTool(resume);
+      resume = null;
+    });
     // pdf.js puts the tool down when it loads another document.
     eventBus.on('pagesdestroy', () => {
-      tool = null;
       erasing = selecting = false;
       delete document.body.dataset.selecting;
       undoable = redoable = false;
       fonts.clear();
       ui.closePanel();
+      if (resume && window.workspaceViewer.reloading()) { sync(); return; }
+      tool = null;
       for (const b of buttons.values()) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); }
       document.body.classList.remove('tooling');
       delete document.body.dataset.tool;
@@ -345,6 +408,8 @@
     setLimit: (bytes) => { limit = bytes; },
     pending: (target) => !!target?.edited,
     flush,
+    commit,
+    tool: () => tool,
     listen: (fn) => listeners.push(fn),
   };
 })();

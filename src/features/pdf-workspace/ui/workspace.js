@@ -32,6 +32,7 @@
   function showFailure(tab) {
     window.workspaceOrganise.leave();
     window.workspaceDock.hide();
+    viewer.thaw();
     viewer.clear();
     window.workspaceProperties.show(null);
     failure.textContent = tab.error === 'locked' ? 'This file is password-protected' : 'This file is damaged or is not a PDF';
@@ -45,7 +46,7 @@
 
   // The pages are read again from the revision the main process now has, in the place the tab was left.
   function reopen(tab) {
-    if (tab === active && tab.shown) { tab.left = viewer.where(); viewer.clear(); }
+    if (tab === active && tab.shown) { tab.left = viewer.where(); viewer.freeze(); viewer.clear(); }
     tab.shown = false;
     release(tab.pdf);
     tab.pdf = null;
@@ -98,6 +99,7 @@
       active.shown = false;
     }
     window.workspaceOrganise.leave();
+    viewer.thaw();
     active = tab;
     showName(tab);
     savedNote.classList.remove('on');

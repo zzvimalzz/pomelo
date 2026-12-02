@@ -197,7 +197,7 @@
     });
     hide = () => { closeMenu(); wrap.hidden = true; };
     // The dock stays up while the pages of a document just changed are read again, so it does not drop out and come back each time.
-    eventBus.on('pagesdestroy', () => { if (!window.workspaceOrganise.waiting()) hide(); });
+    eventBus.on('pagesdestroy', () => { if (!window.workspaceOrganise.waiting() && !window.workspaceViewer.reloading()) hide(); });
     eventBus.on('pagechanging', ({ pageNumber }) => {
       if (gridSize) return;
       if (document.activeElement !== page) { page.value = pageNumber; fit(); }
