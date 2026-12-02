@@ -32,7 +32,8 @@ class WheelWindow {
     this.overCard = false;      // the pointer is over the card: the window takes the mouse there, and lets it through elsewhere
     this.busy = false;          // files were dropped and are being checked, or the card is asking: the mouse release must not fold the wheel
     this.shown = false;
-    this.loaded = new Promise((resolve) => { this.markLoaded = resolve; });
+    this.gone = false;          // the page's process died; the next wheel loads it again
+    this.waitForPage();
     this.hideTimer = null;
     this.pickFiles = null;      // the files of a wheel opened from the right-click menu, which is clicked instead of dropped on
   }
@@ -57,7 +58,17 @@ class WheelWindow {
       else if (this.asking) this.idleTimer = setTimeout(() => this.expire(), this.idleMs);
     });
     this.win.on('focus', () => clearTimeout(this.idleTimer));
+    this.win.webContents.on('render-process-gone', (_e, { reason }) => { log('wheel page gone:', reason); this.gone = true; this.hide(); });
     this.win.loadFile(path.join(__dirname, 'ui', 'wheel.html'));
+  }
+
+  waitForPage() { this.loaded = new Promise((resolve) => { this.markLoaded = resolve; }); }
+
+  // Reloading when the next wheel is wanted, not when the process dies, so a page that cannot start does not reload in a loop.
+  reload() {
+    this.gone = false;
+    this.waitForPage();
+    this.win.webContents.reload();
   }
 
   // Centre the wheel on the cursor, kept inside the display's work area.
@@ -156,6 +167,7 @@ class WheelWindow {
   // view: { wheel: 'convert' (the default) | 'open', switchable, other }. switchable: the other wheel can be reached with its key, so the
   // pill that names the key is shown. other: what Shift is called on the conversion wheel, 'Open' (the default) or 'Edit'.
   async openWheel(info, targets, pickFiles = null, view = {}) {
+    if (this.gone) this.reload();
     await this.loaded;
     clearTimeout(this.hideTimer);
     if (this.asking) await this.dismiss();
