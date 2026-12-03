@@ -124,6 +124,7 @@
     window.workspaceDock.watch(viewer, eventBus, container);
     window.workspaceOrganise.watch(viewer, eventBus, container);
     window.workspaceAnnotate.watch(viewer, eventBus, container, lib);
+    window.workspaceCommentList.watch(viewer, eventBus, container);
     window.workspaceSidebar.watch(viewer, eventBus, container, linkService, saved.sidebar);
     window.workspaceLinkList.watch(viewer, eventBus, container, followLink);
     window.workspaceSelect.watch(container);

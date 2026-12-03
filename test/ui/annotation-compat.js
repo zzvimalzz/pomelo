@@ -328,7 +328,7 @@ async function bars() {
   await tool(win, 'Highlight');
   check('Highlight shows Highlight, Underline and Strike through, three colours and More colours', (await barOf(win)) === 'Highlight|Underline|Strike through|Yellow|Green|Red|More colours', await barOf(win));
   await tool(win, 'Comment');
-  check('Comment shows three colours and More colours', (await barOf(win)) === 'Yellow|Green|Red|More colours', await barOf(win));
+  check('Comment shows three colours, More colours and All comments', (await barOf(win)) === 'Yellow|Green|Red|More colours|All comments', await barOf(win));
   await tool(win, 'Draw');
   check('Draw shows Pen and Marker, three colours with More colours, and three thicknesses', (await barOf(win)) === 'Pen|Marker|Black|Red|Blue|More colours|1 pt|2 pt|4 pt', await barOf(win));
   await tool(win, 'Text');
@@ -661,6 +661,19 @@ async function comments() {
   await saveOver(win, file);
   const after = see(file);
   check('Delete on a comment takes the comment, and the mark that carried it, out of the file', !after.annots.some((a) => a.type === 'Highlight') && after.annots.some((a) => a.type === 'Text'), JSON.stringify(after.annots.map((a) => a.type)));
+
+  const listed = () => js(win, `[...document.querySelectorAll('#comments .crow')].map((r) => r.querySelector('small').textContent + ' | ' + r.querySelector('.cbody').textContent)`);
+  await tool(win, 'Comment');
+  await click(win, 'All comments');
+  await until('the list', async () => (await listed()).length === 1);
+  check('All comments lists what the file holds', JSON.stringify(await listed()) === JSON.stringify(['Comment · page 1 | A note on the page']), JSON.stringify(await listed()));
+  const before = applied();
+  await tool(win, 'Highlight');
+  await dragThrough(win, (await where(win, 'Second', true)).line);
+  await until('the new highlight in the list', async () => (await listed()).length === 2);
+  const grown = await listed();
+  check('with the list on show a new highlight is written and listed at once, with the words it is on', applied() === before + 1 && grown.some((card) => card.startsWith('Highlight · page 1 | ') && card.includes('line of the')), JSON.stringify([applied() - before, grown]));
+  await saveOver(win, file);
   await closeAndWait(win);
 }
 

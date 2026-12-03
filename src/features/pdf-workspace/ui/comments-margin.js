@@ -2,7 +2,8 @@
 // The comments of a PDF as small markers beside each page, level with what the comment is about. A marker opens a card with the comment,
 // which can be typed in or deleted, and lights up its text, spot or annotation. It also makes new comments for the Comment tool, picks
 // the annotations pdf.js's editor does not handle so Delete can remove them, and reads the text selection as the boxes of its lines for
-// the markup tools. What a card asks to write is handed back as operations. A classic script that adds window.workspaceComments.
+// the markup tools. It takes the view to a comment chosen in the list. What a card asks to write is handed back as operations. A classic
+// script that adds window.workspaceComments.
 (() => {
   const { el, icon } = window.pomeloUi;
   const MARKUP = new Set(['Highlight', 'Underline', 'StrikeOut', 'Squiggly']);
@@ -37,7 +38,7 @@
     const text = a.contentsObj?.str.trim() ?? '';
     return {
       id: a.id, xref: Number.parseInt(a.id, 10), subtype: a.subtype, text, own: OWN_EDITOR.has(a.subtype) && !(a.subtype === 'Highlight' && text), boxes, kind: a.subtype === 'Text' ? 'spot' : MARKUP.has(a.subtype) ? 'text' : 'box',
-      byline: [a.titleObj?.str, when].filter(Boolean).join(' · '), colour: a.color ? `rgb(${Array.from(a.color).join(',')})` : '',
+      byline: [a.titleObj?.str, when].filter(Boolean).join(' · '), colour: a.color ? `rgb(${Array.from(a.color).join(',')})` : '', words: a.overlaidText?.replace(/\s+/g, ' ').trim() ?? '',
       centre: (rect[1] + rect[3]) / 2,
     };
   }
@@ -49,6 +50,7 @@
     let pressed = null;
     let saving = false;
     let closing = null;
+    let sought = null;
     const erased = new Map();
 
     const onLeft = (n) => (viewer.spreadMode === 1 ? n % 2 === 1 : viewer.spreadMode === 2 ? n % 2 === 0 : false);
@@ -208,6 +210,40 @@
       show(n, note, note.text, true);
     }
 
+    function aim({ n, centre }) {
+      const area = container.getBoundingClientRect();
+      const r = viewer.getPageView(n - 1).div.getBoundingClientRect();
+      container.scrollTop += r.top - area.top + centre * r.height - container.clientHeight / 3;
+    }
+
+    // Opens the comment asked for once its page is drawn, and brings its card into view when the page is wider than the window.
+    function arrive() {
+      const page = sought && pages.get(sought.n);
+      const note = page?.layer.isConnected && page.notes.find((x) => x.id === sought.id);
+      if (!note) return;
+      const asked = sought;
+      sought = null;
+      aim(asked);
+      if (open?.note !== note) { settle(); show(asked.n, note, note.text, false); }
+      const area = container.getBoundingClientRect();
+      const card = open.card.getBoundingClientRect();
+      container.scrollLeft += Math.max(0, card.right - area.right + 16) - Math.max(0, area.left - card.left + 16);
+    }
+
+    function seek() {
+      aim(sought);
+      if (sought.comment) arrive();
+      else sought = null;
+    }
+
+    // Puts a comment or a mark a third of the way down the view and opens a comment. A card with unwritten words is written first, which
+    // reads the file again, so the one asked for is then found on the new pages.
+    function go(entry) {
+      sought = entry;
+      if (open?.note.id !== entry.id && settle()) return;
+      seek();
+    }
+
     function pageAt(x, y) {
       for (const [n, page] of pages) {
         const r = page.div.getBoundingClientRect();
@@ -351,15 +387,24 @@
         attach(pageNumber, again);
         show(pageNumber, again, kept.typed, kept.editing);
       }
+      arrive();
     }
 
-    eventBus.on('pagesdestroy', () => { open = null; picked = null; pages.clear(); });
+    eventBus.on('pagesdestroy', () => {
+      open = null;
+      picked = null;
+      pages.clear();
+      if (!window.workspaceViewer.reloading()) sought = null;
+    });
+    // The viewer puts the place the tab was left back after this, so the one asked for is gone to once that is done.
+    eventBus.on('pagesinit', () => setTimeout(() => { if (sought) seek(); }));
     eventBus.on('annotationlayerrendered', build);
     eventBus.on('scalechanging', layoutAll);
     eventBus.on('spreadmodechanged', layoutAll);
     new ResizeObserver(layoutAll).observe(container);
     container.addEventListener('pointerdown', (e) => {
       pressed = [e.clientX, e.clientY];
+      sought = null;
       if (!e.target.closest('.cmark, .ccard, .cpick')) { closing = open ? [e.clientX, e.clientY] : null; settle(); unpick(); }
     });
     window.addEventListener('pointerup', () => { closing = null; });
@@ -380,7 +425,8 @@
     window.workspaceComments.unpick = unpick;
     window.workspaceComments.erase = erase;
     window.workspaceComments.erasures = erasures;
+    window.workspaceComments.go = go;
   }
 
-  window.workspaceComments = { watch };
+  window.workspaceComments = { watch, describe };
 })();

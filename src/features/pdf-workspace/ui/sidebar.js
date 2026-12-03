@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The left panel: a switch between the pages (a thumbnail for every page, the page in view outlined, a click goes to it) and the outline.
-// The title row's button slides it open and shut and a grip on its right edge sets its width; nothing is built or drawn until a tab is
-// first shown. A classic script that adds window.workspaceSidebar.
+// The left panel: a switch between the pages (a thumbnail for every page, the page in view outlined, a click goes to it), the outline and
+// the comments (comments.js). The title row's button slides it open and shut and a grip on its right edge sets its width; nothing is built
+// or drawn until a tab is first shown. A classic script that adds window.workspaceSidebar.
 (() => {
   const { el, icon } = window.pomeloUi;
   const SLIDE = 350;
@@ -14,13 +14,14 @@
   const inner = document.getElementById('railinner');
   const list = document.getElementById('thumbs');
   const outlineList = document.getElementById('outline');
+  const commentsView = document.getElementById('commentsview');
   const grip = document.getElementById('railgrip');
-  const tabs = { pages: document.getElementById('tabpages'), outline: document.getElementById('taboutline') };
+  const tabs = { pages: document.getElementById('tabpages'), outline: document.getElementById('taboutline'), comments: document.getElementById('tabcomments') };
   const button = document.getElementById('pagesbtn');
 
   button.innerHTML = icon('sidebar');
-  button.title = 'Pages and outline';
-  button.setAttribute('aria-label', 'Pages and outline');
+  button.title = 'Pages, outline and comments';
+  button.setAttribute('aria-label', 'Pages, outline and comments');
   grip.setAttribute('aria-valuemin', String(MIN));
   grip.setAttribute('aria-valuemax', String(MAX));
   grip.setAttribute('aria-valuenow', String(MIN));
@@ -112,10 +113,12 @@
       for (const [id, b] of Object.entries(tabs)) b.setAttribute('aria-checked', String(id === name));
       list.hidden = name !== 'pages';
       outlineList.hidden = name !== 'outline';
+      commentsView.hidden = name !== 'comments';
+      window.workspaceCommentList.show(name === 'comments');
       if (name === 'pages') {
         if (!items.length) build();
         mark(viewer.currentPageNumber, 'center');
-      } else if (!outlined) {
+      } else if (name === 'outline' && !outlined) {
         outlined = true;
         window.workspaceOutline.fill(outlineList, viewer.pdfDocument, linkService, container);
       }
@@ -130,6 +133,7 @@
         show(tab);
       } else {
         closing = setTimeout(() => { inner.hidden = true; }, SLIDE);
+        window.workspaceCommentList.show(false);
         remember();
       }
       panel.classList.toggle('open', on);
@@ -177,6 +181,10 @@
     });
 
     button.onclick = () => setOpen(!open);
+    api.open = (name) => {
+      if (open) show(name);
+      else { tab = name; setOpen(true); }
+    };
     for (const [name, b] of Object.entries(tabs)) b.onclick = () => show(name);
     button.addEventListener('mousedown', (e) => e.preventDefault());
     if (saved) {
@@ -216,6 +224,6 @@
     window.workspaceViewer.restScrollbar(outlineList);
   }
 
-  const api = { watch, thumbs: null };
+  const api = { watch, thumbs: null, open: () => {} };
   window.workspaceSidebar = api;
 })();

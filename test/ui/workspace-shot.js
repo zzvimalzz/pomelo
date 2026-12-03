@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Opens the real workspace window on PDFs drawn here: the window's size, place and look in both themes (glass and the opaque
 // window of Windows 10), the options pdf.js is given, how many bytes a 40 MB, 3 000-page file costs to show its first page, while
-// idle and after scrolling 50 pages, the comments a file holds as markers beside the page, the scroll bars, the pages panel and its outline, a password-protected
+// idle and after scrolling 50 pages, the comments a file holds as markers beside the page, the scroll bars, the pages panel, its outline and its list of comments, a password-protected
 // file, a file that is not a PDF, a file that is not there, and that the page is cut off from the network. Saves screenshots.
 //   npx electron test/ui/workspace-shot.js
 const { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, nativeTheme, screen } = require('electron');
@@ -108,6 +108,25 @@ async function makeCommentsPdf(name) {
     highlight([100, 500, 260, 520], { CA: 0.4, Contents: PDFHexString.fromText('Check this figure\nwith the team') }),
     highlight([100, 400, 260, 420], { CA: 0.4 }),
   ]));
+  const file = path.join(root, name);
+  fs.writeFileSync(file, await doc.save({ useObjectStreams: false }));
+  return file;
+}
+
+// A hundred pages of twenty annotations each: the first of every page is a highlight with no words, the others are notes. The first
+// note's words look like markup.
+const MARKUP = '<img src=x onerror="window.ran = 1"><b>bold</b>';
+async function makeBusyPdf(name) {
+  const doc = await PDFDocument.create();
+  for (let n = 1; n <= 100; n++) {
+    const page = doc.addPage([595, 842]);
+    page.node.set(PDFName.of('Annots'), doc.context.obj(Array.from({ length: 20 }, (_, i) => {
+      const rect = [60, 780 - i * 36, 82, 802 - i * 36];
+      const fields = i === 0 ? { Subtype: 'Highlight', QuadPoints: [60, 802, 82, 802, 60, 780, 82, 780], C: [1, 1, 0], CA: 0.4 }
+        : { Subtype: 'Text', Contents: PDFHexString.fromText(n === 1 && i === 1 ? MARKUP : `Note ${n}.${i}`) };
+      return doc.context.register(doc.context.obj({ Type: 'Annot', F: 4, Rect: rect, ...fields }));
+    })));
+  }
   const file = path.join(root, name);
   fs.writeFileSync(file, await doc.save({ useObjectStreams: false }));
   return file;
@@ -229,6 +248,17 @@ const outlineState = (win) => js(win, `(() => { const rows = [...document.queryS
     tabstops: document.querySelectorAll('#outline .orow[tabindex="0"]').length, focused: document.activeElement.classList.contains('orow') ? document.activeElement.textContent : document.activeElement.id, current: workspaceViewer.viewer.currentPageNumber, canvases: document.querySelectorAll('.thumb canvas').length, inScroller: document.getElementById('scroller').contains(document.activeElement) }; })()`);
 const clickRow = (win, title, part = 'span:last-child') => js(win, `[...document.querySelectorAll('#outline .orow')].find((r) => r.textContent === ${JSON.stringify(title)}).querySelector('${part}').click()`);
 const clickPagesButton = async (win) => { await js(win, `document.getElementById('pagesbtn').click()`); await sleep(900); };
+const commentList = (win) => js(win, `(() => { const view = document.getElementById('commentsview'); const rows = [...view.querySelectorAll('.crow')]; const seen = rows.filter((r) => !r.hidden); const empty = view.querySelector('.sideempty'); const chips = view.querySelector('.cchips');
+  return { checked: [...document.querySelectorAll('#rail .seg3 button')].map((b) => b.textContent + '=' + b.getAttribute('aria-checked')).join(), shown: !view.hidden, others: document.getElementById('thumbs').hidden && document.getElementById('outline').hidden,
+    total: rows.length, seen: seen.length, cards: seen.slice(0, 6).map((r) => r.querySelector('small').textContent + ' | ' + r.querySelector('.cbody').textContent), empty: empty.hidden ? '' : empty.textContent, reading: !document.getElementById('commentprogress').hidden,
+    chips: [...chips.children].map((c) => c.textContent + '=' + c.getAttribute('aria-checked')).join(), field: document.getElementById('commentfind').value, placeholder: document.getElementById('commentfind').placeholder,
+    now: rows.filter((r) => r.classList.contains('now') && r.getAttribute('aria-current') === 'true').map((r) => r.querySelector('.cbody').textContent).join('|'),
+    open: [...document.querySelectorAll('.ccard p')].map((p) => p.textContent).join('|'), marked: document.querySelectorAll('.cmark.on').length, lit: [...document.querySelectorAll('.clight')].filter((n) => getComputedStyle(n).opacity === '1').length,
+    current: workspaceViewer.viewer.currentPageNumber, focus: document.activeElement.id, markup: view.querySelectorAll('img, b, script').length, ran: window.ran ?? 0,
+    fits: chips.scrollWidth <= chips.clientWidth && [...document.querySelectorAll('#rail .seg3 button, .cchips button')].every((b) => b.scrollWidth <= b.clientWidth) }; })()`);
+const showComments = async (win) => { await js(win, `document.getElementById('tabcomments').click()`); await sleep(400); };
+const clickCard = async (win, body) => { await js(win, `[...document.querySelectorAll('#comments .crow')].find((r) => r.querySelector('.cbody').textContent === ${JSON.stringify(body)}).click()`); await sleep(700); };
+const chip = (win, name) => js(win, `document.querySelector('.cchips [data-show="${name}"]').click()`);
 const barState = (win) => js(win, `(() => { const s = document.querySelector('.findbar'); const b = document.getElementById('findbtn'); const q = s.querySelector('input'); const hits = [...document.querySelectorAll('.textLayer .highlight')];
   return { hidden: s.hidden, count: s.querySelector('.count').textContent, query: q.value, focused: document.activeElement === q, pressed: b.getAttribute('aria-pressed'), title: b.title, hits: hits.length, selected: hits.filter((h) => h.classList.contains('selected')).length,
     page: workspaceViewer.viewer.currentPageNumber, opts: [...s.querySelectorAll('.opt')].map((o) => o.title + '=' + o.getAttribute('aria-pressed')).join(), inScroller: document.getElementById('scroller').contains(document.activeElement), disabled: b.disabled,
@@ -1210,7 +1240,7 @@ app.whenReady().then(async () => {
     const win = await openAndWait(fresh(), twelve);
     await sleep(800);
     let v = await panelState(win);
-    check(`${theme}: the title row has a Pages button, and the panel is shut with nothing built or drawn`, v.title === 'Pages and outline' && v.label === 'Pages and outline' && v.pressed === 'false' && !v.disabled && v.width === 0 && v.hidden && v.items === 0 && v.canvases === 0 && v.kept === 0, JSON.stringify(v));
+    check(`${theme}: the title row has a Pages button, and the panel is shut with nothing built or drawn`, v.title === 'Pages, outline and comments' && v.label === 'Pages, outline and comments' && v.pressed === 'false' && !v.disabled && v.width === 0 && v.hidden && v.items === 0 && v.canvases === 0 && v.kept === 0, JSON.stringify(v));
     const closedWidth = v.wellWidth;
     await clickPagesButton(win);
     v = await panelState(win);
@@ -1288,11 +1318,11 @@ app.whenReady().then(async () => {
     await sleep(800);
     await clickPagesButton(win);
     let v = await outlineState(win);
-    check('the panel opens on its Pages tab, and no bookmark is read until the Outline tab is shown', v.checked === 'Pages=true,Outline=false' && !v.thumbsHidden && v.outlineHidden && v.trees === 0 && v.canvases >= 3, JSON.stringify(v));
+    check('the panel opens on its Pages tab, and no bookmark is read until the Outline tab is shown', v.checked === 'Pages=true,Outline=false,Comments=false' && !v.thumbsHidden && v.outlineHidden && v.trees === 0 && v.canvases >= 3, JSON.stringify(v));
     await js(win, `document.getElementById('taboutline').click()`);
     await sleep(500);
     v = await outlineState(win);
-    check('the Outline tab shows the bookmarks, the closed one without its children, and puts the thumbnails away', v.checked === 'Pages=false,Outline=true' && v.thumbsHidden && !v.outlineHidden && v.rows === 'Chapter 1|Section 1.1|Section 1.2|Chapter 2|<b>Bold?</b> & more|Appendix', JSON.stringify(v));
+    check('the Outline tab shows the bookmarks, the closed one without its children, and puts the thumbnails away', v.checked === 'Pages=false,Outline=true,Comments=false' && v.thumbsHidden && !v.outlineHidden && v.rows === 'Chapter 1|Section 1.1|Section 1.2|Chapter 2|<b>Bold?</b> & more|Appendix', JSON.stringify(v));
     check('a bookmark with children is open, unless the file says it is closed', v.folds === JSON.stringify({ 'Chapter 1': 'true', 'Chapter 2': 'false' }), v.folds);
     check('a title that looks like markup is text, not an element', v.markup === 0, JSON.stringify(v));
     await shot(win, 'workspace-outline-light.png');
@@ -1344,12 +1374,12 @@ app.whenReady().then(async () => {
     await js(win, `document.getElementById('tabpages').click()`);
     await sleep(600);
     v = await outlineState(win);
-    check('the Pages tab brings the thumbnails back, drawn, and puts the outline away', v.checked === 'Pages=true,Outline=false' && !v.thumbsHidden && v.outlineHidden && v.canvases >= 3, JSON.stringify(v));
+    check('the Pages tab brings the thumbnails back, drawn, and puts the outline away', v.checked === 'Pages=true,Outline=false,Comments=false' && !v.thumbsHidden && v.outlineHidden && v.canvases >= 3, JSON.stringify(v));
     await js(win, `document.getElementById('taboutline').click()`);
     await clickPagesButton(win);
     await clickPagesButton(win);
     v = await outlineState(win);
-    check('the tab in use is the one the panel opens on again', v.checked === 'Pages=false,Outline=true' && !v.outlineHidden && v.rows.startsWith('Chapter 1'), JSON.stringify(v));
+    check('the tab in use is the one the panel opens on again', v.checked === 'Pages=false,Outline=true,Comments=false' && !v.outlineHidden && v.rows.startsWith('Chapter 1'), JSON.stringify(v));
     await closeAndWait(win);
 
     const bare = await openAndWait(fresh(), twelve);
@@ -1360,6 +1390,113 @@ app.whenReady().then(async () => {
     v = await outlineState(bare);
     check('a document with no bookmarks says so', v.empty === 'This document has no bookmarks' && v.trees === 0, JSON.stringify(v));
     await closeAndWait(bare);
+  }
+
+  console.log('the comments list');
+  for (const theme of ['light', 'dark']) {
+    nativeTheme.themeSource = theme;
+    const win = await openAndWait(fresh({ solid: true }), await makeCommentsPdf('Listed.pdf'));
+    await sleep(800);
+    await clickPagesButton(win);
+    check(`${theme}: nothing is listed until the Comments tab is shown`, (await commentList(win)).total === 0);
+    await showComments(win);
+    await until('the cards', async () => !(await commentList(win)).reading);
+    let v = await commentList(win);
+    check(`${theme}: the Comments tab takes the place of the thumbnails and the outline`, v.checked === 'Pages=false,Outline=false,Comments=true' && v.shown && v.others, JSON.stringify(v));
+    check(`${theme}: every comment and highlight has a card with its kind, page and text, in reading order`, v.total === 4 && v.seen === 4 && !v.empty
+      && JSON.stringify(v.cards) === JSON.stringify(['Comment · page 1 | Said before the meeting', 'Comment · page 1 | A note from Sam', 'Comment · page 1 | Check this figure\nwith the team', 'Highlight · page 1 | No comment here']), JSON.stringify(v));
+    check(`${theme}: the tabs, the search field and the filter fit the panel at its narrowest`, v.fits && v.placeholder === 'Search comments' && v.chips === 'All=true,Comments=false,Highlights=false', JSON.stringify(v));
+    await clickCard(win, 'Check this figure\nwith the team');
+    v = await commentList(win);
+    check(`${theme}: a click on a comment's card opens the comment beside the page, lights its item and returns the keys to the document`, v.open === 'Check this figure\nwith the team' && v.marked === 1 && v.lit === 1 && v.now === 'Check this figure\nwith the team' && v.focus === 'scroller', JSON.stringify(v));
+    await shot(win, `workspace-comments-panel-${theme}.png`);
+    // The colour dot is hidden while the words beside it are measured.
+    const dots = (visibility) => js(win, `document.querySelectorAll('#comments .crow small i').forEach((dot) => { dot.style.visibility = '${visibility}'; })`);
+    await dots('hidden');
+    await sleep(300);
+    const inks = {};
+    for (const [name, selector] of [['kind', '#comments .crow:not(.now) small'], ['words', '#comments .crow:not(.now) .cbody'], ['current', '#comments .crow.now small'], ['chip', '.cchips [aria-checked="true"]'], ['other', '.cchips [aria-checked="false"]']]) inks[name] = +(await inkContrast(win, selector)).ratio.toFixed(2);
+    await dots('');
+    check(`${theme}: the words of the cards and the filter read at 4.5:1 or better`, Object.values(inks).every((ratio) => ratio >= 4.5), JSON.stringify(inks));
+    const looks = await js(win, `(() => { const of = (s) => { const c = getComputedStyle(document.querySelector(s)); return c.backgroundColor + ' ' + c.borderTopColor; }; return [of('#comments .crow:not(.now)'), of('#comments .crow.now'), of('.cchips [aria-checked="true"]'), of('.cchips [aria-checked="false"]')]; })()`);
+    check(`${theme}: the card last chosen and the filter in use differ from the others in fill and edge`, looks[0] !== looks[1] && looks[2] !== looks[3], JSON.stringify(looks));
+    if (theme === 'dark') check('dark: the current card and the chosen filter are edged in the accent', looks[1].endsWith('rgb(232, 77, 111)') && looks[2].endsWith('rgb(232, 77, 111)'), JSON.stringify(looks));
+    await clickCard(win, 'No comment here');
+    v = await commentList(win);
+    check(`${theme}: a highlight's card goes to it and opens no comment`, v.now === 'No comment here' && v.open === '' && v.marked === 0, JSON.stringify(v));
+
+    await chip(win, 'comments');
+    v = await commentList(win);
+    check(`${theme}: Comments leaves the cards that hold a comment`, v.seen === 3 && v.total === 4 && v.chips === 'All=false,Comments=true,Highlights=false', JSON.stringify(v));
+    await chip(win, 'highlights');
+    v = await commentList(win);
+    check(`${theme}: Highlights leaves the marks that hold none`, v.seen === 1 && v.cards[0] === 'Highlight · page 1 | No comment here', JSON.stringify(v));
+    await js(win, `document.getElementById('commentfind').focus()`);
+    await typeInto(win, 'figure');
+    v = await commentList(win);
+    check(`${theme}: the search and the filter work together, and say when nothing is left`, v.seen === 0 && v.empty === 'No matches', JSON.stringify(v));
+    await chip(win, 'all');
+    v = await commentList(win);
+    check(`${theme}: the search keeps the cards whose text holds the words, whatever their case`, v.seen === 1 && v.cards[0].endsWith('with the team'), JSON.stringify(v));
+    await js(win, `document.getElementById('commentfind').focus()`);
+    await press(win, 'Escape');
+    v = await commentList(win);
+    check(`${theme}: Esc empties the search field and keeps the keys in it`, v.field === '' && v.seen === 4 && v.focus === 'commentfind', JSON.stringify(v));
+    await press(win, 'Escape');
+    check(`${theme}: a second Esc returns the keys to the document`, (await commentList(win)).focus === 'scroller');
+    await js(win, `document.querySelector('#comments .crow').focus()`);
+    await press(win, 'Down');
+    check(`${theme}: the arrow keys move between the cards`, (await js(win, `document.activeElement.querySelector('.cbody').textContent`)) === 'A note from Sam');
+    await closeAndWait(win);
+
+    const bare = await openAndWait(fresh({ solid: true }), twelve);
+    await sleep(800);
+    await clickPagesButton(bare);
+    await showComments(bare);
+    await until('the end of the reading', async () => !(await commentList(bare)).reading);
+    v = await commentList(bare);
+    check(`${theme}: a document with neither says so`, v.total === 0 && v.empty === 'No comments or highlights', JSON.stringify(v));
+    const told = await inkContrast(bare, '#comments .sideempty p');
+    check(`${theme}: and the words read at 4.5:1 or better`, told.ratio >= 4.5, String(told.ratio));
+    await shot(bare, `workspace-comments-none-${theme}.png`);
+    await closeAndWait(bare);
+  }
+  nativeTheme.themeSource = 'light';
+  {
+    const win = await openAndWait(fresh(), await makeBusyPdf('Busy.pdf'));
+    await sleep(800);
+    await js(win, `[...document.querySelectorAll('.dock .tool')].find((b) => b.getAttribute('aria-label') === 'Comment').click()`);
+    await sleep(500);
+    await js(win, `window.longest = 0; let last = performance.now(); window.beat = setInterval(() => { const now = performance.now(); window.longest = Math.max(window.longest, now - last); last = now; }, 20); null`);
+    const from = Date.now();
+    await js(win, `[...document.querySelectorAll('.optbar button')].find((b) => b.textContent === 'All comments' || b.title === 'All comments').click()`);
+    await sleep(100);
+    check('All comments, in the bar of the Comment tool, opens the left panel on the list', (await commentList(win)).checked === 'Pages=false,Outline=false,Comments=true' && (await panelState(win)).pressed === 'true');
+    const listed = await until('2 000 cards', async () => { const v = await commentList(win); return v.total === 2000 && !v.reading; }, 60000);
+    const longest = await js(win, `clearInterval(window.beat); window.longest`);
+    console.log(`  (2 000 annotations on 100 pages listed in ${Date.now() - from} ms, longest pause ${Math.round(longest)} ms)`);
+    check('2 000 annotations are listed, and the window keeps answering while the pages are read', listed && longest < 500, String(longest));
+    check('rows out of view are not laid out', (await js(win, `getComputedStyle(document.querySelector('#comments .crow')).contentVisibility`)) === 'auto');
+    let v = await commentList(win);
+    check('words that look like markup are listed as text', v.markup === 0 && v.ran === 0 && (await js(win, `[...document.querySelectorAll('#comments .cbody')].some((n) => n.textContent === ${JSON.stringify(MARKUP)})`)), JSON.stringify([v.markup, v.ran]));
+    await clickCard(win, 'Note 100.19');
+    await until('the comment at the end', async () => (await commentList(win)).open === 'Note 100.19', 15000);
+    v = await commentList(win);
+    check('the card of the last comment scrolls to the last page and opens it there', v.current === 100 && v.open === 'Note 100.19' && v.marked === 1 && v.lit === 1, JSON.stringify(v));
+    await js(win, `document.querySelector('#comments .cpage[data-page="50"] .crow').click()`);
+    await sleep(900);
+    v = await commentList(win);
+    check('and a highlight card goes to its page', v.current === 50 && v.open === '', JSON.stringify(v));
+    await clickPagesButton(win);
+    await clickPagesButton(win);
+    check('shut and opened again, the panel shows the list it had', (await commentList(win)).total === 2000 && (await commentList(win)).shown);
+    await sleep(600);
+    await closeAndWait(win);
+
+    const again = await openAndWait(fresh({ keepView: true }), await makeCommentsPdf('Listed again.pdf'));
+    await until('the list at the next start', async () => (await commentList(again)).total === 4, 15000);
+    check('the next start opens on the Comments tab and lists the document', (await commentList(again)).checked === 'Pages=false,Outline=false,Comments=true' && (await commentList(again)).total === 4);
+    await closeAndWait(again);
   }
 
   console.log('resizing the panel');
@@ -1541,7 +1678,7 @@ app.whenReady().then(async () => {
       for (let y = 0; y < c.height; y++) { const i = (y * c.width + x) * 4; if (d[i + 3] > 0) { if (!cur) { cur = { from: y, to: y, current: false }; bands.push(cur); } cur.to = y; if (d[i] > 240 && d[i + 1] > 220 && d[i + 1] < 250 && d[i + 2] < 100) cur.current = true; } else cur = null; }
       return { w: c.clientWidth, h: c.clientHeight, bands: bands.map((b) => ({ from: +(b.from / c.height).toFixed(3), to: +(b.to / c.height).toFixed(3), current: b.current })) }; })()`);
     let v = await resultsState();
-    check('with no search there is no Results panel, and the Pages panel has only its own two tabs', !v.panelOpen && v.panelWidth === 0 && v.listHidden && v.tabs === 'Pages=true,Outline=false', JSON.stringify(v));
+    check('with no search there is no Results panel, and the Pages panel has only its own three tabs', !v.panelOpen && v.panelWidth === 0 && v.listHidden && v.tabs === 'Pages=true,Outline=false,Comments=false', JSON.stringify(v));
     await press(win, 'F', ['control']);
     await typeInto(win, 'delivery');
     await countIs(win, '1 of 4');
@@ -1985,7 +2122,7 @@ app.whenReady().then(async () => {
     const p = await panelState(win);
     const o = await outlineState(win);
     l = await look(win);
-    check('the next start opens as it was left: zoom, layout, the Outline tab at its width, the dark pages', d.zoom === '110%' && d.layout === 1 && Math.round(p.width) === 246 && p.pressed === 'true' && !p.hidden && o.checked === 'Pages=false,Outline=true' && near(l.paper, rgbOf('#1e1e20'), 4) && l.dim, JSON.stringify([d, p, o, l]));
+    check('the next start opens as it was left: zoom, layout, the Outline tab at its width, the dark pages', d.zoom === '110%' && d.layout === 1 && Math.round(p.width) === 246 && p.pressed === 'true' && !p.hidden && o.checked === 'Pages=false,Outline=true,Comments=false' && near(l.paper, rgbOf('#1e1e20'), 4) && l.dim, JSON.stringify([d, p, o, l]));
     check('the panel starts open, not sliding, and opening the file writes nothing', !(await js(win, `document.getElementById('rail').classList.contains('still')`)) && viewOf() === stored, JSON.stringify(settings.pdfView));
     await shot(win, 'workspace-restored.png');
     await closeAndWait(win);
@@ -1996,7 +2133,7 @@ app.whenReady().then(async () => {
     check('a fit is restored as a fit, and a shut panel stays shut', (await dockState(win)).zoom === 'Fit width' && (await panelState(win)).pressed === 'false' && Math.round((await panelState(win)).width) === 0);
     await js(win, `document.getElementById('pagesbtn').click()`);
     await sleep(900);
-    check('and opens on the tab and the width it was left at', (await outlineState(win)).checked === 'Pages=false,Outline=true' && Math.round((await panelState(win)).width) === 300);
+    check('and opens on the tab and the width it was left at', (await outlineState(win)).checked === 'Pages=false,Outline=true,Comments=false' && Math.round((await panelState(win)).width) === 300);
     await closeAndWait(win);
 
     settings = { pdfView: { window: null, zoom: 'huge', layout: 'sideways', sidebar: { open: 'yes', tab: 'pages', width: 260 }, pageColours: { page: 'red', text: 'blue' } } };
