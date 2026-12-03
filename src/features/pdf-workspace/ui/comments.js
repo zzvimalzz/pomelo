@@ -5,7 +5,17 @@
 (() => {
   const { el, icon } = window.pomeloUi;
   const MARKS = { Highlight: 'Highlight', Underline: 'Underline', Squiggly: 'Underline', StrikeOut: 'Strike through' };
+  const GLYPHS = { Highlight: 'highlight', Underline: 'underline', Squiggly: 'underline', StrikeOut: 'strike' };
   const FILTERS = { all: () => true, comments: (entry) => entry.comment, highlights: (entry) => !entry.comment };
+
+  // Dark ink or white, whichever reads better on the colour of a mark (the point where black and white are equally far from it).
+  function inkOn(colour) {
+    const [r, g, b] = colour.match(/\d+/g).map((v) => {
+      const c = Number(v) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#1c1c1e' : '#fff';
+  }
 
   async function readPage(pdf, n) {
     const page = await pdf.getPage(n);
@@ -53,15 +63,31 @@
     }
 
     function card(n, note) {
+      const comment = !!note.text;
       const row = el('button', 'crow');
       row.type = 'button';
-      const head = el('small');
-      const dot = el('i');
-      dot.style.background = note.colour;
-      head.append(dot, `${note.text ? 'Comment' : MARKS[note.subtype]} · page ${n}`);
-      const body = note.text || note.words;
-      row.append(head, el('span', 'cbody', body));
-      row.entry = { n, id: note.id, centre: note.centre, comment: !!note.text, search: body.toLocaleLowerCase() };
+      row.dataset.kind = comment ? 'comment' : MARKS[note.subtype] === 'Strike through' ? 'strike' : MARKS[note.subtype].toLowerCase();
+      if (note.colour) {
+        row.style.setProperty('--mark', note.colour);
+        row.style.setProperty('--on-mark', inkOn(note.colour));
+      }
+      const badge = el('i', 'cbadge');
+      badge.innerHTML = icon(comment ? 'comment' : GLYPHS[note.subtype]);
+      const title = el('span', 'ctitle');
+      title.append(el('b', '', comment ? 'Comment' : MARKS[note.subtype]));
+      if (note.when) title.append(el('small', '', note.when));
+      const head = el('span', 'chead');
+      head.append(badge, title, el('span', 'cwhere', `Page ${n}`));
+      row.append(head);
+      if (comment) {
+        row.append(el('span', 'cbody', note.text));
+        if (note.words) row.append(el('q', 'cquote', note.words));
+      } else {
+        const body = el('span', 'cbody');
+        if (note.words) body.append(el('span', 'cword', note.words));
+        row.append(body);
+      }
+      row.entry = { n, id: note.id, centre: note.centre, comment, search: `${note.text} ${note.words}`.toLocaleLowerCase() };
       row.hidden = !matches(row);
       if (current === note.id) pick(row);
       return row;

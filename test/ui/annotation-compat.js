@@ -81,7 +81,7 @@ for a in p.annots():
     for s in (a.vertices or []):
         if isinstance(s, tuple): pts.append(tuple(pymupdf.Point(s) * turn))
         else: pts.extend(tuple(pymupdf.Point(q) * turn) for q in s)
-    notes.append({"type": a.type[1], "rect": shown(a.rect), "colors": a.colors, "opacity": a.opacity, "content": a.info.get("content", ""), "border": a.border, "points": pts, "ap": bool(d.xref_get_key(a.xref, "AP")[0] != "null"), "da": d.xref_get_key(a.xref, "DA")[1]})
+    notes.append({"type": a.type[1], "rect": shown(a.rect), "colors": a.colors, "opacity": a.opacity, "content": a.info.get("content", ""), "created": a.info.get("creationDate", ""), "border": a.border, "points": pts, "ap": bool(d.xref_get_key(a.xref, "AP")[0] != "null"), "da": d.xref_get_key(a.xref, "DA")[1]})
 words = [{"text": w[4], "rect": shown(w[:4])} for w in p.get_text("words")]
 print(json.dumps({"annots": notes, "links": len(p.get_links()), "words": words, "size": [p.rect.width, p.rect.height], "repaired": d.is_repaired, "rotation": p.rotation}))`;
 const see = (file) => {
@@ -135,6 +135,7 @@ const watchChrome = (win) => js(win, `(() => {
       const a = held.getBoundingClientRect();
       const b = pane.getBoundingClientRect();
       if (Math.abs(a.top - b.top) > 1 || Math.abs(a.left - b.left) > 1 || Math.abs(a.height - pane.clientHeight) > 1) window.__blinks.push('page edges');
+      if ([...document.querySelectorAll('.page')].some((p) => getComputedStyle(p, '::after').display === 'block')) window.__blinks.push('loading icon');
     }
     requestAnimationFrame(frame);
   };
@@ -569,7 +570,7 @@ async function overText() {
   await watchChrome(win);
   await dragThrough(win, struckLine);
   await reread(win, 1);
-  check('while a strike through is written the dock, the buttons, the undo tray, the option bar, the scroll pane and the page edges stay as they were', (await blinks(win)) === '', await blinks(win));
+  check('while a strike through is written the dock, the buttons, the undo tray, the option bar, the scroll pane and the page edges stay as they were and no loading icon shows', (await blinks(win)) === '', await blinks(win));
   await saveOver(win, file);
   const saved = see(file);
   const lines = [union(saved.words.filter((w) => ['Alpha', 'beta', 'gamma', 'delta'].includes(w.text))), union(saved.words.filter((w) => ['Second', 'line', 'of', 'the', 'page'].includes(w.text)))];
@@ -651,7 +652,7 @@ async function comments() {
   const said = saved.annots.find((a) => a.type === 'Highlight');
   const note = saved.annots.find((a) => a.type === 'Text');
   const words = saved.words.filter((w) => ['Alpha', 'beta', 'gamma', 'delta'].includes(w.text));
-  check('in the file the comment on text is a highlight that shows nothing and holds the words', said && said.opacity === 0 && said.content === 'Changed words' && within(said.rect, union(words), 9), JSON.stringify(said));
+  check('in the file the comment on text is a highlight with a see-through colour that holds the words and the day it was made', said && Math.abs(said.opacity - 0.4) < 0.01 && /^D:\d{14}\+00'00'$/.test(said.created) && said.content === 'Changed words' && within(said.rect, union(words), 9), JSON.stringify(said));
   check('the note is a note annotation holding its words', note && note.content === 'A note on the page' && note.ap, JSON.stringify(note));
 
   await js(win, `document.querySelector('.page .cmark').click()`);
@@ -662,17 +663,17 @@ async function comments() {
   const after = see(file);
   check('Delete on a comment takes the comment, and the mark that carried it, out of the file', !after.annots.some((a) => a.type === 'Highlight') && after.annots.some((a) => a.type === 'Text'), JSON.stringify(after.annots.map((a) => a.type)));
 
-  const listed = () => js(win, `[...document.querySelectorAll('#comments .crow')].map((r) => r.querySelector('small').textContent + ' | ' + r.querySelector('.cbody').textContent)`);
+  const listed = () => js(win, `[...document.querySelectorAll('#comments .crow')].map((r) => r.querySelector('b').textContent + ' | ' + r.querySelector('.cbody').textContent)`);
   await tool(win, 'Comment');
   await click(win, 'All comments');
   await until('the list', async () => (await listed()).length === 1);
-  check('All comments lists what the file holds', JSON.stringify(await listed()) === JSON.stringify(['Comment · page 1 | A note on the page']), JSON.stringify(await listed()));
+  check('All comments lists what the file holds', JSON.stringify(await listed()) === JSON.stringify(['Comment | A note on the page']), JSON.stringify(await listed()));
   const before = applied();
   await tool(win, 'Highlight');
   await dragThrough(win, (await where(win, 'Second', true)).line);
   await until('the new highlight in the list', async () => (await listed()).length === 2);
   const grown = await listed();
-  check('with the list on show a new highlight is written and listed at once, with the words it is on', applied() === before + 1 && grown.some((card) => card.startsWith('Highlight · page 1 | ') && card.includes('line of the')), JSON.stringify([applied() - before, grown]));
+  check('with the list on show a new highlight is written and listed at once, with the words it is on', applied() === before + 1 && grown.some((card) => card.startsWith('Highlight | ') && card.includes('line of the')), JSON.stringify([applied() - before, grown]));
   await saveOver(win, file);
   await closeAndWait(win);
 }

@@ -13,6 +13,7 @@
   const GAP = 28;
   const ROOM = 46;
   const CARD_ROOM = 300;
+  const COMMENT_OPACITY = 0.4;
   const SPOT = 8;
   const CLICK = 4;
 
@@ -24,7 +25,17 @@
     return [Math.min(...xs) / viewport.width, Math.min(...ys) / viewport.height, Math.max(...xs) / viewport.width, Math.max(...ys) / viewport.height];
   }
 
-  const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const stamp = (date, withTime) => date.toLocaleString('en-GB', withTime ? { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric' });
+
+  // A PDF date is D:YYYYMMDDHHmmSS with a zone that may be missing, and every part after the year may be missing too.
+  function written(text) {
+    const m = /^D:(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?(\d\d)?(?:([Zz+-])(\d\d)?'?(\d\d)?)?/.exec(text || '');
+    if (!m) return '';
+    const [year, month = 1, day = 1, hour = 0, minute = 0, second = 0] = m.slice(1, 7).map(Number);
+    const offset = m[7] ? (m[7] === '-' ? -1 : 1) * (Number(m[8] || 0) * 60 + Number(m[9] || 0)) : null;
+    const date = offset === null ? new Date(year, month - 1, day, hour, minute, second) : new Date(Date.UTC(year, month - 1, day, hour, minute, second) - offset * 60000);
+    return Number.isNaN(date.getTime()) ? '' : stamp(date, m[4] !== undefined);
+  }
 
   function describe(a, viewport) {
     if (!COMMENTED.has(a.subtype)) return null;
@@ -32,13 +43,12 @@
     const quads = MARKUP.has(a.subtype) && a.quadPoints ? Array.from(a.quadPoints) : [];
     for (let i = 0; i + 8 <= quads.length; i += 8) boxes.push(fractions(viewport, [[quads[i], quads[i + 1]], [quads[i + 2], quads[i + 3]], [quads[i + 4], quads[i + 5]], [quads[i + 6], quads[i + 7]]]));
     if (!boxes.length) boxes.push(fractions(viewport, [[a.rect[0], a.rect[1]], [a.rect[2], a.rect[3]]]));
-    const date = /^D:(\d{4})(\d\d)?(\d\d)?/.exec(a.modificationDate || '');
-    const when = date ? new Date(Number(date[1]), Number(date[2] || 1) - 1, Number(date[3] || 1)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    const when = written(a.creationDate) || written(a.modificationDate);
     const rect = boxes[0];
     const text = a.contentsObj?.str.trim() ?? '';
     return {
       id: a.id, xref: Number.parseInt(a.id, 10), subtype: a.subtype, text, own: OWN_EDITOR.has(a.subtype) && !(a.subtype === 'Highlight' && text), boxes, kind: a.subtype === 'Text' ? 'spot' : MARKUP.has(a.subtype) ? 'text' : 'box',
-      byline: [a.titleObj?.str, when].filter(Boolean).join(' · '), colour: a.color ? `rgb(${Array.from(a.color).join(',')})` : '', words: a.overlaidText?.replace(/\s+/g, ' ').trim() ?? '',
+      when, byline: [a.titleObj?.str, when].filter(Boolean).join(' · '), colour: a.color ? `rgb(${Array.from(a.color).join(',')})` : '', words: a.overlaidText?.replace(/\s+/g, ' ').trim() ?? '',
       centre: (rect[1] + rect[3]) / 2,
     };
   }
@@ -127,7 +137,7 @@
       const left = onLeft(n);
       const room = left ? rect.left - area.left : area.right - rect.right;
       const card = el('div', `ccard ${room > CARD_ROOM ? 'out' : 'in'}${left ? ' left' : ''}${note.mark.classList.contains('inside') ? ' inside' : ''}`);
-      const byline = note.draft ? `You · ${today()}` : note.byline;
+      const byline = note.draft ? `You · ${stamp(new Date(), true)}` : note.byline;
       if (byline) card.append(el('small', '', byline));
       let field = null;
       if (editing) {
@@ -186,7 +196,7 @@
       closeCard();
       let ops = [];
       if (note.draft === 'text' && text) {
-        ops = [{ op: 'annot.add', type: 'highlight', page: n, color: note.rgb, opacity: 0, quads: note.quads, contents: text }];
+        ops = [{ op: 'annot.add', type: 'highlight', page: n, color: note.rgb, opacity: COMMENT_OPACITY, quads: note.quads, contents: text }];
       } else if (note.draft && text) {
         const [x0, y0, x1, y1] = note.boxes[0];
         const size = viewer.getPageView(n - 1).pdfPage.getViewport({ scale: 1 });

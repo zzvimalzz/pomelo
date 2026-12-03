@@ -55,7 +55,7 @@ for a in p.annots():
         if isinstance(s, tuple): pts.append(tuple(pymupdf.Point(s) * turn))
         else: pts.extend(tuple(pymupdf.Point(q) * turn) for q in s)
     pix = a.get_pixmap(alpha=False) if a.type[1] != "Link" else None
-    notes.append({"type": a.type[1], "rect": shown(a.rect), "colors": a.colors, "opacity": a.opacity, "content": a.info.get("content", ""), "points": pts,
+    notes.append({"type": a.type[1], "rect": shown(a.rect), "colors": a.colors, "opacity": a.opacity, "content": a.info.get("content", ""), "created": a.info.get("creationDate", ""), "points": pts,
       "ap": d.xref_get_key(a.xref, "AP")[0] != "null", "da": d.xref_get_key(a.xref, "DA")[1], "ink": bool(pix and any(c != 255 for c in pix.samples[:: pix.n]))})
 words = [{"text": w[4], "rect": shown(w[:4])} for w in p.get_text("words")]
 print(json.dumps({"annots": notes, "words": words, "size": [p.rect.width, p.rect.height], "repaired": d.is_repaired, "encrypted": d.metadata["encryption"], "rotation": p.rotation}))`;
@@ -117,6 +117,7 @@ const SECRET = { password: 'open-me' };
     const more = look(second, 'open-me').annots.filter((a) => a.type !== 'Link').slice(3);
     expect('the underline, the strike through, the comment and the note are there with an appearance', more.map((a) => a.type).join() === 'Underline,StrikeOut,Highlight,Text' && more.every((a) => a.ap), more.map((a) => a.type).join());
     expect('the underline and the strike through lie on the line, in the colours asked for', [more[0], more[1]].every((a) => near(a.rect, line, mode === 'unit' ? 14 : 7)) && near(more[0].colors.stroke.map((c) => Math.round(c * 255)), [255, 0, 0], 1) && near(more[1].colors.stroke.map((c) => Math.round(c * 255)), [0, 0, 255], 1), JSON.stringify([more[0].rect, more[1].rect, line]));
+    expect('each mark carries the time it was made, in UTC', more.every((a) => /^D:\d{14}\+00'00'$/.test(a.created)), JSON.stringify(more.map((a) => a.created)));
     expect('the comment is a highlight that shows nothing and holds the words, so other readers list it as a comment', more[2].opacity === 0 && more[2].content === 'Said about the line' && !more[2].ink);
     expect('the note sits where it was put, as the page is shown', near(more[3].rect.slice(0, 2), spot, mode === 'unit' ? 24 : 20) && more[3].content === 'A note on the page', JSON.stringify([more[3].rect, spot]));
 

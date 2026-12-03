@@ -103,9 +103,9 @@ async function makeCommentsPdf(name) {
   const annotation = (fields) => doc.context.register(doc.context.obj({ Type: 'Annot', F: 4, ...fields }));
   const highlight = (rect, extra) => annotation({ Subtype: 'Highlight', Rect: rect, QuadPoints: [rect[0], rect[3], rect[2], rect[3], rect[0], rect[1], rect[2], rect[1]], C: [1, 1, 0], ...extra });
   first.node.set(PDFName.of('Annots'), doc.context.obj([
-    annotation({ Subtype: 'Text', Name: 'Comment', Rect: [60, 700, 82, 722], Contents: PDFHexString.fromText('A note from Sam'), T: PDFHexString.fromText('Sam'), M: PDFString.of('D:20260105103000Z') }),
+    annotation({ Subtype: 'Text', Name: 'Comment', Rect: [60, 700, 82, 722], Contents: PDFHexString.fromText('A note from Sam'), T: PDFHexString.fromText('Sam'), M: PDFString.of('D:20260105103000Z'), CreationDate: PDFString.of('D:20250302091500') }),
     highlight([100, 704, 260, 722], { CA: 0, Contents: PDFHexString.fromText('Said before the meeting') }),
-    highlight([100, 500, 260, 520], { CA: 0.4, Contents: PDFHexString.fromText('Check this figure\nwith the team') }),
+    highlight([100, 500, 260, 520], { CA: 0.4, Contents: PDFHexString.fromText('Check this figure\nwith the team'), CreationDate: PDFString.of('D:20260105103000') }),
     highlight([100, 400, 260, 420], { CA: 0.4 }),
   ]));
   const file = path.join(root, name);
@@ -250,11 +250,11 @@ const clickRow = (win, title, part = 'span:last-child') => js(win, `[...document
 const clickPagesButton = async (win) => { await js(win, `document.getElementById('pagesbtn').click()`); await sleep(900); };
 const commentList = (win) => js(win, `(() => { const view = document.getElementById('commentsview'); const rows = [...view.querySelectorAll('.crow')]; const seen = rows.filter((r) => !r.hidden); const empty = view.querySelector('.sideempty'); const chips = view.querySelector('.cchips');
   return { checked: [...document.querySelectorAll('#rail .seg3 button')].map((b) => b.textContent + '=' + b.getAttribute('aria-checked')).join(), shown: !view.hidden, others: document.getElementById('thumbs').hidden && document.getElementById('outline').hidden,
-    total: rows.length, seen: seen.length, cards: seen.slice(0, 6).map((r) => r.querySelector('small').textContent + ' | ' + r.querySelector('.cbody').textContent), empty: empty.hidden ? '' : empty.textContent, reading: !document.getElementById('commentprogress').hidden,
+    total: rows.length, seen: seen.length, cards: seen.slice(0, 6).map((r) => r.dataset.kind + ' | ' + r.querySelector('b').textContent + ' | ' + r.querySelector('.cwhere').textContent + ' | ' + (r.querySelector('.ctitle small')?.textContent ?? '') + ' | ' + (r.querySelector('.cbody')?.textContent ?? '') + ' | ' + (r.querySelector('.cquote')?.textContent ?? '')), empty: empty.hidden ? '' : empty.textContent, reading: !document.getElementById('commentprogress').hidden,
     chips: [...chips.children].map((c) => c.textContent + '=' + c.getAttribute('aria-checked')).join(), field: document.getElementById('commentfind').value, placeholder: document.getElementById('commentfind').placeholder,
     now: rows.filter((r) => r.classList.contains('now') && r.getAttribute('aria-current') === 'true').map((r) => r.querySelector('.cbody').textContent).join('|'),
     open: [...document.querySelectorAll('.ccard p')].map((p) => p.textContent).join('|'), marked: document.querySelectorAll('.cmark.on').length, lit: [...document.querySelectorAll('.clight')].filter((n) => getComputedStyle(n).opacity === '1').length,
-    current: workspaceViewer.viewer.currentPageNumber, focus: document.activeElement.id, markup: view.querySelectorAll('img, b, script').length, ran: window.ran ?? 0,
+    current: workspaceViewer.viewer.currentPageNumber, focus: document.activeElement.id, markup: view.querySelectorAll('img, script, .cbody b, .cquote *').length, ran: window.ran ?? 0,
     fits: chips.scrollWidth <= chips.clientWidth && [...document.querySelectorAll('#rail .seg3 button, .cchips button')].every((b) => b.scrollWidth <= b.clientWidth) }; })()`);
 const showComments = async (win) => { await js(win, `document.getElementById('tabcomments').click()`); await sleep(400); };
 const clickCard = async (win, body) => { await js(win, `[...document.querySelectorAll('#comments .crow')].find((r) => r.querySelector('.cbody').textContent === ${JSON.stringify(body)}).click()`); await sleep(700); };
@@ -1404,18 +1404,24 @@ app.whenReady().then(async () => {
     let v = await commentList(win);
     check(`${theme}: the Comments tab takes the place of the thumbnails and the outline`, v.checked === 'Pages=false,Outline=false,Comments=true' && v.shown && v.others, JSON.stringify(v));
     check(`${theme}: every comment and highlight has a card with its kind, page and text, in reading order`, v.total === 4 && v.seen === 4 && !v.empty
-      && JSON.stringify(v.cards) === JSON.stringify(['Comment · page 1 | Said before the meeting', 'Comment · page 1 | A note from Sam', 'Comment · page 1 | Check this figure\nwith the team', 'Highlight · page 1 | No comment here']), JSON.stringify(v));
+      && JSON.stringify(v.cards.map((c) => c.split(' | ').slice(1, 5).join(' | '))) === JSON.stringify(['Comment | Page 1 |  | Said before the meeting', 'Comment | Page 1 | 2 Mar 2025, 09:15 | A note from Sam', 'Comment | Page 1 | 5 Jan 2026, 10:30 | Check this figure\nwith the team', 'Highlight | Page 1 |  | No comment here'])
+      && JSON.stringify(v.cards.map((c) => c.split(' | ')[0])) === JSON.stringify(['comment', 'comment', 'comment', 'highlight']), JSON.stringify(v));
+    check(`${theme}: a comment on text shows the words it is about under its own, and a note on a spot has none`, v.cards[0].endsWith(' | Said before the meeting | Quarterly figures') && v.cards[1].endsWith(' | A note from Sam | '), JSON.stringify(v.cards));
     check(`${theme}: the tabs, the search field and the filter fit the panel at its narrowest`, v.fits && v.placeholder === 'Search comments' && v.chips === 'All=true,Comments=false,Highlights=false', JSON.stringify(v));
     await clickCard(win, 'Check this figure\nwith the team');
     v = await commentList(win);
     check(`${theme}: a click on a comment's card opens the comment beside the page, lights its item and returns the keys to the document`, v.open === 'Check this figure\nwith the team' && v.marked === 1 && v.lit === 1 && v.now === 'Check this figure\nwith the team' && v.focus === 'scroller', JSON.stringify(v));
     await shot(win, `workspace-comments-panel-${theme}.png`);
-    // The colour dot is hidden while the words beside it are measured.
-    const dots = (visibility) => js(win, `document.querySelectorAll('#comments .crow small i').forEach((dot) => { dot.style.visibility = '${visibility}'; })`);
+    // The coloured badge is hidden while the words beside it are measured.
+    const dots = (visibility) => js(win, `document.querySelectorAll('#comments .cbadge').forEach((dot) => { dot.style.visibility = '${visibility}'; })`);
     await dots('hidden');
     await sleep(300);
     const inks = {};
-    for (const [name, selector] of [['kind', '#comments .crow:not(.now) small'], ['words', '#comments .crow:not(.now) .cbody'], ['current', '#comments .crow.now small'], ['chip', '.cchips [aria-checked="true"]'], ['other', '.cchips [aria-checked="false"]']]) inks[name] = +(await inkContrast(win, selector)).ratio.toFixed(2);
+    for (const [name, selector] of [['kind', '#comments .crow:not(.now) b'], ['date', '#comments .crow:not(.now) .ctitle small'], ['page', '#comments .crow:not(.now) .cwhere'], ['words', '#comments .crow:not(.now) .cbody'], ['quote', '#comments .crow:not(.now) .cquote'], ['current', '#comments .crow.now b'], ['chip', '.cchips [aria-checked="true"]'], ['other', '.cchips [aria-checked="false"]']]) inks[name] = +(await inkContrast(win, selector)).ratio.toFixed(2);
+    await js(win, `document.querySelector('#comments .crow[data-kind="highlight"]').scrollIntoView({ block: 'nearest' })`);
+    await sleep(200);
+    inks.marked = +(await inkContrast(win, '#comments .crow[data-kind="highlight"] .cword')).ratio.toFixed(2);
+    await js(win, `document.querySelector('#comments .crow').scrollIntoView({ block: 'start' })`);
     await dots('');
     check(`${theme}: the words of the cards and the filter read at 4.5:1 or better`, Object.values(inks).every((ratio) => ratio >= 4.5), JSON.stringify(inks));
     const looks = await js(win, `(() => { const of = (s) => { const c = getComputedStyle(document.querySelector(s)); return c.backgroundColor + ' ' + c.borderTopColor; }; return [of('#comments .crow:not(.now)'), of('#comments .crow.now'), of('.cchips [aria-checked="true"]'), of('.cchips [aria-checked="false"]')]; })()`);
@@ -1430,14 +1436,14 @@ app.whenReady().then(async () => {
     check(`${theme}: Comments leaves the cards that hold a comment`, v.seen === 3 && v.total === 4 && v.chips === 'All=false,Comments=true,Highlights=false', JSON.stringify(v));
     await chip(win, 'highlights');
     v = await commentList(win);
-    check(`${theme}: Highlights leaves the marks that hold none`, v.seen === 1 && v.cards[0] === 'Highlight · page 1 | No comment here', JSON.stringify(v));
+    check(`${theme}: Highlights leaves the marks that hold none`, v.seen === 1 && v.cards[0].startsWith('highlight | Highlight | Page 1 |') && v.cards[0].endsWith(' | No comment here | '), JSON.stringify(v));
     await js(win, `document.getElementById('commentfind').focus()`);
     await typeInto(win, 'figure');
     v = await commentList(win);
     check(`${theme}: the search and the filter work together, and say when nothing is left`, v.seen === 0 && v.empty === 'No matches', JSON.stringify(v));
     await chip(win, 'all');
     v = await commentList(win);
-    check(`${theme}: the search keeps the cards whose text holds the words, whatever their case`, v.seen === 1 && v.cards[0].endsWith('with the team'), JSON.stringify(v));
+    check(`${theme}: the search keeps the cards whose text, or the words they are about, hold the words, whatever their case`, v.seen === 2 && v.cards[0].endsWith(' | Quarterly figures') && v.cards[1].includes('with the team'), JSON.stringify(v));
     await js(win, `document.getElementById('commentfind').focus()`);
     await press(win, 'Escape');
     v = await commentList(win);
