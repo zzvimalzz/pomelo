@@ -40,7 +40,7 @@ const REASONS = {
 // for a file, as [{ id, label, sub }]. explainNoTargets(files): the notice for a file with none. convert(file, to): start converting it, as a drop
 // on the wheel does. solid: draw an opaque window; by default only before Windows 11.
 function createWorkspace({ asset, getSettings, setSettings, notify, log, openExternal, copyText, uniquePath, runPdfTool, showInFolder, hasPdfEngine, installEngine, probeLocked, checkPassword, asPdf, pdfSourceExts, makePdf, targetsFor, explainNoTargets, convert, solid = Number(os.release().split('.')[2]) < WINDOWS_11 }) {
-  const documents = createDocuments({ runPdfTool, checkPassword, makePdf });
+  const documents = createDocuments({ runPdfTool, checkPassword, makePdf, log });
   let win = null;
   let queue = Promise.resolve();
   let leaving = false;

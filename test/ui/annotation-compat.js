@@ -84,10 +84,19 @@ for a in p.annots():
     notes.append({"type": a.type[1], "rect": shown(a.rect), "colors": a.colors, "opacity": a.opacity, "content": a.info.get("content", ""), "created": a.info.get("creationDate", ""), "border": a.border, "points": pts, "ap": bool(d.xref_get_key(a.xref, "AP")[0] != "null"), "da": d.xref_get_key(a.xref, "DA")[1]})
 words = [{"text": w[4], "rect": shown(w[:4])} for w in p.get_text("words")]
 print(json.dumps({"annots": notes, "links": len(p.get_links()), "words": words, "size": [p.rect.width, p.rect.height], "repaired": d.is_repaired, "rotation": p.rotation}))`;
-const see = (file) => {
+const read = (file) => {
   const r = childProcess.spawnSync(python, ['-W', 'ignore', '-c', SEE, file], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
   if (r.status !== 0) throw new Error(r.stderr);
   return JSON.parse(r.stdout);
+};
+// What Pomelo itself opens: a file saved with comments in a margin ends with the margin and the length of the PDF without it.
+const see = (file) => {
+  const bytes = fs.readFileSync(file);
+  const plain = Number(/\n%PomeloMargin (\d+)\n$/.exec(bytes.subarray(-40).toString('latin1'))?.[1]);
+  if (!plain) return read(file);
+  const cut = `${file}.opened.pdf`;
+  fs.writeFileSync(cut, bytes.subarray(0, plain));
+  try { return read(cut); } finally { fs.rmSync(cut); }
 };
 
 const mouse = (win, type, x, y) => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1, modifiers: type === 'mouseUp' ? [] : ['leftButtonDown'] });
@@ -654,6 +663,8 @@ async function comments() {
   const words = saved.words.filter((w) => ['Alpha', 'beta', 'gamma', 'delta'].includes(w.text));
   check('in the file the comment on text is a highlight with a see-through colour that holds the words and the day it was made', said && Math.abs(said.opacity - 0.4) < 0.01 && /^D:\d{14}\+00'00'$/.test(said.created) && said.content === 'Changed words' && within(said.rect, union(words), 9), JSON.stringify(said));
   check('the note is a note annotation holding its words', note && note.content === 'A note on the page' && note.ap, JSON.stringify(note));
+  const others = read(file);
+  check('for other readers both are written in a margin beside the page, with no comment left to pop up', others.size[0] > saved.size[0] + 100 && others.words.filter((w) => w.text === 'Comment').length === 2 && !others.annots.some((a) => a.content), JSON.stringify([others.size, others.annots.map((a) => a.type)]));
 
   await js(win, `document.querySelector('.page .cmark').click()`);
   await sleep(300);

@@ -378,8 +378,63 @@ OK`; } });
   const clean = await createDocuments({ runPdfTool: async (script, args) => { fs.writeFileSync(args[1], '%PDF-1.7 out %%EOF'); runsOf.push({ source: args[0] }); return ''; } });
   const plain = await clean.open(make('Plain.pdf', '%PDF-1.7 plain'));
   await clean.extract(plain.token, [1], path.join(root, 'Plain out.pdf'));
-  expect('a document with no change yet is read by the helper from the file itself, with no copy made', runsOf.at(-1).source === make('Plain.pdf', '%PDF-1.7 plain') && !clean.list()[0].dirty);
+  expect('a document with no change yet is read by the helper from the file itself, with no copy made', runsOf.at(-2).source === make('Plain.pdf', '%PDF-1.7 plain') && !clean.list()[0].dirty);
   await Promise.all([clean.closeAll(), inserting.closeAll()]);
+
+  console.log('comments in a margin');
+  {
+    const withLayer = (text) => `${text}\nlayer %%EOF\n%PomeloMargin ${text.length}\n`;
+    const body = '%PDF-1.7 commented %%EOF';
+    const logged = [];
+    const seen = [];
+    let drawn = 'margin';
+    const margins = createDocuments({
+      log: (...said) => logged.push(said.join(' ')),
+      runPdfTool: async (script, args) => {
+        seen.push({ script, source: args[0], text: fs.readFileSync(args[0], 'utf8') });
+        if (script === 'pdf_info.py') { fs.writeFileSync(args[1], '{}'); return ''; }
+        if (script === 'pdf_edit.py') { const list = JSON.parse(fs.readFileSync(args[2], 'utf8')); seen.at(-1).sources = (list.ops[0].sources ?? []).map((s) => fs.readFileSync(s.file, 'utf8')); fs.writeFileSync(args[1], '%PDF-1.7 changed %%EOF'); return ''; }
+        if (drawn === 'fail') throw new Error('no margin today');
+        if (drawn === 'no-engine') throw Object.assign(new Error('The PDF engine is not installed'), { code: 'NO_ENGINE' });
+        fs.writeFileSync(args[1], drawn === 'margin' ? withLayer(fs.readFileSync(args[0], 'utf8')) : '%PDF-1.7 something else %%EOF');
+        return '';
+      },
+    });
+    const wrapped = make('Wrapped.pdf', 'x');
+    fs.writeFileSync(wrapped, withLayer(body));
+    const opened = await margins.open(wrapped);
+    expect('a file with a margin opens as the PDF without it, with nothing to save', opened.size === body.length && !opened.dirty && (await margins.read(opened.token, 0, body.length)).toString() === body && fs.readFileSync(wrapped, 'utf8') === withLayer(body));
+    expect('and nothing past that can be read', await fails(margins.read(opened.token, 0, body.length + 1)));
+    await margins.facts(opened.token);
+    expect('a helper reads a copy without the margin, never the file', seen.at(-1).text === body && seen.at(-1).source !== wrapped);
+    const turn = [{ op: 'pages.rotate', pages: [1], by: 90 }];
+    await margins.apply(opened.token, turn);
+    await margins.save(opened.token);
+    expect('saving draws the margin of the revision on show and puts that in place of the file', seen.at(-1).script === 'pdf_margin.py' && fs.readFileSync(wrapped, 'utf8') === withLayer('%PDF-1.7 changed %%EOF'));
+    expect('the open document stays without it, and has nothing left to save', !margins.list()[0].dirty && (await margins.read(opened.token, 0, 16)).toString() === '%PDF-1.7 changed');
+    const copied = path.join(root, 'Wrapped copy.pdf');
+    await margins.saveCopy(opened.token, copied);
+    expect('a copy gets its margin too', fs.readFileSync(copied, 'utf8') === withLayer('%PDF-1.7 changed %%EOF'));
+    for (const [way, what] of [['other', 'a margin writer that leaves no margin'], ['fail', 'one that fails'], ['no-engine', 'no PDF engine']]) {
+      drawn = way;
+      await margins.apply(opened.token, turn);
+      fs.rmSync(copied);
+      await margins.saveCopy(opened.token, copied);
+      expect(`with ${what} the file is saved as it is`, fs.readFileSync(copied, 'utf8') === '%PDF-1.7 changed %%EOF');
+    }
+    expect('only a failure is written to the log', logged.length === 1 && logged[0].includes('no margin today'), logged.join(' | '));
+    const later = make('Added.pdf', 'x');
+    fs.writeFileSync(later, `${withLayer(body)}more from another program %%EOF`);
+    expect('a file another program has added to after the margin opens whole', (await margins.open(later)).size === fs.statSync(later).size);
+    const forged = make('Forged.pdf', 'x');
+    fs.writeFileSync(forged, `${body} and more\n%PomeloMargin 12\n`);
+    expect('a length that does not end a PDF is not believed', (await margins.open(forged)).size === fs.statSync(forged).size);
+    const source = make('Inserted.pdf', 'x');
+    fs.writeFileSync(source, withLayer(body));
+    await margins.apply(opened.token, [{ op: 'pages.insert', before: 1, sources: [margins.addSource(source, 'pdf')] }]);
+    expect('pages inserted from a file with a margin come without it', seen.at(-1).sources[0] === body, seen.at(-1).sources[0]);
+    await margins.closeAll();
+  }
 
   console.log('several documents');
   const tabs = createDocuments();

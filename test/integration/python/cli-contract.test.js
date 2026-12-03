@@ -30,6 +30,7 @@ const make = (name, code) => {
 };
 const blank = make('blank.pdf', 'd.new_page()');
 const withText = make('text.pdf', 'p = d.new_page()\np.insert_text((72, 100), "Hello Pomelo, this page has real text on it.", fontsize=14)');
+const commented = make('commented.pdf', 'p = d.new_page()\np.add_text_annot((72, 100), "A note")');
 const broken = path.join(dir, 'broken.pdf');
 fs.writeFileSync(broken, 'this is not a pdf at all');
 const missing = path.join(dir, 'missing.pdf');
@@ -84,6 +85,7 @@ console.log('the PDF editing helpers');
   const editing = [
     { script: 'pdf_edit.py', args: (src, n) => [src, out(`${n}.pdf`), ops], made: (n) => out(`${n}.pdf`), progress: true },
     { script: 'pdf_info.py', args: (src, n) => [src, out(`${n}.json`), 'properties'], made: (n) => out(`${n}.json`), progress: false },
+    { script: 'pdf_margin.py', args: (src, n) => [src, out(`${n}.pdf`)], made: (n) => out(`${n}.pdf`), progress: true, good: commented },
   ];
   for (const c of editing) {
     console.log(c.script);
@@ -91,7 +93,7 @@ console.log('the PDF editing helpers');
     expect('a missing file fails with exit 1 and a reason, and nothing is written', r.code === 1 && lastLine(r) === DAMAGED && !fs.existsSync(c.made(`${c.script}-missing`)), `${r.code} ${lastLine(r)}`);
     r = run(py, c.script, c.args(broken, `${c.script}-broken`));
     expect('a damaged PDF fails with exit 1 and says so', r.code === 1 && lastLine(r) === DAMAGED && !r.out.includes('OK'), `${r.code} ${lastLine(r)}`);
-    r = run(py, c.script, c.args(withText, `${c.script}-text`));
+    r = run(py, c.script, c.args(c.good || withText, `${c.script}-text`));
     expect('a PDF succeeds: exit 0, OK, the output exists', r.code === 0 && /^OK$/m.test(r.out) && fs.existsSync(c.made(`${c.script}-text`)) && /POMELO_PROGRESS [01]\.\d{3}/.test(r.out) === c.progress, `${r.code} ${lastLine(r)}`);
   }
 }

@@ -33,7 +33,7 @@ const pdfSourceExts = () => sourceExts.filter((ext) => asPdf(ext).route);
 const probeLocked = (file) => lock.probe(file, extOf(file), getEngines());
 const checkPassword = (file, password) => lock.verify(file, extOf(file), password, getEngines());
 
-// Runs python/<script> (pdf_edit.py, pdf_info.py) with the PDF engine for the PDF window, outside a conversion, and resolves with what it printed.
+// Runs python/<script> (pdf_edit.py, pdf_info.py, pdf_margin.py) with the PDF engine for the PDF window, outside a conversion, and resolves with what it printed.
 // `secrets` (a password) is written to its standard input as one line of JSON, never put in an argument or the environment. `signal` kills it
 // and rejects with CancelledError.
 function runPdfTool(script, args, { src, onProgress, signal, secrets } = {}) {

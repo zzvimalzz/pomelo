@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pipeline } = require('stream/promises');
 const { fileIdentity, sameFile, replaceFile, makeTempDir, sweepTempDirs, removeDirReliably, withTempFile } = require('#shared/node/fs');
 const { passwordBuffer } = require('#shared/node/secrets');
 const { check, arrange, OPS } = require('./ops');
@@ -31,10 +32,32 @@ const metaOf = (values) => JSON.stringify(['title', 'author', 'subject', 'keywor
 const driveOf = (where) => path.parse(path.resolve(where)).root.replace(/\\$/, '');
 const freeBytes = async (dir) => { const f = await fs.promises.statfs(dir); return f.bavail * f.bsize; };
 
+const MARGIN_LINE = /\n%PomeloMargin (\d{1,15})\n$/;
+
+// A PDF written with its comments drawn in a margin (python/pdf_margin.py) ends with that update and then a line giving the length of the
+// PDF without it. Resolves that length, or null for any other file, which includes one that another program has since added to.
+async function lengthWithoutMargin(file) {
+  const handle = await fs.promises.open(file, 'r');
+  try {
+    const { size } = await handle.stat();
+    const endOf = async (length) => {
+      const bytes = Buffer.alloc(Math.min(40, length));
+      await handle.read(bytes, 0, bytes.length, length - bytes.length);
+      return bytes.toString('latin1');
+    };
+    const plain = Number(MARGIN_LINE.exec(await endOf(size))?.[1]);
+    return plain > 0 && plain < size && /%%EOF\s*$/.test(await endOf(plain)) ? plain : null;
+  } finally {
+    await handle.close();
+  }
+}
+
+const copyStart = (source, target, length) => pipeline(fs.createReadStream(source, { end: length - 1 }), fs.createWriteStream(target, { flags: 'wx' }));
+
 // runPdfTool(script, args, { src, signal, secrets }): runs a PDF editing helper (the app hands in the conversion feature's).
 // checkPassword(file, password): resolves whether a Buffer opens a PDF. makePdf(file, folder, signal): makes a PDF of a document in that
 // folder and resolves [its path].
-function createDocuments({ runPdfTool, checkPassword, makePdf } = {}) {
+function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } = {}) {
   const byToken = new Map();
   const passwords = new Map();
   const sources = new Map();
@@ -61,10 +84,14 @@ function createDocuments({ runPdfTool, checkPassword, makePdf } = {}) {
       const stat = await handle.stat();
       if (!stat.isFile()) throw Object.assign(new Error('not a file'), { code: 'ENOTFILE' });
       doc.identity = await fileIdentity(doc.file);
-      doc.originalSize = stat.size;
-      doc.revisions = createRevisions({ file: doc.file, handle, size: stat.size, owned: false, refs: 0 });
+      const plain = await lengthWithoutMargin(doc.file);
+      doc.originalSize = plain ?? stat.size;
+      doc.margin = plain !== null;
+      doc.revisions = createRevisions({ file: doc.file, handle, size: doc.originalSize, owned: false, refs: 0 });
       doc.session = null;
       doc.count = 0;
+      // A file with a margin is copied without it straight away, so no helper reads the margin as part of the document.
+      if (doc.margin && (await snapshot(doc))) throw new Error('the file changed while it was opened');
     } catch (e) {
       await handle.close();
       throw e;
@@ -101,7 +128,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf } = {}) {
     const file = path.join(dir, 'revision-0.pdf');
     try {
       if (!sameFile(await fileIdentity(doc.file), doc.identity)) throw CHANGED;
-      await fs.promises.copyFile(doc.file, file, fs.constants.COPYFILE_EXCL);
+      await (doc.margin ? copyStart(doc.file, file, doc.originalSize) : fs.promises.copyFile(doc.file, file, fs.constants.COPYFILE_EXCL));
       if (!sameFile(await fileIdentity(doc.file), doc.identity)) throw CHANGED;
       const handle = await fs.promises.open(file, 'r');
       await doc.revisions.replaceFirst({ file, handle, size: doc.originalSize, owned: true, refs: 0 });
@@ -216,10 +243,15 @@ function createDocuments({ runPdfTool, checkPassword, makePdf } = {}) {
       const madeIn = path.join(doc.session, `made-${doc.count}`);
       const pdfs = new Map();
       try {
-        for (const id of taken.filter((t) => sources.get(t).kind === 'document')) {
+        // A document is inserted as the PDF made of it, and a PDF with a margin as it was before the margin.
+        for (const id of taken) {
+          const { file, kind } = sources.get(id);
+          const plain = kind === 'pdf' ? await lengthWithoutMargin(file) : null;
+          if (kind !== 'document' && !plain) continue;
           const folder = path.join(madeIn, String(pdfs.size));
           await fs.promises.mkdir(folder, { recursive: true });
-          pdfs.set(id, (await makePdf(sources.get(id).file, folder, doc.stop.signal))[0]);
+          if (plain) await copyStart(file, path.join(folder, 'plain.pdf'), plain);
+          pdfs.set(id, plain ? path.join(folder, 'plain.pdf') : (await makePdf(file, folder, doc.stop.signal))[0]);
         }
         await fs.promises.writeFile(listFile, JSON.stringify({ version: 1, ops: list.map((op) => withFiles(op, pdfs)) }));
         const said = await runPdfTool('pdf_edit.py', [source, out, listFile], { src: source, signal: doc.stop.signal, secrets: sourceSecrets(token, taken) });
@@ -242,6 +274,19 @@ function createDocuments({ runPdfTool, checkPassword, makePdf } = {}) {
     });
   }
 
+  // Calls write(path) with what Pomelo puts on disk for a PDF: a copy with its comments in a margin, for readers that only show a comment
+  // under the pointer, when it has comments and the PDF engine can draw them, and `file` itself otherwise. A save never fails for the
+  // want of a margin.
+  const withMargin = (doc, token, file, write) => withTempFile('pdf', async (out) => {
+    try {
+      await runPdfTool('pdf_margin.py', [file, out], { src: file, signal: doc.stop.signal, secrets: secretsOf(token) });
+    } catch (e) {
+      if (e.name === 'CancelledError') throw e;
+      if (e.code !== 'NO_ENGINE') log('PDF saved without a comment margin:', e.code || e.message);
+    }
+    return write((await lengthWithoutMargin(out).catch(() => null)) ? out : file);
+  });
+
   // Writes what a change of kind `output` makes from the revision on show as a new PDF at `target`, leaving the document and its revisions
   // as they are. Resolves { done } or { stop } like saveCopy, and rejects with the helper's reason when it fails. Runs inside the document's turn.
   async function writeOutput(doc, token, change, target) {
@@ -252,7 +297,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf } = {}) {
     return withTempFile('pdf', (out) => withTempFile('json', async (listFile) => {
       await fs.promises.writeFile(listFile, JSON.stringify({ version: 1, ops: [change] }));
       await runPdfTool('pdf_edit.py', [source.file, out, listFile], { src: source.file, signal: doc.stop.signal, secrets: secretsOf(token) });
-      const result = await replaceFile(out, target, there);
+      const result = await withMargin(doc, token, out, (made) => replaceFile(made, target, there));
       return result.stop ? stopped(doc, result.stop, target) : { done: true };
     }));
   }
@@ -341,7 +386,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf } = {}) {
     const doc = get(token);
     return serial(doc, async () => {
       if (!doc.revisions.dirty()) return { info: info(doc) };
-      const result = await replaceFile(doc.revisions.current().file, doc.file, doc.identity);
+      const result = await withMargin(doc, token, doc.revisions.current().file, (made) => replaceFile(made, doc.file, doc.identity));
       if (result.stop) return stopped(doc, result.stop, doc.file);
       doc.identity = result.identity;
       doc.revisions.markSaved();
@@ -353,7 +398,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf } = {}) {
     const doc = get(token);
     return serial(doc, async () => {
       const there = await fileIdentity(target).catch((e) => { if (e.code === 'ENOENT') return null; throw e; });
-      const result = await replaceFile(doc.revisions.current().file, target, there);
+      const result = await withMargin(doc, token, doc.revisions.current().file, (made) => replaceFile(made, target, there));
       return result.stop ? stopped(doc, result.stop, target) : { info: info(doc) };
     });
   }
