@@ -583,7 +583,7 @@ app.whenReady().then(async () => {
     await sleep(400);
     let c = await cardState();
     const light = await js(win, `(() => { const r = document.querySelector('.clight.on').getBoundingClientRect(); return { left: r.left, width: r.width, top: r.top, height: r.height }; })()`);
-    check(`${theme}: opening a marker shows its comment, tints the marker and lights what the comment is about`, c.cards.length === 1 && c.cards[0] === 'Check this figure\nwith the team' && c.on === 1 && c.lit === 1
+    check(`${theme}: opening a marker shows its comment, tints the marker and lights what the comment is about`, c.cards.length === 1 && c.cards[0] === '5 Jan 2026, 10:30Check this figure\nwith the team' && c.on === 1 && c.lit === 1
       && Math.abs(light.left - (v.page.left + (100 / 595) * (v.page.right - v.page.left))) < 1.5 && Math.abs(light.width - (160 / 595) * (v.page.right - v.page.left)) < 1.5 && Math.abs(light.top - centreOf(v, 520)) < 1.5, JSON.stringify([c, light]));
     await shot(win, `workspace-comment-${theme}.png`);
     win.webContents.focus();
@@ -594,7 +594,7 @@ app.whenReady().then(async () => {
     await js(win, `document.querySelectorAll('.page[data-page-number="1"] .cmark')[0].click()`);
     await sleep(300);
     c = await cardState();
-    check(`${theme}: a note shows who wrote it and when`, c.cards.length === 1 && c.cards[0] === 'Sam · 5 Jan 2026A note from Sam', JSON.stringify(c.cards));
+    check(`${theme}: a note shows who wrote it and when`, c.cards.length === 1 && c.cards[0] === 'Sam · 2 Mar 2025, 09:15A note from Sam', JSON.stringify(c.cards));
     await js(win, `document.querySelectorAll('.page[data-page-number="1"] .cmark')[1].click()`);
     await sleep(300);
     c = await cardState();
