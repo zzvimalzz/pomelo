@@ -81,13 +81,22 @@ for a in p.annots():
     for s in (a.vertices or []):
         if isinstance(s, tuple): pts.append(tuple(pymupdf.Point(s) * turn))
         else: pts.extend(tuple(pymupdf.Point(q) * turn) for q in s)
-    notes.append({"type": a.type[1], "rect": shown(a.rect), "colors": a.colors, "opacity": a.opacity, "content": a.info.get("content", ""), "border": a.border, "points": pts, "ap": bool(d.xref_get_key(a.xref, "AP")[0] != "null"), "da": d.xref_get_key(a.xref, "DA")[1]})
+    notes.append({"type": a.type[1], "rect": shown(a.rect), "colors": a.colors, "opacity": a.opacity, "content": a.info.get("content", ""), "created": a.info.get("creationDate", ""), "border": a.border, "points": pts, "ap": bool(d.xref_get_key(a.xref, "AP")[0] != "null"), "da": d.xref_get_key(a.xref, "DA")[1]})
 words = [{"text": w[4], "rect": shown(w[:4])} for w in p.get_text("words")]
 print(json.dumps({"annots": notes, "links": len(p.get_links()), "words": words, "size": [p.rect.width, p.rect.height], "repaired": d.is_repaired, "rotation": p.rotation}))`;
-const see = (file) => {
+const read = (file) => {
   const r = childProcess.spawnSync(python, ['-W', 'ignore', '-c', SEE, file], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
   if (r.status !== 0) throw new Error(r.stderr);
   return JSON.parse(r.stdout);
+};
+// What Pomelo itself opens: a file saved with comments in a margin ends with the margin and the length of the PDF without it.
+const see = (file) => {
+  const bytes = fs.readFileSync(file);
+  const plain = Number(/\n%PomeloMargin (\d+)\n$/.exec(bytes.subarray(-40).toString('latin1'))?.[1]);
+  if (!plain) return read(file);
+  const cut = `${file}.opened.pdf`;
+  fs.writeFileSync(cut, bytes.subarray(0, plain));
+  try { return read(cut); } finally { fs.rmSync(cut); }
 };
 
 const mouse = (win, type, x, y) => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1, modifiers: type === 'mouseUp' ? [] : ['leftButtonDown'] });
@@ -135,6 +144,7 @@ const watchChrome = (win) => js(win, `(() => {
       const a = held.getBoundingClientRect();
       const b = pane.getBoundingClientRect();
       if (Math.abs(a.top - b.top) > 1 || Math.abs(a.left - b.left) > 1 || Math.abs(a.height - pane.clientHeight) > 1) window.__blinks.push('page edges');
+      if ([...document.querySelectorAll('.page')].some((p) => getComputedStyle(p, '::after').display === 'block')) window.__blinks.push('loading icon');
     }
     requestAnimationFrame(frame);
   };
@@ -328,7 +338,7 @@ async function bars() {
   await tool(win, 'Highlight');
   check('Highlight shows Highlight, Underline and Strike through, three colours and More colours', (await barOf(win)) === 'Highlight|Underline|Strike through|Yellow|Green|Red|More colours', await barOf(win));
   await tool(win, 'Comment');
-  check('Comment shows three colours and More colours', (await barOf(win)) === 'Yellow|Green|Red|More colours', await barOf(win));
+  check('Comment shows three colours, More colours and All comments', (await barOf(win)) === 'Yellow|Green|Red|More colours|All comments', await barOf(win));
   await tool(win, 'Draw');
   check('Draw shows Pen and Marker, three colours with More colours, and three thicknesses', (await barOf(win)) === 'Pen|Marker|Black|Red|Blue|More colours|1 pt|2 pt|4 pt', await barOf(win));
   await tool(win, 'Text');
@@ -569,7 +579,7 @@ async function overText() {
   await watchChrome(win);
   await dragThrough(win, struckLine);
   await reread(win, 1);
-  check('while a strike through is written the dock, the buttons, the undo tray, the option bar, the scroll pane and the page edges stay as they were', (await blinks(win)) === '', await blinks(win));
+  check('while a strike through is written the dock, the buttons, the undo tray, the option bar, the scroll pane and the page edges stay as they were and no loading icon shows', (await blinks(win)) === '', await blinks(win));
   await saveOver(win, file);
   const saved = see(file);
   const lines = [union(saved.words.filter((w) => ['Alpha', 'beta', 'gamma', 'delta'].includes(w.text))), union(saved.words.filter((w) => ['Second', 'line', 'of', 'the', 'page'].includes(w.text)))];
@@ -651,8 +661,10 @@ async function comments() {
   const said = saved.annots.find((a) => a.type === 'Highlight');
   const note = saved.annots.find((a) => a.type === 'Text');
   const words = saved.words.filter((w) => ['Alpha', 'beta', 'gamma', 'delta'].includes(w.text));
-  check('in the file the comment on text is a highlight that shows nothing and holds the words', said && said.opacity === 0 && said.content === 'Changed words' && within(said.rect, union(words), 9), JSON.stringify(said));
+  check('in the file the comment on text is a highlight with a see-through colour that holds the words and the day it was made', said && Math.abs(said.opacity - 0.4) < 0.01 && /^D:\d{14}\+00'00'$/.test(said.created) && said.content === 'Changed words' && within(said.rect, union(words), 9), JSON.stringify(said));
   check('the note is a note annotation holding its words', note && note.content === 'A note on the page' && note.ap, JSON.stringify(note));
+  const others = read(file);
+  check('for other readers both are written in a margin beside the page, with no comment left to pop up', others.size[0] > saved.size[0] + 100 && others.words.filter((w) => w.text === 'Comment').length === 2 && !others.annots.some((a) => a.content), JSON.stringify([others.size, others.annots.map((a) => a.type)]));
 
   await js(win, `document.querySelector('.page .cmark').click()`);
   await sleep(300);
@@ -661,6 +673,19 @@ async function comments() {
   await saveOver(win, file);
   const after = see(file);
   check('Delete on a comment takes the comment, and the mark that carried it, out of the file', !after.annots.some((a) => a.type === 'Highlight') && after.annots.some((a) => a.type === 'Text'), JSON.stringify(after.annots.map((a) => a.type)));
+
+  const listed = () => js(win, `[...document.querySelectorAll('#comments .crow')].map((r) => r.querySelector('b').textContent + ' | ' + r.querySelector('.cbody').textContent)`);
+  await tool(win, 'Comment');
+  await click(win, 'All comments');
+  await until('the list', async () => (await listed()).length === 1);
+  check('All comments lists what the file holds', JSON.stringify(await listed()) === JSON.stringify(['Comment | A note on the page']), JSON.stringify(await listed()));
+  const before = applied();
+  await tool(win, 'Highlight');
+  await dragThrough(win, (await where(win, 'Second', true)).line);
+  await until('the new highlight in the list', async () => (await listed()).length === 2);
+  const grown = await listed();
+  check('with the list on show a new highlight is written and listed at once, with the words it is on', applied() === before + 1 && grown.some((card) => card.startsWith('Highlight | ') && card.includes('line of the')), JSON.stringify([applied() - before, grown]));
+  await saveOver(win, file);
   await closeAndWait(win);
 }
 

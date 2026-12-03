@@ -3,7 +3,7 @@
 // may have been edited by hand, so both are read through cleanView, which keeps only the fields that are valid.
 const ZOOMS = ['page-fit', 'page-width'];
 const LAYOUTS = ['continuous', 'spread'];
-const TABS = ['pages', 'outline'];
+const TABS = ['pages', 'outline', 'comments'];
 const PRESETS = ['original', 'sepia', 'dark'];
 const SCALE = { min: 0.1, max: 10 };
 const RAIL = { min: 214, max: 320 };

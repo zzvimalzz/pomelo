@@ -11,6 +11,7 @@ const sidebar = { open: true, tab: 'outline', width: 260 };
 console.log('values that are kept');
 expect('a full view is kept as it is', clean({ zoom: 1.25, layout: 'spread', sidebar, pageColours: 'sepia' }) === JSON.stringify({ zoom: 1.25, layout: 'spread', sidebar, pageColours: 'sepia' }));
 expect('both fits and the limits of a zoom', ['page-fit', 'page-width', 0.1, 10].every((zoom) => cleanView({ zoom }).zoom === zoom));
+expect('all three tabs of the left panel', ['pages', 'outline', 'comments'].every((tab) => cleanView({ sidebar: { ...sidebar, tab } }).sidebar.tab === tab));
 expect('both layouts', ['continuous', 'spread'].every((layout) => cleanView({ layout }).layout === layout));
 expect('all three page colours', ['original', 'sepia', 'dark'].every((pageColours) => cleanView({ pageColours }).pageColours === pageColours));
 expect('a pair of colours is kept in lower case', clean({ pageColours: { page: '#FDF6E3', text: '#3B3B3B' } }) === '{"pageColours":{"page":"#fdf6e3","text":"#3b3b3b"}}');

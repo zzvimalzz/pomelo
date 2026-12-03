@@ -7,6 +7,7 @@ PyMuPDF draws in the page's own frame, which is not turned, so every point goes 
 three whole numbers from 0 to 255. A page is counted from 1, in the document as the earlier operations of the list left it.
 """
 import re
+from datetime import datetime, timezone
 
 import pymupdf
 
@@ -14,6 +15,7 @@ from .pages import pick
 
 KINDS = ("highlight", "underline", "strikeout", "ink", "freetext", "note")
 MAX_CONTENTS = 5000
+COMMENT = "Comment"
 FONTS = {"Helvetica": "helv", "Times": "tiro", "Courier": "cour"}
 
 
@@ -46,14 +48,18 @@ def words(contents):
     return contents
 
 
+def now():
+    # PyMuPDF's own get_pdf_now reads the zone from the C library, which is an hour out on some Windows set-ups, so the time is written in UTC.
+    return datetime.now(timezone.utc).strftime("D:%Y%m%d%H%M%S+00'00'")
+
+
 def over_text(page, kind, color, opacity, quads, contents):
     if not isinstance(quads, list) or not quads or any(not isinstance(q, list) or len(q) != 8 for q in quads):
         raise ValueError("a mark over text needs the quads of the text it covers")
     made = getattr(page, "add_%s_annot" % kind)(quads=[bounds(points(page, q)).quad for q in quads])
     made.set_colors(stroke=rgb(color))
     fade(made, opacity)
-    if contents is not None:
-        made.set_info(content=words(contents))
+    made.set_info(content=None if contents is None else words(contents), subject=None if contents is None else COMMENT, creationDate=now(), modDate=now())
     made.update()
 
 
@@ -88,6 +94,7 @@ def note(page, color, at, contents):
     if len(spot) != 1:
         raise ValueError("a note sits at one point")
     made = page.add_text_annot(spot[0], words(contents), icon="Comment")
+    made.set_info(creationDate=now(), modDate=now())
     made.set_colors(stroke=rgb(color))
     made.update()
 
@@ -133,8 +140,8 @@ def place_ink(shown, found, paths):
 def update(doc, page, xref, color=None, opacity=None, rect=None, paths=None, contents=None):
     shown, found = find(doc, page, xref)
     kind = found.type[1]
-    if contents is not None and not contents.strip() and found.opacity == 0 and kind in ("Highlight", "Underline", "StrikeOut", "Squiggly"):
-        # A fully transparent mark is only there to carry its comment, so taking the comment away takes the mark too.
+    if contents is not None and not contents.strip() and (found.opacity == 0 or found.info.get("subject") == COMMENT) and kind in ("Highlight", "Underline", "StrikeOut", "Squiggly"):
+        # A mark made for a comment, or a fully transparent one, is only there to carry that comment, so taking the comment away takes the mark too.
         shown.delete_annot(found)
         return
     if color is not None:
@@ -143,7 +150,7 @@ def update(doc, page, xref, color=None, opacity=None, rect=None, paths=None, con
     if contents is not None:
         if len(contents) > MAX_CONTENTS or "\0" in contents:
             raise ValueError("a comment holds up to 5000 characters")
-        found.set_info(content=contents)
+        found.set_info(content=contents, modDate=now())
     if rect is not None:
         if kind not in ("FreeText", "Stamp"):
             raise ValueError("this kind of markup cannot be moved")

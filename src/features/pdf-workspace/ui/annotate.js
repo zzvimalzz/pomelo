@@ -216,7 +216,12 @@
     if (tool === 'highlight') {
       parts.push(choice('highlight', 'Highlight', 'mark', 'highlight'), choice('underline', 'Underline', 'mark', 'underline'), choice('strike', 'Strike through', 'mark', 'strikeout'), el('span', 'sep'), colourRow(ui.HIGHLIGHT, 'highlight', 'Highlight colour'));
     }
-    if (tool === 'comment') parts.push(colourRow(ui.HIGHLIGHT, 'note', 'Comment colour'));
+    if (tool === 'comment') {
+      const all = option('comment', 'All comments', false, () => window.workspaceSidebar.open('comments'));
+      all.removeAttribute('aria-pressed');
+      all.title = 'All comments';
+      parts.push(colourRow(ui.HIGHLIGHT, 'note', 'Comment colour'), el('span', 'sep'), all);
+    }
     if (tool === 'draw') {
       const widths = group('Thickness', 'swatches');
       for (const width of WIDTHS) {
@@ -407,6 +412,7 @@
     sync,
     setLimit: (bytes) => { limit = bytes; },
     pending: (target) => !!target?.edited,
+    held: () => (tab?.pdf ? entries(tab.pdf).length : 0),
     flush,
     commit,
     tool: () => tool,

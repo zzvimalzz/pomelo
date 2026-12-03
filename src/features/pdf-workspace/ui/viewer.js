@@ -100,8 +100,8 @@
     const linkService = new viewerLib.PDFLinkService({ eventBus });
     const findController = new viewerLib.PDFFindController({ linkService, eventBus });
     const colours = saved.pageColours ?? 'original';
-    // A highlight with a comment is the comment's own: the comments layer shows, edits and deletes it. A fully transparent one that carries
-    // only the words would be drawn solid by the editor, whose colour has no opacity of 0.
+    // A highlight with a comment is the comment's own: the comments layer shows, edits and deletes it. An older file may hold one that is
+    // fully transparent, and the editor would draw that solid, since its colour has no opacity of 0.
     const editable = lib.AnnotationLayer.prototype.getEditableAnnotations;
     lib.AnnotationLayer.prototype.getEditableAnnotations = function () {
       return [...editable.call(this)].filter((a) => !(a.data.annotationType === lib.AnnotationType.HIGHLIGHT && a.data.contentsObj?.str.trim()));
@@ -124,6 +124,7 @@
     window.workspaceDock.watch(viewer, eventBus, container);
     window.workspaceOrganise.watch(viewer, eventBus, container);
     window.workspaceAnnotate.watch(viewer, eventBus, container, lib);
+    window.workspaceCommentList.watch(viewer, eventBus, container);
     window.workspaceSidebar.watch(viewer, eventBus, container, linkService, saved.sidebar);
     window.workspaceLinkList.watch(viewer, eventBus, container, followLink);
     window.workspaceSelect.watch(container);

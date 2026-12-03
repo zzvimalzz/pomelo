@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const conversion = require('../../../src/features/conversion');
 const { check } = require('../../../src/features/pdf-workspace/ops');
+const { createDocuments } = require('../../../src/features/pdf-workspace/documents');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 const tmp = require('../../support/tmp');
@@ -55,7 +56,7 @@ for a in p.annots():
         if isinstance(s, tuple): pts.append(tuple(pymupdf.Point(s) * turn))
         else: pts.extend(tuple(pymupdf.Point(q) * turn) for q in s)
     pix = a.get_pixmap(alpha=False) if a.type[1] != "Link" else None
-    notes.append({"type": a.type[1], "rect": shown(a.rect), "colors": a.colors, "opacity": a.opacity, "content": a.info.get("content", ""), "points": pts,
+    notes.append({"type": a.type[1], "rect": shown(a.rect), "colors": a.colors, "opacity": a.opacity, "content": a.info.get("content", ""), "created": a.info.get("creationDate", ""), "points": pts,
       "ap": d.xref_get_key(a.xref, "AP")[0] != "null", "da": d.xref_get_key(a.xref, "DA")[1], "ink": bool(pix and any(c != 255 for c in pix.samples[:: pix.n]))})
 words = [{"text": w[4], "rect": shown(w[:4])} for w in p.get_text("words")]
 print(json.dumps({"annots": notes, "words": words, "size": [p.rect.width, p.rect.height], "repaired": d.is_repaired, "encrypted": d.metadata["encryption"], "rotation": p.rotation}))`;
@@ -66,6 +67,14 @@ const look = (file, password = '') => JSON.parse(python(READ, file, password));
 const near = (a, b, by) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= by);
 const hull = (points) => [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])), Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))];
 const reason = (promise) => promise.then(() => '', (e) => e.message);
+const margin = (src, out, secrets) => conversion.runPdfTool('pdf_margin.py', [src, out], { src, secrets });
+// The comments in a file, and the colour of its top right corner as it is shown.
+const CORNER = String.raw`import json, sys, pymupdf
+d = pymupdf.open(sys.argv[1])
+if d.needs_pass: d.authenticate(sys.argv[2])
+p = d[0]
+pix = p.get_pixmap(alpha=False)
+print(json.dumps({"corner": list(pix.pixel(pix.width - 4, 4)), "words": [a.info["content"] for a in p.annots() if a.info.get("content")]}))`;
 
 const CASES = [
   ['upright', 0, 'plain'], ['turned 90', 90, 'plain'], ['turned 180', 180, 'plain'], ['turned 270', 270, 'plain'],
@@ -117,6 +126,7 @@ const SECRET = { password: 'open-me' };
     const more = look(second, 'open-me').annots.filter((a) => a.type !== 'Link').slice(3);
     expect('the underline, the strike through, the comment and the note are there with an appearance', more.map((a) => a.type).join() === 'Underline,StrikeOut,Highlight,Text' && more.every((a) => a.ap), more.map((a) => a.type).join());
     expect('the underline and the strike through lie on the line, in the colours asked for', [more[0], more[1]].every((a) => near(a.rect, line, mode === 'unit' ? 14 : 7)) && near(more[0].colors.stroke.map((c) => Math.round(c * 255)), [255, 0, 0], 1) && near(more[1].colors.stroke.map((c) => Math.round(c * 255)), [0, 0, 255], 1), JSON.stringify([more[0].rect, more[1].rect, line]));
+    expect('each mark carries the time it was made, in UTC', more.every((a) => /^D:\d{14}\+00'00'$/.test(a.created)), JSON.stringify(more.map((a) => a.created)));
     expect('the comment is a highlight that shows nothing and holds the words, so other readers list it as a comment', more[2].opacity === 0 && more[2].content === 'Said about the line' && !more[2].ink);
     expect('the note sits where it was put, as the page is shown', near(more[3].rect.slice(0, 2), spot, mode === 'unit' ? 24 : 20) && more[3].content === 'A note on the page', JSON.stringify([more[3].rect, spot]));
 
@@ -142,6 +152,22 @@ const SECRET = { password: 'open-me' };
     const carrier = JSON.parse(python('import sys, json, pymupdf\nd = pymupdf.open(sys.argv[1])\nif d.needs_pass: d.authenticate(sys.argv[2])\nprint(json.dumps([a.xref for a in d[0].annots() if a.type[1] == "Highlight" and a.opacity == 0]))', third, 'open-me'));
     await run(third, cleared, list({ op: 'annot.update', page: 1, xref: carrier[0], contents: '' }), mode === 'locked' ? SECRET : undefined);
     expect('taking the words from a mark that shows nothing takes the mark', look(cleared, 'open-me').annots.filter((a) => a.type === 'Highlight').length === comment.filter((a) => a.type === 'Highlight').length - 1);
+    console.log(`${name}: the margin for other readers`);
+    const shown = at(`margin-${mode}-${turn}.pdf`);
+    await margin(third, shown, mode === 'locked' ? SECRET : undefined);
+    const bytes = fs.readFileSync(shown);
+    const plain = Number(/\n%PomeloMargin (\d+)\n$/.exec(bytes.subarray(-40).toString('latin1'))?.[1]);
+    expect('the file is the one it was made from, then the margin, then the length of that file', plain === fs.statSync(third).size && bytes.subarray(0, plain).equals(fs.readFileSync(third)), String(plain));
+    const wide = look(shown, 'open-me');
+    const unit = mode === 'unit' ? 2 : 1;
+    expect('the page is wider by the margin on the side shown on the right, and as high as before', near(wide.size, [before.size[0] + 190 * unit, before.size[1]], 1) || near(wide.size, [before.size[0] + 190, before.size[1]], 1), JSON.stringify([wide.size, before.size]));
+    const spotOf = (words, text) => words.find((word) => word.text === text)?.rect;
+    expect('the text of the page is where it was', before.words.length > 0 && before.words.every((word) => near(spotOf(wide.words, word.text) ?? [], word.rect, 1)), JSON.stringify([before.words, wide.words.slice(0, before.words.length)]));
+    expect('each comment is written in the margin', ['Said', 'Why', 'underlined'].every((text) => (spotOf(wide.words, text) ?? [0])[0] > before.size[0] - 1) && wide.words.filter((word) => word.text === 'Comment').length === 2, wide.words.map((word) => word.text).join(' '));
+    const corner = JSON.parse(python(CORNER, shown, 'open-me'));
+    expect('the margin is grey, and no comment is left for a viewer to pop up', near(corner.corner, [244, 244, 245], 2) && !corner.words.some((text) => /Said|Why/.test(text)), JSON.stringify(corner));
+    expect('the file reads without repair, and a protected one stays protected', wide.repaired === false && wide.encrypted === before.encrypted, wide.encrypted);
+
     if (mode !== 'locked') expect('every one of these was appended: the file each started from is the start of the result', [[out, second], [second, third], [third, cleared]].every(([from, to]) => fs.readFileSync(to).subarray(0, fs.statSync(from).size).equals(fs.readFileSync(from))));
   }
 
@@ -162,6 +188,35 @@ const SECRET = { password: 'open-me' };
     const note = look(out).annots.find((a) => a.type === 'FreeText');
     expect(`${font} is written in the ${resource} font and drawn`, note.da.includes(`/${resource} `) && note.ink, note.da);
   }
+
+  console.log('a margin through Save and open');
+  const commented = at('changed-plain-0.pdf');
+  const own = at('own.pdf');
+  fs.copyFileSync(commented, own);
+  const documents = createDocuments({ runPdfTool: conversion.runPdfTool });
+  const first = await documents.open(own);
+  await documents.apply(first.token, check([{ op: 'pages.rotate', pages: [1], by: 90 }]));
+  await documents.save(first.token);
+  const saved = look(own);
+  expect('a saved file shows the margin to other readers', saved.words.some((word) => word.text === 'Comment'));
+  documents.close(first.token);
+  const again = await documents.open(own);
+  const size = again.size;
+  const read = at('read-back.pdf');
+  fs.writeFileSync(read, Buffer.from(await documents.read(again.token, 0, size)));
+  const back = look(read);
+  expect('Pomelo opens it without the margin, with every comment still a comment', size < fs.statSync(own).size && !back.words.some((word) => word.text === 'Comment') && back.annots.filter((a) => a.content).length === look(commented).annots.filter((a) => a.content).length && back.repaired === false, JSON.stringify(back.annots.map((a) => [a.type, a.content])));
+  await documents.closeAll();
+
+  console.log('when there is no margin to draw');
+  const none = at('none.pdf');
+  await margin(plain, none);
+  expect('a file with no comment is left alone: nothing is written', !fs.existsSync(none));
+  const signed = at('signed.pdf');
+  python('import sys, pymupdf\nd = pymupdf.open(sys.argv[1])\nd.xref_set_key(d.pdf_catalog(), "AcroForm", "<</SigFlags 3/Fields[]>>")\nd.save(sys.argv[2])', commented, signed);
+  await margin(signed, none);
+  expect('neither is a signed one', !fs.existsSync(none));
+  expect('a file that is not there is refused with a reason', (await reason(margin(at('missing.pdf'), none))).length > 0 && !fs.existsSync(none));
 
   console.log('what is refused');
   const mistakes = {
