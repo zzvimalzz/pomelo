@@ -28,6 +28,7 @@ OPS = {
     "annot.add": ("annotate", annots.add),
     "annot.update": ("annotate", annots.update),
     "annot.delete": ("annotate", annots.delete),
+    "annot.flatten": ("rewrite", annots.flatten),
 }
 
 

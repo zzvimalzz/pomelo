@@ -76,6 +76,40 @@ p = d[0]
 pix = p.get_pixmap(alpha=False)
 print(json.dumps({"corner": list(pix.pixel(pix.width - 4, 4)), "words": [a.info["content"] for a in p.annots() if a.info.get("content")]}))`;
 
+// Adds one of each kind of annotation, a link and a form field to the file made above. One attachment annotation names a file it does not hold.
+const MARKS = String.raw`import sys, pymupdf
+d = pymupdf.open(sys.argv[1])
+if d.needs_pass: d.authenticate(sys.argv[3])
+p = d[0]
+w, h = p.cropbox.width, p.cropbox.height
+p.insert_link({"kind": pymupdf.LINK_URI, "from": pymupdf.Rect(20, 20, 90, 34), "uri": "https://example.org/"})
+mark = p.add_highlight_annot(pymupdf.Rect(60, 100, 250, 125)); mark.set_opacity(0.4); mark.set_info(content="Hidden-words"); mark.update()
+bare = p.add_underline_annot(pymupdf.Rect(60, 100, 250, 125)); d.xref_set_key(bare.xref, "AP", "null")
+p.add_ink_annot([[(w * 0.2, h * 0.5), (w * 0.4, h * 0.55)]])
+p.add_freetext_annot(pymupdf.Rect(w * 0.2, h * 0.6, w * 0.6, h * 0.65), "Boxed", fontsize=14, rotate=p.rotation)
+spot = p.add_text_annot((w * 0.5, h * 0.3), "Spot-words"); spot.set_popup(pymupdf.Rect(w * 0.5, h * 0.3, w * 0.8, h * 0.4)); spot.update()
+p.add_file_annot((w * 0.3, h * 0.8), b"held-bytes", "held.txt")
+lost = p.add_file_annot((w * 0.7, h * 0.8), b"x", "lost.txt"); d.xref_set_key(lost.xref, "FS", "<</Type/Filespec/F(lost.txt)>>")
+field = pymupdf.Widget(); field.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT; field.field_name = "name"; field.rect = pymupdf.Rect(60, 300, 200, 320); field.field_value = "typed"; p.add_widget(field)
+d.save(sys.argv[2], encryption=pymupdf.PDF_ENCRYPT_KEEP)`;
+
+// How alike two files' first pages are at 100 dpi, the first without the notes whose icons flattening leaves out, and what the second holds.
+const FLAT = String.raw`import json, sys, pymupdf
+before, after = pymupdf.open(sys.argv[1]), pymupdf.open(sys.argv[2])
+for d in (before, after):
+    if d.needs_pass: d.authenticate(sys.argv[3])
+p = before[0]
+for x in [a.xref for a in p.annots(types=[pymupdf.PDF_ANNOT_TEXT])]: p.delete_annot(p.load_annot(x))
+q = after[0]
+a, b = p.get_pixmap(dpi=100), q.get_pixmap(dpi=100)
+count = a.width * a.height
+one, two = a.samples, b.samples
+differ = sum(1 for i in range(count) if any(abs(one[i * 3 + c] - two[i * 3 + c]) > 16 for c in range(3))) if (a.width, a.height) == (b.width, b.height) else count
+objects = "".join(after.xref_object(x) for x in range(1, after.xref_length()))
+print(json.dumps({"alike": 1 - differ / count, "annots": len(list(q.annots())), "links": [len(p.get_links()), len(q.get_links())], "fields": [f.field_value for f in q.widgets()],
+  "words": [t for t in ("Hidden-words", "Spot-words") if t in objects], "held": [after.embfile_get(n).decode() for n in after.embfile_names()],
+  "repaired": after.is_repaired, "encrypted": after.metadata["encryption"]}))`;
+
 const CASES = [
   ['upright', 0, 'plain'], ['turned 90', 90, 'plain'], ['turned 180', 180, 'plain'], ['turned 270', 270, 'plain'],
   ['a media box that does not start at 0, 0', 0, 'offset'], ['a turned page with a media box that does not start at 0, 0', 90, 'offset'],
@@ -169,6 +203,17 @@ const SECRET = { password: 'open-me' };
     expect('the file reads without repair, and a protected one stays protected', wide.repaired === false && wide.encrypted === before.encrypted, wide.encrypted);
 
     if (mode !== 'locked') expect('every one of these was appended: the file each started from is the start of the result', [[out, second], [second, third], [third, cleared]].every(([from, to]) => fs.readFileSync(to).subarray(0, fs.statSync(from).size).equals(fs.readFileSync(from))));
+
+    console.log(`${name}: flattening`);
+    const marked = at(`marked-${mode}-${turn}.pdf`);
+    const flat = at(`flat-${mode}-${turn}.pdf`);
+    python(MARKS, src, marked, 'open-me');
+    await run(marked, flat, list({ op: 'annot.flatten' }), mode === 'locked' ? SECRET : undefined);
+    const result = JSON.parse(python(FLAT, marked, flat, 'open-me'));
+    expect('no annotation is left and the page looks the same at 100 dpi', result.annots === 0 && result.alike >= 0.995, JSON.stringify(result));
+    expect('links and form fields stay, and the file an annotation held is now attached to the document', result.links[0] === result.links[1] && result.links[0] > 0 && result.fields.join() === 'typed' && result.held.join() === 'held-bytes', JSON.stringify(result));
+    expect('no comment is left anywhere in the file', result.words.length === 0, result.words.join());
+    expect('the file reads without repair, and a protected one stays protected', result.repaired === false && result.encrypted === look(marked, 'open-me').encrypted, result.encrypted);
   }
 
   console.log('text in several scripts');
@@ -229,6 +274,8 @@ const SECRET = { password: 'open-me' };
     const out = at(`bad-${crypto.randomBytes(3).toString('hex')}.pdf`);
     expect(`${what} is refused and nothing is written`, (await reason(run(plain, out, fileOp))).length > 0 && !fs.existsSync(out));
   }
+  const nothing = at('nothing.pdf');
+  expect('flattening a file with no annotation is refused with a reason', (await reason(run(plain, nothing, list({ op: 'annot.flatten' })))).includes('there are no annotations to flatten') && !fs.existsSync(nothing));
   const unchecked = at('unchecked.json');
   fs.writeFileSync(unchecked, JSON.stringify({ version: 1, ops: [{ op: 'annot.add', type: 'highlight', page: 1, color: [255, 216, 77] }] }));
   expect('a highlight with no quads is refused by the helper itself', (await reason(run(plain, at('unchecked.pdf'), unchecked))).length > 0 && !fs.existsSync(at('unchecked.pdf')));

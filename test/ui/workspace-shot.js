@@ -2559,7 +2559,7 @@ app.whenReady().then(async () => {
       const token = (await js(win, `workspaceApi.state()`)).documents[0].token;
       check(`${theme}: the dock has a More button, closed, with its menu hidden`, await js(win, `(() => { const b = document.querySelector('.moregroup .tool'); return b.title === 'More' && b.getAttribute('aria-expanded') === 'false' && document.querySelector('.moregroup .menu').hidden; })()`));
       await openMore(win);
-      check(`${theme}: More lists Convert to… and Save a copy with its shortcut and nothing else`, JSON.stringify(await moreItems(win)) === JSON.stringify(['Convert to…›', 'Save a copyCtrl+Shift+S']), JSON.stringify(await moreItems(win)));
+      check(`${theme}: More lists Convert to…, Flatten annotations… and Save a copy with its shortcut and nothing else`, JSON.stringify(await moreItems(win)) === JSON.stringify(['Convert to…›', 'Flatten annotations…', 'Save a copyCtrl+Shift+S']), JSON.stringify(await moreItems(win)));
       await sleep(700);
       await shot(win, `workspace-more-${theme}.png`);
       await press(win, 'Escape');
@@ -2673,6 +2673,95 @@ app.whenReady().then(async () => {
     await until('the change gone', async () => !(await js(second, `!document.getElementById('savebtn').hidden`)));
     check('Reload forgets the changes and the file is as the other program left it', fs.readFileSync(other).equals(theirs) && !(await js(second, `!document.getElementById('savebtn').hidden`)));
     await closeAndWait(second);
+  }
+
+  console.log('flattening annotations');
+  {
+    const realSave = dialog.showSaveDialog;
+    const pickFlatten = async (win) => {
+      await js(win, `document.querySelector('.moregroup .tool').click()`);
+      await js(win, `[...document.querySelectorAll('.moregroup .menu .mi')].find((b) => b.textContent === 'Flatten annotations…').click()`);
+      await until('the card', () => js(win, `!!document.querySelector('.veil h3')`));
+    };
+    const asked = (win) => js(win, `({ title: document.querySelector('.veil h3')?.textContent ?? '', note: document.querySelector('.veil .note')?.textContent ?? '', buttons: [...document.querySelectorAll('.veil .row button')].map((b) => b.textContent).join() })`);
+    const answer = (win, text) => js(win, `[...document.querySelectorAll('.veil .row button')].find((b) => b.textContent === ${JSON.stringify(text)}).click()`);
+    const state = (win) => js(win, `({ markers: document.querySelectorAll('.cmark').length, save: !document.getElementById('savebtn').hidden, drawn: !!document.querySelector('.page[data-loaded="true"] canvas') })`);
+    const settled = (win, markers, save) => until(`${markers} markers`, async () => { const now = await state(win); return now.markers === markers && now.save === save && now.drawn; });
+    const annotationsIn = async (file) => (await PDFDocument.load(fs.readFileSync(file))).getPage(0).node.Annots()?.size() ?? 0;
+
+    const unequipped = await openAndWait(fresh({ solid: true, hasPdfEngine: () => false }), await makeCommentsPdf('Flatten-none.pdf'));
+    await pickFlatten(unequipped);
+    const offer = await asked(unequipped);
+    check('without the PDF engine, Flatten annotations… offers to install it', offer.title === 'Editing needs the PDF engine' && offer.buttons === 'Not now,Install', JSON.stringify(offer));
+    await answer(unequipped, 'Not now');
+    await sleep(300);
+    check('and Not now leaves the document as it was', (await asked(unequipped)).title === '' && !(await state(unequipped)).save);
+    await closeAndWait(unequipped);
+
+    if (!detectEngines().pdf) console.log('  PDF engine not installed: skipped');
+    else {
+      for (const theme of ['light', 'dark']) {
+        nativeTheme.themeSource = theme;
+        const file = await makeCommentsPdf(`Flatten-${theme}.pdf`);
+        const original = fs.readFileSync(file);
+        notices.length = 0;
+        const win = await openAndWait(fresh({ solid: true }), file);
+        await settled(win, 3, false);
+        await pickFlatten(win);
+        const card = await asked(win);
+        check(`${theme}: Flatten annotations… asks first, saying what becomes of the marks and the comments`, card.title === 'Flatten all annotations?' && card.note === 'Highlights, drawings and text boxes become part of the pages and can no longer be edited. Comments are removed. You can undo this until you save.' && card.buttons === 'Cancel,Flatten', JSON.stringify(card));
+        await sleep(700);
+        await shot(win, `workspace-flatten-${theme}.png`);
+        await answer(win, 'Cancel');
+        await sleep(400);
+        check(`${theme}: Cancel changes nothing`, (await state(win)).markers === 3 && !(await state(win)).save);
+
+        await js(win, `document.querySelector('.cmark').click()`);
+        await js(win, `document.querySelector('.ccard .cok').click()`);
+        await js(win, `document.querySelector('.ccard textarea').value = 'Typed just before flattening'`);
+        await pickFlatten(win);
+        await answer(win, 'Flatten');
+        await settled(win, 0, true);
+        await sleep(700);
+        await shot(win, `workspace-flattened-${theme}.png`);
+        check(`${theme}: Flatten takes every comment, also one still being typed, and leaves an unsaved change`, (await state(win)).markers === 0 && (await state(win)).save && notices.length === 0 && fs.readFileSync(file).equals(original), JSON.stringify([await state(win), notices]));
+        await js(win, `document.querySelector('.editpill button').click()`);
+        await settled(win, 3, false);
+        check(`${theme}: Undo brings the annotations back`, (await state(win)).markers === 3, JSON.stringify(await state(win)));
+        await js(win, `document.querySelectorAll('.editpill button')[1].click()`);
+        await settled(win, 0, true);
+        await press(win, 's', ['control']);
+        await until('the replace question', async () => (await asked(win)).title === 'Replace the original?');
+        await answer(win, 'Replace');
+        await until('saved', async () => !(await state(win)).save);
+        check(`${theme}: the saved file holds no annotation`, (await annotationsIn(file)) === 0, String(await annotationsIn(file)));
+
+        await pickFlatten(win);
+        await answer(win, 'Flatten');
+        await until('the notice', () => notices.length > 0);
+        check(`${theme}: with nothing left to flatten the corner of the screen says so, and nothing changes`, notices.length === 1 && notices[0].title === "Can't make this change" && notices[0].detail.endsWith('there are no annotations to flatten') && !(await state(win)).save, JSON.stringify(notices));
+        notices.length = 0;
+        await closeAndWait(win);
+      }
+      nativeTheme.themeSource = 'light';
+
+      const win = await openAndWait(fresh({ solid: true }), await makeCommentsPdf('Flatten-grid.pdf'));
+      await settled(win, 3, false);
+      await press(win, 'p');
+      await until('the grid', () => js(win, `document.querySelectorAll('.pgrid .cell canvas').length === 2`));
+      await pickFlatten(win);
+      await answer(win, 'Flatten');
+      await until('the change', async () => (await state(win)).save);
+      await sleep(900);
+      const grid = await js(win, `({ up: !!document.querySelector('.pgrid')?.offsetParent, cells: document.querySelectorAll('.pgrid .cell canvas').length, dock: !document.querySelector('.dockwrap').hidden })`);
+      check('flattening from the Pages grid leaves the grid up with the dock', grid.up && grid.cells === 2 && grid.dock && notices.length === 0, JSON.stringify([grid, notices]));
+      await press(win, 'Escape');
+      await settled(win, 0, true);
+      check('and the pages read afterwards have no marker', (await state(win)).markers === 0);
+      win.destroy();
+    }
+    dialog.showSaveDialog = realSave;
+    notices.length = 0;
   }
 
   console.log('a big file costs nothing until it is read');

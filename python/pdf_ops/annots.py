@@ -165,3 +165,19 @@ def update(doc, page, xref, color=None, opacity=None, rect=None, paths=None, con
 def delete(doc, page, xref):
     shown, found = find(doc, page, xref)
     shown.delete_annot(found)
+
+
+def flatten(doc):
+    """Makes every annotation part of its page. A note is only taken away, because its icon is never shown on a page in Pomelo, and the
+    file an attachment annotation holds becomes an attachment of the document, which baking alone would lose. Links and form fields stay."""
+    found = [(page, a.xref, a.type[0]) for page in doc for a in page.annots()]
+    if not found:
+        raise ValueError("there are no annotations to flatten")
+    for page, xref, kind in found:
+        if kind == pymupdf.PDF_ANNOT_TEXT:
+            page.delete_annot(page.load_annot(xref))
+        elif kind == pymupdf.PDF_ANNOT_FILE_ATTACHMENT and doc.xref_get_key(xref, "FS/EF")[0] != "null":
+            held = page.load_annot(xref)
+            name = held.file_info["filename"]
+            doc.embfile_add("%d %s" % (xref, name), held.get_file(), filename=name)
+    doc.bake(annots=True, widgets=False)
