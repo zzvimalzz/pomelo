@@ -4,6 +4,7 @@
 import math
 import re
 import unicodedata
+from bisect import bisect_left, bisect_right
 from collections import Counter
 
 from docx.opc.constants import RELATIONSHIP_TYPE
@@ -36,6 +37,7 @@ class Page:
         self.layer = False
         self.fig_ink = {}
         self.maths = []                   # boxes of the built-up equations, which are pictures
+        self.ticks = []                   # the boxes to tick that table cells hold
 
     # -- reading
     def read(self):
@@ -199,6 +201,8 @@ class Page:
     # -- spans: underline, strike, highlight, links
     def decorate(self):
         used_shapes = set()
+        taken = set(self.used_segments)                # a cell's border runs close under its text and is not an underline
+        shaded = self.shaded_cells()
         for l in self.upright:
             marks = [r for r, fill, border, _ in self.shapes if fill and not border and r.height <= 1.9 * l.size and overlap(l.bbox, tuple(r)) >= 0.5 * area(tuple(r)) and r.width < 0.9 * (l.x1 - l.x0)]
             l.spans = cut_at_rects(l.spans, marks)
@@ -210,7 +214,7 @@ class Page:
                 if w <= 0 or not s["text"].strip():
                     continue
                 for i, (o, pos, a, b, width, color, d) in enumerate(self.segments):
-                    if o != "h" or min(b, bb[2]) - max(a, bb[0]) < 0.6 * w:
+                    if o != "h" or i in taken or min(b, bb[2]) - max(a, bb[0]) < 0.6 * w:
                         continue
                     if base + 0.04 * size <= pos <= base + 0.32 * size and (b - a) < w * 1.6 + 6:
                         s["ul"] = color
@@ -222,7 +226,7 @@ class Page:
                     if not fill or border or r.height > 1.9 * size or r.width > 4 * w + 8 * size or overlap(bb, tuple(r)) < 0.6 * area(bb):
                         continue                                      # a band much wider than its words is the shading of a row
                     rr = tuple(r)
-                    if len([m for m in self.upright if overlap(m.bbox, rr) > 0.5 * area(m.bbox)]) > 1:
+                    if any(inside(rr, whole, 0.5) for whole in shaded) or len([m for m in self.upright if overlap(m.bbox, rr) > 0.5 * area(m.bbox)]) > 1:
                         continue                                      # a block of text on a colour: a box, not a highlight
                     s["hl"] = fill
                     used_shapes.add(si)
@@ -317,9 +321,15 @@ class Page:
             found = self.page.find_tables().tables if len(self.drawings) >= 4 else []
         except Exception:
             found = []
+        shaded = self.shaded_cells() if found else []
         for t in found:
             try:
-                cells = [c for c in t.cells if c and c[2] - c[0] >= 8 and c[3] - c[1] >= 8]   # a cell drawn as an outer colour with an inset tint leaves thin strips between the two: they are no cells
+                cells = [c for c in t.cells if c]
+                for whole in shaded:
+                    parts = [c for c in cells if inside(c, whole, 1.0)]
+                    if parts:
+                        cells = [c for c in cells if c not in parts] + [whole]
+                cells = [c for c in cells if c[2] - c[0] >= 8 and c[3] - c[1] >= 8]   # a cell drawn as an outer colour with an inset tint leaves thin strips between the two: they are no cells
             except Exception:
                 continue
             if len(cells) < 2:
@@ -392,13 +402,62 @@ class Page:
                 c["fill"] = best
                 for side, (o, pos) in {"top": ("h", b[1]), "bottom": ("h", b[3]), "left": ("v", b[0]), "right": ("v", b[2])}.items():
                     lo, hi = (b[0], b[2]) if o == "h" else (b[1], b[3])
-                    for i, (so, spos, a, bb2, width, color, d) in enumerate(self.segments):
-                        if so == o and abs(spos - pos) <= 1.8 and min(bb2, hi) - max(a, lo) >= 0.6 * (hi - lo):
-                            c["borders"][side] = (width, color)
-                            # a border drawn twice, as a stroke and as a thin rectangle, is one border: the copy left over would be a rule inside the cell
-                            self.used_segments.update(j for j, (o2, p2, a2, b2, *_) in enumerate(self.segments) if o2 == so and abs(p2 - pos) <= 1.8 and min(b2, hi) - max(a2, lo) >= 0.6 * (hi - lo))
-                            break
+                    along = [(i, s) for i, s in enumerate(self.segments) if s[0] == o and abs(s[1] - pos) <= 1.8 and min(s[3], hi) > max(s[2], lo)]
+                    reach, drawn = lo, 0.0
+                    for a, end in sorted((s[2], min(s[3], hi)) for _, s in along):
+                        drawn += max(0.0, end - max(a, reach))
+                        reach = max(reach, end)
+                    if drawn >= 0.6 * (hi - lo):                   # a cell wider than its neighbours has its border drawn in their pieces
+                        c["borders"][side] = max((s for _, s in along), key=lambda s: min(s[3], hi) - max(s[2], lo))[4:6]
+                        # a border drawn twice, as a stroke and as a thin rectangle, is one border: the copy left over would be a rule inside the cell
+                        self.used_segments.update(i for i, _ in along)
             self.shapes = [sh for sh in self.shapes if not (overlap(tuple(sh[0]), t.bbox) >= 0.6 * area(tuple(sh[0])))]
+        self.tick_boxes()
+
+    def tick_boxes(self):
+        """A small empty rectangle in a table cell, a box to tick, goes to the cell's `ticks` to be a shape that moves with the cell's text. As part of the picture behind
+        the table it stays on the sheet, and Word setting the table a few points lower puts its edge through the words."""
+        across = [(pos, a, b, i) for i, (o, pos, a, b, *_) in enumerate(self.segments) if o == "h" and b - a >= 6]
+        upright = sorted((pos, a, b, i) for i, (o, pos, a, b, *_) in enumerate(self.segments) if o == "v" and 6 <= b - a <= 24)
+        for n, (x0, y0, y1, left) in enumerate(upright):
+            for x1, top, bottom, right in upright[n + 1:]:
+                if x1 - x0 > 30:
+                    break
+                if x1 - x0 < 6 or abs(top - y0) > 1 or abs(bottom - y1) > 1:
+                    continue
+                ends = [[i for pos, a, b, i in across if abs(pos - y) <= 1.2 and a <= x0 + 1.2 and b >= x1 - 1.2] for y in (y0, y1)]
+                box = (x0, y0, x1, y1)
+                cell = next((c for t in self.tbls for c in t.cells if inside(box, c["bbox"], 1.5) and (x0 - c["bbox"][0] > 2.5 or c["bbox"][2] - x1 > 2.5)), None)
+                hollow = (x0 + 2, y0 + 2, x1 - 2, y1 - 2)
+                if (cell is None or not all(ends) or any(overlap(l.bbox, hollow) > 0 for l in self.upright) or any(overlap(box, b) >= 0.8 * area(box) for b, *_ in self.ticks)
+                        or min(self.work_all.get_pixmap(dpi=144, clip=pymupdf.Rect(hollow), alpha=False).samples) < 238):
+                    continue
+                width, color = self.segments[left][4:6]
+                self.ticks.append((box, width, color))
+                cell.setdefault("ticks", []).append((box, width, color))
+                self.used_segments.update([left, right] + [i for side in ends for i in side if self.segments[i][3] - self.segments[i][2] <= x1 - x0 + 3])
+
+    def shaded_cells(self):
+        """The ruled cells that Word shaded: a fill the size of the cell, a second one of the same colour inside it behind each line of text, a rule at a side of the outer one and
+        none between the two. The table finder takes the edges of the inner fills for cell edges. With no rule at all, the inner fills are what sets such cells apart."""
+        upright = [(pos, a, b) for o, pos, a, b, *_ in self.segments if o == "v"]
+        colours = {}
+        for r, fill, border, _ in self.shapes:
+            if fill and not border:
+                colours.setdefault(fill, []).append(tuple(r))
+        out = set()
+        for fills in colours.values():
+            fills.sort()
+            lefts = [r[0] for r in fills]
+            for r in fills:
+                for o in fills[bisect_left(lefts, r[0] - 8):bisect_right(lefts, r[0] - 2)]:
+                    if (2 <= o[2] - r[2] <= 8 and o[1] - 0.5 <= r[1] and r[3] <= o[3] + 0.5
+                            and any(min(abs(pos - o[0]), abs(pos - o[2])) <= 1.8 and min(b, o[3]) - max(a, o[1]) > 2 for pos, a, b in upright)
+                            and not any(min(b, hi) - max(a, lo) > 2 and edge + 2 < pos < far - 2
+                                        for so, pos, a, b, *_ in self.segments
+                                        for edge, far, lo, hi in [(o[0], o[2], o[1], o[3]) if so == "v" else (o[1], o[3], o[0], o[2])])):
+                        out.add(o)
+        return sorted(out)
 
     def tagged_tables(self):
         """The tables a tagged PDF marks (a Table of rows TR of cells TD or TH): a table with no rules, or with only its cells shaded, and one the grid finder read wrong. A grid
@@ -458,15 +517,16 @@ class Page:
 
     def split_cells(self, t):
         """A cell that spans several columns only because one fill ran across them, as the shading of a row does, is a cell for each column when its text stands in two or more of them
-        and none of it crosses a column edge."""
+        and none of it crosses a column edge. A heading that reads on across an edge, with no more than a word space there, crosses it."""
         out = []
         for c in t.cells:
             cols = range(c["c0"], c["c1"])
             if len(cols) > 1 and c["r1"] - c["r0"] == 1:
-                pieces = [p for l in self.upright if inside(l.bbox, c["bbox"], 1.0)
-                          for p in cut_at_cells(l, [dict(bbox=(t.xs[k], c["bbox"][1], t.xs[k + 1], c["bbox"][3])) for k in cols])]
-                home = [{k for k in cols if t.xs[k] - 0.5 <= p.x0 and p.x1 <= t.xs[k + 1] + 2} for p in pieces]
-                if all(home) and len(set().union(*home)) >= 2:
+                cut = [cut_at_cells(l, [dict(bbox=(t.xs[k], c["bbox"][1], t.xs[k + 1], c["bbox"][3])) for k in cols])
+                       for l in self.upright if inside(l.bbox, c["bbox"], 1.0)]
+                runs_on = any(b.x0 - a.x1 < 0.6 * a.size and not (a.text.endswith(" ") or b.text.startswith(" ")) for parts in cut for a, b in zip(parts, parts[1:]))
+                home = [{k for k in cols if t.xs[k] - 0.5 <= p.x0 and p.x1 <= t.xs[k + 1] + 2} for parts in cut for p in parts]
+                if not runs_on and all(home) and len(set().union(*home)) >= 2:
                     out += [dict(c, c0=k, c1=k + 1, bbox=(t.xs[k], c["bbox"][1], t.xs[k + 1], c["bbox"][3]), raw=(t.xs[k], c["raw"][1], t.xs[k + 1], c["raw"][3]), items=[], borders={}) for k in cols]
                     continue
             out.append(c)
@@ -764,7 +824,7 @@ class Page:
                 blank((bx.x1 - bw, bx.y0, bx.x1, bx.y1), 1.5)
         for r, fill, border, dashed in self.highlight_shapes:
             blank(tuple(r), 1.0)
-        for r in self.bar_rects + self.maths:
+        for r in self.bar_rects + self.maths + [box for box, *_ in self.ticks]:
             blank(r, 1.0)
         for (r, info) in self.imgs:
             blank(r, 1.0)
@@ -845,7 +905,8 @@ class Page:
             mate = None
             if fw <= 1.4 * self.body and fh <= 1.4 * self.body:
                 mate = next((l for l in self.upright if not l.marker and 0 < l.x0 - f[2] <= 3.2 * l.size and l.y0 - 2 <= (f[1] + f[3]) / 2 <= l.y1 + 2), None)
-            if mate is None:
+            # a shape on each side of a line, as the stars that flank a running head, is an ornament and not a bullet
+            if mate is None or any(0 < o[0] - mate.x1 <= 4 * mate.size and o[1] < mate.y1 and o[3] > mate.y0 for o in kept):
                 found.append(f)
                 continue
             glyph = "•"
@@ -1001,6 +1062,9 @@ def tracking(whole, justified, meter):
     size, src = whole["size"], whole["text"]
     step = None if justified else letter_step(whole, size, meter)
     if step is not None and 0.35 < step < 0.5 * size:
+        shown = src.rstrip()
+        if meter.stretch(whole) != 100 and meter.width(whole, shown, size):        # a stand-in's letters differ one by one from the font's, so the line's width bounds the spacing
+            step = min(step, (whole["bbox"][2] - whole["bbox"][0] - meter.width(whole, shown, size)) / max(1, len(shown) - 1))
         return tw(step)
     if latin(src) and meter.width(whole, src, size):
         shown = src.rstrip()
@@ -1020,7 +1084,8 @@ def span_run(page, s, justified, meter, gap=None, last=False):
         return "".join(f'<w:r>{style}<w:footnoteReference w:id="{nid}"' + (f' w:customMarkFollows="1"/></w:r><w:r>{style}<w:t>{esc(custom)}</w:t></w:r>' if custom else "/></w:r>") for nid, custom in s["note"])
     font = esc(meter.family(s))
     size = s["size"]
-    half = max(2, round(size * 2))
+    shrink = meter.shrink(s)
+    half = max(2, round(size * shrink * 2))
     rpr = f'<w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{font}" w:cs="{font}"/>' if font != meter.base[0] else ""
     by_color, by_bold = s.get("by_style", (False, False))             # what the table's style gives a header or first column cell, so the run does not state it
     if is_bold(s) and not by_bold:
@@ -1044,7 +1109,8 @@ def span_run(page, s, justified, meter, gap=None, last=False):
     if gap is not None and gap < 1.5 and latin(text):
         spacing -= 1
     letters = f'<w:spacing w:val="{spacing}"/>' if spacing else ""
-    rpr += letters + (f'<w:sz w:val="{half}"/><w:szCs w:val="{half}"/>' if half != meter.base[1] else "")
+    scale = meter.stretch(s) if shrink == 1 else 100
+    rpr += letters + (f'<w:w w:val="{scale}"/>' if scale != 100 else "") + (f'<w:sz w:val="{half}"/><w:szCs w:val="{half}"/>' if half != meter.base[1] else "")
     if s.get("ul"):
         rpr += f'<w:u w:val="single" w:color="{s["ul"]}"/>'
     if s.get("hl"):

@@ -427,6 +427,9 @@ class Builder:
         if first.leader:
             stops[-1:] = [f'<w:tab w:val="right" w:leader="{first.leader[0]}" w:pos="{tw(min(first.leader[1], x1) - x0)}"/>']
         tabs = f'<w:tabs>{"".join(stops)}</w:tabs>' if stops else ""
+        above = ""
+        if p.cap:                                # Word stands a drop capital at the top of the space before its paragraph, so that space goes ahead of the capital
+            above, before = self.spacer(before), 0.0
         spacing = f'<w:spacing w:before="{tw(before)}" w:after="0" w:line="{line}" w:lineRule="{rule}"/>'
         style = heading = ""
         text = " ".join(l.text for l in lines).strip()
@@ -473,7 +476,7 @@ class Builder:
             if not last_line and breaks[i]:
                 body += "<w:r><w:br/></w:r>"
         drawings = "".join(self.float_xml(g, T - before) for l in lines for g in l.floats)
-        return f"{self.drop_cap(p, pitch) if p.cap else ''}<w:p>{ppr}{drawings}{body}</w:p>", T, B
+        return f"{above}{self.drop_cap(p, pitch) if p.cap else ''}<w:p>{ppr}{drawings}{body}</w:p>", T, B
 
     def capped(self, items):
         """A large single letter standing at the left of the first two to four lines of a paragraph is that paragraph's drop capital: it leaves the lines, and the lines it
@@ -482,11 +485,12 @@ class Builder:
         for d in lines:
             if not is_letter(d) or d.size < 2 * self.P.body:
                 continue
-            beside = sorted((l for l in lines if l is not d and not l.marker and l.size < d.size / 2 and min(d.x1 - 2, d.x0 + 0.5 * d.size) <= l.x0 <= d.x1 + 0.4 * d.size
+            beside = sorted((l for l in lines if l is not d and not l.marker and l.size < d.size / 2 and (d.x0 + d.x1) / 2 <= l.x0 <= d.x1 + 0.4 * d.size   # a narrow capital's box reaches well past its ink
                              and d.y0 - 2 <= (l.y0 + l.y1) / 2 <= d.y1 + 2), key=lambda l: l.base)
             if 2 <= len(beside) <= 4:
+                flush = min(l.x0 for l in beside)
                 for l in beside:
-                    l.x0 = d.x0
+                    l.x0 += d.x0 - flush       # a line that opens the next paragraph keeps its indent
                 beside[0].cap = d
                 d.rows = len(beside)
                 items = [i for i in items if i is not d]
@@ -495,8 +499,13 @@ class Builder:
     def drop_cap(self, p, pitch):
         d = p.cap
         self.emitted.add(id(d))
-        spans = [dict(s, bsize=d.size) for s in d.spans]
         lines = d.rows
+        fit = ((lines - 1) * pitch + 0.7 * p.lines[0].size) / 0.66             # the size whose capital is as tall as those lines
+        spans = []
+        for s in d.spans:
+            shrink = self.meter.shrink(s)
+            size = fit / shrink if s["size"] * shrink > 1.25 * fit else s["size"]    # a display font can draw a small capital on a large body
+            spans.append(dict(s, size=size, bsize=size))
         return (f'<w:p><w:pPr><w:framePr w:dropCap="drop" w:lines="{lines}" w:wrap="around" w:vAnchor="text" w:hAnchor="text"/>'
                 f'<w:spacing w:before="0" w:after="0" w:line="{tw(lines * pitch)}" w:lineRule="exact"/><w:textAlignment w:val="baseline"/></w:pPr>'
                 f'{runs_xml(self.P, spans, False, self.doc.part, self.meter)}</w:p>')
@@ -1249,6 +1258,10 @@ class Builder:
                         inner = self.blank(cy1 - cy0)
                     elif not inner.rstrip().endswith("</w:p>"):
                         inner += self.spacer(1)
+                    if c.get("ticks") and not placed:                 # a placed table lies on the page picture, which has them
+                        marks = "".join(self.shape_xml(box[0] - cx0 - pad / 20, box[1] - cy0, box[2] - box[0], box[3] - box[1], "rect", None, (width, color, None), flow=True)
+                                        for box, width, color in c["ticks"])
+                        inner = inner.replace("</w:pPr>", "</w:pPr>" + marks, 1)
                 else:
                     inner = self.spacer(1)
                 given = (head[0] if head and r == 0 else None) or (first[0] if first and k == 0 else None) or (stripes[(r - hr) % 2] if stripes and r >= hr else None)

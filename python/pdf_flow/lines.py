@@ -6,7 +6,7 @@ import re
 
 import pymupdf
 
-from pdf_fonts import MATH_ITALIC
+from pdf_fonts import MATH_ITALIC, symbol_glyphs, word_family
 from pdf_spans import RTL, TEXT_FLAGS, has_unmapped_symbols
 
 from .common import BULLETS, NUMBER, ZERO_WIDTH
@@ -70,7 +70,9 @@ def span_ok(s, hidden_ok=False):
         return False
     if s.get("alpha", 255) == 0 and not hidden_ok:
         return False
-    return not has_unmapped_symbols(t, BULLETS)
+    if t.strip() and not t.replace("�", "").strip():                 # an ornament in a symbol font with no text map at all
+        return False
+    return s.get("symbol") or not has_unmapped_symbols(t, BULLETS)
 
 
 TRACKED = re.compile(r"^(?:[^\s]{1,3} ){2,}[^\s]{1,3}$|(?:^|\s)[A-Z] [A-Z]{1,3} ")
@@ -155,6 +157,19 @@ def para_tag(l):
     return next((t for t in reversed(l.tags) if t[1] == "LI"), None) or next((t for t in reversed(l.tags) if t[1] in PARAGRAPHS), None)
 
 
+def recover_symbols(page, blocks):
+    """A symbol font that the PDF writes by glyph number with no text map, as Distiller writes Wingdings, reads as U+FFFD. The installed font's own table says which
+    character each glyph is; the glyph's width has to agree, in case the PDF's copy numbers its glyphs differently."""
+    lost = [(s, c) for b in blocks for ln in b.get("lines", ()) for s in ln["spans"] for c in s["chars"] if c["c"] == "�" and symbol_glyphs(word_family(s["font"]))]
+    if not lost:
+        return
+    numbers = {spot(c[2]): c[1] for t in page.get_texttrace() for c in t["chars"]}
+    for s, c in lost:
+        char, advance = symbol_glyphs(word_family(s["font"])).get(numbers.get(spot(c["origin"])), (None, 0.0))
+        if char and abs(c["bbox"][2] - c["bbox"][0] - advance * s["size"]) <= 0.03 * s["size"]:
+            c["c"], s["symbol"] = char, True
+
+
 def read_lines(page, clip=None, hidden_ok=False):
     out = []
     tags = struct_tags(page, clip)
@@ -164,6 +179,7 @@ def read_lines(page, clip=None, hidden_ok=False):
     chars = lambda bs, keep: {(round(c["origin"][0], 2), round(c["origin"][1], 2)) for b in bs for ln in b.get("lines", ()) for s in ln["spans"] for c in s["chars"] if keep(c)}
     # the sheet's own edge cuts letters too, and those are left as they are
     seen = chars(page.get_text("rawdict", flags=TEXT_FLAGS | pymupdf.TEXT_CLIP, clip=clip)["blocks"], lambda c: True) | chars(blocks, off)
+    recover_symbols(page, blocks)
     for block in blocks:
         for ln in block.get("lines", ()):
             for s in ln["spans"]:
