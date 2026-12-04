@@ -18,7 +18,7 @@ A window that reads PDFs, one tab for each. It opens from the tray menu (**Open 
 12. `ui/colours.js` draws the pages in the colours the user chose, and `pdfws:state` hands the page the view it was last left in (below).
 13. `src/ui-shared/tabs.js` draws the row of tabs and `ui/workspace.js` keeps the tabs and shows the one chosen (below).
 14. `ui/organise.js` is the Pages tool: a button in the dock and a grid of every page that takes the place of the reading view (below). `ui/split.js` and `ui/addfiles.js` are the cards its bar opens to split the document into files and to add other files to it.
-15. The **More** button in the dock opens a menu of two items, **Convert to…** and **Save a copy**. `ui/dock.js` draws it and `ui/workspace.js` gives it its items; `ui/dialogs.js` has the card of formats (Converting, below).
+15. The **More** button in the dock opens a menu of three items, **Convert to…**, **Flatten annotations…** and **Save a copy**. `ui/dock.js` draws it and `ui/workspace.js` gives it its items; `ui/dialogs.js` has the card of formats (Converting, below).
 
 ## Changes, versions and Save
 
@@ -195,9 +195,15 @@ What is drawn stays in the editor and is not a revision yet. It is written when 
 
 **Select picks what pdf.js cannot.** An underline, a strike through, a squiggly line, a note, a shape or a line that is in the file is not an editor, so a click on it with Select (`pointerup` in `comments-margin.js`, not a drag, not on an editor) picks it by the boxes `getAnnotations()` gave: it is outlined and a **Delete** button stands at its corner, and the **Delete** key does the same. The smallest box under the pointer wins. Nothing else about such an annotation can be changed except its comment.
 
+## Flattening
+
+**Flatten annotations…** in the More menu makes every annotation of the document part of its pages. It needs the PDF engine (the engine card otherwise) and asks first: **Flatten all annotations?**, with Cancel and Flatten. What the editor holds and a comment still being typed are written ahead of it in the same `pdfws:apply`, so they are flattened too and one Undo brings everything back.
+
+`annot.flatten` (`python/pdf_ops/annots.py`, PyMuPDF's `Document.bake`) takes nothing else. Highlights, drawings, text boxes, shapes and stamps are drawn into the page. A note (the comment on a spot) is deleted without drawing its icon, and the words of every comment go. A file held by a file attachment annotation becomes an attachment of the document, which baking alone would drop. Form fields and links stay. Its kind is `rewrite`, so the file is written whole and the removed words are not left in an earlier part of it. A document with no annotation is refused, and the corner of the screen says so. `annot-compat` flattens every kind of page it draws and compares the picture at 100 dpi.
+
 ## Converting
 
-The **More** button (three dots) stands after the place for the tools. Its menu opens above the bar, like the View menu (opening one closes the other, Esc closes it, Up and Down move between the items) and holds **Convert to…** and **Save a copy** with its shortcut, Ctrl+Shift+S, which is the same action as the key.
+The **More** button (three dots) stands after the place for the tools. Its menu opens above the bar, like the View menu (opening one closes the other, Esc closes it, Up and Down move between the items) and holds **Convert to…**, **Flatten annotations…** and **Save a copy** with its shortcut, Ctrl+Shift+S, which is the same action as the key.
 
 **Convert to…** asks the main process what the wheel would offer for the document's file (`pdfws:convert-targets`, from the conversion feature's `targetsFor`, handed in by the app) and opens a card, **Convert to**, with a button for each format (the format's file icon from `src/ui-shared/wheel-icons.js` with its name below, up to eight, in the wheel's order) and Cancel. A file the wheel has nothing for gets the wheel's own explanation in the corner of the screen and no card. A choice goes to `pdfws:convert(token, to)`, which starts the same job a drop on the wheel starts, and its progress, cancel and result are in the corner of the screen as for any conversion. The main process starts a job only for a format `targetsFor` lists for that file.
 
@@ -293,7 +299,8 @@ node test/run.js --tier=ui --only=workspace-shot,annotation-compat
 ## Known limits
 
 - A picture becomes one page, and only the first frame of an animated GIF or a multi-page TIFF is used. Pictures are PNG, JPG, GIF, BMP and TIFF. A PDF inserted from a file that is open in another tab is read from its saved file, not from the changes in the tab. The grid's selection is lost when the tab changes. A password-protected file asks for its password again after each change, because the pages are read again from the new revision.
-- Ten PDFs at most are open at once. The changes the window makes are the four Description fields, the Pages grid and the markup tools.
+- Ten PDFs at most are open at once. The changes the window makes are the four Description fields, the Pages grid, the markup tools and Flatten annotations….
+- Flatten annotations… writes a signed PDF whole and gives no warning that its signatures will no longer match.
 - Select reaches the highlights, drawings, text boxes and stamps that are in a file (the kinds pdf.js 6.5 can edit) and moves or deletes them; a drawing is moved by writing its points again, and a highlight can be recoloured but not moved. A mark that was written by Pomelo or another program, other than those kinds, can only be picked and deleted, or commented. Bold is not offered in a text box. PyMuPDF gives no way to ask whether a font has a glyph, so a character the font lacks is written and drawn as the font draws it, not refused first; Chinese text uses a font that is not embedded in the file, so it shows only where the reader has one.
 - A text box is in one of three standard fonts. The fonts embedded in the document are not offered: PyMuPDF writes a text box only in the standard fonts, and an embedded font is usually a subset that lacks the letters a new text needs. Text in a script those fonts do not cover is drawn in a stand-in face chosen by the engine.
 - A text box cannot be saved on a page whose user unit is not 1: pdf.js keeps such a box inside the unscaled page, so its rectangle cannot be trusted, and a card says so. Highlights and strokes on those pages are saved. While a tool is in use its bar covers the lower part of a page that fits the window.

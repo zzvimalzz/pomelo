@@ -65,6 +65,7 @@ const OPS = {
     },
   },
   'annot.delete': { kind: 'annotate', keys: { page: isPage, xref: isObject } },
+  'annot.flatten': { kind: 'rewrite', keys: {} },
   'meta.set': { kind: 'direct', keys: { title: isText, author: isText, subject: isText, keywords: isText } },
   'pages.rotate': { kind: 'direct', keys: { pages: isPages, by: (v) => v === 90 || v === 180 || v === 270 } },
   'pages.delete': { kind: 'rewrite', keys: { pages: isPages } },

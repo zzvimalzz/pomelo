@@ -120,7 +120,8 @@
     if (!target?.pdf) return true;
     if (target === tab) {
       await putDown();
-      extra = [...extra, ...window.workspaceComments.take()];
+      // The open card's words come first: flattening leaves no comment for them to change.
+      extra = [...window.workspaceComments.take(), ...extra];
     }
     const list = entries(target.pdf);
     if (!list.length && !extra.length) return true;

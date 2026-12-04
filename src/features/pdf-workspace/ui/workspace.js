@@ -171,6 +171,12 @@
     window.workspaceApi.convert(token, to);
   }
 
+  async function flatten() {
+    if (!(await window.workspaceApi.engine()) && !(await window.workspaceDialogs.engineCard())) return;
+    const answer = await choose('Flatten all annotations?', 'Highlights, drawings and text boxes become part of the pages and can no longer be edited. Comments are removed. You can undo this until you save.', [{ label: 'Cancel', value: null }, { label: 'Flatten', value: true, primary: true }]);
+    if (answer) window.workspaceAnnotate.commit([{ op: 'annot.flatten' }]);
+  }
+
   // Resolves true when the tab's changes are saved or given up, false when the user cancels or saving fails.
   async function settle(tab) {
     const answer = await choose(`Save changes to ${tab.doc.name}?`, '', [{ label: 'Cancel', value: null }, { label: "Don't save", value: 'discard' }, { label: 'Save', value: 'save', primary: true }]);
@@ -191,6 +197,7 @@
   window.workspaceKeys.bind('saveCopy', () => { if (!active) return false; save(active, true); });
   window.workspaceDock.setMore([
     { text: 'Convert to…', arrow: true, run: () => active && convert(active) },
+    { text: 'Flatten annotations…', run: () => active && flatten() },
     { text: 'Save a copy', key: 'saveCopy', run: () => active && save(active, true) },
   ]);
 
