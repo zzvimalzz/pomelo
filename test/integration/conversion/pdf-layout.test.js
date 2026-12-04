@@ -157,6 +157,34 @@ if kind == "dropcap":                               # a large first letter besid
     for i, t in enumerate(("Wake early and walk down to the water while", "the light is still soft and the streets belong")):
         page.insert_text((60, 148 + i * 12), t, fontname="helv", fontsize=10)
     doc.save(sys.argv[1]); sys.exit()
+if kind == "narrowcap":                             # a large first letter whose box reaches past its ink: the first line tucks under it, and the second line opens a new paragraph
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((60, 60), "Arrivals", fontname="helv", fontsize=16)
+    page.insert_text((60, 122), "J", fontname="helv", fontsize=30)
+    page.insert_text((70, 110), "ust past the harbour wall they waited.", fontname="helv", fontsize=10)
+    page.insert_text((82, 122), "Nobody had expected the boats so early, and", fontname="helv", fontsize=10)
+    for i, t in enumerate(("the quay was still being washed down when the", "first of them tied up and began to unload.")):
+        page.insert_text((60, 134 + i * 12), t, fontname="helv", fontsize=10)
+    doc.save(sys.argv[1]); sys.exit()
+if kind == "tintedform":                            # a ruled form: a heading cell shaded the way Word shades, a fill with a second one inset behind the text, and a box to tick (extra argument: another colour, inset and box size)
+    other = len(sys.argv) > 3
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((60, 70), "Application form", fontname="helv", fontsize=16)
+    tint = (0.8, 0.88, 0.96) if other else (0.85, 0.85, 0.85)
+    inset, side = (6, 12) if other else (5, 9)
+    page.draw_rect(pymupdf.Rect(60.5, 100.5, 499.5, 119.5), color=None, fill=tint)
+    page.draw_rect(pymupdf.Rect(60.5 + inset, 103, 499.5 - inset, 117), color=None, fill=tint)
+    for y in (100, 120, 140, 160):
+        page.draw_line((60, y), (500, y), width=0.75)
+    for x, y in ((60, 100), (500, 100), (280, 120)):
+        page.draw_line((x, y), (x, 160), width=0.75)
+    page.insert_text((68, 114), "Section A: personal particulars of the person who applies for the post", fontname="hebo", fontsize=10)
+    for at, t in (((96, 133), "Single"), ((286, 133), "Date of birth"), ((66, 153), "Nationality"), ((286, 153), "Place of birth")):
+        page.insert_text(at, t, fontname="helv", fontsize=10)
+    a, b, c, d = 72, 124, 72 + side, 124 + side
+    for p, q in (((a, b), (c, b)), ((a, d), (c, d)), ((a, b), (a, d)), ((c, b), (c, d))):
+        page.draw_line(p, q, width=0.75)
+    doc.save(sys.argv[1]); sys.exit()
 if kind == "chart":                                 # a picture that two gridlines cross, with labels at the left
     page = doc.new_page(width=595, height=842)
     pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 60, 30), False)
@@ -2981,6 +3009,29 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     expect('the highlight is no shape behind the text', !/<w:drawing>/.test(d.xml));
     fs.rmSync(docx);
   }
+
+  console.log('a drop capital narrower than its box');
+  [docx] = await convert.convertFile(draw('narrowcap', 'narrowcap'), 'docx');
+  d = await read(docx);
+  expect('the letter is a Word drop capital over the two lines beside it, with the space above them ahead of it',
+    /w:lineRule="exact"\/><w:rPr><w:sz w:val="2"\/><\/w:rPr><\/w:pPr><\/w:p><w:p><w:pPr><w:framePr w:dropCap="drop" w:lines="2"(?:(?!<\/w:p>).)*<w:t[^>]*>J<\/w:t><\/w:r><\/w:p><w:p><w:pPr><w:spacing w:before="0"(?:(?!<\/w:p>).)*?<w:t[^>]*>ust past/s.test(d.xml), d.text.slice(0, 120));
+  expect('the second line keeps its indent', /<w:ind [^>]*w:(hanging|firstLine)="240"/.test(paraWith(d.xml, 'Nobody had expected')), paraWith(d.xml, 'Nobody had expected').slice(0, 200));
+  fs.rmSync(docx);
+
+  console.log('a form with a shaded heading and a box to tick');
+  for (const [name, extra] of [['grey, a 9 pt box', ''], ['blue, a 12 pt box', 'blue']]) {
+    [docx] = await convert.convertFile(draw(`tintedform-${extra}`, 'tintedform', extra), 'docx');
+    d = await read(docx);
+    const cells = d.xml.match(/<w:tc>.*?<\/w:tc>/gs) || [];
+    expect(`${name}: the inner fill makes no column, and the heading is one cell across both`, (d.xml.match(/<w:gridCol /g) || []).length === 2 && cells.some((c) => /<w:gridSpan w:val="2"\/>/.test(c) && /who applies for the post/.test(textOf(c))), d.xml.match(/<w:tblGrid>.*?<\/w:tblGrid>/s)?.[0]);
+    expect(`${name}: the box to tick is a shape in the cell of its word, so that it moves with the word`, cells.some((c) => /<wps:wsp>/.test(c) && /Single/.test(textOf(c))) && (d.xml.match(/<w:drawing>/g) || []).length === 1, (d.xml.match(/<w:drawing>/g) || []).length + ' drawings');
+    fs.rmSync(docx);
+  }
+
+  console.log('a font Windows does not have');
+  const named = execFileSync(engines.pdf, ['-c', 'import sys; sys.path.insert(0, sys.argv[1]); import pdf_fonts as f; print(f.latin("\u201cQuoted\u201d \u2014 and \ufb01ne\u2026"), f.latin("\u0395\u03bb"), f.stand_in("ABCDEF+PomeloVerdanaPro-Regular", 4, False, False, None))',
+    path.join(__dirname, '..', '..', '..', 'python')], { encoding: 'utf8', windowsHide: true, env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } }).trim();
+  expect('curly quotes, dashes and ligatures are Latin text, and a name that holds an installed family takes that family', named === 'True False Verdana', named);
 
   console.log('a drop capital drawn after, or before, the lines beside it');
   for (const [size, before] of [['48', ''], ['36', 'first']]) {

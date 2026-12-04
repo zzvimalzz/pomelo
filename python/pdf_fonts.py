@@ -27,14 +27,19 @@ STYLE_WORDS = re.compile(r"\s+(Bold|Italic|Oblique|Regular)\b.*$", re.I)
 _installed = None
 _files = {}
 _heights = {}
+_symbols = {}
 
 
 def norm(family):
     return re.sub(r"[^a-z0-9]", "", family.lower())
 
 
+LATIN = re.compile(r"[\x00-\u024f\u1e00-\u1eff\u2000-\u206f\u20a0-\u20cf\u2100-\u214f\ufb00-\ufb06]*")
+
+
 def latin(text):
-    return all(ord(c) < 0x250 for c in text)
+    """Latin text, with the quotes, dashes, ellipses, currency signs and ligatures English is set with."""
+    return bool(LATIN.fullmatch(text))
 
 
 MATH_ITALIC = re.compile(r"(?:CMMI|LMMathItalic|[tp]xmi)", re.I)
@@ -124,6 +129,55 @@ def installed_font(family, bold, italic):
     return _files[path]
 
 
+def sfnt_tables(f):
+    """{tag: offset} of the tables of an open TrueType or OpenType file, of the first font in a collection."""
+    head = f.read(12)
+    base = 0
+    if head[:4] == b"ttcf":
+        f.seek(12)
+        base = struct.unpack(">I", f.read(4))[0]
+    f.seek(base + 4)
+    count = struct.unpack(">H", f.read(2))[0]
+    f.seek(base + 12)
+    tables = {}
+    for _ in range(min(count, 64)):
+        tag, _, offset, _ = struct.unpack(">4sIII", f.read(16))
+        tables[tag] = offset
+    return tables
+
+
+def symbol_glyphs(family):
+    """{glyph number: (the character a symbol font's own table gives that glyph, its advance per point of size)} of an installed symbol font such as Wingdings, else {}."""
+    styles = installed().get(norm(family), ("", {}))[1]
+    path = styles.get((False, False))
+    if path not in _symbols:
+        _symbols[path] = {}
+        try:
+            with open(path, "rb") as f:
+                tables = sfnt_tables(f)
+
+                def at(offset, shape):
+                    f.seek(offset)
+                    return struct.unpack(shape, f.read(struct.calcsize(shape)))
+
+                cmap = tables[b"cmap"]
+                records = [at(cmap + 4 + 8 * i, ">HHI") for i in range(min(at(cmap + 2, ">H")[0], 32))]
+                sub = next(cmap + offset for platform, encoding, offset in records if (platform, encoding) == (3, 0))
+                kind, _, _, double = at(sub, ">HHHH")
+                em, metrics = at(tables[b"head"] + 18, ">H")[0], at(tables[b"hhea"] + 34, ">H")[0]
+                for k in range(min(double // 2, 256) if kind == 4 else 0):
+                    ends, starts, deltas, ranges = (sub + 14 + n * double + 2 * k + (2 if n else 0) for n in range(4))
+                    first, last, delta, jump = at(starts, ">H")[0], at(ends, ">H")[0], at(deltas, ">H")[0], at(ranges, ">H")[0]
+                    for code in range(max(first, 0xF000), min(last, 0xF0FF) + 1):
+                        glyph = at(ranges + jump + 2 * (code - first), ">H")[0] if jump else code
+                        if glyph or not jump:
+                            glyph = (glyph + delta) & 0xFFFF
+                            _symbols[path][glyph] = (chr(code), at(tables[b"hmtx"] + 4 * min(glyph, metrics - 1), ">H")[0] / em)
+        except Exception:
+            _symbols[path] = {}
+    return _symbols[path]
+
+
 def line_height(family, bold, italic):
     """How tall Word sets a line of an installed family, per point of size: the ascent, descent and line gap of the font's hhea table. None when the file cannot be read."""
     styles = installed().get(norm(family), ("", {}))[1]
@@ -132,18 +186,7 @@ def line_height(family, bold, italic):
         _heights[path] = None
         try:
             with open(path, "rb") as f:
-                head = f.read(12)
-                base = 0
-                if head[:4] == b"ttcf":
-                    f.seek(12)
-                    base = struct.unpack(">I", f.read(4))[0]
-                f.seek(base + 4)
-                count = struct.unpack(">H", f.read(2))[0]
-                f.seek(base + 12)
-                tables = {}
-                for _ in range(min(count, 64)):
-                    tag, _, offset, _ = struct.unpack(">4sIII", f.read(16))
-                    tables[tag] = offset
+                tables = sfnt_tables(f)
                 f.seek(tables[b"head"] + 18)
                 em = struct.unpack(">H", f.read(2))[0]
                 f.seek(tables[b"hhea"] + 4)
@@ -156,10 +199,13 @@ def line_height(family, bold, italic):
 
 
 def stand_in(font, flags, bold, italic, measured):
-    """The family Word is told to use for a PDF font: its own when Windows has it, otherwise the installed serif, sans or mono family closest in width to `measured`, the font as the PDF embeds it, so Word does not pick for itself. A font that cannot be measured (Type 3) keeps its own name."""
+    """The family Word is told to use for a PDF font: its own when Windows has it, otherwise an installed family that its name contains (AGaramondPro is a Garamond), otherwise the installed serif, sans or mono family closest in width to `measured`, the font as the PDF embeds it, so Word does not pick for itself. A font that cannot be measured (Type 3) keeps its own name."""
     own = word_family(font) or "Arial"
     if installed_name(own):
         return installed_name(own)
+    named = max((k for k in installed() if len(k) >= 6 and k in norm(own)), key=len, default=None)
+    if named:
+        return installed()[named][0]
     pool = {f: installed_font(f, bold, italic) for f in SUBSTITUTES[kind_of(font, flags)]}
     pool = {f: m for f, m in pool.items() if m}
     if not measured or not pool:
