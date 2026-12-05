@@ -2449,7 +2449,8 @@ app.whenReady().then(async () => {
     await press(win, 's', ['control']);
     await until('the question', async () => (await state()).card !== '');
     await js(win, `[...document.querySelectorAll('.veil .row button')].find((b) => b.textContent === 'Replace').click()`);
-    await until('the save', async () => !(await state()).button);
+    // Windows PowerShell does the replacing, and its first start on a hosted runner has taken over 20 s.
+    await until('the save', async () => !(await state()).button, 90000);
     st = await state();
     check(`${theme}: Replace saves over the file, the dot and the button go and Saved shows`, fs.readFileSync(file).equals(edited) && !st.dot && !st.button && st.saved === 'Saved' && st.card === '', JSON.stringify(st));
     await shot(win, `workspace-saved-${theme}.png`);
