@@ -11,13 +11,16 @@ import sys
 import pymupdf
 
 import helper
-from . import annots, meta, pages
+from . import annots, forms, meta, pages, signatures
 
 SECRET_KEYS = ("password",)
 MAX_SECRETS = 64 * 1024
 INCREMENTAL = ("fill", "annotate", "direct", "new")
+# What the signatures of a file may have to say that a person must agree to before the change is made.
+ASKED = ("changed", "forbidden", "rewrite")
 
 OPS = {
+    "form.fill": ("fill", forms.fill),
     "meta.set": ("direct", meta.set_info),
     "pages.rotate": ("direct", pages.rotate),
     "pages.delete": ("rewrite", pages.delete),
@@ -70,10 +73,13 @@ def open_doc(path, password):
 
 
 def load(path):
-    """The operations of an ops.json file, checked: known names, only the keys each takes, all of them present."""
+    """The operations of an ops.json file, checked: known names, only the keys each takes, all of them present. Also what the person
+    has agreed to, from its optional "accept"."""
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
-    if not isinstance(data, dict) or set(data) != {"version", "ops"} or data["version"] != 1 or not isinstance(data["ops"], list) or not data["ops"]:
+    if (not isinstance(data, dict) or not {"version", "ops"} <= set(data) <= {"version", "ops", "accept"} or data["version"] != 1
+            or not isinstance(data["ops"], list) or not data["ops"]
+            or not isinstance(data.get("accept", []), list) or any(a not in ASKED for a in data.get("accept", []))):
         raise ValueError("the list of changes is not valid")
     for op in data["ops"]:
         name = op.get("op") if isinstance(op, dict) else None
@@ -83,11 +89,15 @@ def load(path):
         needs = {k for k, v in parameters.items() if v.default is inspect.Parameter.empty}
         if not needs <= set(op) - {"op"} <= set(parameters):
             raise ValueError("%s takes %s" % (name, ", ".join(sorted(parameters))))
-    return data["ops"]
+    return data["ops"], data.get("accept", [])
 
 
 def incremental(ops):
     return all(OPS[op["op"]][0] in INCREMENTAL for op in ops)
+
+
+def signed_rule(doc, ops):
+    return signatures.rule(doc, [(OPS[op["op"]][0], op) for op in ops])
 
 
 def apply(doc, ops, progress, secrets):

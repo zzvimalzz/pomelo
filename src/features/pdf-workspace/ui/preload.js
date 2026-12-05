@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('workspaceApi', {
   unlock: (token, password) => ipcRenderer.invoke('pdfws:unlock', token, password),
   close: (token) => ipcRenderer.invoke('pdfws:close', token),
   putRevision: (token, bytes) => ipcRenderer.invoke('pdfws:put-revision', token, bytes),
-  apply: (token, ops) => ipcRenderer.invoke('pdfws:apply', token, ops),
+  apply: (token, ops, accept) => ipcRenderer.invoke('pdfws:apply', token, ops, accept),
   properties: (token) => ipcRenderer.invoke('pdfws:properties', token),
   details: (token) => ipcRenderer.invoke('pdfws:details', token),
   rename: (token, name) => ipcRenderer.invoke('pdfws:rename', token, name),

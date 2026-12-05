@@ -141,7 +141,7 @@
         });
         input.addEventListener('change', async () => {
           const now = read();
-          const result = await api.apply(doc.token, [{ op: 'meta.set', ...now }]).catch(() => null);
+          const result = await window.workspaceChanges.apply(doc.token, [{ op: 'meta.set', ...now }]).catch(() => null);
           if (result?.info) { saved = now; return; }
           for (const [name] of FIELDS) if (inputs[name].value === now[name]) inputs[name].value = saved[name];
         });

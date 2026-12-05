@@ -11,7 +11,11 @@
   const dot = document.getElementById('docdot');
   const savedNote = document.getElementById('docsaved');
   const saveButton = document.getElementById('savebtn');
-  const { choose, chooseFormat, isOpen } = window.workspaceDialogs;
+  const { choose, askSigned, chooseFormat, isOpen } = window.workspaceDialogs;
+  const SIGNED_NOTE = 'This document is signed. Pomelo adds your changes after the signed part and does not check signatures.';
+  const noteArea = window.pomeloUi.el('div', 'docnotes');
+  noteArea.setAttribute('role', 'status');
+  document.querySelector('.well').append(noteArea);
   const tabStrip = window.pomeloTabs.create(document.getElementById('tabs'));
   const tabs = [];
   let active = null;
@@ -27,6 +31,57 @@
     tabStrip.render(tabs.map((t) => ({ ...t.doc, dirty: changed(t) })), active?.doc.token);
     dot.hidden = saveButton.hidden = !changed(active);
     window.workspaceAnnotate.sync();
+    drawNotes();
+  }
+
+  // The lines of information of the tab on show. Each is said once in a tab and stays until it is closed.
+  let drawnNotes = '';
+  function drawNotes() {
+    const open = [...(active?.notes ?? [])].filter(([, shown]) => shown).map(([text]) => text);
+    const key = JSON.stringify([active?.doc.token, open]);
+    if (key === drawnNotes) return;
+    drawnNotes = key;
+    const owner = active;
+    noteArea.replaceChildren(...open.map((text) => {
+      const row = window.pomeloUi.el('div', 'docnote');
+      const closer = window.pomeloUi.el('button');
+      closer.type = 'button';
+      closer.title = 'Close';
+      closer.setAttribute('aria-label', 'Close');
+      closer.innerHTML = window.pomeloUi.icon('close');
+      closer.onclick = () => { owner.notes.set(text, false); drawNotes(); };
+      row.append(window.pomeloUi.el('span', '', text), closer);
+      return row;
+    }));
+  }
+
+  function note(tab, text) {
+    if (!tab || tab.notes.has(text)) return;
+    tab.notes.set(text, true);
+    drawNotes();
+  }
+
+  // Asks the PDF engine for a change, and first asks the person about one the signatures of the file have something to say about.
+  // Resolves the result, { stop: 'cancelled' } for a no, or { stop: 'copied' } when the change was wanted only in a copy.
+  async function applyChange(token, ops) {
+    let result = await window.workspaceApi.apply(token, ops);
+    if (result?.stop === 'signed') {
+      const answer = await askSigned(result.rule);
+      if (!answer) return { stop: 'cancelled' };
+      result = await window.workspaceApi.apply(token, ops, result.rule);
+      if (answer === 'copy' && result?.info) return moveToCopy(token);
+    }
+    if (result?.signed) note(find(token), SIGNED_NOTE);
+    return result;
+  }
+
+  // The document holds a change that belongs in a new file: it is saved as one, and the document goes back to what it was.
+  async function moveToCopy(token) {
+    const saved = await window.workspaceApi.saveAs(token, true).catch(() => null);
+    if (saved?.copied) close(token);
+    // An answer without `copied` that has the document's state means the person chose the document's own file.
+    else if (!saved?.info || 'copied' in saved) await window.workspaceApi.undo(token);
+    return { stop: 'copied' };
   }
 
   function showFailure(tab) {
@@ -109,7 +164,7 @@
   }
 
   function add(doc) {
-    const tab = { doc, pdf: null, left: {}, shown: false, error: null };
+    const tab = { doc, pdf: null, left: {}, shown: false, error: null, notes: new Map() };
     tabs.push(tab);
     return tab;
   }
@@ -133,7 +188,12 @@
   async function save(tab, copy = false, closing = false) {
     if (!(await window.workspaceAnnotate.flush(tab))) return null;
     const { token, name: file } = tab.doc;
-    if (!copy && !tab.replaceAsked) {
+    if (!copy && tab.doc.rewrote) {
+      const answer = await askSigned('rewrite');
+      if (!answer) return null;
+      if (answer === 'copy') return save(tab, true, closing);
+      tab.replaceAsked = true;
+    } else if (!copy && !tab.replaceAsked) {
       const answer = await choose('Replace the original?', `Save over ${file}, or keep it as it is and save a copy.`, [{ label: 'Cancel', value: null }, { label: 'Save a copy', value: 'copy' }, { label: 'Replace', value: 'replace', primary: true }]);
       if (!answer) return null;
       if (answer === 'copy') return save(tab, true, closing);
@@ -188,6 +248,7 @@
     if (tab && (!changed(tab) || await settle(tab))) close(token);
   }
 
+  window.workspaceChanges = { apply: applyChange, note };
   tabStrip.bind({ select: (token) => activate(find(token)), close: closeTab });
   window.workspaceAnnotate.listen(drawTabs);
   name.onclick = () => window.workspaceProperties.open();

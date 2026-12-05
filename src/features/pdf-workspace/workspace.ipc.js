@@ -5,7 +5,7 @@ const { ipcMain } = require('electron');
 
 // documents: the open documents (documents.js). state(): what the page starts from. closeDocument(token): close a tab's file, and the
 // window with the last one. openDropped(paths): open the PDFs among the paths of a drop. setFocus(on): enter or leave full screen.
-// putRevision(token, bytes), apply(token, ops), undo(token), redo(token), save(token), saveAs(token), reload(token): the document's revisions (index.js).
+// putRevision(token, bytes), apply(token, ops, accept), undo(token), redo(token), save(token), saveAs(token), reload(token): the document's revisions (index.js).
 // convertTargets(token): the formats the document's file can be converted to. convert(token, to): start converting its file to one of them.
 // chooseSources(): ask for PDFs, pictures and documents and resolve their paths, which the preload keeps. dropSources(paths): answer what the
 // page needs to name those files, chosen or dropped on the page. unlockSource(id, password): does the password open the PDF to insert. extract(token, pages): save those pages as a new file.
@@ -22,7 +22,7 @@ function registerWorkspaceIpc({ documents, state, closeDocument, openDropped, pu
   ipcMain.handle('pdfws:unlock', (e, token, password) => { guard(e); documents.unlock(token, password); });
   ipcMain.handle('pdfws:close', (e, token) => { guard(e); closeDocument(token); });
   ipcMain.handle('pdfws:put-revision', (e, token, bytes) => { guard(e); return putRevision(token, bytes); });
-  ipcMain.handle('pdfws:apply', (e, token, ops) => { guard(e); return apply(token, ops); });
+  ipcMain.handle('pdfws:apply', (e, token, ops, accept) => { guard(e); return apply(token, ops, accept); });
   ipcMain.handle('pdfws:choose-sources', (e) => { guard(e); return chooseSources(); });
   ipcMain.handle('pdfws:drop-sources', (e, paths) => { guard(e); return dropSources(paths); });
   ipcMain.handle('pdfws:unlock-source', (e, id, password) => { guard(e); return unlockSource(id, password); });

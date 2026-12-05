@@ -17,6 +17,7 @@ import helper
 helper.require("The PDF engine", "pymupdf")
 import pymupdf  # noqa: E402
 import pdf_ops  # noqa: E402
+from pdf_ops import signatures as sealed  # noqa: E402
 
 PERMISSIONS = {
     "print": pymupdf.PDF_PERM_PRINT, "printHighQuality": pymupdf.PDF_PERM_PRINT_HQ, "modify": pymupdf.PDF_PERM_MODIFY,
@@ -24,8 +25,6 @@ PERMISSIONS = {
     "accessibility": pymupdf.PDF_PERM_ACCESSIBILITY, "assemble": pymupdf.PDF_PERM_ASSEMBLE,
 }
 INFORMATION = ("title", "author", "subject", "keywords", "creator", "producer")
-MAX_FIELDS = 100000
-REF = re.compile(r"(\d+) 0 R")
 
 
 def iso_date(text):
@@ -53,42 +52,16 @@ def text_of(doc, xref, key):
     return value if kind == "string" else None
 
 
-def signature_fields(doc):
-    """The terminal signature fields of the form, found by walking the field tree; a file with no form has none."""
-    kind, raw = doc.xref_get_key(doc.pdf_catalog(), "AcroForm/Fields")
-    found, seen = [], set()
-
-    def walk(refs, inherited):
-        for xref in (int(n) for n in REF.findall(refs)):
-            if xref in seen or len(seen) >= MAX_FIELDS:
-                continue
-            seen.add(xref)
-            own = doc.xref_get_key(xref, "FT")[1]
-            kids = doc.xref_get_key(xref, "Kids")
-            fieldtype = inherited if own == "null" else own
-            if fieldtype != "/Sig":
-                if kids[0] == "array":
-                    walk(kids[1], fieldtype)
-            elif own != "null" or kids[0] != "array":
-                found.append(xref)
-            else:
-                walk(kids[1], fieldtype)
-
-    if kind == "array":
-        walk(raw, "null")
-    return found
-
-
 def signatures(doc, src):
     size = os.path.getsize(src)
     fields, ends = [], []
     with open(src, "rb") as f:
-        for xref in signature_fields(doc):
+        for xref in sealed.fields(doc):
             kind, value = doc.xref_get_key(xref, "V")
             row = {"name": text_of(doc, xref, "T") or "", "signed": kind == "xref"}
-            action = doc.xref_get_key(xref, "Lock/Action")[1]
-            if action != "null":
-                row["lock"] = {"action": action.lstrip("/"), "fields": re.findall(r"\(([^)]*)\)", doc.xref_get_key(xref, "Lock/Fields")[1])}
+            lock = sealed.lock(doc, xref)
+            if lock:
+                row["lock"] = lock
             if row["signed"]:
                 sig = int(value.split()[0])
                 numbers = [int(n) for n in re.findall(r"\d+", doc.xref_get_key(sig, "ByteRange")[1])]
@@ -100,12 +73,7 @@ def signatures(doc, src):
                 row["filter"] = doc.xref_get_key(sig, "SubFilter")[1].lstrip("/")
                 ends.append(end)
             fields.append(row)
-    certified = doc.xref_get_key(doc.pdf_catalog(), "Perms/DocMDP")
-    level = None
-    if certified[0] == "xref":
-        given = re.search(r"/TransformParams<<[^>]*?/P (\d)", doc.xref_get_key(int(certified[1].split()[0]), "Reference")[1])
-        level = int(given.group(1)) if given else 2
-    return {"fields": fields, "changedAfterSigning": bool(ends) and size > max(ends), "certification": level}
+    return {"fields": fields, "changedAfterSigning": bool(ends) and size > max(ends), "certification": sealed.certification(doc)}
 
 
 def properties(doc, src, password):

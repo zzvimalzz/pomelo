@@ -3,7 +3,8 @@
 // editor that does the drawing. What the editor holds is not written to the file as it is made. Before Save, before the Pages grid and before a
 // copy is made it is flushed: with the PDF engine each entry becomes an operation (annot.add, annot.update, annot.delete) and the engine writes
 // the next version; without it pdf.js saves the file itself, for files up to the save limit. Underline, Strike through and comments have no
-// editor, so each is written at once, together with whatever the editor holds. A classic script that adds window.workspaceAnnotate.
+// editor, so each is written at once, together with whatever the editor holds. Values typed into form fields are flushed with them, as
+// form.fill. A classic script that adds window.workspaceAnnotate.
 (() => {
   const { el, icon } = window.pomeloUi;
   const { label, bind } = window.workspaceKeys;
@@ -15,6 +16,7 @@
   const SIZES = { min: 6, max: 72 };
   const FONTS = ['Helvetica', 'Times', 'Courier'];
   const TOO_LARGE = 'Saving changes to a file this large needs the PDF engine.';
+  const CALCULATES = 'Some fields in this form calculate values. Pomelo does not run scripts in documents, so those fields are not updated.';
   const TOOLS = [['select', 'Select', 'cursor'], ['highlight', 'Highlight', 'highlight'], ['draw', 'Draw', 'pen'], ['text', 'Text', 'type'], ['comment', 'Comment', 'comment'], ['eraser', 'Eraser', 'eraser']];
   const EDITORS = '.inkEditor, .freeTextEditor, .highlightEditor';
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -41,6 +43,9 @@
   let dot = null;
   let rubber = null;
   const fonts = new Map();
+  // For each open pdf.js document, the form widgets the person has set and the page of each.
+  const filled = new WeakMap();
+  const filling = (pdf) => !!pdf && filled.has(pdf);
 
   // pdf.js names the colours of the picker of a selected highlight; the option is a list of name=colour.
   const colours = ui.HIGHLIGHT.all.slice(0, 8).map(([name, value]) => `${name.toLowerCase()}=${value}`).join(',');
@@ -53,8 +58,49 @@
   }
 
   function count() {
-    tab.edited = !!tab.pdf && entries(tab.pdf).length > 0;
+    tab.marked = !!tab.pdf && entries(tab.pdf).length > 0;
+    tab.edited = tab.marked || filling(tab.pdf);
     for (const fn of listeners) fn();
+  }
+
+  // The values of form fields that differ from the file's, as operations. pdf.js keeps them in the same storage as the editor's entries,
+  // along with values it fills in itself for fields nobody touched, so only the widgets the person set are read, and with them the other
+  // widgets of a text or choice field, which pdf.js keeps in step.
+  async function values(pdf) {
+    if (!filling(pdf)) return [];
+    const wanted = new Map(filled.get(pdf));
+    for (const widgets of (await pdf.getFieldObjects())?.values() ?? []) {
+      if (widgets.some((w) => wanted.has(w.id) && ['text', 'combobox', 'listbox'].includes(w.type))) for (const w of widgets) if (w.type) wanted.set(w.id, w.page + 1);
+    }
+    const { map } = pdf.annotationStorage.serializable;
+    const ops = [];
+    const read = new Map();
+    for (const [id, page] of wanted) {
+      if (!read.has(page)) read.set(page, await (await pdf.getPage(page)).getAnnotations());
+      const field = read.get(page).find((a) => a.id === id);
+      const given = map?.get(id)?.value;
+      if (!field || given === undefined || field.pushButton) continue;
+      let value;
+      let was;
+      if (field.fieldType === 'Btn') {
+        value = !!given;
+        was = field.fieldValue === (field.radioButton ? field.buttonValue : field.exportValue);
+        if (field.radioButton && !value) continue;
+      } else if (field.fieldType === 'Ch') {
+        const chosen = [given].flat().filter((v) => v !== ' ');
+        value = field.multiSelect ? chosen : chosen[0] ?? '';
+        was = field.multiSelect ? [field.fieldValue].flat() : [field.fieldValue].flat()[0] ?? '';
+      } else {
+        value = String(given ?? '');
+        was = field.fieldValue ?? '';
+      }
+      if (JSON.stringify(value) === JSON.stringify(was)) continue;
+      // pdf.js names a widget by its object number; one written inside another object has none the engine could find.
+      const object = /^(\d+)R/.exec(id);
+      if (!object) throw new Error('This field cannot be filled in.');
+      ops.push({ op: 'form.fill', page, xref: Number(object[1]), value });
+    }
+    return ops;
   }
 
   // Turns the entries of the editor into operations. pdf.js gives points in the page's own space, counted from the bottom left; the viewport
@@ -124,12 +170,15 @@
       extra = [...window.workspaceComments.take(), ...extra];
     }
     const list = entries(target.pdf);
-    if (!list.length && !extra.length) return true;
+    if (!list.length && !filling(target.pdf) && !extra.length) return true;
     const { token, size } = target.doc;
     let result;
     if (await window.workspaceApi.engine()) {
       try {
-        result = await window.workspaceApi.apply(token, [...(list.length ? await operations(target.pdf, list) : []), ...extra]);
+        const ops = [...(await values(target.pdf)), ...(list.length ? await operations(target.pdf, list) : []), ...extra];
+        // Every field is back as the file has it.
+        if (!ops.length) { filled.delete(target.pdf); if (target === tab) count(); return true; }
+        result = await window.workspaceChanges.apply(token, ops);
       } catch (e) {
         await window.workspaceDialogs.choose("Can't save this markup", e.message, [{ label: 'OK', value: true, primary: true }]);
         return false;
@@ -140,6 +189,11 @@
     } else if (size > limit) {
       await window.workspaceDialogs.engineCard(TOO_LARGE);
     } else {
+      // Without the engine nothing can read what the signer allowed, so any signature gets the warning.
+      if (!target.warned && (await target.pdf.getSignatures())?.length) {
+        if (!(await window.workspaceDialogs.askSigned('changed'))) return false;
+        target.warned = true;
+      }
       result = await window.workspaceApi.putRevision(token, await target.pdf.saveDocument());
     }
     return !!result?.info;
@@ -158,9 +212,16 @@
     commit([{ op: 'annot.add', type: options.mark, page: found.page, color: rgb(options.highlight), quads: found.quads }]);
   }
 
-  function step(way) {
-    if (way === 'undo' ? undoable : redoable) eventBus.dispatch('editingaction', { source: viewer, name: way });
-    else if (tab?.doc[way === 'undo' ? 'canUndo' : 'canRedo']) window.workspaceApi[way](tab.doc.token);
+  // Values still in form fields have no step of their own: Undo writes them as a version and takes that version back, so Redo has them.
+  async function step(way) {
+    if (way === 'undo' ? undoable : redoable) { eventBus.dispatch('editingaction', { source: viewer, name: way }); return; }
+    const target = tab;
+    const typed = filling(target?.pdf);
+    const read = target?.pdf;
+    if (typed && (way === 'redo' || !(await flush(target)))) return;
+    // A written version is still being read: taking it back before its pages are there would cross the two reads.
+    if (typed && target.pdf !== read) await new Promise((resolve) => eventBus.on('pagesinit', resolve, { once: true }));
+    if (typed || target?.doc[way === 'undo' ? 'canUndo' : 'canRedo']) window.workspaceApi[way](target.doc.token);
   }
 
   const send = (type, value) => eventBus.dispatch('switchannotationeditorparams', { source: viewer, type, value });
@@ -203,9 +264,9 @@
   function sync() {
     const grid = !tool && document.body.classList.contains('tooling');
     pill.hidden = !(tab?.pdf || window.workspaceViewer.reloading()) || grid;
-    pill.undo.disabled = !(undoable || tab?.doc.canUndo);
-    pill.redo.disabled = !(redoable || tab?.doc.canRedo);
-    pill.clear.disabled = !tab?.edited;
+    pill.undo.disabled = !(undoable || filling(tab?.pdf) || tab?.doc.canUndo);
+    pill.redo.disabled = !(redoable || (tab?.doc.canRedo && !filling(tab.pdf)));
+    pill.clear.disabled = !tab?.marked;
   }
 
   const colourRow = (set, key, label) => ui.colours({ set, name: tool, label, current: options[key], pick: (value) => choose(key, value)(), redraw: draw });
@@ -286,11 +347,36 @@
       if (!dot.hidden) dot.style.transform = `translate(${e.clientX - 9}px, ${e.clientY - 9}px)`;
     }, true);
     container.addEventListener('pointerleave', () => { if (!drawing) dot.hidden = true; });
+    const fill = (e) => {
+      const box = e.target.closest?.('.annotationLayer [data-element-id]');
+      if (!box || !tab?.pdf) return;
+      const owner = tab;
+      const { pdf } = owner;
+      if (!filled.has(pdf)) {
+        filled.set(pdf, new Map());
+        pdf.getCalculationOrderIds().then((ids) => { if (ids?.length) window.workspaceChanges.note(owner, CALCULATES); });
+      }
+      filled.get(pdf).set(box.dataset.elementId, Number(box.closest('.page').dataset.pageNumber));
+      count();
+    };
+    for (const type of ['input', 'change', 'resetform']) container.addEventListener(type, fill, true);
+    // pdf.js writes every list box in 9 points, whatever the file asks. Where the file leaves the size open the engine draws 12.
+    eventBus.on('annotationlayerrendered', async ({ source }) => {
+      const lists = source.div.querySelectorAll('.choiceWidgetAnnotation select[size]');
+      if (!lists.length) return;
+      const annotations = await source.pdfPage.getAnnotations();
+      for (const list of lists) {
+        const size = annotations.find((a) => a.id === list.dataset.elementId)?.defaultAppearanceData?.fontSize || 12;
+        list.style.fontSize = `calc(${size}px * var(--total-scale-factor))`;
+      }
+    });
     container.addEventListener('pointerdown', (e) => {
       const left = painting() && e.button === 0;
       drawing = left && !dot.hidden;
       selecting = left && !drawing && !!e.target.closest?.('.textLayer span:not([role="img"])');
       if (selecting) document.body.dataset.selecting = '';
+      // On a page with fields a press on the paper does not reach the editor's layer, which would have let go of the picked mark.
+      if (tool === 'select' && e.target.closest?.('.page') && !e.target.closest('.annotationEditorLayer')) manager?.unselectAll();
     }, true);
     window.addEventListener('pointerup', () => {
       const erased = erasing ? window.workspaceComments.erasures() : [];

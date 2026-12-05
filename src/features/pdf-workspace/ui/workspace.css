@@ -25,7 +25,7 @@
 #docbody { padding: 6px 0 8px; }
 #docbody section { margin: 0 0 10px; padding: 12px 14px 12px; border-radius: 12px; background: var(--field); border: 1px solid var(--field-line); }
 #docbody section > h4 { margin: 0 0 10px; font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
-.facts { display: grid; grid-template-columns: 76px minmax(0, 1fr); column-gap: 12px; row-gap: 2px; align-items: start; font-size: 12.5px; line-height: 20px; }
+.facts { display: grid; grid-template-columns: 76px minmax(0, 1fr); column-gap: 12px; row-gap: 2px; align-items: start; font-size: 12.5px; line-height: 20px; overflow-wrap: anywhere; }
 .facts > * { box-sizing: border-box; min-height: 28px; padding: 4px 0; }
 .facts > span:nth-child(odd) { color: var(--muted); }
 .facts:has(> .fld) { row-gap: 10px; }
@@ -201,6 +201,14 @@
 
 /* pdf.js draws its own note icons and popups; comments are shown as markers beside the page instead. */
 .annotationLayer .textAnnotation, .annotationLayer .popupAnnotation { display: none; }
+/* pdf.js tints a form field with a data: image, which the page's policy does not load. */
+.pdfViewer .annotationLayer { --annotation-unfocused-field-background: linear-gradient(rgba(0, 54, 255, .13), rgba(0, 54, 255, .13)); --annotation-unfocused-field-filter: none; }
+/* pdf.js gives each form field a z-index of its own, which would put it over the menus and cards. */
+.pdfViewer { isolation: isolate; }
+/* The chosen rows of a list box are the light blue of the appearance the engine saves, left or not. The browser forces white text on them
+   unless the text fill is set. */
+.pdfViewer .annotationLayer .choiceWidgetAnnotation select[size] { overflow-y: auto; }
+.pdfViewer .annotationLayer .choiceWidgetAnnotation select[size] option:checked { background-image: linear-gradient(#99c1da, #99c1da); -webkit-text-fill-color: #000; }
 /* A web link is blue because its layer lightens what is under it: dark text turns blue and white paper stays white. A link inside the
    document (a contents entry, a cross reference) keeps the text as it is. A page with form fields is left alone, since lightening would also
    hide the text typed in them, and pdf.js's yellow hover is never shown. */
@@ -410,6 +418,11 @@ body[data-tool="highlight"] .textLayer.highlighting.free, body[data-tool="highli
 /* A mark is chosen and moved only with Select, so Draw and Highlight can carry on over a stroke already made. */
 body[data-tool]:not([data-tool="select"]):not([data-tool="eraser"]) :is(.inkEditor, .freeTextEditor, .highlightEditor) { pointer-events: none !important; }
 body[data-tool="text"] .freeTextEditor { pointer-events: auto !important; }
+/* While an editing tool is in hand pdf.js switches the form fields off and lays the editor's layer over them. With Select they stay
+   usable, and on a page that has fields the editor's layer lets clicks through everywhere but on markup. */
+body[data-tool="select"] .annotationLayer.disabled :is(.textWidgetAnnotation, .buttonWidgetAnnotation, .choiceWidgetAnnotation) { pointer-events: auto; }
+body[data-tool="select"] .page:has(:is(.textWidgetAnnotation, .buttonWidgetAnnotation, .choiceWidgetAnnotation)) .annotationEditorLayer { pointer-events: none; }
+body[data-tool="select"] .annotationEditorLayer > :is(.inkEditor, .freeTextEditor, .stampEditor) { pointer-events: auto; }
 body[data-tool]:not([data-tool="select"]):not([data-tool="eraser"]) .highlightEditor .internal { pointer-events: none !important; }
 .editToolbar { pointer-events: auto; }
 .highlightEditor .editToolbar { display: none !important; }
@@ -484,6 +497,17 @@ body.focus:not(.tooling) .editpill { display: none; }
 .btn.conv small { font-size: 12px; font-weight: 600; }
 .btn.conv:hover:not(:disabled) { background: var(--accent-soft); }
 
+.docnotes { position: absolute; z-index: 3; top: 12px; left: 50%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: min(640px, calc(100% - 280px)); pointer-events: none; }
+.docnote { display: flex; align-items: center; gap: 8px; padding: 7px 7px 7px 14px; border-radius: 13px; background: var(--dock); border: 1px solid var(--bar-line); box-shadow: inset 0 1px 0 var(--bar-hi), 0 8px 22px rgba(0, 0, 0, .16); color: var(--txt); font-size: 12.5px; line-height: 1.4; pointer-events: auto; }
+.docnote button { flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
+.docnote button:hover { background: var(--hover); color: var(--txt); }
+.docnote button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.docnote button .i { width: 14px; height: 14px; }
+.well:has(> .findbar:not([hidden])) .docnotes { top: 62px; }
+body.focus .docnotes { top: 56px; }
+body.focus .well:has(> .findbar:not([hidden])) .docnotes { top: 106px; }
+.well[data-dock="top"] .docnotes { top: auto; bottom: 12px; }
+@container (max-width: 700px) { .docnotes { top: 66px; max-width: calc(100% - 24px); } .well:has(> .findbar:not([hidden])) .docnotes { top: 116px; } }
 .findbar { position: absolute; top: 12px; left: 50%; z-index: 4; display: flex; align-items: center; gap: 2px; height: 42px; padding: 0 5px 0 12px; border-radius: 13px; transform: translateX(-50%);
   background: var(--bar); border: 1px solid var(--bar-line); backdrop-filter: blur(24px) saturate(160%);
   box-shadow: inset 0 1px 0 var(--bar-hi), 0 1px 2px rgba(0, 0, 0, .08), 0 12px 32px rgba(0, 0, 0, .16); animation: drop .3s var(--spring); }

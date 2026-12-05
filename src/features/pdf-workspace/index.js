@@ -123,7 +123,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     if (result.info) { win?.webContents.send('pdfws:changed', { ...result.info, reload: result.reload ?? reload }); return result; }
     const why = WHY_NOT_SAVED[result.stop]?.(result);
     if (why) notify({ title: "Can't save", detail: why });
-    return { stop: result.stop };
+    return { stop: result.stop, ...(result.rule && { rule: result.rule }) };
   }
 
   // A helper that failed says why in the corner of the screen, in its own one line; a file system error would name a temp path, so it
@@ -266,7 +266,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     closeDocument,
     openDropped,
     putRevision: (token, bytes) => revised(documents.putRevision(token, bytes), true),
-    apply: (token, ops) => revised(documents.apply(token, ops).catch(applyFailed), true),
+    apply: (token, ops, accept) => revised(documents.apply(token, ops, accept).catch(applyFailed), true),
     properties,
     chooseSources,
     dropSources: sourcesOf,
