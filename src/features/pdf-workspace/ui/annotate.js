@@ -360,6 +360,16 @@
       count();
     };
     for (const type of ['input', 'change', 'resetform']) container.addEventListener(type, fill, true);
+    // pdf.js writes every list box in 9 points, whatever the file asks. Where the file leaves the size open the engine draws 12.
+    eventBus.on('annotationlayerrendered', async ({ source }) => {
+      const lists = source.div.querySelectorAll('.choiceWidgetAnnotation select[size]');
+      if (!lists.length) return;
+      const annotations = await source.pdfPage.getAnnotations();
+      for (const list of lists) {
+        const size = annotations.find((a) => a.id === list.dataset.elementId)?.defaultAppearanceData?.fontSize || 12;
+        list.style.fontSize = `calc(${size}px * var(--total-scale-factor))`;
+      }
+    });
     container.addEventListener('pointerdown', (e) => {
       const left = painting() && e.button === 0;
       drawing = left && !dot.hidden;

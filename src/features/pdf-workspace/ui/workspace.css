@@ -25,7 +25,7 @@
 #docbody { padding: 6px 0 8px; }
 #docbody section { margin: 0 0 10px; padding: 12px 14px 12px; border-radius: 12px; background: var(--field); border: 1px solid var(--field-line); }
 #docbody section > h4 { margin: 0 0 10px; font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); }
-.facts { display: grid; grid-template-columns: 76px minmax(0, 1fr); column-gap: 12px; row-gap: 2px; align-items: start; font-size: 12.5px; line-height: 20px; }
+.facts { display: grid; grid-template-columns: 76px minmax(0, 1fr); column-gap: 12px; row-gap: 2px; align-items: start; font-size: 12.5px; line-height: 20px; overflow-wrap: anywhere; }
 .facts > * { box-sizing: border-box; min-height: 28px; padding: 4px 0; }
 .facts > span:nth-child(odd) { color: var(--muted); }
 .facts:has(> .fld) { row-gap: 10px; }
@@ -203,6 +203,12 @@
 .annotationLayer .textAnnotation, .annotationLayer .popupAnnotation { display: none; }
 /* pdf.js tints a form field with a data: image, which the page's policy does not load. */
 .pdfViewer .annotationLayer { --annotation-unfocused-field-background: linear-gradient(rgba(0, 54, 255, .13), rgba(0, 54, 255, .13)); --annotation-unfocused-field-filter: none; }
+/* pdf.js gives each form field a z-index of its own, which would put it over the menus and cards. */
+.pdfViewer { isolation: isolate; }
+/* The chosen rows of a list box are the light blue of the appearance the engine saves, left or not. The browser forces white text on them
+   unless the text fill is set. */
+.pdfViewer .annotationLayer .choiceWidgetAnnotation select[size] { overflow-y: auto; }
+.pdfViewer .annotationLayer .choiceWidgetAnnotation select[size] option:checked { background-image: linear-gradient(#99c1da, #99c1da); -webkit-text-fill-color: #000; }
 /* A web link is blue because its layer lightens what is under it: dark text turns blue and white paper stays white. A link inside the
    document (a contents entry, a cross reference) keeps the text as it is. A page with form fields is left alone, since lightening would also
    hide the text typed in them, and pdf.js's yellow hover is never shown. */

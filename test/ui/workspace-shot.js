@@ -2845,8 +2845,32 @@ app.whenReady().then(async () => {
       const line = await inkContrast(win, '.docnote span');
       check(`${theme}: the line of information can be read`, line.ratio >= 4.5, JSON.stringify(line));
       await js(win, `document.querySelector('.docnote button').click()`);
+      const asks = Number(/([\d.]+) Tf/.exec((await PDFDocument.load(fs.readFileSync(file))).getForm().getOptionList('fruit').acroField.getDefaultAppearance())[1]);
+      const row = await js(win, `(() => { const s = ${field('fruit')}; const r = s.options[1].getBoundingClientRect(); return { size: parseFloat(getComputedStyle(s).fontSize) / (s.closest('.page').clientWidth / 595), x: r.right - 12, y: r.top + r.height / 2, width: innerWidth }; })()`);
+      const capture = await win.webContents.capturePage();
+      const k = capture.getSize().width / row.width;
+      const [blue, green, red] = capture.toBitmap().subarray((Math.round(row.y * k) * capture.getSize().width + Math.round(row.x * k)) * 4);
+      check(`${theme}: a list box has the text size the file asks, and its chosen row stays light blue when the list is left`, Math.abs(row.size - asks) < 0.1 && Math.abs(red - 153) < 8 && Math.abs(green - 193) < 8 && Math.abs(blue - 218) < 8, JSON.stringify({ asks, size: row.size, colour: [red, green, blue] }));
+      await press(win, 'd', ['control']);
+      await until('the facts', () => js(win, `[...document.querySelectorAll('#docbody h4')].some((h) => h.textContent === 'Security')`));
+      await sleep(600);
+      const spilled = await js(win, `[...document.querySelectorAll('#docbody .facts > span')].filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent)`);
+      check(`${theme}: a long word in the Document panel wraps inside its card`, spilled.length === 0, JSON.stringify(spilled));
+      await press(win, 'd', ['control']);
+      await sleep(900);
       await press(win, 's', ['control']);
       await asked(win, 'Replace the original?');
+      await sleep(500);
+      // Read from the picture of the window: a field that is drawn over a card is not hit by a pointer while the card is open.
+      const shared = await js(win, `(() => { const c = document.querySelector('.veil h3').parentElement.getBoundingClientRect(); const points = [];
+        for (const s of document.querySelectorAll('.annotationLayer section')) { const f = s.getBoundingClientRect(); for (let y = Math.max(f.top, c.top) + 3; y < Math.min(f.bottom, c.bottom) - 3; y += 3) for (let x = Math.max(f.left, c.left) + 3; x < Math.min(f.right, c.right) - 3; x += 3) points.push([x, y]); }
+        return { points, width: innerWidth }; })()`);
+      const picture = await win.webContents.capturePage();
+      const zoom = picture.getSize().width / shared.width;
+      const pixels = picture.toBitmap();
+      const tinted = shared.points.filter(([x, y]) => { const [b, , r] = pixels.subarray((Math.round(y * zoom) * picture.getSize().width + Math.round(x * zoom)) * 4); return r > 150 && b - r > 15; }).length;
+      check(`${theme}: a card over a form is drawn above its fields`, shared.points.length > 50 && tinted === 0, `${shared.points.length} ${tinted}`);
+      await shot(win, `workspace-form-card-${theme}.png`);
       await answer(win, 'Replace');
       await until('saved', async () => !(await state(win)).save);
       const saved = await filledIn(file);
