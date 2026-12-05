@@ -385,7 +385,9 @@ const bytes = fs.readFileSync(draw);
   expect('bytes after the signed part are reported as a change', (await signatures(damaged)).changedAfterSigning === true);
   expect('no fact says a signature is valid or checked', !JSON.stringify([one, both, changed]).match(/valid|verified/i));
   const asSigned = at('approval-incremental.pdf');
-  await tool(approval, asSigned, list(rotate([1])));
+  const agreed = at('ops-agreed.json');
+  fs.writeFileSync(agreed, JSON.stringify({ version: 1, ops: [rotate([1])], accept: ['changed'] }));
+  await tool(approval, asSigned, agreed);
   expect('a change made by the helper to a signed file is added after the signed part', (await signatures(asSigned)).changedAfterSigning === true && (await signatures(asSigned)).fields[0].intact === true);
 
   console.log('stopping');

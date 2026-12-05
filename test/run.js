@@ -58,6 +58,7 @@ const SUITES = [
   { name: 'protected', file: 'integration/conversion/protected.test.js', tier: 'pdf', timeout: 300 },
   { name: 'python-cli', file: 'integration/python/cli-contract.test.js', tier: 'pdf' },
   { name: 'edit-helper', file: 'integration/pdf-workspace/edit-helper.test.js', tier: 'pdf', timeout: 300 },
+  { name: 'signatures', file: 'integration/pdf-workspace/signatures.test.js', tier: 'pdf', timeout: 300 },
   { name: 'annot-compat', file: 'integration/pdf-workspace/annot-compat.test.js', tier: 'pdf', timeout: 300 },
   { name: 'pdf-layout', file: 'integration/conversion/pdf-layout.test.js', tier: 'pdf', timeout: 600 },
   { name: 'pdf-formats', file: 'integration/conversion/pdf-formats.test.js', tier: 'pdf', timeout: 300 },

@@ -436,6 +436,58 @@ OK`; } });
     await margins.closeAll();
   }
 
+  console.log('a signed document');
+  {
+    const seen = [];
+    let rule = 'changed';
+    // Stands in for the helper: it asks until the list agrees to the rule, as the PDF engine does for a signed file.
+    const asking = async (script, [source, target, listFile]) => {
+      if (script !== 'pdf_edit.py') throw Object.assign(new Error('no margin'), { code: 'NO_ENGINE' });
+      const { accept = [] } = JSON.parse(fs.readFileSync(listFile, 'utf8'));
+      seen.push(accept.join());
+      if (rule !== 'info' && !accept.includes(rule)) return `{"ask": "${rule}"}
+OK`;
+      fs.writeFileSync(target, `${fs.readFileSync(source, 'utf8')} +1 %%EOF`);
+      return `{"signed": "${rule}"}
+{"saved": "${rule === 'rewrite' ? 'full' : 'incremental'}"}
+OK`;
+    };
+    const sealed = createDocuments({ runPdfTool: asking });
+    const file = path.join(root, 'Signed.pdf');
+    fs.writeFileSync(file, '%PDF-1.7 signed %%EOF');
+    const { token } = await sealed.open(file);
+    const blank = [{ op: 'pages.blank', before: 1 }];
+    const rotate = [{ op: 'pages.rotate', pages: [1], by: 90 }];
+    const remove = [{ op: 'pages.delete', pages: [1] }];
+    const source = sealed.addSource(file, 'pdf');
+    const insert = [{ op: 'pages.insert', before: 1, sources: [source] }];
+    const asked = await sealed.apply(token, insert);
+    expect('a change the signatures have something to say about is not made, and says which rule', JSON.stringify(asked) === '{"stop":"signed","rule":"changed"}' && !sealed.list()[0].dirty, JSON.stringify(asked));
+    const agreed = await sealed.apply(token, insert, 'changed');
+    expect('sent again with agreement it is made, and the file to insert is still there', agreed.info.dirty && seen.at(-1) === 'changed' && !agreed.signed);
+    await sealed.apply(token, blank);
+    expect('agreement holds for later changes of the same kind', seen.at(-1) === 'changed');
+    expect('but not for another kind', (await sealed.apply(token, rotate)).rule === 'changed' && seen.at(-1) === '');
+    rule = 'info';
+    expect('a change that only needs saying is made and says so', (await sealed.apply(token, rotate)).signed === 'info');
+    rule = 'rewrite';
+    expect('a rewrite asks', (await sealed.apply(token, remove)).rule === 'rewrite');
+    const rewritten = await sealed.apply(token, remove, 'rewrite');
+    expect('agreed to, the document says it has been rewritten', rewritten.info.rewrote === true);
+    const after = await sealed.apply(token, rotate);
+    expect('and later changes to it are not asked about', after.info.rewrote === true && seen.at(-1) === 'changed,forbidden,rewrite', seen.at(-1));
+    await sealed.undo(token);
+    await sealed.undo(token);
+    expect('undone past the rewrite, it is a file nobody rewrote', !sealed.list()[0].rewrote);
+    await sealed.apply(token, remove);
+    expect('and a rewrite is agreed to one at a time', seen.at(-1) === '');
+    await sealed.redo(token);
+    await sealed.save(token);
+    expect('once saved, the rewritten file is asked about again', !sealed.list()[0].rewrote && (await sealed.apply(token, remove)).rule === 'rewrite' && seen.at(-1) === '');
+    expect('an agreement that is not one of the three is refused', (() => { try { sealed.apply(token, rotate, 'all'); return false; } catch { return true; } })());
+    await sealed.closeAll();
+  }
+
   console.log('several documents');
   const tabs = createDocuments();
   const one = await tabs.open(file);

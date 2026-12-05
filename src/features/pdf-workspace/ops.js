@@ -31,6 +31,8 @@ const isMarkupText = (v) => typeof v === 'string' && v.trim().length > 0 && v.le
 const isComment = (v) => typeof v === 'string' && v.length <= 5000 && !v.includes('\0');
 const isPage = (v) => Number.isInteger(v) && v >= 1 && v <= MAX_PAGE;
 const isObject = (v) => Number.isInteger(v) && v >= 1 && v <= 2 ** 31;
+const isEntry = (v) => typeof v === 'string' && v.length <= 100000 && !v.includes('\0');
+const isValue = (v) => typeof v === 'boolean' || isEntry(v) || (Array.isArray(v) && v.length <= 1000 && v.every(isEntry));
 
 const MARKUP_FIELDS = {
   highlight: { need: ['quads'], may: ['contents'] }, underline: { need: ['quads'], may: [] }, strikeout: { need: ['quads'], may: [] },
@@ -66,6 +68,7 @@ const OPS = {
   },
   'annot.delete': { kind: 'annotate', keys: { page: isPage, xref: isObject } },
   'annot.flatten': { kind: 'rewrite', keys: {} },
+  'form.fill': { kind: 'fill', keys: { page: isPage, xref: isObject, value: isValue } },
   'meta.set': { kind: 'direct', keys: { title: isText, author: isText, subject: isText, keywords: isText } },
   'pages.rotate': { kind: 'direct', keys: { pages: isPages, by: (v) => v === 90 || v === 180 || v === 270 } },
   'pages.delete': { kind: 'rewrite', keys: { pages: isPages } },

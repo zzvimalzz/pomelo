@@ -38,6 +38,9 @@ const placed = { op: 'annot.update', page: 2, xref: 16, paths: [[10, 10, 50, 30,
 expect('changing and deleting what is already there is allowed by the number of its object, and edits in place', comesBack([edit, moved, placed, gone]) && OPS['annot.update'].kind === 'annotate' && OPS['annot.delete'].kind === 'annotate');
 expect('a comment may be cleared by an update with no text', !refused([{ ...edit, contents: '' }]));
 expect('flattening takes only its name, and writes the file whole so no taken comment stays in it', comesBack([{ op: 'annot.flatten' }]) && OPS['annot.flatten'].kind === 'rewrite' && refused([{ op: 'annot.flatten', page: 1 }]));
+const filled = [true, false, '', 'two\nlines', ['a', 'c'], []].map((value) => ({ op: 'form.fill', page: 1, xref: 7, value }));
+expect('a field takes true or false, a text or a list of texts, and filling edits in place', comesBack(filled) && OPS['form.fill'].kind === 'fill');
+expect('and nothing else', [1, null, undefined, {}, [1], 'x\0', 'x'.repeat(100001)].every((value) => refused([{ op: 'form.fill', page: 1, xref: 7, value }])) && refused([{ op: 'form.fill', page: 1, value: 'x' }]));
 
 console.log('what is refused');
 const bad = {

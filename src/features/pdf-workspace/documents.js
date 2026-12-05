@@ -22,11 +22,13 @@ const MAX_SOURCES = 100;
 const CHANGED = { stop: 'changed' };
 const DEVICE_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 const IN_USE = new Set(['EBUSY', 'EPERM', 'EACCES']);
+// What the signatures of a file may have to say that a person must agree to (python/pdf_ops/signatures.py).
+const RULES = ['changed', 'forbidden', 'rewrite'];
 
 const badName = (name) => !name || name.length > 200 || /[\\/:*?"<>|]/.test(name) || [...name].some((c) => c < ' ') || /[. ]$/.test(name) || DEVICE_NAME.test(name);
 // The numbers of the pages that were not in the file when it was opened.
 const addedPages = (rev) => (rev.layout?.pages ?? []).flatMap(([from], i) => (from ? [] : [i + 1]));
-const info = (doc) => ({ token: doc.token, name: doc.name, size: doc.revisions.current().size, dirty: doc.revisions.dirty(), canUndo: doc.revisions.canUndo(), canRedo: doc.revisions.canRedo(), added: addedPages(doc.revisions.current()) });
+const info = (doc) => ({ token: doc.token, name: doc.name, size: doc.revisions.current().size, dirty: doc.revisions.dirty(), canUndo: doc.revisions.canUndo(), canRedo: doc.revisions.canRedo(), added: addedPages(doc.revisions.current()), ...(doc.revisions.current().rewrote && { rewrote: true }) });
 const keyOf = (file) => path.resolve(file).toLowerCase();
 const metaOf = (values) => JSON.stringify(['title', 'author', 'subject', 'keywords'].map((key) => values[key] ?? ''));
 const driveOf = (where) => path.parse(path.resolve(where)).root.replace(/\\$/, '');
@@ -90,6 +92,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
       doc.revisions = createRevisions({ file: doc.file, handle, size: doc.originalSize, owned: false, refs: 0 });
       doc.session = null;
       doc.count = 0;
+      doc.agreed = new Set();
       // A file with a margin is copied without it straight away, so no helper reads the margin as part of the document.
       if (doc.margin && (await snapshot(doc))) throw new Error('the file changed while it was opened');
     } catch (e) {
@@ -225,13 +228,18 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
 
   // A checked list of changes that the PDF engine makes to the revision on show; the result is the next revision. The helper reads and
   // writes only files in the session folder, and the password reaches it on its standard input. Closing the document stops it. Throws
-  // for a list that is not allowed; otherwise resolves like putRevision, and rejects with the helper's reason when it fails.
-  function apply(token, ops) {
+  // for a list that is not allowed; otherwise resolves like putRevision, and rejects with the helper's reason when it fails. A change the
+  // signatures of the file have something to say about resolves { stop: 'signed', rule } and is made once it comes with `accept` = rule.
+  function apply(token, ops, accept) {
     const doc = get(token);
     const list = check(ops);
     if (list.some((op) => OPS[op.op].kind === 'output')) throw new Error('that change makes a new file');
+    if (accept !== undefined && !RULES.includes(accept)) throw new Error('unknown agreement');
+    // Agreement to add to a signed file holds for later changes of the same kinds. A rewrite is agreed to one at a time.
+    const kinds = [...new Set(list.map((op) => OPS[op.op].kind))].sort().join();
     const taken = list.flatMap((op) => op.sources ?? []);
     return serial(doc, async () => {
+      if (accept && accept !== 'rewrite') doc.agreed.add(`${accept} ${kinds}`);
       const room = await prepare(doc, 2 * doc.revisions.current().size + (await sourceBytes(taken)) + FREE_MARGIN);
       if (room.stop) return room;
       const from = doc.revisions.current();
@@ -242,6 +250,9 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
       const listFile = path.join(doc.session, `ops-${doc.count}.json`);
       const madeIn = path.join(doc.session, `made-${doc.count}`);
       const pdfs = new Map();
+      // A file the person has already let Pomelo rewrite is not asked about again until it is saved.
+      const agreed = from.rewrote ? RULES : RULES.filter((rule) => rule === accept || doc.agreed.has(`${rule} ${kinds}`));
+      let asked = false;
       try {
         // A document is inserted as the PDF made of it, and a PDF with a margin as it was before the margin.
         for (const id of taken) {
@@ -253,21 +264,25 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
           if (plain) await copyStart(file, path.join(folder, 'plain.pdf'), plain);
           pdfs.set(id, plain ? path.join(folder, 'plain.pdf') : (await makePdf(file, folder, doc.stop.signal))[0]);
         }
-        await fs.promises.writeFile(listFile, JSON.stringify({ version: 1, ops: list.map((op) => withFiles(op, pdfs)) }));
+        await fs.promises.writeFile(listFile, JSON.stringify({ version: 1, ops: list.map((op) => withFiles(op, pdfs)), ...(agreed.length && { accept: agreed }) }));
         const said = await runPdfTool('pdf_edit.py', [source, out, listFile], { src: source, signal: doc.stop.signal, secrets: sourceSecrets(token, taken) });
+        const rule = /^\{"ask": "(\w+)"\}/m.exec(said)?.[1];
+        if (rule) { asked = true; return { stop: 'signed', rule }; }
+        const signed = /^\{"signed": "(\w+)"\}/m.exec(said)?.[1];
         const count = Number(/"pages": (\d+)/.exec(said)?.[1]);
         const added = JSON.parse(/"added": (\[[\d, ]*\])/.exec(said)?.[1] ?? '[]');
         const lineage = { base: from.base ?? from, layout: from.layout };
         let kin = {};
         if (metaOnly) kin = { ...lineage, meta: metaOf(list.at(-1)) };
         else if (pagesOnly && count > 0 && count <= MAX_TRACKED_PAGES) kin = { ...lineage, metaFrom: from, layout: arrange(from.layout, count, list, added) };
+        if (from.rewrote || signed === 'rewrite') kin.rewrote = true;
         const made = await adopt(doc, out, (await fs.promises.stat(out)).size, room.free, kin);
-        return { ...made, reload: !(metaOnly && /"saved": "incremental"/.test(said)) };
+        return { ...made, reload: !(metaOnly && /"saved": "incremental"/.test(said)), ...(signed === 'info' && { signed }) };
       } catch (e) {
         await fs.promises.rm(out, { force: true });
         throw e;
       } finally {
-        forgetSources(taken);
+        if (!asked) forgetSources(taken);
         await fs.promises.rm(listFile, { force: true });
         await fs.promises.rm(madeIn, { recursive: true, force: true });
       }

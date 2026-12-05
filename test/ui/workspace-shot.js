@@ -14,6 +14,7 @@ const { createWorkspace } = require('../../src/features/pdf-workspace');
 const { uniquePath, runPdfTool, detectEngines, probeLocked, checkPassword, asPdf, pdfSourceExts, convertFile, targetsFor, explainNoTargets } = require('../../src/features/conversion');
 const { expect: check, failed } = require('../support/expect');
 const { encryptedPdf } = require('../support/encrypted-pdf');
+const signed = require('../support/signed-pdf');
 const finish = require('../support/finish');
 const { dir: tmpDir } = require('../support/tmp');
 
@@ -108,6 +109,33 @@ async function makeCommentsPdf(name) {
     highlight([100, 500, 260, 520], { CA: 0.4, Contents: PDFHexString.fromText('Check this figure\nwith the team'), CreationDate: PDFString.of('D:20260105103000') }),
     highlight([100, 400, 260, 420], { CA: 0.4 }),
   ]));
+  const file = path.join(root, name);
+  fs.writeFileSync(file, await doc.save({ useObjectStreams: false }));
+  return file;
+}
+
+// One page with a field of each kind a person fills in, and a field the file says it calculates.
+async function makeFormPdf(name) {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([595, 842]);
+  const form = doc.getForm();
+  const at = (y, height = 22, x = 60, width = 220) => ({ x, y, width, height });
+  form.createTextField('name').addToPage(page, at(720));
+  form.createCheckBox('agree').addToPage(page, at(670, 22, 60, 22));
+  const colour = form.createRadioGroup('colour');
+  colour.addOptionToPage('Red', page, at(630, 22, 60, 22));
+  colour.addOptionToPage('Blue', page, at(630, 22, 100, 22));
+  const size = form.createDropdown('size');
+  size.addOptions(['Small', 'Large']);
+  size.select('Small');
+  size.addToPage(page, at(590));
+  const fruit = form.createOptionList('fruit');
+  fruit.addOptions(['Apple', 'Banana', 'Cherry']);
+  fruit.addToPage(page, at(500, 70));
+  const total = form.createTextField('total');
+  total.addToPage(page, at(450));
+  total.acroField.dict.set(PDFName.of('AA'), doc.context.obj({ C: { S: 'JavaScript', JS: PDFString.of('event.value = 1;') } }));
+  form.acroForm.dict.set(PDFName.of('CO'), doc.context.obj([total.ref]));
   const file = path.join(root, name);
   fs.writeFileSync(file, await doc.save({ useObjectStreams: false }));
   return file;
@@ -2761,6 +2789,222 @@ app.whenReady().then(async () => {
       win.destroy();
     }
     dialog.showSaveDialog = realSave;
+    notices.length = 0;
+  }
+
+  console.log('filling in a form and signed documents');
+  if (!detectEngines().pdf) console.log('  PDF engine not installed: skipped');
+  else {
+    const realSave = dialog.showSaveDialog;
+    const card = (win) => js(win, `({ title: document.querySelector('.veil h3')?.textContent ?? '', note: document.querySelector('.veil .note')?.textContent ?? '', buttons: [...document.querySelectorAll('.veil .row button')].map((b) => b.textContent).join(), focused: document.activeElement.closest('.veil') ? document.activeElement.textContent : '' })`);
+    const asked = (win, title) => until(title, async () => (await card(win)).title === title);
+    const answer = async (win, text) => { await js(win, `[...document.querySelectorAll('.veil .row button')].find((b) => b.textContent === ${JSON.stringify(text)}).click()`); await sleep(400); };
+    const state = (win) => js(win, `({ save: !document.getElementById('savebtn').hidden, notes: [...document.querySelectorAll('.docnote span')].map((n) => n.textContent), tool: document.body.dataset.tool ?? '',
+      undo: !document.querySelectorAll('.editpill button')[0].disabled, redo: !document.querySelectorAll('.editpill button')[1].disabled, clear: !document.querySelectorAll('.editpill button')[2].disabled })`);
+    const field = (name, n = 0) => `document.querySelectorAll('.annotationLayer [name="${name}"]')[${n}]`;
+    const ready = (win, name = 'name') => until(`the field ${name}`, () => js(win, `!!${field(name)} && !!document.querySelector('.page[data-loaded="true"] canvas')`));
+    const clickField = async (win, name, n = 0) => {
+      const at = await js(win, `(() => { const r = ${field(name, n)}.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+      for (const type of ['mouseDown', 'mouseUp']) win.webContents.sendInputEvent({ type, ...at, button: 'left', clickCount: 1 });
+      await sleep(300);
+    };
+    const pick = (win, name, ...values) => js(win, `(() => { const s = ${field(name)}; for (const o of s.options) o.selected = ${JSON.stringify(values)}.includes(o.value); s.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    const filledIn = async (file) => {
+      const form = (await PDFDocument.load(fs.readFileSync(file))).getForm();
+      return JSON.stringify([form.getTextField('name').getText() ?? '', form.getCheckBox('agree').isChecked(), form.getRadioGroup('colour').getSelected() ?? '', form.getDropdown('size').getSelected().join(), form.getOptionList('fruit').getSelected().join()]);
+    };
+    const CALCULATES = 'Some fields in this form calculate values. Pomelo does not run scripts in documents, so those fields are not updated.';
+    const ADDS = 'This document is signed. Pomelo adds your changes after the signed part and does not check signatures.';
+    const WARNS = 'This document is signed. PDF readers may report it as changed after signing. Continue?';
+    const FORBIDS = 'The signer did not allow this kind of change. PDF readers will report the signature as broken by it. Continue?';
+    const REWRITES = 'This change rewrites the whole file. The signatures in it will no longer match the document.';
+
+    for (const theme of ['light', 'dark']) {
+      nativeTheme.themeSource = theme;
+      const file = await makeFormPdf(`Form-${theme}.pdf`);
+      const empty = await filledIn(file);
+      notices.length = 0;
+      const win = await openAndWait(fresh({ solid: true }), file);
+      await ready(win);
+      check(`${theme}: a form opens with nothing to save`, !(await state(win)).save && (await state(win)).notes.length === 0, JSON.stringify(await state(win)));
+      await press(win, 'v');
+      await clickField(win, 'name');
+      check(`${theme}: a field can be clicked while the Select tool is in hand`, await js(win, `document.activeElement === ${field('name')}`), await js(win, 'document.activeElement.outerHTML.slice(0, 200)'));
+      await typeInto(win, 'Ahd');
+      let now = await state(win);
+      check(`${theme}: letters typed into it are text, not shortcuts, and leave something to save and to undo, and no markup to clear`, (await js(win, `${field('name')}.value`)) === 'Ahd' && now.tool === 'select' && now.save && now.undo && !now.clear, JSON.stringify(now));
+      check(`${theme}: a form with calculated fields says once that no script runs`, now.notes.length === 1 && now.notes[0] === CALCULATES, JSON.stringify(now.notes));
+      await js(win, 'document.activeElement.blur()');
+      await press(win, 'Escape');
+      await clickField(win, 'agree');
+      await clickField(win, 'colour', 1);
+      await pick(win, 'size', 'Large');
+      await pick(win, 'fruit', 'Banana');
+      await sleep(900);
+      await shot(win, `workspace-form-${theme}.png`);
+      const line = await inkContrast(win, '.docnote span');
+      check(`${theme}: the line of information can be read`, line.ratio >= 4.5, JSON.stringify(line));
+      await js(win, `document.querySelector('.docnote button').click()`);
+      await press(win, 's', ['control']);
+      await asked(win, 'Replace the original?');
+      await answer(win, 'Replace');
+      await until('saved', async () => !(await state(win)).save);
+      const saved = await filledIn(file);
+      check(`${theme}: Save writes every value where another reader finds it`, saved === '["Ahd",true,"Blue","Large","Banana"]' && notices.length === 0, `${empty} ${saved} ${JSON.stringify(notices)}`);
+      await ready(win);
+      await sleep(900);
+      const shownAgain = await js(win, `[${field('name')}.value, ${field('agree')}.checked, ${field('colour', 1)}.checked, ${field('size')}.value, ${field('fruit')}.value].join()`);
+      check(`${theme}: the window shows them after reading the saved file, and does not say the line again`, shownAgain === 'Ahd,true,true,Large,Banana' && (await state(win)).notes.length === 0 && !(await state(win)).save, `${shownAgain} ${JSON.stringify(await state(win))}`);
+      await clickField(win, 'name');
+      await press(win, 'a', ['control']);
+      await typeInto(win, 'Zed');
+      await js(win, 'document.activeElement.blur()');
+      await js(win, `document.querySelectorAll('.editpill button')[0].click()`);
+      await until('undone', async () => (await state(win)).redo && !(await state(win)).save);
+      await ready(win);
+      await sleep(700);
+      check(`${theme}: Undo takes back what was typed and not yet saved`, (await js(win, `${field('name')}.value`)) === 'Ahd', await js(win, `${field('name')}.value`));
+      await js(win, `document.querySelectorAll('.editpill button')[1].click()`);
+      await until('redone', async () => (await state(win)).save);
+      await ready(win);
+      await sleep(700);
+      check(`${theme}: and Redo brings it back`, (await js(win, `${field('name')}.value`)) === 'Zed', await js(win, `${field('name')}.value`));
+      await js(win, 'document.activeElement.blur()');
+      await press(win, 'd');
+      await sleep(400);
+      const below = await js(win, `(() => { const r = ${field('total')}.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.bottom + 120) }; })()`);
+      const mouse = (type, x, y) => win.webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 });
+      const tap = async (x, y) => { mouse('mouseMove', x, y); mouse('mouseDown', x, y); mouse('mouseUp', x, y); await sleep(400); };
+      mouse('mouseDown', below.x, below.y);
+      for (let i = 1; i <= 8; i++) { mouse('mouseMove', below.x + i * 20, below.y); await sleep(30); }
+      mouse('mouseUp', below.x + 160, below.y);
+      await sleep(300);
+      await press(win, 'v');
+      await sleep(500);
+      const picked = () => js(win, `document.querySelectorAll('.inkEditor.selectedEditor').length`);
+      await tap(below.x + 80, below.y);
+      const on = await picked();
+      await tap(below.x + 80, below.y + 100);
+      const off = await picked();
+      await clickField(win, 'name');
+      check(`${theme}: with Select on a page with fields, a mark is picked by a click, let go by a click on the paper, and a field is still clicked`, on === 1 && off === 0 && (await js(win, `document.activeElement === ${field('name')}`)), JSON.stringify({ on, off }));
+      win.destroy();
+    }
+
+    const unsigned = signed.makeForm(detectEngines().pdf, path.join(root, 'Unsigned-form.pdf'));
+    const signedFile = (name, options) => { const file = path.join(root, `${name}.pdf`); fs.writeFileSync(file, signed.sign(unsigned, options)); return file; };
+    const holds = (file, before) => { const bytes = fs.readFileSync(file); return bytes.length > before.length && bytes.subarray(0, before.length).equals(before) && signed.check(bytes).every((row) => row.verifies); };
+    const typeName = async (win) => { await ready(win); await clickField(win, 'name'); await typeInto(win, 'Ada'); };
+
+    for (const theme of ['light', 'dark']) {
+      nativeTheme.themeSource = theme;
+      const approved = signedFile(`Approved-${theme}`);
+      const first = fs.readFileSync(approved);
+      let win = await openAndWait(fresh({ solid: true }), approved);
+      await typeName(win);
+      await press(win, 's', ['control']);
+      await asked(win, 'Replace the original?');
+      let now = await state(win);
+      check(`${theme}: filling a signed form is not asked about, and says that it adds after the signed part`, now.notes.length === 1 && now.notes[0] === ADDS, JSON.stringify(now));
+      await answer(win, 'Replace');
+      await until('saved', async () => !(await state(win)).save);
+      await sleep(900);
+      await shot(win, `workspace-signed-note-${theme}.png`);
+      check(`${theme}: the saved file keeps the signed bytes and the signature still verifies`, holds(approved, first));
+      win.destroy();
+
+      const sealed = signedFile(`Certified-${theme}`, { certify: 1 });
+      const second = fs.readFileSync(sealed);
+      win = await openAndWait(fresh({ solid: true }), sealed);
+      await typeName(win);
+      await press(win, 's', ['control']);
+      await asked(win, 'Signed document');
+      let seen = await card(win);
+      await sleep(700);
+      await shot(win, `workspace-signed-forbidden-${theme}.png`);
+      check(`${theme}: a change the signer did not allow says so and offers Cancel and Continue`, seen.note === FORBIDS && seen.buttons === 'Cancel,Continue', JSON.stringify(seen));
+      await answer(win, 'Cancel');
+      check(`${theme}: Cancel writes nothing and keeps what was typed`, (await state(win)).save && fs.readFileSync(sealed).equals(second) && (await js(win, `${field('name')}.value`)) === 'Ada' && (await card(win)).title === '', JSON.stringify(await card(win)));
+      await press(win, 's', ['control']);
+      await asked(win, 'Signed document');
+      await answer(win, 'Continue');
+      await asked(win, 'Replace the original?');
+      await answer(win, 'Replace');
+      await until('saved', async () => !(await state(win)).save);
+      check(`${theme}: Continue adds the change after the signed part`, holds(sealed, second) && (await state(win)).notes.length === 0, JSON.stringify(await state(win)));
+      win.destroy();
+
+      const cut = signedFile(`Rewritten-${theme}`);
+      const third = fs.readFileSync(cut);
+      const copy = path.join(root, `Rewritten-copy-${theme}.pdf`);
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: copy });
+      const grid = (win) => js(win, `document.querySelectorAll('.pgrid .cell').length`);
+      const deletePage = async (win) => {
+        await until('the grid', () => js(win, `document.querySelectorAll('.pgrid .cell canvas').length === 2`));
+        await js(win, `document.querySelectorAll('.pgrid .cell')[1].click()`);
+        await press(win, 'Delete');
+        await asked(win, 'Signed document');
+      };
+      win = await openAndWait(fresh({ solid: true }), cut);
+      await ready(win);
+      await press(win, 'p');
+      await deletePage(win);
+      seen = await card(win);
+      await sleep(700);
+      await shot(win, `workspace-signed-rewrite-${theme}.png`);
+      check(`${theme}: deleting a page asks, with Save a copy as the button in hand`, seen.note === REWRITES && seen.buttons === 'Cancel,Change this file,Save a copy' && seen.focused === 'Save a copy', JSON.stringify(seen));
+      await answer(win, 'Cancel');
+      await sleep(600);
+      check(`${theme}: Cancel leaves both pages and nothing to save`, (await grid(win)) === 2 && !(await state(win)).save, String(await grid(win)));
+      dialog.showSaveDialog = async () => ({ canceled: true });
+      await deletePage(win);
+      await answer(win, 'Save a copy');
+      await until('the page back', async () => (await grid(win)) === 2 && !(await state(win)).save);
+      await sleep(900);
+      check(`${theme}: Save a copy with no name chosen takes the change back and writes no file`, (await grid(win)) === 2 && fs.readFileSync(cut).equals(third) && !fs.existsSync(copy), String(await grid(win)));
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: copy });
+      await deletePage(win);
+      await answer(win, 'Change this file');
+      await until('the change', async () => (await state(win)).save);
+      await sleep(900);
+      await press(win, 's', ['control']);
+      await asked(win, 'Signed document');
+      seen = await card(win);
+      check(`${theme}: saving over the original after a rewrite asks again, with Save a copy as the button in hand`, seen.note === REWRITES && seen.focused === 'Save a copy' && fs.readFileSync(cut).equals(third), JSON.stringify(seen));
+      await answer(win, 'Change this file');
+      await until('saved', async () => !(await state(win)).save);
+      check(`${theme}: agreed to, the file is rewritten and its signature no longer verifies`, !fs.readFileSync(cut).subarray(0, third.length).equals(third) && signed.check(fs.readFileSync(cut)).some((row) => !row.verifies));
+      win.destroy();
+
+      fs.writeFileSync(cut, third);
+      win = await openAndWait(fresh({ solid: true }), cut);
+      await ready(win);
+      await press(win, 'p');
+      await deletePage(win);
+      await answer(win, 'Save a copy');
+      await until('the copy', () => js(win, `document.getElementById('docname').textContent === ${JSON.stringify(path.basename(copy))}`));
+      await sleep(900);
+      const pages = fs.existsSync(copy) ? (await PDFDocument.load(fs.readFileSync(copy))).getPageCount() : 0;
+      check(`${theme}: Save a copy puts the change in a new file, opens it, and leaves the signed one untouched`, pages === 1 && fs.readFileSync(cut).equals(third) && !(await state(win)).save, `${pages} ${JSON.stringify([await state(win), notices])}`);
+      win.destroy();
+      dialog.showSaveDialog = realSave;
+    }
+    nativeTheme.themeSource = 'light';
+
+    const bare = signedFile('No-engine');
+    const fourth = fs.readFileSync(bare);
+    const win = await openAndWait(fresh({ solid: true, hasPdfEngine: () => false }), bare);
+    await typeName(win);
+    await press(win, 's', ['control']);
+    await asked(win, 'Signed document');
+    const seen = await card(win);
+    check('without the PDF engine any signature gets the warning', seen.note === WARNS && seen.buttons === 'Cancel,Continue', JSON.stringify(seen));
+    await answer(win, 'Continue');
+    await asked(win, 'Replace the original?');
+    await answer(win, 'Replace');
+    await until('saved', async () => !(await state(win)).save);
+    check('and pdf.js adds the value after the signed part', holds(bare, fourth));
+    win.destroy();
     notices.length = 0;
   }
 

@@ -36,7 +36,7 @@
     const wants = (modifier) => modifiers.includes(`${modifier}+`);
     return e.ctrlKey === wants('Ctrl') && e.altKey === wants('Alt') && (!wants('Shift') || e.shiftKey) && !e.metaKey && e.key === key;
   };
-  const typing = (e) => e.target.closest('input, textarea, [contenteditable="true"]');
+  const typing = (e) => e.target.closest('input, textarea, select, [contenteditable="true"]');
 
   function bind(id, fn) {
     (actions[id] ??= []).push(fn);

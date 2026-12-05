@@ -283,6 +283,20 @@
     });
   }
 
+  const SIGNED = {
+    changed: 'This document is signed. PDF readers may report it as changed after signing. Continue?',
+    forbidden: 'The signer did not allow this kind of change. PDF readers will report the signature as broken by it. Continue?',
+    rewrite: 'This change rewrites the whole file. The signatures in it will no longer match the document.',
+  };
+
+  // Asked before a change that the signatures of a file have something to say about. Resolves 'change', 'copy' (only for a rewrite) or null.
+  function askSigned(rule) {
+    const answers = rule === 'rewrite'
+      ? [{ label: 'Change this file', value: 'change' }, { label: 'Save a copy', value: 'copy', primary: true }]
+      : [{ label: 'Continue', value: 'change', primary: true }];
+    return choose('Signed document', SIGNED[rule], [{ label: 'Cancel', value: null }, ...answers]);
+  }
+
   // Resolves with the id of the format the user picks from `targets` ({ id, ext, group, label }), or null on Cancel or Esc.
   function chooseFormat(targets) {
     const { box, close } = frame();
@@ -390,5 +404,5 @@
     });
   }
 
-  window.workspaceDialogs = { askPassword, askSource, closePassword, confirmLink, engineCard, choose, chooseFormat, chooseColours, isOpen: window.pomeloCard.isOpen };
+  window.workspaceDialogs = { askPassword, askSource, closePassword, confirmLink, engineCard, choose, askSigned, chooseFormat, chooseColours, isOpen: window.pomeloCard.isOpen };
 })();

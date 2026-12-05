@@ -522,6 +522,8 @@
       }
       const result = await call(token).catch(() => null);
       if (result?.info) return;
+      // The change went with a copy, or was taken back: whatever is read next fills the grid, which is not rebuilt from pages already gone.
+      if (result?.stop === 'copied') { if (pending) pending = { token, top: pending.top, ...before }; return; }
       pending = null;
       busy = false;
       queued.length = 0;
@@ -552,7 +554,7 @@
 
     function rotate(by) {
       const pages = chosen();
-      if (pages.length) run((token) => window.workspaceApi.apply(token, [{ op: 'pages.rotate', pages, by }]), { select: pages, focus: focused ?? pages[0] }, () => spin(pages, by));
+      if (pages.length) run((token) => window.workspaceChanges.apply(token, [{ op: 'pages.rotate', pages, by }]), { select: pages, focus: focused ?? pages[0] }, () => spin(pages, by));
     }
 
     function vanish(pages) {
@@ -581,13 +583,13 @@
         focusCell(focused);
         return;
       }
-      run((token) => window.workspaceApi.apply(token, [{ op: 'pages.delete', pages }]), { select: [], focus: Math.min(pages[0], total - pages.length) }, () => vanish(pages));
+      run((token) => window.workspaceChanges.apply(token, [{ op: 'pages.delete', pages }]), { select: [], focus: Math.min(pages[0], total - pages.length) }, () => vanish(pages));
     }
 
     function drop(pages, before) {
       const first = before - pages.filter((n) => n < before).length;
       const moved = pages.map(cell);
-      run((token) => window.workspaceApi.apply(token, [{ op: 'pages.move', pages, before }]), { select: pages.map((_, i) => first + i), focus: first }, () => {
+      run((token) => window.workspaceChanges.apply(token, [{ op: 'pages.move', pages, before }]), { select: pages.map((_, i) => first + i), focus: first }, () => {
         flip(() => {
           for (const c of moved) { c.classList.remove('lifted'); cells.insertBefore(c, hole); }
           hole.remove();
@@ -639,7 +641,7 @@
 
     function blank() {
       const before = selected.size ? Math.max(...selected) + 1 : viewer.pagesCount + 1;
-      run((token) => window.workspaceApi.apply(token, [{ op: 'pages.blank', before }]), { select: [before], focus: before });
+      run((token) => window.workspaceChanges.apply(token, [{ op: 'pages.blank', before }]), { select: [before], focus: before });
     }
 
     // `found` is what the main process made of the files dropped: { id, kind, locked, needs } for each. They are put in front of page
@@ -648,7 +650,7 @@
       if (!found?.length || busy || !tab || !open()) return;
       if (found.some((s) => s.needs)) { addFiles(found); return; }
       for (const source of found) if (source.locked && !(await window.workspaceDialogs.askSource(source))) return;
-      await run((token) => window.workspaceApi.apply(token, [{ op: 'pages.insert', before, sources: found.map((s) => s.id) }]), { grow: before, was: viewer.pagesCount, select: [], focus: before });
+      await run((token) => window.workspaceChanges.apply(token, [{ op: 'pages.insert', before, sources: found.map((s) => s.id) }]), { grow: before, was: viewer.pagesCount, select: [], focus: before });
     }
 
     // The files listed before the document go in front of its first page and the ones after it at its end, in one change, so one Undo
@@ -661,7 +663,7 @@
         const ops = [...(after.length ? [{ op: 'pages.insert', before: total + 1, sources: after }] : []), ...(before.length ? [{ op: 'pages.insert', before: 1, sources: before }] : [])];
         if (!ops.length) return;
         const grow = before.length && after.length ? null : before.length ? 1 : total + 1;
-        await run((token) => window.workspaceApi.apply(token, ops), grow ? { grow, was: total, select: [], focus: grow } : { select: [], focus: 1 });
+        await run((token) => window.workspaceChanges.apply(token, ops), grow ? { grow, was: total, select: [], focus: grow } : { select: [], focus: 1 });
       });
       if (focused && !list.hidden) focusCell(focused);
     }
