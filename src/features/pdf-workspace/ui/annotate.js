@@ -36,7 +36,6 @@
   let resume = null;
   let bar = null;
   let manager = null;
-  let signature = null;
   let drawing = false;
   let selecting = false;
   let erasing = false;
@@ -291,7 +290,7 @@
       parts.push(choice('highlight', 'Highlight', 'mark', 'highlight'), choice('underline', 'Underline', 'mark', 'underline'), choice('strike', 'Strike through', 'mark', 'strikeout'), el('span', 'sep'), colourRow(ui.HIGHLIGHT, 'highlight', 'Highlight colour'));
     }
     if (tool === 'sign') {
-      parts.push(...window.workspaceSignature.bar({ chosen: signature, pick: (made) => { signature = made; draw(); }, cancel: () => setTool(null), redraw: draw }));
+      parts.push(...window.workspaceSignature.bar());
     }
     if (tool === 'comment') {
       const all = option('comment', 'All comments', false, () => window.workspaceSidebar.open('comments'));
@@ -331,6 +330,7 @@
     const modes = { select: lib.AnnotationEditorType.STAMP, highlight: lib.AnnotationEditorType.HIGHLIGHT, draw: lib.AnnotationEditorType.INK, text: lib.AnnotationEditorType.FREETEXT, sign: lib.AnnotationEditorType.STAMP, eraser: lib.AnnotationEditorType.STAMP };
     const painting = () => tool === 'highlight' && options.mark === 'highlight';
     setMode = () => { viewer.annotationEditorMode = { mode: tool && (tool === 'highlight' ? painting() : tool !== 'comment') ? modes[tool] : lib.AnnotationEditorType.NONE }; };
+    window.workspaceSignature.bind({ redraw: draw, cancel: () => setTool(null) });
     bar = el('div', 'optbar');
     bar.hidden = true;
     bar.addEventListener('mousedown', (e) => e.preventDefault());
@@ -403,7 +403,7 @@
       if (e.button !== 0 || e.target.closest?.('.cmark, .ccard')) return;
       if (tool === 'comment') window.workspaceComments.begin(e, rgb(options.note));
       else if (tool === 'highlight' && options.mark !== 'highlight') markText();
-      else if (tool === 'sign' && signature && window.workspaceSignature.place(viewer, e, signature)) setTool('select');
+      else if (tool === 'sign' && window.workspaceSignature.place(viewer, e)) setTool('select');
     });
     container.addEventListener('pointerdown', (e) => {
       if (tool !== 'eraser' || e.button !== 0) return;
@@ -456,7 +456,7 @@
       if (next && !tab?.pdf) return;
       if (next) window.workspaceOrganise.leave();
       tool = next;
-      signature = null;
+      window.workspaceSignature.leave();
       drawing = selecting = erasing = false;
       delete document.body.dataset.selecting;
       rubber.hidden = true;
@@ -473,7 +473,7 @@
       window.workspaceComments.unpick();
       if (tool === 'eraser') manager?.unselectAll();
       if (tool) { apply(); draw(); } else container.focus();
-      if (tool === 'sign') window.workspaceSignature.load().then(() => { if (tool === 'sign') draw(); });
+      if (tool === 'sign') window.workspaceSignature.enter();
       bar.hidden = !tool || !bar.children.length;
     };
     bind('escape', () => {
@@ -501,6 +501,7 @@
       ui.closePanel();
       if (resume && window.workspaceViewer.reloading()) { sync(); return; }
       tool = null;
+      window.workspaceSignature.leave();
       for (const b of buttons.values()) { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); }
       document.body.classList.remove('tooling');
       delete document.body.dataset.tool;

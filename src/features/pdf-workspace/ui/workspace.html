@@ -45,6 +45,13 @@
         <div class="sidehead"><h3>Document</h3><button class="sm" id="docclose" type="button"></button><i class="scanline busy" id="docloading" hidden></i></div>
         <div class="scrolly" id="docbody"></div>
       </div></aside>
+      <aside class="panel" id="sigpanel" aria-label="Signatures"><div class="inner" id="siginner" hidden>
+        <div class="sidehead"><h3>Signatures</h3><button class="sm" id="sigclose" type="button"></button></div>
+        <button class="btn primary sigadd" id="sigadd" type="button"></button>
+        <p class="sigsays" id="sigsays" role="alert" hidden></p>
+        <p class="sigempty" id="sigempty">No signatures yet. The first one you add becomes your default.</p>
+        <ul class="scrolly siglist" id="siglist" aria-label="Kept signatures"></ul>
+      </div></aside>
       <aside class="panel" id="hitpanel"><div class="inner" id="hitinner" hidden>
         <div class="sidehead">
           <div class="seg3" role="radiogroup" aria-label="Panel"><button type="button" role="radio" id="tabsearch" aria-checked="true">Search</button><button type="button" role="radio" id="tablinks" aria-checked="false">Links</button></div>
@@ -89,6 +96,7 @@
   <script src="search.js"></script>
   <script src="viewer.js"></script>
   <script src="properties.js"></script>
+  <script src="signatures-panel.js"></script>
   <script src="addfiles.js"></script>
   <script src="split.js"></script>
   <script src="organise.js"></script>

@@ -62,6 +62,7 @@
       container.focus();
       return true;
     });
+    api.state = () => (open ? tab : null);
     api.open = (name) => { if (!open || tab !== name) openTab(name); };
     api.toggle = (name) => (open && tab === name ? shut() : openTab(name));
     api.shutTab = (name) => { if (open && tab === name) shut(); };
@@ -72,6 +73,6 @@
     };
   }
 
-  const api = { watch, open: () => {}, toggle: () => {}, shutTab: () => {}, pairSearch: () => false, onchange: (fn) => listeners.push(fn) };
+  const api = { watch, state: () => null, open: () => {}, toggle: () => {}, shutTab: () => {}, pairSearch: () => false, onchange: (fn) => listeners.push(fn) };
   window.workspaceSide = api;
 })();

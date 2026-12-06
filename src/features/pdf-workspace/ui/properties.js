@@ -251,6 +251,7 @@
     open = on;
     if (on) {
       for (const name of ['search', 'links']) window.workspaceSide.shutTab(name);
+      window.workspaceSignatures.show(false);
       inner.hidden = false;
       render(rename);
     } else {
@@ -284,5 +285,5 @@
   window.workspaceSide.onchange((sideOpen) => { if (sideOpen) setOpen(false); });
   window.workspaceViewer.restScrollbar(body);
 
-  window.workspaceProperties = { show, open: () => setOpen(true, true) };
+  window.workspaceProperties = { show, open: () => setOpen(true, true), set: (on) => setOpen(on), isOpen: () => open };
 })();

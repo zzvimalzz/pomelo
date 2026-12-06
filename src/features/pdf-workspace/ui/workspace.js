@@ -26,10 +26,13 @@
   const find = (token) => tabs.find((t) => t.doc.token === token);
   const changed = (tab) => !!tab && (tab.doc.dirty || window.workspaceAnnotate.pending(tab));
 
+  let told = false;
   function drawTabs() {
     line.hidden = tabs.length > 1;
     tabStrip.render(tabs.map((t) => ({ ...t.doc, dirty: changed(t) })), active?.doc.token);
     dot.hidden = saveButton.hidden = !changed(active);
+    const unsaved = tabs.some(changed);
+    if (unsaved !== told) window.workspaceApi.setUnsaved((told = unsaved));
     window.workspaceAnnotate.sync();
     drawNotes();
   }
@@ -110,12 +113,29 @@
     if (tab === active) display(tab);
   }
 
+  // What a tab has open at the sides is its own: the pages panel on the left, and Links or Document on the right. Search belongs to a find
+  // and Signatures to the Sign tool, which both end when the tab is left, so neither is kept. A tab not seen before has the right closed
+  // and the left as it is.
+  const sidesNow = () => ({ rail: window.workspaceSidebar.state(), right: window.workspaceSide.state() === 'links' ? 'links' : window.workspaceProperties.isOpen() ? 'doc' : null });
+  let arriving = null;
+  function arrange(tab) {
+    const want = tab.sides;
+    if (want) window.workspaceSidebar.want(want.rail);
+    const panels = document.querySelectorAll('.panel');
+    for (const p of panels) p.classList.add('still');
+    if (want?.right === 'links') window.workspaceSide.open('links'); else window.workspaceSide.shutTab('links');
+    window.workspaceProperties.set(want?.right === 'doc');
+    document.body.getBoundingClientRect();
+    for (const p of panels) p.classList.remove('still');
+  }
+
   function put(tab) {
     window.workspaceOrganise.use(tab);
     window.workspaceAnnotate.use(tab);
     viewer.show(tab.pdf, tab.left);
     tab.shown = true;
     window.workspaceProperties.show(tab);
+    if (arriving === tab) { arriving = null; arrange(tab); }
   }
 
   async function display(tab) {
@@ -149,6 +169,8 @@
     if (tab === active) return;
     if (active && !(await window.workspaceAnnotate.flush(active))) return;
     if (tab === active) return;
+    if (active) active.sides = sidesNow();
+    arriving = tab;
     if (active?.shown) {
       active.left = viewer.where();
       active.shown = false;

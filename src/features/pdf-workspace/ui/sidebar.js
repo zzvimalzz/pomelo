@@ -38,6 +38,7 @@
     let outlined = false;
     let current = null;
     let closing = null;
+    let wanted = null;
 
     const paint = (n, image) => {
       const { button: b, sheet } = items[n - 1];
@@ -180,7 +181,24 @@
       e.preventDefault();
     });
 
+    // What a tab left open here is put back once its pages are in, without the slide.
+    function arrive() {
+      const next = wanted;
+      wanted = null;
+      panel.classList.add('still');
+      tab = next.tab;
+      if (next.open !== open) setOpen(next.open);
+      else if (open) show(tab);
+      panel.getBoundingClientRect();
+      panel.classList.remove('still');
+    }
+
     button.onclick = () => setOpen(!open);
+    api.state = () => ({ open, tab });
+    api.want = (next) => {
+      wanted = next;
+      if (thumbs) arrive();
+    };
     api.open = (name) => {
       if (open) show(name);
       else { tab = name; setOpen(true); }
@@ -195,7 +213,8 @@
       thumbs = window.workspaceThumbs.create(viewer.pdfDocument, rail - ROOM);
       api.thumbs = thumbs;
       button.disabled = false;
-      if (open) show(tab);
+      if (wanted) arrive();
+      else if (open) show(tab);
       else if (first && saved?.open) {
         // Reading the width makes the browser apply it before the slide is switched back on, so the panel starts open.
         panel.classList.add('still');
@@ -224,6 +243,6 @@
     window.workspaceViewer.restScrollbar(outlineList);
   }
 
-  const api = { watch, thumbs: null, open: () => {} };
+  const api = { watch, thumbs: null, open: () => {}, state: () => ({ open: false, tab: 'pages' }), want: () => {} };
   window.workspaceSidebar = api;
 })();
