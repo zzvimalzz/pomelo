@@ -50,6 +50,8 @@ const markupFits = (op) => {
 };
 const changesSomething = (op) => ['color', 'opacity', 'rect', 'paths', 'contents'].some((key) => op[key] !== undefined) && (op.rect === undefined || op.paths === undefined);
 
+const CLEAN = ['information', 'attachments', 'scripts', 'thumbnails', 'comments', 'hidden_text'];
+
 const OPS = {
   'annot.add': {
     kind: 'annotate',
@@ -72,6 +74,7 @@ const OPS = {
   },
   'annot.delete': { kind: 'annotate', keys: { page: isPage, xref: isObject } },
   'annot.flatten': { kind: 'rewrite', keys: {} },
+  sanitise: { kind: 'rewrite', keys: Object.fromEntries(CLEAN.map((key) => [key, (v) => typeof v === 'boolean'])), fits: (op) => CLEAN.some((key) => op[key]) },
   'form.fill': { kind: 'fill', keys: { page: isPage, xref: isObject, value: isValue } },
   'meta.set': { kind: 'direct', keys: { title: isText, author: isText, subject: isText, keywords: isText } },
   'pages.rotate': { kind: 'direct', keys: { pages: isPages, by: (v) => v === 90 || v === 180 || v === 270 } },

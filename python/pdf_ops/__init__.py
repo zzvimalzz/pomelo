@@ -11,7 +11,7 @@ import sys
 import pymupdf
 
 import helper
-from . import annots, forms, meta, pages, signatures
+from . import annots, forms, meta, pages, secure, signatures
 
 SECRET_KEYS = ("password",)
 MAX_SECRETS = 64 * 1024
@@ -32,6 +32,7 @@ OPS = {
     "annot.update": ("annotate", annots.update),
     "annot.delete": ("annotate", annots.delete),
     "annot.flatten": ("rewrite", annots.flatten),
+    "sanitise": ("rewrite", secure.sanitise),
 }
 
 

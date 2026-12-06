@@ -297,6 +297,50 @@
     return choose('Signed document', SIGNED[rule], [{ label: 'Cancel', value: null }, ...answers]);
   }
 
+  const HIDDEN = [['information', 'Document information', true], ['attachments', 'Attachments', true], ['scripts', 'Scripts', true], ['thumbnails', 'Thumbnails', true], ['comments', 'Comments', false], ['hidden_text', 'Hidden text', false]];
+
+  // Resolves with { information, attachments, scripts, thumbnails, comments, hidden_text } as true or false, or null on Cancel or Esc.
+  function chooseHidden() {
+    const { box, close } = frame();
+    const badge = el('i', 'badge');
+    badge.innerHTML = icon('shield');
+    const title = el('h3', '', 'Remove hidden information');
+    title.id = 'dialog-title';
+    const head = el('div', 'uhead');
+    head.append(badge, title);
+    const list = el('div', 'opts');
+    const boxes = HIDDEN.map(([, label, on]) => {
+      const input = el('input');
+      input.type = 'checkbox';
+      input.checked = on;
+      const row = el('label', 'chk');
+      row.append(input, el('span', 'box'), label);
+      list.append(row);
+      return input;
+    });
+    const cancel = el('button', 'btn', 'Cancel');
+    const go = el('button', 'btn primary', 'Remove');
+    const row = el('div', 'row');
+    row.append(cancel, go);
+    box.append(head, el('p', 'note', 'Removes information kept inside the file. Text and pictures on the pages stay.'), list, row);
+    const sync = () => { go.disabled = !boxes.some((b) => b.checked); };
+    for (const b of boxes) b.addEventListener('change', sync);
+    return new Promise((resolve) => {
+      const done = (answer) => {
+        close();
+        document.getElementById('scroller').focus();
+        resolve(answer);
+      };
+      cancel.onclick = () => done(null);
+      go.onclick = () => done(Object.fromEntries(HIDDEN.map(([key], i) => [key, boxes[i].checked])));
+      box.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); done(null); }
+        else if (e.key === 'Tab') loop(e, [...boxes, cancel, go].filter((b) => !b.disabled));
+      });
+      go.focus();
+    });
+  }
+
   // Resolves with the id of the format the user picks from `targets` ({ id, ext, group, label }), or null on Cancel or Esc.
   function chooseFormat(targets) {
     const { box, close } = frame();
@@ -404,5 +448,5 @@
     });
   }
 
-  window.workspaceDialogs = { askPassword, askSource, closePassword, confirmLink, engineCard, choose, askSigned, chooseFormat, chooseColours, isOpen: window.pomeloCard.isOpen };
+  window.workspaceDialogs = { askPassword, askSource, closePassword, confirmLink, engineCard, choose, askSigned, chooseFormat, chooseHidden, chooseColours, isOpen: window.pomeloCard.isOpen };
 })();

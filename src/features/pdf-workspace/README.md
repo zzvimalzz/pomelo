@@ -136,7 +136,7 @@ From the keyboard each row is one Tab stop: Up and Down move between rows, Enter
 
 The facts are asked for when a tab is shown, before the panel is opened, and kept until the pages or the revision change (`load` in `properties.js`), so opening the panel is usually quick; the cards then arrive together. When they take longer than 300 ms, a moving line under the heading says the panel is loading.
 - **Description.** Title, Author, Subject and Keywords as fields, as the PDF engine reads them, or from pdf.js's `getMetadata` without it. A change on leaving a field is the operation `meta.set` (`ops.js`: four texts of at most 1 000 characters, no NUL; `python/pdf_ops/meta.py`), so it is a revision with its own undo, Save and unsaved mark, and an empty text removes that entry. The helper appends it to the file, so the pages are not read again (`reload` is false when every operation is `meta.set` and the save was incremental). The card itself is kept while the panel is drawn again for the new revision, so text typed in the next field and the focus stay where they are. A refused change puts the old text back in the fields it touched, and Esc in a field puts back its saved text and leaves it. Without the PDF engine the card is read only and says **Not set**, in the muted colour, for an empty entry.
-- **Document, Security and Fonts.** From `python/pdf_info.py <file> <out.json> properties` (`pdfws:properties`), which the main process runs on the revision on show and remembers until the revision changes. Pages, page size (a paper name when it matches A3, A4, A5, Letter or Legal to a millimetre, **Varies** when pages differ), PDF version, created date and the program that made the file; whether a password is set, which permissions the file refuses, and the signatures; the number of fonts and how many are not embedded, with the list folded away. Without the engine these cards are left out.
+- **Document, Security and Fonts.** From `python/pdf_info.py <file> <out.json> properties` (`pdfws:properties`), which the main process runs on the revision on show and remembers until the revision changes. Pages, page size (a paper name when it matches A3, A4, A5, Letter or Legal to a millimetre, **Varies** when pages differ), PDF version, created date and the program that made the file; whether a password is set, which permissions the file refuses, and the signatures; the number of fonts and how many are not embedded, with the list folded away. The Security card ends with a **Hidden information** row and its **Remove…** button (Removing hidden information). Without the engine these cards are left out.
 
 Signatures are facts about the file and nothing more. For each signature field the panel says who the file claims signed it, when, whether the signed part still ends where the file did, a certification level, the fields a signature locks and whether bytes follow the last signed part, and it ends with **Pomelo does not check signatures**. It never says a signature is valid. `python/pdf_info.py` walks the form's field tree, reads each `ByteRange` and the `%%EOF` markers, and takes the certification from the `DocMDP` reference of the signature. A file with several signatures cannot tell a later signature from a change after the first, so **Changed after signing** is a statement about bytes after the last signed range only.
 
@@ -212,6 +212,23 @@ What is drawn stays in the editor and is not a revision yet. It is written when 
 **Flatten annotations…** in the More menu makes every annotation of the document part of its pages. It needs the PDF engine (the engine card otherwise) and asks first: **Flatten all annotations?**, with Cancel and Flatten. What the editor holds and a comment still being typed are written ahead of it in the same `pdfws:apply`, so they are flattened too and one Undo brings everything back.
 
 `annot.flatten` (`python/pdf_ops/annots.py`, PyMuPDF's `Document.bake`) takes nothing else. Highlights, drawings, text boxes, shapes and stamps are drawn into the page. A note (the comment on a spot) is deleted without drawing its icon, and the words of every comment go. A file held by a file attachment annotation becomes an attachment of the document, which baking alone would drop. Form fields and links stay. Its kind is `rewrite`, so the file is written whole and the removed words are not left in an earlier part of it. On a signed document it shows the rewrite card (Signed documents). A document with no annotation is refused, and the corner of the screen says so. `annot-compat` flattens every kind of page it draws and compares the picture at 100 dpi.
+
+## Removing hidden information
+
+The **Hidden information** row at the end of the Document panel's Security card has a **Remove…** button. It opens a card, **Remove hidden information**, with the sentence `Removes information kept inside the file. Text and pictures on the pages stay.`, six boxes, Cancel and Remove. Remove cannot be pressed with nothing ticked. It needs the PDF engine (the engine card otherwise, though without the engine the panel has no Security card to start from), and what the editor holds is written ahead of it in the same `pdfws:apply`, as for Flatten annotations…. The result is a revision, so Undo brings everything back until the file is saved.
+
+| Box | Ticked at first | What goes |
+|---|---|---|
+| Document information | yes | The information dictionary, the XML metadata of the document, its pages and its images, and the private application data (`/PieceInfo`) of the document and its pages |
+| Attachments | yes | The files attached to the document and the file attachment annotations |
+| Scripts | yes | JavaScript and the other actions that run on their own or start a program: the open action, the additional actions of the document, pages, links and form fields, the document's JavaScript names, and `Launch` and `ImportData` actions. A link to a page or a web address stays |
+| Thumbnails | yes | The small page pictures some files keep |
+| Comments | no | Every annotation except form fields and links |
+| Hidden text | no | Invisible text, such as a recognised-text layer behind a scan |
+
+`sanitise` (`python/pdf_ops/secure.py`, `ops.js`) takes the six boxes as true or false and refuses a list with none ticked. Its kind is `rewrite`, so the file is written whole and nothing taken out stays in an earlier part of it; on a signed document it shows the rewrite card (Signed documents). `Document.scrub` is called with every flag given: the ones tied to a box follow it and all the others are false, because its defaults would also clear form values, remove links, rewrite every page and take out recognised text. Scripts, `/PieceInfo` and comments are removed with PyMuPDF's object and annotation calls, since `scrub` does not reach an action written inside another object. The paper clip of a file attachment annotation goes with the annotation. The hidden text step is `scrub`'s: it finds invisible spans and removes the text under their boxes.
+
+This removes information kept in the file. It does not remove text or pictures that show on the pages.
 
 ## Filling in forms
 
@@ -324,11 +341,13 @@ The window's size, place and maximised state are saved in `pdfView.window` of `s
 
 ```
 node test/run.js --tier=unit --only=workspace-documents,workspace-revisions,workspace-ops,fs-process,bounds,workspace-links,workspace-view,workspace-recent,workspace-signatures,ipc,tray,shell-menu
-node test/run.js --tier=pdf --only=edit-helper,signatures,annot-compat,python-cli
+node test/run.js --tier=pdf --only=edit-helper,signatures,annot-compat,sanitise,python-cli
 node test/run.js --tier=ui --only=workspace-shot,annotation-compat
 ```
 
 `annot-compat` (needs the PDF engine, about 20 s) writes a highlight, an ink stroke and a text box with `annot.add` into upright pages and pages turned 90, 180 and 270 degrees, a media box that does not start at 0, 0 (alone and turned), a crop box (alone and turned), a user unit of 2, a page with a link, and a protected file, and reads each result back with PyMuPDF: the highlight covers the line it was given, the stroke and the text box stand where they were asked, every mark has an appearance that draws something, the file reads without repair, the original bytes are the start of the result, and a protected file keeps its encryption. It also writes a text box in each of the three fonts and checks the font in the file, and one in Latin with accents, Greek, Cyrillic, Chinese, Arabic and with an emoji, and refuses a page past the end, blank text and a highlight with no quads. It also puts a picture stamp on each of those pages and checks where it lands and that a red corner of the picture is at the top left of the page as it is shown, and that a picture that is not a PNG, or is wider than 4096 pixels, is refused.
+
+`sanitise` (needs the PDF engine, about 20 s) draws a PDF that holds all six kinds of hidden information, applies each box alone and checks with PyMuPDF that what it names is gone and the other five are still there, that the pages draw the same pixels at 72 dpi with the first four ticked, that links, form fields and the other page stay, that a protected file keeps its password, that a file with free objects from an earlier save is accepted, and that a list with nothing ticked or a box that is not true or false is refused.
 
 `signatures` (needs the PDF engine and the C# compiler that ships with Windows, about 1 min) fills a form through the real helper and reads the values and appearances back, runs each kind of change against signed and certified files built by `test/support/signed-pdf.js`, and checks that a permitted change leaves the signed bytes at the start of the file with a signature that still verifies.
 
@@ -341,7 +360,7 @@ node test/run.js --tier=ui --only=workspace-shot,annotation-compat
 ## Known limits
 
 - A picture becomes one page, and only the first frame of an animated GIF or a multi-page TIFF is used. Pictures are PNG, JPG, GIF, BMP and TIFF. A PDF inserted from a file that is open in another tab is read from its saved file, not from the changes in the tab. The grid's selection is lost when the tab changes. A password-protected file asks for its password again after each change, because the pages are read again from the new revision.
-- Ten PDFs at most are open at once. The changes the window makes are the four Description fields, the Pages grid, the markup tools, form fields and Flatten annotations….
+- Ten PDFs at most are open at once. The changes the window makes are the four Description fields, the Pages grid, the markup tools, form fields, Flatten annotations… and Remove hidden information.
 - A signature placed with Sign is a picture. A stamp that is in a file can be moved, resized and deleted with Select, but its picture is not changed, and its alternative text is not offered.
 - Fields that calculate their value keep the old one: no script in a document runs. Signature fields and push buttons cannot be filled.
 - Filling a field with Arabic, Hebrew, Thai or emoji embeds a font, which can add from some tens of kilobytes to a few megabytes.
