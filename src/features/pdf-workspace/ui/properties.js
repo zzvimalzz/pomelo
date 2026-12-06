@@ -187,6 +187,19 @@
     return card('Fonts', details);
   }
 
+  function hiddenButton() {
+    const remove = el('button', 'pillbtn primary', 'Remove…');
+    remove.type = 'button';
+    remove.onclick = async () => {
+      if (!(await api.engine()) && !(await window.workspaceDialogs.engineCard())) return;
+      const chosen = await window.workspaceDialogs.chooseHidden();
+      if (chosen) window.workspaceAnnotate.commit([{ op: 'sanitise', ...chosen }]);
+    };
+    const holder = el('span', 'kvbtn');
+    holder.append(remove);
+    return holder;
+  }
+
   function factCards(f) {
     const made = f.information.creator || f.information.producer;
     const created = f.information.created && day(f.information.created);
@@ -199,6 +212,7 @@
         ['Password', !f.encryption ? 'None' : f.needsPassword ? 'Needed to open' : 'Only to change permissions'],
         ['Permissions', permissionsText(f.permissions)],
         ['Signatures', signatureBlock(f.signatures)],
+        ['Hidden information', hiddenButton()],
       ])),
       fontsCard(f.fonts),
     ];

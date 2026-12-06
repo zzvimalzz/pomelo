@@ -2841,6 +2841,78 @@ app.whenReady().then(async () => {
     notices.length = 0;
   }
 
+  console.log('removing hidden information');
+  if (!detectEngines().pdf) console.log('  PDF engine not installed: skipped');
+  else {
+    const realSave = dialog.showSaveDialog;
+    const makeHiddenPdf = async (name) => {
+      const file = await makeCommentsPdf(name);
+      const doc = await PDFDocument.load(fs.readFileSync(file));
+      doc.setTitle('Hidden title');
+      await doc.attach(Buffer.from('kept inside the file'), 'inside.txt', { mimeType: 'text/plain' });
+      fs.writeFileSync(file, await doc.save());
+      return file;
+    };
+    const asked = (win) => js(win, `({ title: document.querySelector('.veil h3')?.textContent ?? '', note: document.querySelector('.veil .note')?.textContent ?? '', buttons: [...document.querySelectorAll('.veil .row button')].map((b) => b.textContent).join(), disabled: [...document.querySelectorAll('.veil .row button')].map((b) => b.disabled).join(), boxes: [...document.querySelectorAll('.veil .chk')].map((l) => l.textContent + ':' + l.querySelector('input').checked).join() })`);
+    const answer = (win, text) => js(win, `[...document.querySelectorAll('.veil .row button')].find((b) => b.textContent === ${JSON.stringify(text)}).click()`);
+    const state = (win) => js(win, `({ markers: document.querySelectorAll('.cmark').length, save: !document.getElementById('savebtn').hidden, drawn: !!document.querySelector('.page[data-loaded="true"] canvas') })`);
+    const settled = (win, markers, save) => until(`${markers} markers`, async () => { const now = await state(win); return now.markers === markers && now.save === save && now.drawn; });
+    const openRemove = async (win) => {
+      await js(win, `[...document.querySelectorAll('#docbody .pillbtn')].find((b) => b.textContent === 'Remove…').click()`);
+      await until('the card', () => js(win, `!!document.querySelector('.veil h3')`));
+    };
+    const tick = (win, label) => js(win, `[...document.querySelectorAll('.veil .chk')].find((l) => l.textContent === ${JSON.stringify(label)}).click()`);
+
+    for (const theme of ['light', 'dark']) {
+      nativeTheme.themeSource = theme;
+      const file = await makeHiddenPdf(`Hidden-${theme}.pdf`);
+      const win = await openAndWait(fresh({ solid: true }), file);
+      await settled(win, 3, false);
+      await press(win, 'd', ['control']);
+      await until('the facts', () => js(win, `[...document.querySelectorAll('#docbody h4')].some((h) => h.textContent === 'Security')`));
+      await sleep(600);
+      const row = await js(win, `(() => { const s = [...document.querySelectorAll('#docbody section')].find((c) => c.querySelector('h4').textContent === 'Security'); const b = s.querySelector('.pillbtn'); const rect = b.getBoundingClientRect(); const label = b.parentElement.previousElementSibling; return { label: label.textContent, text: b.textContent, left: Math.round(rect.left - s.querySelector('.facts > span:nth-child(2)').getBoundingClientRect().left), middle: Math.abs((label.getBoundingClientRect().top + label.getBoundingClientRect().bottom) / 2 - (rect.top + rect.bottom) / 2), fill: getComputedStyle(b).backgroundColor, ink: getComputedStyle(b).color }; })()`);
+      check(`${theme}: the Security card ends with a Hidden information row whose Remove… button starts where the other values do and is level with the middle of its label`, row.label === 'Hidden information' && row.text === 'Remove…' && row.left === 0 && row.middle < 1, JSON.stringify(row));
+      check(`${theme}: the Remove… button is filled with Pomelo's button colour and has white text, so it stands out from the card in both themes`, row.fill === 'rgb(191, 47, 79)' && row.ink === 'rgb(255, 255, 255)', JSON.stringify(row));
+      await openRemove(win);
+      await sleep(700);
+      const card = await asked(win);
+      check(`${theme}: Remove… asks what to remove, with six boxes in order and the first four ticked`, card.title === 'Remove hidden information' && card.note === 'Removes information kept inside the file. Text and pictures on the pages stay.' && card.boxes === 'Document information:true,Attachments:true,Scripts:true,Thumbnails:true,Comments:false,Hidden text:false' && card.buttons === 'Cancel,Remove' && card.disabled === 'false,false', JSON.stringify(card));
+      await shot(win, `workspace-hidden-${theme}.png`);
+      for (const label of ['Document information', 'Attachments', 'Scripts', 'Thumbnails']) await tick(win, label);
+      check(`${theme}: with nothing ticked Remove cannot be pressed`, (await asked(win)).disabled === 'false,true', JSON.stringify(await asked(win)));
+      await press(win, 'Escape');
+      await sleep(400);
+      check(`${theme}: Esc closes the card and changes nothing`, (await asked(win)).title === '' && !(await state(win)).save);
+      await js(win, `document.getElementById('docbody').scrollTop = document.getElementById('docbody').scrollHeight`);
+      await sleep(500);
+      await shot(win, `workspace-security-${theme}.png`);
+
+      await openRemove(win);
+      await answer(win, 'Remove');
+      await sleep(1200);
+      await settled(win, 3, true);
+      check(`${theme}: Remove with the defaults makes an unsaved change and leaves the comments`, (await state(win)).markers === 3 && (await state(win)).save, JSON.stringify(await state(win)));
+      await press(win, 's', ['control']);
+      await until('the replace question', async () => (await asked(win)).title === 'Replace the original?');
+      await answer(win, 'Replace');
+      await until('saved', async () => !(await state(win)).save);
+      const saved = await PDFDocument.load(fs.readFileSync(file));
+      const bytes = fs.readFileSync(file).toString('latin1');
+      check(`${theme}: the saved file has neither the title nor the attached file`, saved.getPageCount() === 2 && !bytes.includes('Hidden title') && !bytes.includes('inside.txt') && !bytes.includes('kept inside the file'));
+
+      await openRemove(win);
+      for (const label of ['Document information', 'Attachments', 'Scripts', 'Thumbnails', 'Comments']) await tick(win, label);
+      await answer(win, 'Remove');
+      await settled(win, 0, true);
+      check(`${theme}: ticking only Comments takes every comment marker away`, (await state(win)).markers === 0);
+      win.destroy();
+    }
+    nativeTheme.themeSource = 'light';
+    dialog.showSaveDialog = realSave;
+    notices.length = 0;
+  }
+
   console.log('filling in a form and signed documents');
   if (!detectEngines().pdf) console.log('  PDF engine not installed: skipped');
   else {
@@ -4868,15 +4940,15 @@ app.whenReady().then(async () => {
       await sleep(500);
       s = await state();
       check(`${theme}: the button opens a panel headed Document, 312 px wide, with ${CARDS.replace(/,/g, ', ')}`, s.width === 312 && s.pressed === 'true' && s.head === 'Document' && s.cards === CARDS, JSON.stringify(s));
-      check(`${theme}: the File card has the name without its extension, the extension beside it, the place, the size, the date and Show`, s.nameValue === 'Report one' && s.ext === '.pdf' && s.file.startsWith('Location|') && s.file.includes('|Size|') && s.file.includes('|Modified|') && s.show === 'Show', JSON.stringify(s));
+      check(`${theme}: the File card has the name without its extension, the extension beside it, the place, the size, the date and Show`, s.nameValue === 'Report one' && s.ext === '.pdf' && s.file.startsWith('Location|') && s.file.includes('|Size|') && s.file.includes('|Modified|') && s.show === (engine ? 'Show,Remove…' : 'Show'), JSON.stringify(s));
       check(`${theme}: the Description card holds the four texts of the file, as fields to type in with the engine and as plain text without it`, engine ? s.fields === 'Title=Annual report,Author=Mina Okafor,Subject=,Keywords=' && s.description === 'Title|Author|Subject|Keywords' : s.fields === '' && s.description === 'Title|Annual report|Author|Mina Okafor|Subject|Not set|Keywords|Not set', JSON.stringify([s.fields, s.description]));
       if (engine) {
         const parts = s.document.split('|');
         check(`${theme}: the Document card says the pages, the paper, the version and who made it`, parts[0] === 'Pages' && parts[1] === '1' && parts[3] === 'A4 · 210 × 297 mm' && parts[4] === 'PDF version' && /^\d\.\d$/.test(parts[5]) && parts[7].endsWith('Writer'), JSON.stringify(s.document));
-        check(`${theme}: the Security card says there is no password, nothing is held back and there are no signatures, and the Fonts card counts the fonts`, s.security === 'Password|None|Permissions|Everything allowed|Signatures|None' && /^1 font, /.test(s.fonts), JSON.stringify([s.security, s.fonts]));
+        check(`${theme}: the Security card says there is no password, nothing is held back and there are no signatures, and the Fonts card counts the fonts`, s.security === 'Password|None|Permissions|Everything allowed|Signatures|None|Hidden information|Remove…' && /^1 font, /.test(s.fonts), JSON.stringify([s.security, s.fonts]));
       }
-      const grid = await js(win, `(() => { const cards = [...document.querySelectorAll('#docbody section')]; const rows = []; let lefts = new Set(); for (const c of cards) { const cells = [...c.querySelectorAll('.facts > *')]; for (let i = 0; i + 1 < cells.length; i += 2) { const a = cells[i].getBoundingClientRect(); const b = cells[i + 1].getBoundingClientRect(); rows.push(Math.abs(a.top - b.top)); const cs = getComputedStyle(cells[i + 1]); lefts.add(Math.round(cells[i + 1].matches('.fld') ? b.left + parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth) : b.left)); } } const field = document.querySelector('#docbody .namefld').getBoundingClientRect(); const next = document.querySelector('#docbody .facts').getBoundingClientRect(); return { worst: Math.max(...rows), lefts: [...lefts], gap: Math.round(next.top - field.bottom) }; })()`);
-      check(`${theme}: in every card a label is level with its value, every value starts at the same left edge, the text in a Description field too, and the name field has 10 px of air below it`, grid.worst < 1 && grid.lefts.length === 1 && grid.gap === 10, JSON.stringify(grid));
+      const grid = await js(win, `(() => { const cards = [...document.querySelectorAll('#docbody section')]; const rows = []; let lefts = new Set(); for (const c of cards) { const cells = [...c.querySelectorAll('.facts > *')]; for (let i = 0; i + 1 < cells.length; i += 2) { const a = cells[i].getBoundingClientRect(); const b = cells[i + 1].getBoundingClientRect(); if (!cells[i + 1].matches('.kvbtn')) rows.push(Math.abs(a.top - b.top)); const cs = getComputedStyle(cells[i + 1]); lefts.add(Math.round(cells[i + 1].matches('.fld') ? b.left + parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth) : b.left)); } } const field = document.querySelector('#docbody .namefld').getBoundingClientRect(); const next = document.querySelector('#docbody .facts').getBoundingClientRect(); return { worst: Math.max(...rows), lefts: [...lefts], gap: Math.round(next.top - field.bottom) }; })()`);
+      check(`${theme}: in every card a label is level with its value, every value starts at the same left edge (a button is centred on its label instead), the text in a Description field too, and the name field has 10 px of air below it`, grid.worst < 1 && grid.lefts.length === 1 && grid.gap === 10, JSON.stringify(grid));
       const ink = await js(win, `(() => { const c = (q) => { const e = document.querySelector(q); return e ? getComputedStyle(e) : null; }; return { heading: c('#docbody section > h4').color, ext: c('#docbody .namefld span').color, nameEdge: c('#docbody .namefld').borderBottomColor, fieldEdge: c('#docbody .fld')?.borderBottomColor ?? null, fieldSide: c('#docbody .fld')?.borderLeftColor ?? null, unset: [...document.querySelectorAll('#docbody .unset')].map((e) => getComputedStyle(e).color) }; })()`);
       const muted = theme === 'light' ? 'rgba(0, 0, 0, 0.64)' : 'rgba(255, 255, 255, 0.76)';
       const edge = theme === 'light' ? 'rgba(0, 0, 0, 0.44)' : 'rgba(255, 255, 255, 0.4)';
