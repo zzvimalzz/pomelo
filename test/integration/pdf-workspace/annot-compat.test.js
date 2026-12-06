@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Highlight, ink and text-box operations written by the PDF engine into pages of every kind (turned, offset, cropped, scaled, already
+// Highlight, ink, text-box and picture stamp operations written by the PDF engine into pages of every kind (turned, offset, cropped, scaled, already
 // annotated, protected) and with text in several scripts: where each mark lands, that it has an appearance, that the file is appended to
 // and reads without repair. Needs the PDF engine (skipped without it).   node test/integration/pdf-workspace/annot-compat.test.js
 const childProcess = require('child_process');
@@ -76,6 +76,26 @@ p = d[0]
 pix = p.get_pixmap(alpha=False)
 print(json.dumps({"corner": list(pix.pixel(pix.width - 4, 4)), "words": [a.info["content"] for a in p.annots() if a.info.get("content")]}))`;
 
+// A white PNG with a red block at the corner that a page turned by `turn` shows at the top left, which is how the page sends a picture. "wide" is one that is too wide.
+const PICTURE = String.raw`import base64, sys, pymupdf
+turn = 0 if sys.argv[1] == "wide" else int(sys.argv[1])
+w, h = (4097, 1) if sys.argv[1] == "wide" else (180, 72) if turn % 180 == 0 else (72, 180)
+pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, w, h), True)
+pix.clear_with(255)
+red = {0: (0, 0, 60, 36), 90: (0, h - 60, 36, h), 180: (w - 60, h - 36, w, h), 270: (w - 36, 0, w, 60)}[turn]
+pix.set_rect(pymupdf.IRect(*red), (255, 0, 0, 255))
+print(base64.b64encode(pix.tobytes("png")).decode())`;
+
+const STAMPED = String.raw`import json, sys, pymupdf
+d = pymupdf.open(sys.argv[1])
+if d.needs_pass: d.authenticate(sys.argv[2])
+p = d[0]
+pix = p.get_pixmap(alpha=False)
+found = [a for a in p.annots() if a.type[1] == "Stamp"]
+r = pymupdf.Rect(found[0].rect) * p.rotation_matrix
+r.normalize()
+print(json.dumps({"count": len(found), "rect": [r.x0, r.y0, r.x1, r.y1], "first": list(pix.pixel(int(r.x0 + 15), int(r.y0 + 12))), "last": list(pix.pixel(int(r.x1 - 15), int(r.y1 - 12))), "repaired": d.is_repaired}))`;
+
 // Adds one of each kind of annotation, a link and a form field to the file made above. One attachment annotation names a file it does not hold.
 const MARKS = String.raw`import sys, pymupdf
 d = pymupdf.open(sys.argv[1])
@@ -147,6 +167,14 @@ const SECRET = { password: 'open-me' };
     expect('the text box starts at the corner it was given and holds the text', mine[2].content === 'Hello cafe' && near(mine[2].rect.slice(0, 2), box.slice(0, 2), 3), JSON.stringify([mine[2].rect, box]));
     if (mode !== 'locked') expect('it was appended: the file it started from is the start of the result', fs.readFileSync(out).subarray(0, fs.statSync(src).size).equals(fs.readFileSync(src)));
     else expect('a protected file stays protected with the same encryption', after.encrypted === before.encrypted && after.encrypted !== 'None', after.encrypted);
+
+    console.log(`${name}: a picture stamp`);
+    const stamped = at(`stamp-${mode}-${turn}.pdf`);
+    const place = [w * 0.3, h * 0.2, w * 0.3 + 180, h * 0.2 + 72];
+    await run(src, stamped, list({ op: 'annot.add', type: 'stamp', page: 1, rect: place, picture: python(PICTURE, String(turn)) }), mode === 'locked' ? SECRET : undefined);
+    const sealed = JSON.parse(python(STAMPED, stamped, 'open-me'));
+    expect('the stamp is one more mark, where it was put as the page is shown, and the file reads without repair', sealed.count === 1 && near(mode === 'unit' ? sealed.rect.slice(0, 2) : sealed.rect, mode === 'unit' ? place.slice(0, 2) : place, 3) && sealed.repaired === false, JSON.stringify([sealed.rect, place]));
+    if (mode !== 'unit') expect('its picture is upright on the page as it is shown', sealed.first[0] > 200 && sealed.first[1] < 60 && sealed.last.every((c) => c > 240), JSON.stringify(sealed));
 
     console.log(`${name}: marks over text, comments, and changing what is there`);
     const second = at(`more-${mode}-${turn}.pdf`);
@@ -266,6 +294,8 @@ const SECRET = { password: 'open-me' };
   console.log('what is refused');
   const mistakes = {
     'a page past the end': { op: 'annot.add', type: 'ink', page: 5, color: [0, 0, 0], thickness: 1, paths: [[1, 1, 5, 5]] },
+    'a picture stamp that is not a PNG': { op: 'annot.add', type: 'stamp', page: 1, rect: [1, 1, 100, 40], picture: 'iVBORw0KGgoAAAAA' },
+    'a picture stamp wider than 4096 pixels': { op: 'annot.add', type: 'stamp', page: 1, rect: [1, 1, 100, 40], picture: python(PICTURE, 'wide') },
     'a text box of blank text': { op: 'annot.add', type: 'freetext', page: 1, color: [0, 0, 0], rect: [1, 1, 100, 40], text: ' ', size: 12, font: 'Helvetica' },
   };
   for (const [what, op] of Object.entries(mistakes)) {

@@ -19,7 +19,8 @@ const isText = (v) => typeof v === 'string' && v.length <= 1000 && !v.includes('
 const MAX_QUADS = 5000;
 const MAX_STROKES = 5000;
 const MAX_COORDINATES = 500000;
-const MARKUP_TYPES = ['highlight', 'underline', 'strikeout', 'ink', 'freetext', 'note'];
+const MAX_PICTURE = 28000000;
+const MARKUP_TYPES = ['highlight', 'underline', 'strikeout', 'ink', 'freetext', 'note', 'stamp'];
 const MARKUP_FONTS = ['Helvetica', 'Times', 'Courier'];
 const optional = (valid) => (v) => v === undefined || valid(v);
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -29,6 +30,8 @@ const isQuads = (v) => Array.isArray(v) && v.length > 0 && v.length <= MAX_QUADS
 const isStrokes = (v) => Array.isArray(v) && v.length > 0 && v.length <= MAX_STROKES && v.every((s) => isPoints(s, 2)) && v.reduce((sum, s) => sum + s.length, 0) <= MAX_COORDINATES;
 const isMarkupText = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= 5000 && !v.includes('\0');
 const isComment = (v) => typeof v === 'string' && v.length <= 5000 && !v.includes('\0');
+// A PNG as base64, which starts with the same characters whatever the picture.
+const isPng = (v, max) => typeof v === 'string' && v.length <= max && v.startsWith('iVBORw0KGgo') && /^[A-Za-z0-9+/]+={0,2}$/.test(v);
 const isPage = (v) => Number.isInteger(v) && v >= 1 && v <= MAX_PAGE;
 const isObject = (v) => Number.isInteger(v) && v >= 1 && v <= 2 ** 31;
 const isEntry = (v) => typeof v === 'string' && v.length <= 100000 && !v.includes('\0');
@@ -37,12 +40,13 @@ const isValue = (v) => typeof v === 'boolean' || isEntry(v) || (Array.isArray(v)
 const MARKUP_FIELDS = {
   highlight: { need: ['quads'], may: ['contents'] }, underline: { need: ['quads'], may: [] }, strikeout: { need: ['quads'], may: [] },
   ink: { need: ['paths', 'thickness'], may: [] }, freetext: { need: ['rect', 'text', 'size', 'font'], may: [] }, note: { need: ['at', 'contents'], may: [] },
+  stamp: { need: ['rect', 'picture'], may: [] },
 };
-const SHAPE_KEYS = ['quads', 'paths', 'thickness', 'rect', 'text', 'size', 'font', 'contents', 'at'];
+const SHAPE_KEYS = ['quads', 'paths', 'thickness', 'rect', 'text', 'size', 'font', 'contents', 'at', 'picture'];
 const markupFits = (op) => {
   const { need, may } = MARKUP_FIELDS[op.type] ?? {};
   const found = SHAPE_KEYS.filter((key) => op[key] !== undefined);
-  return !!need && need.every((key) => found.includes(key)) && found.every((key) => need.includes(key) || may.includes(key));
+  return !!need && (op.type === 'stamp' ? op.color === undefined && op.opacity === undefined : op.color !== undefined) && need.every((key) => found.includes(key)) && found.every((key) => need.includes(key) || may.includes(key));
 };
 const changesSomething = (op) => ['color', 'opacity', 'rect', 'paths', 'contents'].some((key) => op[key] !== undefined) && (op.rect === undefined || op.paths === undefined);
 
@@ -51,11 +55,11 @@ const OPS = {
     kind: 'annotate',
     fits: markupFits,
     keys: {
-      type: (v) => MARKUP_TYPES.includes(v), page: isPage, color: isColour,
+      type: (v) => MARKUP_TYPES.includes(v), page: isPage, color: optional(isColour),
       opacity: optional((v) => isNumber(v) && v >= 0 && v <= 1), thickness: optional((v) => isNumber(v) && v > 0 && v <= 100),
       quads: optional(isQuads), paths: optional(isStrokes), rect: optional((v) => isPoints(v, 4) && v.length === 4),
       text: optional(isMarkupText), size: optional((v) => isNumber(v) && v >= 4 && v <= 200), font: optional((v) => MARKUP_FONTS.includes(v)),
-      contents: optional(isMarkupText), at: optional((v) => isPoints(v, 2) && v.length === 2),
+      contents: optional(isMarkupText), at: optional((v) => isPoints(v, 2) && v.length === 2), picture: optional((v) => isPng(v, MAX_PICTURE)),
     },
   },
   'annot.update': {
@@ -163,4 +167,4 @@ function check(list) {
   });
 }
 
-module.exports = { check, arrange, pageRanges, splitParts, OPS, PICTURE_EXTENSIONS };
+module.exports = { check, arrange, pageRanges, splitParts, isPng, OPS, PICTURE_EXTENSIONS };

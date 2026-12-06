@@ -31,6 +31,9 @@ const comment = { ...highlight, opacity: 0, contents: 'Check this' };
 const spot = { op: 'annot.add', type: 'note', page: 3, color: [255, 216, 77], at: [100, 200], contents: 'A note' };
 const comesBack = (list) => check(list).every((op, i) => Object.keys(op).length === Object.keys(list[i]).length && Object.entries(op).every(([key, value]) => JSON.stringify(value) === JSON.stringify(list[i][key])));
 expect('an underline, a strike through, a comment on text and a note are allowed and come back as given', comesBack([underline, strike, comment, spot]));
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAfbLI3wAAAABJRU5ErkJggg==';
+const stamp = { op: 'annot.add', type: 'stamp', page: 1, rect: [100, 100, 280, 172], picture: PNG };
+expect('a picture stamp takes a rectangle and a PNG, and no colour, and edits in place', comesBack([stamp]) && OPS['annot.add'].kind === 'annotate');
 const edit = { op: 'annot.update', page: 2, xref: 14, contents: 'New words' };
 const moved = { op: 'annot.update', page: 2, xref: 15, rect: [10, 10, 90, 40], color: [1, 2, 3] };
 const gone = { op: 'annot.delete', page: 2, xref: 14 };
@@ -70,7 +73,7 @@ const bad = {
   'inserting with a source that is not a list': [{ op: 'pages.insert', before: 1, sources: ids[0] }],
   'a blank page with no place': [{ op: 'pages.blank' }], 'a blank page before page 0': [{ op: 'pages.blank', before: 0 }], 'a blank page that takes a size': [{ op: 'pages.blank', before: 1, width: 100 }],
   'extracting no pages': [{ op: 'pages.extract', pages: [] }], 'extracting with a target path': [{ op: 'pages.extract', pages: [1], target: 'C:/x.pdf' }],
-  'markup of an unknown kind': [{ ...highlight, type: 'stamp' }], 'a highlight with no quads': [{ ...highlight, quads: undefined }], 'a highlight with an empty list of quads': [{ ...highlight, quads: [] }],
+  'markup of an unknown kind': [{ ...highlight, type: 'sticker' }], 'a highlight with no quads': [{ ...highlight, quads: undefined }], 'a highlight with an empty list of quads': [{ ...highlight, quads: [] }],
   'a quad with seven numbers': [{ ...highlight, quads: [quad.slice(1)] }], 'a quad with a number that is text': [{ ...highlight, quads: [[...quad.slice(1), '1']] }], 'a quad that is not finite': [{ ...highlight, quads: [[...quad.slice(1), Infinity]] }],
   'a highlight that carries a stroke too': [{ ...highlight, paths: ink.paths }], 'a highlight with a thickness': [{ ...highlight, thickness: 2 }], 'ink with no thickness': [{ ...ink, thickness: undefined }],
   'ink with a stroke of one number': [{ ...ink, paths: [[1]] }], 'ink with a stroke of an odd number of numbers': [{ ...ink, paths: [[1, 2, 3]] }], 'ink with no strokes': [{ ...ink, paths: [] }], 'ink as a flat list': [{ ...ink, paths: [1, 2, 3, 4] }],
@@ -88,6 +91,10 @@ const bad = {
   'an update of an object that is text': [{ ...edit, xref: '14' }], 'an update with a rectangle of three numbers': [{ ...moved, rect: [1, 2, 3] }], 'an update with a key it does not take': [{ ...edit, text: 'x' }],
   'an update with both a rectangle and strokes': [{ ...placed, rect: [1, 2, 3, 4] }], 'an update with an empty list of strokes': [{ ...placed, paths: [] }],
   'an update with a comment of 5001 characters': [{ ...edit, contents: 'x'.repeat(5001) }], 'a delete with no page': [{ ...gone, page: undefined }], 'a delete with a key it does not take': [{ ...gone, contents: 'x' }],
+  'a stamp with no picture': [{ ...stamp, picture: undefined }], 'a stamp with no rectangle': [{ ...stamp, rect: undefined }], 'a stamp with a colour': [{ ...stamp, color: [0, 0, 0] }],
+  'a stamp of a picture that is not a PNG': [{ ...stamp, picture: '/9j/4AAQSkZJRg==' }], 'a stamp of a picture that is not base64': [{ ...stamp, picture: 'iVBORw0KGgo!!' }],
+  'a stamp of a picture that is not text': [{ ...stamp, picture: [137, 80, 78, 71] }], 'a stamp of a picture over 28 million characters': [{ ...stamp, picture: 'iVBORw0KGgo' + 'A'.repeat(28000000) }],
+  'a picture on a highlight': [{ ...highlight, picture: PNG }], 'a stamp with quads': [{ ...stamp, quads: [quad] }],
   'a good change followed by a bad one': [{ op: 'pages.delete', pages: [1] }, { op: 'pages.delete', pages: [0] }],
 };
 for (const [what, list] of Object.entries(bad)) expect(`${what} is refused`, refused(list));

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Select, Highlight, Draw and Text in the real workspace window, drawn with the mouse and keyboard and saved: where each mark lands on pages that are
+// Select, Highlight, Draw, Text and Sign in the real workspace window, drawn with the mouse and keyboard and saved: where each mark lands on pages that are
 // upright, turned, offset or cropped, what another reader (PyMuPDF) finds in the saved file, and that the engine's way of writing never calls
 // pdf.js's own save. Without the engine pdf.js writes the file for files up to the save limit; a larger file asks for the engine and writes
 // nothing. Needs the PDF engine for most of it (that part is skipped without it).
@@ -27,7 +27,7 @@ const notices = [];
 const handle = ipcMain.handle.bind(ipcMain);
 const calls = [];
 ipcMain.handle = (channel, fn) => handle(channel, (event, ...args) => { calls.push(channel); return fn(event, ...args); });
-const CHANNELS = ['pdfws:state', 'pdfws:read', 'pdfws:unlock', 'pdfws:close', 'pdfws:drop', 'pdfws:focus', 'pdfws:dock', 'pdfws:view', 'pdfws:check-link', 'pdfws:open-link', 'pdfws:copy-link', 'pdfws:copy-links', 'pdfws:put-revision', 'pdfws:apply', 'pdfws:undo', 'pdfws:redo', 'pdfws:save', 'pdfws:save-as', 'pdfws:choose-sources', 'pdfws:drop-sources', 'pdfws:unlock-source', 'pdfws:extract', 'pdfws:split-plan', 'pdfws:split', 'pdfws:reload', 'pdfws:close-window', 'pdfws:properties', 'pdfws:details', 'pdfws:rename', 'pdfws:show', 'pdfws:engine', 'pdfws:install-engine', 'pdfws:convert-targets', 'pdfws:convert'];
+const CHANNELS = ['pdfws:state', 'pdfws:read', 'pdfws:unlock', 'pdfws:close', 'pdfws:drop', 'pdfws:focus', 'pdfws:dock', 'pdfws:view', 'pdfws:check-link', 'pdfws:open-link', 'pdfws:copy-link', 'pdfws:copy-links', 'pdfws:put-revision', 'pdfws:apply', 'pdfws:undo', 'pdfws:redo', 'pdfws:save', 'pdfws:save-as', 'pdfws:choose-sources', 'pdfws:drop-sources', 'pdfws:unlock-source', 'pdfws:extract', 'pdfws:split-plan', 'pdfws:split', 'pdfws:reload', 'pdfws:close-window', 'pdfws:properties', 'pdfws:details', 'pdfws:rename', 'pdfws:show', 'pdfws:engine', 'pdfws:install-engine', 'pdfws:convert-targets', 'pdfws:convert', 'pdfws:signatures', 'pdfws:save-signature', 'pdfws:forget-signature'];
 const js = (win, code) => win.webContents.executeJavaScript(code);
 const until = async (what, fn, ms = 20000) => {
   for (let waited = 0; waited < ms; waited += 100) { if (await fn()) return true; await sleep(100); }
@@ -41,6 +41,7 @@ function fresh(engine) {
     hasPdfEngine: () => engine, asset, getSettings: () => ({ pdfView: { window: null } }), setSettings: () => {}, notify: (m) => notices.push(m), log: () => {},
     openExternal: () => Promise.resolve(), copyText: () => {}, uniquePath, runPdfTool, probeLocked, checkPassword, asPdf, pdfSourceExts,
     makePdf: (src, outDir, signal) => convertFile(src, 'pdf', { outDir, signal }), showInFolder: () => {}, targetsFor: (file) => targetsFor([file]), explainNoTargets, convert: () => {},
+    signaturesFile: path.join(root, 'signatures.json'),
   });
   workspace.registerIpc();
   return workspace;
@@ -791,9 +792,49 @@ s = p.add_stamp_annot(pymupdf.Rect(350, 600, 500, 680), stamp=0); s.update()`);
   await closeAndWait(win);
 }
 
+// A kept signature with a red block at its top left, placed with the Sign tool, must come out upright on the page as it is shown.
+const SIGNATURE = String.raw`import base64, pymupdf
+pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 720, 288), True)
+pix.clear_with(255)
+pix.set_rect(pymupdf.IRect(0, 0, 240, 144), (255, 0, 0, 255))
+print(base64.b64encode(pix.tobytes("png")).decode())`;
+const STAMPED = String.raw`import json, sys, pymupdf
+d = pymupdf.open(sys.argv[1])
+p = d[0]
+pix = p.get_pixmap(alpha=False)
+found = [a for a in p.annots() if a.type[1] == "Stamp"]
+r = pymupdf.Rect(found[0].rect) * p.rotation_matrix
+r.normalize()
+print(json.dumps({"count": len(found), "rect": [r.x0, r.y0, r.x1, r.y1], "first": list(pix.pixel(int(r.x0 + 15), int(r.y0 + 12))), "last": list(pix.pixel(int(r.x1 - 15), int(r.y1 - 12)))}))`;
+const run = (code, ...args) => childProcess.execFileSync(python, ['-W', 'ignore', '-c', code, ...args], { encoding: 'utf8', windowsHide: true, timeout: 60000 }).trim();
+
+async function signing() {
+  fs.writeFileSync(path.join(root, 'signatures.json'), JSON.stringify({ signatures: [{ id: '0123456789abcdef', png: run(SIGNATURE) }] }));
+  const cases = { upright: {}, 'turned 90': { turn: 90 }, 'turned 180': { turn: 180 }, 'turned 270': { turn: 270 }, 'a crop box inside the media box': { crop: [40, 50, 500, 700] } };
+  for (const [name, options] of Object.entries(cases)) {
+    console.log(`signing: ${name}`);
+    const file = await makeDoc(`Sign-${name.replace(/\W+/g, '-')}.pdf`, options);
+    const win = await open(fresh(true), file);
+    await tool(win, 'Sign');
+    await until('the kept signature', () => js(win, `!!document.querySelector('.optbar .sigpick')`));
+    await js(win, `document.querySelector('.optbar .sigpick').click()`);
+    await sleep(400);
+    const [px, py, pw, ph] = (await where(win)).page;
+    await click(win, px + pw / 2, py + ph / 2);
+    await saveOver(win, file);
+    const saved = see(file);
+    const sealed = JSON.parse(run(STAMPED, file));
+    const [width, height] = saved.size;
+    check('one stamp is in the file and it reads without repair', sealed.count === 1 && !saved.repaired, JSON.stringify(sealed));
+    check('it is 180 points wide, centred where the page was clicked', near([sealed.rect[2] - sealed.rect[0], (sealed.rect[0] + sealed.rect[2]) / 2, (sealed.rect[1] + sealed.rect[3]) / 2], [180, width / 2, height / 2], 4), JSON.stringify([sealed.rect, saved.size]));
+    check('its red corner is at the top left of the page as it is shown, and the rest is clear', sealed.first[0] > 200 && sealed.first[1] < 80 && sealed.first[2] < 80 && sealed.last.every((c) => c > 240), JSON.stringify(sealed));
+    await closeAndWait(win);
+  }
+}
+
 app.whenReady().then(async () => {
   if (!python) console.log('  PDF engine not installed: the engine scenarios are skipped');
-  if (python) { await bars(); await behaviour(); await conditions(); await scaledPageText(); await otherTab(); await overText(); await tagged(); await comments(); await others(); await existing(); }
+  if (python) { await bars(); await behaviour(); await conditions(); await signing(); await scaledPageText(); await otherTab(); await overText(); await tagged(); await comments(); await others(); await existing(); }
   await withoutEngine();
   console.log(failed() ? `\n${failed()} failed` : '\nall passed');
   finish();

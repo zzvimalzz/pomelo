@@ -426,6 +426,7 @@ body[data-tool="select"] .annotationEditorLayer > :is(.inkEditor, .freeTextEdito
 body[data-tool]:not([data-tool="select"]):not([data-tool="eraser"]) .highlightEditor .internal { pointer-events: none !important; }
 .editToolbar { pointer-events: auto; }
 .highlightEditor .editToolbar { display: none !important; }
+.stampEditor .editToolbar :is(.altText, .divider) { display: none !important; }
 body[data-tool="highlight"] .selectedEditor, body[data-tool="draw"] .selectedEditor { outline: none !important; }
 body[data-tool="highlight"] .selectedEditor :is(.resizers, .editToolbar), body[data-tool="draw"] .selectedEditor :is(.resizers, .editToolbar) { display: none !important; }
 body[data-tool="eraser"] :is(.page, .textLayer, .annotationEditorLayer, .inkEditor, .freeTextEditor, .highlightEditor) { cursor: none !important; }
@@ -442,9 +443,9 @@ body[data-tool="eraser"] :is(.inkEditor, .freeTextEditor, .highlightEditor) :is(
 .well[data-dock="top"] .editpill { top: auto; bottom: 12px; }
 .well[data-dock="left"] .editpill { left: auto; right: 12px; }
 body.focus:not(.tooling) .editpill { display: none; }
-/* The smallest window is 600 px high, which a column dock with all its tools only fits when they are 28 px high. */
+/* The smallest window is 600 px high, which a column dock with all its tools only fits when they are 26 px high. */
 @media (max-height: 680px) {
-  .well[data-dock="left"] .tool, .well[data-dock="right"] .tool { height: 28px; }
+  .well[data-dock="left"] .tool, .well[data-dock="right"] .tool { height: 26px; }
 }
 /* With both side panels open the smallest window leaves 366 px for the document. Below 700 px the bar keeps only its icons and drops the
    hint; below 440 px the chip shows only the number, the dock drops Previous, Next, Zoom out, Zoom in and the line between the markup tools and Pages (the page box, the zoom value and the keys remain) so the More button fits, and the fold button stands over the end of the dock instead of beside it. The bar
@@ -455,8 +456,9 @@ body.focus:not(.tooling) .editpill { display: none; }
 }
 @container (max-width: 440px) {
   .dock .step, .zoomgroup .sm, .tools .sep { display: none; }
-  .tool { padding: 0 2px; }
+  .tool { padding: 0 1px; }
   .dock { gap: 0; }
+  .well[data-dock="bottom"] .dock, .well[data-dock="top"] .dock { padding: 0 3px; }
   .well[data-dock="left"] .tool, .well[data-dock="right"] .tool { height: 22px; }
   .well[data-dock="left"] .tools, .well[data-dock="right"] .tools { gap: 0; }
   .well[data-dock="left"] .dock, .well[data-dock="right"] .dock { padding: 2px 0; }
@@ -644,6 +646,22 @@ body.focus .scroller { top: 0; bottom: 0; }
 /* While files are dragged over the card the whole card is the place to drop them. */
 .dropover { position: absolute; inset: 6px; z-index: 2; display: grid; place-items: center; border-radius: 12px; border: 2px dashed var(--accent); background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--solid); color: var(--accent-ink); font-size: 15px; font-weight: 700; opacity: 0; scale: .98; pointer-events: none; transition: opacity .18s var(--out), scale .25s var(--out); }
 .card.dropping .dropover { opacity: 1; scale: 1; }
+.card.sigcard { width: 420px; }
+.sigpane { display: grid; gap: 10px; }
+.sigpane[hidden], .sigshown[hidden], .sigdrop[hidden] { display: none; }
+.sigfaces { display: grid; gap: 6px; }
+.sigface { height: 46px; padding: 0 14px; border: 1px solid var(--field-line); border-radius: 9px; background: #fff; color: #1c1c1e; font-size: 24px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.sigface[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.sigpad { width: 100%; height: 150px; border: 1px solid var(--field-line); border-radius: 9px; background: #fff; touch-action: none; cursor: crosshair; }
+.sigclear { justify-self: end; min-width: 0; }
+.sigdrop { height: 150px; }
+.sigshown { max-width: 100%; max-height: 150px; justify-self: center; border: 1px solid var(--field-line); border-radius: 9px; background: #fff; cursor: pointer; }
+.sigkeep { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--muted); font-size: 12.5px; cursor: pointer; }
+.sigkeep input { accent-color: var(--accent); }
+.sigface:focus-visible, .optbar .sigpick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.optbar .sigsaved { display: flex; align-items: center; gap: 2px; }
+.optbar .sigpick { width: 112px; height: 40px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
+.optbar .sigpick canvas { display: block; width: 96px; height: 36px; }
 
 @media (prefers-reduced-motion: reduce) {
   .panel[data-turn] :is(.sideview, #thumbs, #outline), .cmark, .ccard, .tip, .pick, .pw.shake, .emsg, .dockwrap, .dock, .fold, .fold .i, .menu, .tool, .optbar, .cell .sheet, .dropover, .spart, .cfile.loading, .cfile.loading .sk, .findbar, .flash, .titlerow, .edgehint { animation: none; transition: none; }

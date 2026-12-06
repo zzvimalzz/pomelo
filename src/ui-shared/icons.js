@@ -58,6 +58,7 @@ window.pomeloUi.icon = (() => {
     highlight: '<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
     underline: '<path d="M6 4v7a6 6 0 0 0 12 0V4M4 21h16"/>',
     strike: '<path d="M16 4H9a3 3 0 0 0-2.83 4M14 12a4 4 0 0 1 0 8H6M4 12h16"/>',
+    sign: '<path d="M3 15c2.5-5 4.5-8 6-8s0 7 2 7 2.5-4 4-4 1 3 3 3 2-.5 3-1.5"/><path d="M3 20h18"/>',
     pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
     marker: '<path d="M12 20h9"/><path d="m14 5 5 5-8.5 8.5H5.5v-5z"/>',
     type: '<path d="M4 7V4h16v3M9 20h6M12 4v16"/>',

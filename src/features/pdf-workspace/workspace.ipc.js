@@ -13,9 +13,10 @@ const { ipcMain } = require('electron');
 // properties(token): what the PDF engine reports about the document. details(token): its folder and when it was changed. rename(token, name): give the
 // file another name. showInFolder(token): show it in Explorer. engine(): is the PDF engine installed. installEngine(key): install the PDF engine ('pdf') or
 // LibreOffice ('soffice') and resolve { ok, message }.
+// signatures(): the signatures kept for next time, as [{ id, png }]. saveSignature(png) and forgetSignature(id): keep one, or let one go, and answer the list.
 // closeWindow(): close the window now that the page has dealt with unsaved changes. setDock(side): keep the dock's place. setView(patch): keep the valid fields of the view (view.js). checkLink(url): the address a link may open, or null. openLink(url): open it. copyLink(url): put
 // it on the clipboard. copyLinks(urls): put the ones that may be opened on it, one to a line, and answer how many. isWorkspace(sender): is this the workspace window's page.
-function registerWorkspaceIpc({ documents, state, closeDocument, openDropped, putRevision, apply, properties, chooseSources, dropSources, unlockSource, extract, split, splitPlan, details, rename, showInFolder, engine, installEngine, undo, redo, save, saveAs, convertTargets, convert, reload, closeWindow, setFocus, setDock, setView, checkLink, openLink, copyLink, copyLinks, isWorkspace }) {
+function registerWorkspaceIpc({ documents, state, closeDocument, openDropped, putRevision, apply, properties, chooseSources, dropSources, unlockSource, extract, split, splitPlan, details, rename, showInFolder, engine, installEngine, undo, redo, save, saveAs, convertTargets, convert, reload, closeWindow, setFocus, setDock, setView, signatures, saveSignature, forgetSignature, checkLink, openLink, copyLink, copyLinks, isWorkspace }) {
   const guard = (e) => { if (!isWorkspace(e.sender)) throw new Error('not the workspace window'); };
   ipcMain.handle('pdfws:state', (e) => { guard(e); return state(); });
   ipcMain.handle('pdfws:read', (e, token, begin, end) => { guard(e); return documents.read(token, begin, end); });
@@ -47,6 +48,9 @@ function registerWorkspaceIpc({ documents, state, closeDocument, openDropped, pu
   ipcMain.handle('pdfws:dock', (e, side) => { guard(e); setDock(side); });
   ipcMain.handle('pdfws:view', (e, patch) => { guard(e); setView(patch); });
   ipcMain.handle('pdfws:focus', (e, on) => { guard(e); setFocus(on === true); });
+  ipcMain.handle('pdfws:signatures', (e) => { guard(e); return signatures(); });
+  ipcMain.handle('pdfws:save-signature', (e, png) => { guard(e); return saveSignature(png); });
+  ipcMain.handle('pdfws:forget-signature', (e, id) => { guard(e); return forgetSignature(id); });
   ipcMain.handle('pdfws:check-link', (e, url) => { guard(e); return checkLink(url); });
   ipcMain.handle('pdfws:open-link', (e, url) => { guard(e); openLink(url); });
   ipcMain.handle('pdfws:copy-link', (e, url) => { guard(e); copyLink(url); });
