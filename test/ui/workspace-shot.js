@@ -2871,8 +2871,8 @@ app.whenReady().then(async () => {
       await press(win, 'd', ['control']);
       await until('the facts', () => js(win, `[...document.querySelectorAll('#docbody h4')].some((h) => h.textContent === 'Security')`));
       await sleep(600);
-      const row = await js(win, `(() => { const s = [...document.querySelectorAll('#docbody section')].find((c) => c.querySelector('h4').textContent === 'Security'); const b = s.querySelector('.pillbtn'); const rect = b.getBoundingClientRect(); const inner = s.querySelector('.facts').getBoundingClientRect(); const label = b.parentElement.previousElementSibling; return { label: label.textContent, text: b.textContent, right: Math.round(inner.right - rect.right), level: Math.abs(label.getBoundingClientRect().top - b.parentElement.getBoundingClientRect().top) }; })()`);
-      check(`${theme}: the Security card ends with a Hidden information row whose Remove… button sits at the right edge`, row.label === 'Hidden information' && row.text === 'Remove…' && row.right === 0 && row.level < 1, JSON.stringify(row));
+      const row = await js(win, `(() => { const s = [...document.querySelectorAll('#docbody section')].find((c) => c.querySelector('h4').textContent === 'Security'); const b = s.querySelector('.pillbtn'); const rect = b.getBoundingClientRect(); const label = b.parentElement.previousElementSibling; return { label: label.textContent, text: b.textContent, left: Math.round(rect.left - s.querySelector('.facts > span:nth-child(2)').getBoundingClientRect().left), level: Math.abs(label.getBoundingClientRect().top - b.parentElement.getBoundingClientRect().top) }; })()`);
+      check(`${theme}: the Security card ends with a Hidden information row whose Remove… button starts where the other values do`, row.label === 'Hidden information' && row.text === 'Remove…' && row.left === 0 && row.level < 1, JSON.stringify(row));
       await openRemove(win);
       await sleep(700);
       const card = await asked(win);
