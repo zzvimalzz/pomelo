@@ -16,6 +16,7 @@
     draw: { keys: ['d', 'D'], label: 'D' },
     text: { keys: ['t', 'T'], label: 'T' },
     comment: { keys: ['c', 'C'], label: 'C' },
+    sign: { keys: ['s', 'S'], label: 'S' },
     eraser: { keys: ['e', 'E'], label: 'E' },
     find: { keys: ['Ctrl+f', 'Ctrl+F'], label: 'Ctrl+F' },
     documentPanel: { keys: ['Ctrl+d', 'Ctrl+D'], label: 'Ctrl+D' },

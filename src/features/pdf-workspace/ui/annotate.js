@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Select, Highlight, Draw, Text and Comment tools: buttons in the dock, an option bar for the tool in use, and the pdf.js annotation
+// The Select, Highlight, Draw, Text, Comment and Sign tools: buttons in the dock, an option bar for the tool in use, and the pdf.js annotation
 // editor that does the drawing. What the editor holds is not written to the file as it is made. Before Save, before the Pages grid and before a
 // copy is made it is flushed: with the PDF engine each entry becomes an operation (annot.add, annot.update, annot.delete) and the engine writes
 // the next version; without it pdf.js saves the file itself, for files up to the save limit. Underline, Strike through and comments have no
@@ -17,7 +17,7 @@
   const FONTS = ['Helvetica', 'Times', 'Courier'];
   const TOO_LARGE = 'Saving changes to a file this large needs the PDF engine.';
   const CALCULATES = 'Some fields in this form calculate values. Pomelo does not run scripts in documents, so those fields are not updated.';
-  const TOOLS = [['select', 'Select', 'cursor'], ['highlight', 'Highlight', 'highlight'], ['draw', 'Draw', 'pen'], ['text', 'Text', 'type'], ['comment', 'Comment', 'comment'], ['eraser', 'Eraser', 'eraser']];
+  const TOOLS = [['select', 'Select', 'cursor'], ['highlight', 'Highlight', 'highlight'], ['draw', 'Draw', 'pen'], ['text', 'Text', 'type'], ['comment', 'Comment', 'comment'], ['sign', 'Sign', 'sign'], ['eraser', 'Eraser', 'eraser']];
   const EDITORS = '.inkEditor, .freeTextEditor, .highlightEditor';
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -36,6 +36,7 @@
   let resume = null;
   let bar = null;
   let manager = null;
+  let signature = null;
   let drawing = false;
   let selecting = false;
   let erasing = false;
@@ -57,8 +58,15 @@
     return map ? [...map].filter(([, entry]) => typeof entry.annotationType === 'number' || entry.deleted === true).map(([id, entry]) => ({ ...entry, font: fonts.get(id) ?? FONTS[0] })) : [];
   }
 
+  // Each entry for a picture carries a copy of it, which is let go as soon as it has been counted.
+  function held(pdf) {
+    const list = entries(pdf);
+    for (const entry of list) entry.bitmap?.close();
+    return list.length;
+  }
+
   function count() {
-    tab.marked = !!tab.pdf && entries(tab.pdf).length > 0;
+    tab.marked = !!tab.pdf && held(tab.pdf) > 0;
     tab.edited = tab.marked || filling(tab.pdf);
     for (const fn of listeners) fn();
   }
@@ -138,6 +146,10 @@
         ops.push({ ...base, type: 'ink', opacity: entry.opacity, thickness: entry.thickness, paths: stroke(entry.outlines.points) });
       } else if (entry.annotationType === kinds.INK) {
         ops.push({ ...base, type: 'ink', opacity: entry.opacity, thickness: entry.thickness, paths: stroke(entry.paths.points) });
+      } else if (entry.annotationType === kinds.STAMP && entry.bitmap && !entry.isSvg) {
+        // The picture is turned back by the page's turn, so it reads upright on the page as it is shown.
+        ops.push({ op: 'annot.add', type: 'stamp', page: entry.pageIndex + 1, rect: shown(entry.rect), picture: await window.workspaceSignature.encode(entry.bitmap, (360 - viewport.rotation) % 360) });
+        entry.bitmap.close();
       } else if (entry.annotationType === kinds.FREETEXT) {
         if (page.userUnit !== 1) throw new Error('A text box cannot be saved on a page that has its own scale.');
         ops.push({ ...base, type: 'freetext', rect: shown(entry.rect), text: entry.value, size: entry.fontSize, font: entry.font });
@@ -278,6 +290,9 @@
     if (tool === 'highlight') {
       parts.push(choice('highlight', 'Highlight', 'mark', 'highlight'), choice('underline', 'Underline', 'mark', 'underline'), choice('strike', 'Strike through', 'mark', 'strikeout'), el('span', 'sep'), colourRow(ui.HIGHLIGHT, 'highlight', 'Highlight colour'));
     }
+    if (tool === 'sign') {
+      parts.push(...window.workspaceSignature.bar({ chosen: signature, pick: (made) => { signature = made; draw(); }, cancel: () => setTool(null), redraw: draw }));
+    }
     if (tool === 'comment') {
       const all = option('comment', 'All comments', false, () => window.workspaceSidebar.open('comments'));
       all.removeAttribute('aria-pressed');
@@ -313,7 +328,7 @@
     viewer = pdfViewer;
     eventBus = bus;
     lib = viewerLib;
-    const modes = { select: lib.AnnotationEditorType.STAMP, highlight: lib.AnnotationEditorType.HIGHLIGHT, draw: lib.AnnotationEditorType.INK, text: lib.AnnotationEditorType.FREETEXT, eraser: lib.AnnotationEditorType.STAMP };
+    const modes = { select: lib.AnnotationEditorType.STAMP, highlight: lib.AnnotationEditorType.HIGHLIGHT, draw: lib.AnnotationEditorType.INK, text: lib.AnnotationEditorType.FREETEXT, sign: lib.AnnotationEditorType.STAMP, eraser: lib.AnnotationEditorType.STAMP };
     const painting = () => tool === 'highlight' && options.mark === 'highlight';
     setMode = () => { viewer.annotationEditorMode = { mode: tool && (tool === 'highlight' ? painting() : tool !== 'comment') ? modes[tool] : lib.AnnotationEditorType.NONE }; };
     bar = el('div', 'optbar');
@@ -388,6 +403,7 @@
       if (e.button !== 0 || e.target.closest?.('.cmark, .ccard')) return;
       if (tool === 'comment') window.workspaceComments.begin(e, rgb(options.note));
       else if (tool === 'highlight' && options.mark !== 'highlight') markText();
+      else if (tool === 'sign' && signature && window.workspaceSignature.place(viewer, e, signature)) setTool('select');
     });
     container.addEventListener('pointerdown', (e) => {
       if (tool !== 'eraser' || e.button !== 0) return;
@@ -440,6 +456,7 @@
       if (next && !tab?.pdf) return;
       if (next) window.workspaceOrganise.leave();
       tool = next;
+      signature = null;
       drawing = selecting = erasing = false;
       delete document.body.dataset.selecting;
       rubber.hidden = true;
@@ -456,6 +473,7 @@
       window.workspaceComments.unpick();
       if (tool === 'eraser') manager?.unselectAll();
       if (tool) { apply(); draw(); } else container.focus();
+      if (tool === 'sign') window.workspaceSignature.load().then(() => { if (tool === 'sign') draw(); });
       bar.hidden = !tool || !bar.children.length;
     };
     bind('escape', () => {
@@ -499,7 +517,7 @@
     sync,
     setLimit: (bytes) => { limit = bytes; },
     pending: (target) => !!target?.edited,
-    held: () => (tab?.pdf ? entries(tab.pdf).length : 0),
+    held: () => (tab?.pdf ? held(tab.pdf) : 0),
     flush,
     commit,
     tool: () => tool,

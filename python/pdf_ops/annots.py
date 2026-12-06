@@ -6,6 +6,8 @@ Points arrive as the page shows them: in points from the top left corner of the 
 PyMuPDF draws in the page's own frame, which is not turned, so every point goes through the page's derotation matrix first. A colour is
 three whole numbers from 0 to 255. A page is counted from 1, in the document as the earlier operations of the list left it.
 """
+import base64
+import binascii
 import re
 from datetime import datetime, timezone
 
@@ -13,8 +15,9 @@ import pymupdf
 
 from .pages import pick
 
-KINDS = ("highlight", "underline", "strikeout", "ink", "freetext", "note")
+KINDS = ("highlight", "underline", "strikeout", "ink", "freetext", "note", "stamp")
 MAX_CONTENTS = 5000
+MAX_PICTURE_SIDE = 4096
 COMMENT = "Comment"
 FONTS = {"Helvetica": "helv", "Times": "tiro", "Courier": "cour"}
 
@@ -99,7 +102,18 @@ def note(page, color, at, contents):
     made.update()
 
 
-def add(doc, type, page, color, opacity=None, thickness=None, quads=None, paths=None, rect=None, text=None, size=None, font=None, contents=None, at=None):
+def stamp(page, rect, picture):
+    try:
+        data = base64.b64decode(picture, validate=True)
+        shape = pymupdf.Pixmap(data)
+    except (binascii.Error, TypeError, ValueError, RuntimeError):
+        raise ValueError("a picture stamp needs a PNG")
+    if max(shape.width, shape.height) > MAX_PICTURE_SIDE:
+        raise ValueError("a picture stamp is at most %d pixels on a side" % MAX_PICTURE_SIDE)
+    page.add_stamp_annot(bounds(points(page, rect)), stamp=data)
+
+
+def add(doc, type, page, color=None, opacity=None, thickness=None, quads=None, paths=None, rect=None, text=None, size=None, font=None, contents=None, at=None, picture=None):
     if type not in KINDS:
         raise ValueError("unknown kind of markup")
     shown = doc[pick(doc, [page])[0]]
@@ -109,6 +123,8 @@ def add(doc, type, page, color, opacity=None, thickness=None, quads=None, paths=
         ink(shown, color, opacity, thickness, paths)
     elif type == "note":
         note(shown, color, at, contents)
+    elif type == "stamp":
+        stamp(shown, rect, picture)
     else:
         freetext(shown, color, rect, text, size, font)
 

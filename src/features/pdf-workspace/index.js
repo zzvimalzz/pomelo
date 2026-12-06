@@ -7,6 +7,7 @@ const path = require('path');
 const { createDocuments, sweepSessions, NO_ENGINE_SAVE_LIMIT } = require('./documents');
 const { check, pageRanges, splitParts, PICTURE_EXTENSIONS } = require('./ops');
 const { linkTarget } = require('./links');
+const { createSignatures } = require('./signatures');
 const { addRecent, startFolder } = require('./recent');
 const { cleanView } = require('./view');
 const { registerWorkspaceIpc } = require('./workspace.ipc');
@@ -38,9 +39,10 @@ const REASONS = {
 // when a file of it can be made into a PDF now, 'soffice' once LibreOffice is installed, or null. pdfSourceExts(): the extensions asPdf
 // takes. makePdf(file, folder, signal): make a PDF of it in that folder and resolve [its path]. targetsFor(file): the formats the wheel offers
 // for a file, as [{ id, label, sub }]. explainNoTargets(files): the notice for a file with none. convert(file, to): start converting it, as a drop
-// on the wheel does. solid: draw an opaque window; by default only before Windows 11.
-function createWorkspace({ asset, getSettings, setSettings, notify, log, openExternal, copyText, uniquePath, runPdfTool, showInFolder, hasPdfEngine, installEngine, probeLocked, checkPassword, asPdf, pdfSourceExts, makePdf, targetsFor, explainNoTargets, convert, solid = Number(os.release().split('.')[2]) < WINDOWS_11 }) {
+// on the wheel does. signaturesFile: the file in the user-data folder where signatures kept for next time are stored. solid: draw an opaque window; by default only before Windows 11.
+function createWorkspace({ asset, getSettings, setSettings, notify, log, openExternal, copyText, uniquePath, runPdfTool, showInFolder, hasPdfEngine, installEngine, probeLocked, checkPassword, asPdf, pdfSourceExts, makePdf, targetsFor, explainNoTargets, convert, signaturesFile, solid = Number(os.release().split('.')[2]) < WINDOWS_11 }) {
   const documents = createDocuments({ runPdfTool, checkPassword, makePdf, log });
+  const signatures = createSignatures(signaturesFile);
   let win = null;
   let queue = Promise.resolve();
   let leaving = false;
@@ -290,6 +292,9 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     setFocus: (on) => win?.setFullScreen(on),
     setDock: (side) => { if (DOCKS.includes(side)) setView({ dock: side }); },
     setView: rememberView,
+    signatures: signatures.list,
+    saveSignature: signatures.add,
+    forgetSignature: signatures.remove,
     checkLink: linkTarget,
     openLink,
     copyLink,

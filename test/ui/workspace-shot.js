@@ -42,8 +42,8 @@ const setSettings = (patch) => { writes++; settings = { ...settings, ...patch };
 const VIEW_KEYS = ['zoom', 'layout', 'sidebar', 'pageColours'];
 const fresh = ({ keepView = false, ...options } = {}) => {
   if (!keepView && settings.pdfView && typeof settings.pdfView === 'object') settings = { ...settings, pdfView: Object.fromEntries(Object.entries(settings.pdfView).filter(([key]) => !VIEW_KEYS.includes(key))) };
-  for (const channel of ['pdfws:state', 'pdfws:read', 'pdfws:unlock', 'pdfws:close', 'pdfws:drop', 'pdfws:focus', 'pdfws:dock', 'pdfws:view', 'pdfws:check-link', 'pdfws:open-link', 'pdfws:copy-link', 'pdfws:copy-links', 'pdfws:put-revision', 'pdfws:apply', 'pdfws:undo', 'pdfws:redo', 'pdfws:save', 'pdfws:save-as', 'pdfws:choose-sources', 'pdfws:drop-sources', 'pdfws:unlock-source', 'pdfws:extract', 'pdfws:split-plan', 'pdfws:split', 'pdfws:reload', 'pdfws:close-window', 'pdfws:properties', 'pdfws:details', 'pdfws:rename', 'pdfws:show', 'pdfws:engine', 'pdfws:install-engine', 'pdfws:convert-targets', 'pdfws:convert']) ipcMain.removeHandler(channel);
-  const workspace = createWorkspace({ hasPdfEngine: () => true, asset, getSettings: () => settings, setSettings, notify: (m) => notices.push(m), log: () => {}, openExternal: (url) => { opened.push(url); return Promise.resolve(); }, copyText: (text) => clipboard.writeText(text), uniquePath, runPdfTool, probeLocked, checkPassword, asPdf, pdfSourceExts, makePdf: (src, outDir, signal) => convertFile(src, 'pdf', { outDir, signal }), showInFolder: (file) => shown.push(file), targetsFor: (file) => targetsFor([file]), explainNoTargets, convert: (file, to) => converted.push([file, to]), ...options });
+  for (const channel of ['pdfws:state', 'pdfws:read', 'pdfws:unlock', 'pdfws:close', 'pdfws:drop', 'pdfws:focus', 'pdfws:dock', 'pdfws:view', 'pdfws:check-link', 'pdfws:open-link', 'pdfws:copy-link', 'pdfws:copy-links', 'pdfws:put-revision', 'pdfws:apply', 'pdfws:undo', 'pdfws:redo', 'pdfws:save', 'pdfws:save-as', 'pdfws:choose-sources', 'pdfws:drop-sources', 'pdfws:unlock-source', 'pdfws:extract', 'pdfws:split-plan', 'pdfws:split', 'pdfws:reload', 'pdfws:close-window', 'pdfws:properties', 'pdfws:details', 'pdfws:rename', 'pdfws:show', 'pdfws:engine', 'pdfws:install-engine', 'pdfws:convert-targets', 'pdfws:convert', 'pdfws:signatures', 'pdfws:save-signature', 'pdfws:forget-signature']) ipcMain.removeHandler(channel);
+  const workspace = createWorkspace({ hasPdfEngine: () => true, asset, getSettings: () => settings, setSettings, notify: (m) => notices.push(m), log: () => {}, openExternal: (url) => { opened.push(url); return Promise.resolve(); }, copyText: (text) => clipboard.writeText(text), uniquePath, runPdfTool, probeLocked, checkPassword, asPdf, pdfSourceExts, makePdf: (src, outDir, signal) => convertFile(src, 'pdf', { outDir, signal }), showInFolder: (file) => shown.push(file), targetsFor: (file) => targetsFor([file]), explainNoTargets, convert: (file, to) => converted.push([file, to]), signaturesFile: path.join(root, 'signatures.json'), ...options });
   workspace.registerIpc();
   return workspace;
 };
@@ -781,7 +781,7 @@ app.whenReady().then(async () => {
     const win = await openAndWait(fresh(), twelve);
     await sleep(900);
     let d = await dockState(win);
-    check(`${theme}: the dock holds the page group, the tools, More and the zoom group and nothing else`, d.titles.join('|') === 'Drag to move|Previous page (Page Up)|Next page (Page Down)|Select (V)|Highlight (H)|Draw (D)|Text (T)|Comment (C)|Eraser (E)|Pages (P)|More|Zoom out (Ctrl+−)|View options|Zoom in (Ctrl+=)'
+    check(`${theme}: the dock holds the page group, the tools, More and the zoom group and nothing else`, d.titles.join('|') === 'Drag to move|Previous page (Page Up)|Next page (Page Down)|Select (V)|Highlight (H)|Draw (D)|Text (T)|Comment (C)|Sign (S)|Eraser (E)|Pages (P)|More|Zoom out (Ctrl+−)|View options|Zoom in (Ctrl+=)'
       && d.page === '1' && d.count === '/ 12' && d.zoom === 'Fit page' && d.opacity === '1', JSON.stringify(d));
     await js(win, `document.querySelector('.dock [aria-label="Next page"]').click()`);
     await sleep(400);
@@ -3030,6 +3030,185 @@ app.whenReady().then(async () => {
     await until('saved', async () => !(await state(win)).save);
     check('and pdf.js adds the value after the signed part', holds(bare, fourth));
     win.destroy();
+    notices.length = 0;
+  }
+
+  console.log('signing: a signature typed, drawn or taken from a picture, kept for next time and placed on a page');
+  if (!detectEngines().pdf) console.log('  PDF engine not installed: skipped');
+  else {
+    const asked = (win) => js(win, `({ title: document.querySelector('.veil h3')?.textContent ?? '', tabs: [...document.querySelectorAll('.sigcard .seg3 button')].map((b) => b.textContent).join(), buttons: [...document.querySelectorAll('.veil .row button')].map((b) => b.textContent).join(), use: document.querySelector('.sigcard .row .primary')?.disabled, keep: document.querySelector('.sigkeep')?.textContent ?? '', kept: document.querySelector('.sigkeep input')?.checked })`);
+    const bar = (win) => js(win, `(() => { const b = [...document.querySelectorAll('.optbar')].find((x) => !x.querySelector('.selchip')); return { shown: !b.hidden, text: b.textContent.trim(), saved: b.querySelectorAll('.sigpick').length, tool: workspaceAnnotate.tool() }; })()`);
+    const barButton = (win, text) => js(win, `[...document.querySelectorAll('.optbar .opt')].find((b) => b.textContent === ${JSON.stringify(text)}).click()`);
+    const cardButton = (win, text) => js(win, `[...document.querySelectorAll('.veil .row button')].find((b) => b.textContent === ${JSON.stringify(text)}).click()`);
+    const kept = (file) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).signatures : []);
+    const stampsIn = async (file) => { const page = (await PDFDocument.load(fs.readFileSync(file))).getPage(0); return (page.node.Annots()?.asArray() ?? []).map((ref) => page.doc.context.lookup(ref).get(PDFName.of('Subtype'))?.toString()).filter((s) => s === '/Stamp').length; };
+    const typeName = (win, text) => js(win, `(() => { const f = document.querySelector('.sigcard input.fld'); f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input')); })()`);
+    const pageBox = (win) => js(win, `(() => { const r = document.querySelector('.page').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })()`);
+    const stampCount = (win) => js(win, `document.querySelectorAll('.stampEditor').length`);
+    const stampBox = (win) => js(win, `(() => { const e = [...document.querySelectorAll('.stampEditor')].pop(); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height, selected: e.classList.contains('selectedEditor') }; })()`);
+    const mouse = (win, type, x, y) => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1, modifiers: type === 'mouseUp' ? [] : ['leftButtonDown'] });
+    const tap = async (win, x, y) => { mouse(win, 'mouseMove', x, y); mouse(win, 'mouseDown', x, y); mouse(win, 'mouseUp', x, y); await sleep(500); };
+    const savedState = (win) => js(win, `({ save: !document.getElementById('savebtn').hidden, drawn: !!document.querySelector('.page[data-loaded="true"] canvas') })`);
+
+    for (const theme of ['light', 'dark']) {
+      nativeTheme.themeSource = theme;
+      const store = path.join(root, `Signatures-${theme}.json`);
+      const file = await makePdf(`Sign-${theme}.pdf`, 1);
+      const win = await openAndWait(fresh({ solid: true, signaturesFile: store }), file);
+      const tool = await js(win, `(() => { const b = document.querySelector('.dock .tool[aria-label="Sign"]'); return { title: b?.title, after: b?.previousElementSibling?.getAttribute('aria-label') }; })()`);
+      check(`${theme}: the dock has a Sign tool after Comment, with its shortcut`, tool.title === 'Sign (S)' && tool.after === 'Comment', JSON.stringify(tool));
+      await press(win, 's');
+      await sleep(400);
+      let now = await bar(win);
+      check(`${theme}: S turns Sign on, and with nothing kept the bar offers only a new signature`, now.tool === 'sign' && now.shown && now.text === 'New signature' && now.saved === 0, JSON.stringify(now));
+      await barButton(win, 'New signature');
+      await sleep(500);
+      let card = await asked(win);
+      check(`${theme}: the New signature card has Type, Draw and Picture, keeps the signature unless told not to, and cannot be used while empty`, card.title === 'New signature' && card.tabs === 'Type,Draw,Picture' && card.buttons === 'Cancel,Use' && card.use === true && card.keep === 'Keep on this PC for next time' && card.kept === true, JSON.stringify(card));
+      await shot(win, `workspace-sign-card-${theme}.png`);
+      const keepInk = await inkContrast(win, '.sigkeep');
+      check(`${theme}: its text reads against the card (${keepInk.ratio.toFixed(1)}:1)`, keepInk.ratio >= 4.5, keepInk.ratio.toFixed(2));
+      await press(win, 'Escape');
+      await sleep(300);
+      check(`${theme}: Esc closes the card and keeps nothing`, !(await asked(win)).title && kept(store).length === 0 && (await bar(win)).text === 'New signature');
+
+      await barButton(win, 'New signature');
+      await sleep(400);
+      await typeName(win, 'Ada Lovelace');
+      await js(win, `document.querySelectorAll('.sigface')[1].click()`);
+      card = await asked(win);
+      check(`${theme}: a typed name can be used`, card.use === false, JSON.stringify(card));
+      await cardButton(win, 'Use');
+      await until('the hint', async () => (await bar(win)).text.startsWith('Click the page'));
+      now = await bar(win);
+      check(`${theme}: a chosen signature asks to be placed, and can be cancelled`, now.text === 'Click the page to place it' + 'Cancel', JSON.stringify(now));
+      check(`${theme}: it is kept on this PC`, kept(store).length === 1 && /^iVBORw0KGgo/.test(kept(store)[0].png), JSON.stringify(kept(store).map((k) => k.png.length)));
+      await shot(win, `workspace-sign-chosen-${theme}.png`);
+
+      const page = await pageBox(win);
+      await tap(win, page.x + page.width / 2, page.y + page.height * 0.4);
+      await until('the picture', async () => !!(await stampBox(win)));
+      const placed = await stampBox(win);
+      const scale = page.width / 595;
+      check(`${theme}: a click places it centred there, 180 points wide, selected, with Select on`, placed && Math.abs(placed.width / scale - 180) < 3 && Math.abs(placed.x + placed.width / 2 - (page.x + page.width / 2)) < 3 && placed.selected && (await bar(win)).tool === 'select', JSON.stringify([placed, page]));
+      check(`${theme}: the document shows a change to save`, (await savedState(win)).save);
+      const noAlt = await js(win, `getComputedStyle(document.querySelector('.stampEditor .editToolbar .altText')).display`);
+      check(`${theme}: the picture's toolbar has no Alt text button`, noAlt === 'none', noAlt);
+      await shot(win, `workspace-sign-placed-${theme}.png`);
+
+      await js(win, `document.querySelector('.stampEditor').focus()`);
+      mouse(win, 'mouseMove', placed.x + placed.width / 2, placed.y + placed.height / 2);
+      mouse(win, 'mouseDown', placed.x + placed.width / 2, placed.y + placed.height / 2);
+      for (let i = 1; i <= 6; i++) { mouse(win, 'mouseMove', placed.x + placed.width / 2 + i * 10, placed.y + placed.height / 2 + i * 5); await sleep(30); }
+      mouse(win, 'mouseUp', placed.x + placed.width / 2 + 60, placed.y + placed.height / 2 + 30);
+      await sleep(400);
+      const moved = await stampBox(win);
+      check(`${theme}: it can be dragged to another place`, moved && Math.abs(moved.x - placed.x - 60) < 4 && Math.abs(moved.y - placed.y - 30) < 4, JSON.stringify([placed, moved]));
+
+      await press(win, 's', ['control']);
+      await until('the replace question', async () => (await asked(win)).title === 'Replace the original?');
+      await cardButton(win, 'Replace');
+      await until('saved', async () => !(await savedState(win)).save);
+      check(`${theme}: Save writes the signature into the file as a picture`, (await stampsIn(file)) === 1, String(await stampsIn(file)));
+
+      await press(win, 's');
+      await sleep(400);
+      now = await bar(win);
+      check(`${theme}: the next time Sign is on, the kept signature is offered`, now.saved === 1 && now.text === 'New signature', JSON.stringify(now));
+      await shot(win, `workspace-sign-kept-${theme}.png`);
+      await js(win, `document.querySelector('.optbar .sigpick').click()`);
+      await until('the hint', async () => (await bar(win)).text.startsWith('Click the page'));
+      await tap(win, page.x + page.width / 2, page.y + page.height * 0.7);
+      await until('the picture', async () => (await stampCount(win)) === 2);
+      check(`${theme}: and it places in one click`, (await savedState(win)).save && (await stampBox(win)).selected);
+      await press(win, 'z', ['control']);
+      await sleep(500);
+      check(`${theme}: Undo takes it off the page again`, (await stampCount(win)) === 1 && !(await savedState(win)).save);
+
+      await press(win, 's');
+      await sleep(400);
+      await js(win, `document.querySelector('.optbar .sigsaved .sm').click()`);
+      await sleep(500);
+      check(`${theme}: a kept signature can be removed`, kept(store).length === 0 && (await bar(win)).saved === 0, JSON.stringify([kept(store).length, await bar(win)]));
+      await press(win, 'Escape');
+      await closeAndWait(win);
+    }
+    nativeTheme.themeSource = 'light';
+
+    {
+      const store = path.join(root, 'Signatures-draw.json');
+      const win = await openAndWait(fresh({ solid: true, signaturesFile: store }), await makePdf('Sign-draw.pdf', 1));
+      await press(win, 's');
+      await barButton(win, 'New signature');
+      await sleep(400);
+      await js(win, `document.querySelector('.sigcard button[data-tab="draw"]').click()`);
+      await sleep(300);
+      const pad = await js(win, `(() => { const r = document.querySelector('.sigpad').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height, use: document.querySelector('.sigcard .row .primary').disabled }; })()`);
+      check('the Draw tab has a pad, and Use waits for a stroke', pad.width > 200 && pad.height > 100 && pad.use === true, JSON.stringify(pad));
+      mouse(win, 'mouseMove', pad.x + 30, pad.y + 90);
+      mouse(win, 'mouseDown', pad.x + 30, pad.y + 90);
+      for (let i = 1; i <= 20; i++) { mouse(win, 'mouseMove', pad.x + 30 + i * 12, pad.y + 90 - Math.sin(i / 2) * 40); await sleep(15); }
+      mouse(win, 'mouseUp', pad.x + 270, pad.y + 60);
+      await sleep(300);
+      check('a stroke on the pad makes it usable, and Clear takes it away again', (await asked(win)).use === false);
+      await js(win, `document.querySelector('.sigclear').click()`);
+      check('Clear empties the pad', (await asked(win)).use === true);
+      mouse(win, 'mouseMove', pad.x + 30, pad.y + 90);
+      mouse(win, 'mouseDown', pad.x + 30, pad.y + 90);
+      for (let i = 1; i <= 20; i++) { mouse(win, 'mouseMove', pad.x + 30 + i * 12, pad.y + 90 - Math.sin(i / 2) * 40); await sleep(15); }
+      mouse(win, 'mouseUp', pad.x + 270, pad.y + 60);
+      await sleep(300);
+      await shot(win, 'workspace-sign-draw.png');
+      await js(win, `(() => { const k = document.querySelector('.sigkeep input'); k.click(); })()`);
+      await cardButton(win, 'Use');
+      await until('the hint', async () => (await bar(win)).text.startsWith('Click the page'));
+      check('a drawn signature is used, and is not kept when the box is unticked', kept(store).length === 0 && (await bar(win)).text === 'Click the page to place itCancel');
+      await js(win, `[...document.querySelectorAll('.optbar .opt')].find((b) => b.textContent === 'Cancel').click()`);
+      await sleep(300);
+      check('Cancel puts the tool down', (await bar(win)).tool === null);
+      await closeAndWait(win);
+    }
+
+    {
+      const store = path.join(root, 'Signatures-picture.json');
+      const win = await openAndWait(fresh({ solid: true, signaturesFile: store }), await makePdf('Sign-picture.pdf', 1));
+      await press(win, 's');
+      await barButton(win, 'New signature');
+      await sleep(400);
+      await js(win, `document.querySelector('.sigcard button[data-tab="picture"]').click()`);
+      await sleep(300);
+      const zone = await js(win, `({ text: document.querySelector('.sigdrop').textContent, use: document.querySelector('.sigcard .row .primary').disabled, drops: document.querySelector('.sigdrop').hasAttribute('data-drops') })`);
+      check('the Picture tab asks for a PNG or JPG, and Use waits for one', zone.text === 'Drop a PNG or JPG here, or click to choose one' && zone.use === true && zone.drops, JSON.stringify(zone));
+      await js(win, `(async () => { const c = new OffscreenCanvas(240, 120); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 240, 120); x.strokeStyle = '#000'; x.lineWidth = 12; x.strokeRect(20, 20, 200, 80); const dt = new DataTransfer(); dt.items.add(new File([await c.convertToBlob({ type: 'image/png' })], 'ring.png', { type: 'image/png' })); const input = document.querySelector('.sigcard input[type="file"]'); input.files = dt.files; input.dispatchEvent(new Event('change')); })()`);
+      await until('the preview', () => js(win, `!document.querySelector('.sigshown').hidden`));
+      await shot(win, 'workspace-sign-picture.png');
+      await cardButton(win, 'Use');
+      await until('the hint', async () => (await bar(win)).text.startsWith('Click the page'));
+      const pixels = await js(win, `(async () => { const [{ png }] = await workspaceApi.signatures(); const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))])); const c = new OffscreenCanvas(bitmap.width, bitmap.height); const x = c.getContext('2d'); x.drawImage(bitmap, 0, 0); const alpha = (px, py) => x.getImageData(px, py, 1, 1).data[3]; return { width: bitmap.width / 4, height: bitmap.height / 4, middle: alpha(bitmap.width >> 1, bitmap.height >> 1), edge: alpha(2, bitmap.height >> 1) }; })()`);
+      check('a picture keeps its ink, loses its white paper, is cut to the ink and fits 180 by 72 points', pixels.middle === 0 && pixels.edge === 255 && pixels.width <= 180 && pixels.height <= 72 && (pixels.width === 180 || pixels.height === 72), JSON.stringify(pixels));
+      await closeAndWait(win);
+    }
+
+    {
+      const store = path.join(root, 'Signatures-none.json');
+      const file = await makePdf('Sign-none.pdf', 1);
+      const win = await openAndWait(fresh({ solid: true, signaturesFile: store, hasPdfEngine: () => false }), file);
+      await press(win, 's');
+      await barButton(win, 'New signature');
+      await sleep(400);
+      await typeName(win, 'Grace Hopper');
+      await cardButton(win, 'Use');
+      await until('the hint', async () => (await bar(win)).text.startsWith('Click the page'));
+      const page = await pageBox(win);
+      await tap(win, page.x + page.width / 2, page.y + page.height * 0.4);
+      await until('the picture', async () => !!(await stampBox(win)));
+      await press(win, 's', ['control']);
+      await until('the replace question', async () => (await asked(win)).title === 'Replace the original?');
+      await cardButton(win, 'Replace');
+      await until('saved', async () => !(await savedState(win)).save);
+      check('without the PDF engine pdf.js writes the signature itself', (await stampsIn(file)) === 1, String(await stampsIn(file)));
+      await closeAndWait(win);
+    }
     notices.length = 0;
   }
 

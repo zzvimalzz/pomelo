@@ -41,6 +41,7 @@ const SUITES = [
   { name: 'workspace-documents', file: 'unit/pdf-workspace/documents.test.js', tier: 'unit' },
   { name: 'workspace-revisions', file: 'unit/pdf-workspace/revisions.test.js', tier: 'unit' },
   { name: 'workspace-ops', file: 'unit/pdf-workspace/ops.test.js', tier: 'unit' },
+  { name: 'workspace-signatures', file: 'unit/pdf-workspace/signatures.test.js', tier: 'unit' },
   { name: 'workspace-links', file: 'unit/pdf-workspace/links.test.js', tier: 'unit' },
   { name: 'workspace-view', file: 'unit/pdf-workspace/view.test.js', tier: 'unit' },
   { name: 'workspace-recent', file: 'unit/pdf-workspace/recent.test.js', tier: 'unit' },
