@@ -23,7 +23,7 @@ A single suite runs on its own too: `node test/unit/jobs/jobs.test.js`, or `npx 
 |---|---|---|---|
 | `unit` | Node | nothing; the input helper must be built (`npm run build:helper`) | `jobs`, `helper`, `engine-cli`, `installer`, `uninstall`, `autoupdate`, `updater`, `updateinstall`, `postupdate`, `ipc`, `output-dir`, `shell-menu`, `routing`, `kit-and-catalog`, `registry`, `tray`, `drop-flow`, `trigger`, `changelog`, `dev-tools`, `check-public`, `paths`, `fs-process`, `text`, `bounds`, `workspace-documents` |
 | `integration` | Electron | LibreOffice and Pandoc for their pairs (skipped without) | `app-start` (CI only), `matrix`, `edge-cases` |
-| `pdf` | Node | the Python PDF engine, and OCR for the scan check | `pdf-layout`, `pdf-formats` |
+| `pdf` | Node | the Python PDF engine, and OCR for the scan check | `pdf-layout`, `pdf-formats`, `render-compare` |
 | `ui` | Electron | the Windows desktop | `pipeline`, `overlay-shot`, `toast-shot`, `settings-shot`, `workspace-shot`, `downloader-shot` (they also save screenshots to `test/shots/`) |
 | `nightly` | Node | network; installs Python packages for real | `real-python` |
 
@@ -53,6 +53,10 @@ LibreOffice lays pages out differently from Word. `node test/fidelity/run.js --w
 - `python test/fidelity/compare.py --docx-words <original.pdf> <converted.docx>` runs the xml check alone.
 
 `vendor\pyenv\Scripts\python.exe test/fidelity/tagged.py <folders or PDFs>` scores paragraphs, headings and tables on tagged PDFs, whose tags say where each of them is, so any folder of PDFs saved from Word or Google Docs is a test set the converter was never tuned on. Each file is converted as it is and again with its tags taken out; the second run scores the guessing that untagged PDFs get. It prints, per file and in total, the share of tagged paragraphs that are one Word paragraph with the same text, of tagged headings that have a heading style, and of tagged tables (two rows and two columns or more) whose cells are in one Word table.
+
+## Rendering compared with PyMuPDF
+
+`npx electron tools/pdf-render-compare.js <folder of PDFs>` opens each file in the real PDF window, then prints per file how long the first page took to appear (window included), how long pages reached by scrolling took to be drawn at 100 % (the first ten that were not drawn already), and, for the first 100 pages, the time pdf.js and PyMuPDF each take to draw a page at 100 dpi and the similarity of the two pictures (1 minus the mean grey difference). It exits 1 when a page is below 0.97 or a file does not open. It needs the PDF engine in `vendor\pyenv` (`npm run setup:pdf`), opens a window while it runs, and times are only fair when no other program is busy and the window is not covered. Draw your own PDFs, or point it at a folder you keep outside the repository; nothing it reads is copied. `render-compare` in the `pdf` tier checks the Python half on a PDF it draws.
 
 ## Things that trip people up
 
