@@ -1,13 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Signatures panel: a sheet that slides in over the right edge of the document while the Sign tool is on, listing the signatures a person
-// keeps. Each can be placed, renamed, made the default, edited, deleted and dragged into another place. A classic script that adds
-// window.workspaceSignatures.
+// The Signatures panel on the right, one of the three that slide in beside the document (the others are Search and Links, and Document):
+// it lists the signatures a person keeps, each of which can be placed, renamed, made the default, edited, deleted and dragged into another
+// place. A classic script that adds window.workspaceSignatures.
 (() => {
   const { el, icon } = window.pomeloUi;
-  let sheet = null;
-  let list = null;
-  let empty = null;
+  const SLIDE = 350;
+  const panel = document.getElementById('sigpanel');
+  const inner = document.getElementById('siginner');
+  const closer = document.getElementById('sigclose');
+  const add = document.getElementById('sigadd');
+  const says = document.getElementById('sigsays');
+  const empty = document.getElementById('sigempty');
+  const list = document.getElementById('siglist');
+  const listeners = [];
   let open = false;
+  let closing = null;
+  let spoken = null;
+
+  closer.innerHTML = icon('close');
+  closer.title = 'Hide panel';
+  closer.setAttribute('aria-label', 'Hide panel');
+  add.innerHTML = icon('plus');
+  add.append('Add signature');
 
   const control = (cls, name, title, run) => {
     const b = el('button', cls);
@@ -20,6 +34,13 @@
   };
 
   const api = () => window.workspaceSignature;
+
+  function say(text) {
+    clearTimeout(spoken);
+    says.textContent = text;
+    says.hidden = !text;
+    if (text) spoken = setTimeout(() => say(''), 7000);
+  }
 
   // The move listeners are on the window: moving the row in the list drops the pointer capture a grip would hold.
   function drag(e, row) {
@@ -92,10 +113,16 @@
     name.spellcheck = false;
     name.dataset.part = 'name';
     name.setAttribute('aria-label', 'Name');
-    name.onchange = () => {
+    name.setAttribute('aria-describedby', says.id);
+    name.oninput = () => name.removeAttribute('aria-invalid');
+    name.onchange = async () => {
       const text = name.value.trim();
-      if (text && text !== kept.name) api().rename(kept, text);
-      else name.value = kept.name;
+      if (text === kept.name) { name.value = kept.name; return; }
+      const problem = text ? await api().rename(kept, text) : 'Give the signature a name';
+      if (!problem) return;
+      name.value = kept.name;
+      name.setAttribute('aria-invalid', 'true');
+      say(problem);
     };
     name.onkeydown = (e) => {
       if (e.key === 'Enter') name.blur();
@@ -114,29 +141,12 @@
     return row;
   }
 
-  function mount() {
-    sheet = el('aside', 'sigsheet');
-    sheet.setAttribute('aria-label', 'Signatures');
-    sheet.inert = true;
-    const head = el('div', 'sidehead');
-    head.append(el('h3', '', 'Signatures'), control('sm', 'close', 'Close', () => api().panel(false)));
-    const add = el('button', 'btn primary sigadd');
-    add.type = 'button';
-    add.innerHTML = icon('plus');
-    add.append('Add signature');
-    add.onclick = () => api().add();
-    empty = el('p', 'sigempty', 'No signatures yet. The first one you add becomes your default.');
-    list = el('ul', 'siglist scrolly');
-    sheet.append(head, add, empty, list);
-    document.querySelector('.well').append(sheet);
-  }
-
   function refresh() {
-    if (!sheet) return;
+    if (!open) return;
     const { signatures, default: chosen } = api().library();
     const armed = api().armedId();
     const was = document.activeElement;
-    const row = sheet.contains(was) ? was.closest('[data-id]') : null;
+    const row = panel.contains(was) ? was.closest('[data-id]') : null;
     const back = row ? [row.dataset.id, was.dataset.part] : null;
     list.replaceChildren(...signatures.map((kept) => build(kept, chosen, kept.id === armed)));
     empty.hidden = signatures.length > 0;
@@ -145,13 +155,32 @@
   }
 
   function show(on) {
-    if (!sheet && on) mount();
-    if (!sheet) return;
+    if (on === open) return;
     open = on;
-    sheet.classList.toggle('open', on);
-    sheet.inert = !on;
-    if (on) refresh();
+    clearTimeout(closing);
+    if (on) {
+      for (const name of ['search', 'links']) window.workspaceSide.shutTab(name);
+      window.workspaceProperties.set(false);
+      inner.hidden = false;
+      refresh();
+    } else {
+      closing = setTimeout(() => { inner.hidden = true; }, SLIDE);
+    }
+    panel.classList.toggle('open', on);
+    for (const fn of listeners) fn(on);
   }
 
-  window.workspaceSignatures = { show, refresh, isOpen: () => open };
+  add.onclick = () => api().add();
+  closer.onclick = () => show(false);
+  for (const b of [add, closer]) b.addEventListener('mousedown', (e) => e.preventDefault());
+  window.workspaceKeys.bind('escape', () => {
+    if (!open || !panel.contains(document.activeElement)) return false;
+    show(false);
+    document.getElementById('scroller').focus();
+    return true;
+  });
+  window.workspaceSide.onchange((sideOpen) => { if (sideOpen) show(false); });
+  window.workspaceViewer.restScrollbar(list);
+
+  window.workspaceSignatures = { show, refresh, say, isOpen: () => open, onchange: (fn) => listeners.push(fn) };
 })();

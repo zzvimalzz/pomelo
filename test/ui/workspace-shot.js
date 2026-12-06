@@ -431,6 +431,54 @@ app.whenReady().then(async () => {
     check('coming back, the tab has the page, the zoom and the place it was left at', s.page === 3 && s.zoom === '1.5' && Math.abs(s.scroll - left.scroll) <= 2 && s.canvases >= 1, `${JSON.stringify(left)} ${JSON.stringify(s)}`);
     check('and the dock shows its page count', (await js(win, `document.querySelector('.pagecount').textContent.replace(/\\s/g, '')`)) === '/3' && s.dock);
 
+    console.log('tabs: each keeps its own panels');
+    const sides = (win) => js(win, `({ rail: document.getElementById('rail').classList.contains('open') ? document.querySelector('#rail [role="radio"][aria-checked="true"]').id : '', links: document.getElementById('hitpanel').classList.contains('open') && document.getElementById('tablinks').getAttribute('aria-checked') === 'true', doc: document.getElementById('docpanel').classList.contains('open') })`);
+    const toggle = async (win, id) => { await js(win, `document.getElementById('${id}').click()`); await sleep(600); };
+    await clickTab(win, 0);
+    await showing(win, 'page', 3);
+    await sleep(400);
+    if (!(await sides(win)).rail) await toggle(win, 'pagesbtn');
+    await js(win, `document.getElementById('tabpages').click()`);
+    if (!(await sides(win)).links) await toggle(win, 'linksbtn');
+    await sleep(400);
+    s = await sides(win);
+    check('the first tab has its pages and Links open', s.rail === 'tabpages' && s.links && !s.doc, JSON.stringify(s));
+
+    await clickTab(win, 1);
+    await showing(win, 'page 1 of 1', 1);
+    await sleep(600);
+    s = await sides(win);
+    check('the second tab, which was left with its pages put away, has them put away, and nothing open on the right', s.rail === '' && !s.links && !s.doc, JSON.stringify(s));
+    await toggle(win, 'pagesbtn');
+    await js(win, `document.getElementById('taboutline').click()`);
+    await toggle(win, 'docbtn');
+    s = await sides(win);
+    check('it can show the outline and Document info while the other tab shows its pages and Links', s.rail === 'taboutline' && s.doc && !s.links, JSON.stringify(s));
+
+    await clickTab(win, 0);
+    await showing(win, 'page', 3);
+    const at = await js(win, `Math.round(document.getElementById('hitpanel').getBoundingClientRect().width)`);
+    await sleep(600);
+    s = await sides(win);
+    check('going back, the first tab has its own again: pages and Links, no Document info', s.rail === 'tabpages' && s.links && !s.doc, JSON.stringify(s));
+    check('and Links was already open when the page showed, not sliding in', at >= 290, String(at));
+
+    await clickTab(win, 1);
+    await showing(win, 'page 1 of 1', 1);
+    await sleep(600);
+    s = await sides(win);
+    check('the second tab has its own too: the outline and Document info', s.rail === 'taboutline' && s.doc && !s.links, JSON.stringify(s));
+    await shot(win, 'workspace-tabs-panels.png');
+    await toggle(win, 'docbtn');
+    await toggle(win, 'pagesbtn');
+    await clickTab(win, 0);
+    await showing(win, 'page', 3);
+    await sleep(600);
+    await toggle(win, 'linksbtn');
+    await toggle(win, 'pagesbtn');
+    s = await sides(win);
+    check('with the panels put away in both tabs, nothing is left open', !s.rail && !s.links && !s.doc, JSON.stringify(s));
+
     console.log('tabs: the keyboard');
     await js(win, `document.querySelector('#tabs .tab.on').focus()`);
     await press(win, 'Right');
@@ -3050,7 +3098,7 @@ app.whenReady().then(async () => {
     const mouse = (win, type, x, y) => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1, modifiers: type === 'mouseUp' ? [] : ['leftButtonDown'] });
     const tap = async (win, x, y) => { mouse(win, 'mouseMove', x, y); mouse(win, 'mouseDown', x, y); mouse(win, 'mouseUp', x, y); await sleep(500); };
     const savedState = (win) => js(win, `({ save: !document.getElementById('savebtn').hidden, drawn: !!document.querySelector('.page[data-loaded="true"] canvas') })`);
-    const sheet = (win) => js(win, `(() => { const s = document.querySelector('.sigsheet'); if (!s) return null; const r = s.getBoundingClientRect(); const w = document.querySelector('.well').getBoundingClientRect(); const e = document.querySelector('.sigempty'); return { open: s.classList.contains('open'), inert: s.inert, gap: Math.round(w.right - r.right), width: Math.round(r.width), inWell: s.parentElement.classList.contains('well'), empty: e.hidden ? '' : e.textContent, rows: [...s.querySelectorAll('.sigrow')].map((row) => ({ id: row.dataset.id, name: row.querySelector('.signame').value, badge: !!row.querySelector('.sigbadge'), armed: row.classList.contains('armed'), star: row.querySelector('.sigstar').getAttribute('aria-pressed') })) }; })()`);
+    const sheet = (win) => js(win, `(() => { const s = document.getElementById('sigpanel'); const r = s.getBoundingClientRect(); const w = document.querySelector('.well').getBoundingClientRect(); const e = document.querySelector('.sigempty'); const says = document.getElementById('sigsays'); return { open: s.classList.contains('open'), beside: Math.round(r.left - w.right), width: Math.round(r.width), says: says.hidden ? '' : says.textContent, empty: e.hidden ? '' : e.textContent, rows: [...s.querySelectorAll('.sigrow')].map((row) => ({ id: row.dataset.id, name: row.querySelector('.signame').value, badge: !!row.querySelector('.sigbadge'), armed: row.classList.contains('armed'), star: row.querySelector('.sigstar').getAttribute('aria-pressed') })) }; })()`);
     const part = (win, row, name) => js(win, `document.querySelectorAll('.sigrow')[${row}].querySelector('[data-part="${name}"]').click()`);
     const centre = (win, row, name) => js(win, `(() => { const r = document.querySelectorAll('.sigrow')[${row}].querySelector('[data-part="${name}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     const rows = async (win, count) => { await until(`${count} signatures`, async () => (await sheet(win)).rows.length === count); return sheet(win); };
@@ -3084,7 +3132,7 @@ app.whenReady().then(async () => {
       await sleep(700);
       let now = await bar(win);
       let panel = await sheet(win);
-      check(`${theme}: S turns Sign on and the Signatures panel slides in from the right over the document, empty, with the bar only saying what to do`, now.tool === 'sign' && now.text === 'Add a signatureSignaturesCancel' && now.panel === 'true' && panel.open && !panel.inert && panel.inWell && panel.gap >= 8 && panel.gap <= 12 && panel.width <= 320 && panel.rows.length === 0 && panel.empty === 'No signatures yet. The first one you add becomes your default.', JSON.stringify([now, panel]));
+      check(`${theme}: S turns Sign on and the Signatures panel slides in on the right beside the document, empty, with the bar only saying what to do`, now.tool === 'sign' && now.text === 'Add a signatureSignaturesCancel' && now.panel === 'true' && panel.open && panel.beside >= 0 && panel.beside <= 12 && panel.width >= 300 && panel.width <= 320 && panel.rows.length === 0 && panel.empty === 'No signatures yet. The first one you add becomes your default.', JSON.stringify([now, panel]));
       await shot(win, `workspace-sign-panel-empty-${theme}.png`);
       const emptyInk = await inkContrast(win, '.sigempty');
       check(`${theme}: the empty panel's text reads against it (${emptyInk.ratio.toFixed(1)}:1)`, emptyInk.ratio >= 4.5, emptyInk.ratio.toFixed(2));
@@ -3108,17 +3156,19 @@ app.whenReady().then(async () => {
       await cardButton(win, 'Use');
       panel = await rows(win, 1);
       now = await bar(win);
-      check(`${theme}: the first signature added is named after its text, is the default, and is ready to place`, panel.rows[0].name === 'Ada Lovelace' && panel.rows[0].badge && panel.rows[0].armed && panel.rows[0].star === 'true' && keptState(store).default === panel.rows[0].id && now.text === 'Click the page to place itSignaturesCancel', JSON.stringify([panel, now]));
+      check(`${theme}: the first signature added is called Signature 1, is the default, and is ready to place`, panel.rows[0].name === 'Signature 1' && panel.rows[0].badge && panel.rows[0].armed && panel.rows[0].star === 'true' && keptState(store).default === panel.rows[0].id && now.text === 'Click the page to place itSignaturesCancel', JSON.stringify([panel, now]));
       check(`${theme}: it is kept on this PC as a picture with its text and handwriting`, kept(store).length === 1 && /^iVBORw0KGgo/.test(kept(store)[0].png) && kept(store)[0].text === 'Ada Lovelace' && kept(store)[0].kind === 'type', JSON.stringify(kept(store).map((k) => [k.kind, k.text, k.face])));
       await shot(win, `workspace-sign-chosen-${theme}.png`);
 
       const page = await pageBox(win);
       await tap(win, page.x + page.width / 2, page.y + page.height * 0.4);
       await until('the picture', async () => !!(await stampBox(win)));
+      await sleep(600);
       const placed = await stampBox(win);
       const scale = page.width / 595;
-      check(`${theme}: a click places it centred there, 180 points wide, selected, with Select on`, placed && Math.abs(placed.width / scale - 180) < 3 && Math.abs(placed.x + placed.width / 2 - (page.x + page.width / 2)) < 3 && placed.selected && (await bar(win)).tool === 'select', JSON.stringify([placed, page]));
-      check(`${theme}: placing it puts the panel away`, !(await sheet(win)).open && (await sheet(win)).inert);
+      const settled = await pageBox(win);
+      check(`${theme}: a click places it centred there, 180 points wide, selected, with Select on`, placed && Math.abs(placed.width / scale - 180) < 3 && Math.abs(placed.x + placed.width / 2 - (settled.x + settled.width / 2)) < 3 && placed.selected && (await bar(win)).tool === 'select', JSON.stringify([placed, page, settled]));
+      check(`${theme}: placing it puts the panel away`, !(await sheet(win)).open && (await js(win, `document.getElementById('siginner').hidden`)));
       check(`${theme}: the document shows a change to save`, (await savedState(win)).save);
       const noAlt = await js(win, `getComputedStyle(document.querySelector('.stampEditor .editToolbar .altText')).display`);
       check(`${theme}: the picture's toolbar has no Alt text button`, noAlt === 'none', noAlt);
@@ -3153,7 +3203,8 @@ app.whenReady().then(async () => {
       panel = await sheet(win);
       check(`${theme}: the next time Sign is on, the panel lists it and the default is ready to place`, panel.open && panel.rows.length === 1 && panel.rows[0].armed && now.text === 'Click the page to place itSignaturesCancel', JSON.stringify([panel, now]));
       await shot(win, `workspace-sign-kept-${theme}.png`);
-      await tap(win, page.x + page.width / 2, page.y + page.height * 0.7);
+      const again = await pageBox(win);
+      await tap(win, again.x + again.width / 2, again.y + again.height * 0.7);
       await until('the picture', async () => (await stampCount(win)) === 2);
       check(`${theme}: and it places in one click`, (await savedState(win)).save && (await stampBox(win)).selected);
       await press(win, 'z', ['control']);
@@ -3165,9 +3216,9 @@ app.whenReady().then(async () => {
       await add(win, 'Grace Hopper', 2);
       panel = await add(win, 'Alan Turing', 3);
       const first = ids(store)[0];
-      check(`${theme}: more can be added: they follow in order, the first stays the default, and the one just added is ready to place`, names(panel) === 'Ada Lovelace|Grace Hopper|Alan Turing' && panel.rows.map((r) => r.badge).join() === 'true,false,false' && panel.rows.map((r) => r.armed).join() === 'false,false,true' && keptState(store).default === first, JSON.stringify([panel, keptState(store).default]));
+      check(`${theme}: more can be added: they follow in order, the first stays the default, and the one just added is ready to place`, names(panel) === 'Signature 1|Signature 2|Signature 3' && panel.rows.map((r) => r.badge).join() === 'true,false,false' && panel.rows.map((r) => r.armed).join() === 'false,false,true' && keptState(store).default === first, JSON.stringify([panel, keptState(store).default]));
       const badge = await js(win, `(() => { const b = document.querySelector('.sigbadge'); const s = getComputedStyle(b); const lum = (c) => c.match(/[0-9.]+/g).slice(0, 3).map(Number).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, n) => a + v * [0.2126, 0.7152, 0.0722][n], 0); const [x, y] = [lum(s.color), lum(s.backgroundColor)]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); })()`);
-      const ink = { name: await inkContrast(win, '.sigrow:nth-child(2) .signame'), title: await inkContrast(win, '.sigsheet h3'), starOn: await inkContrast(win, '.sigrow:nth-child(1) .sigstar'), starOff: await inkContrast(win, '.sigrow:nth-child(2) .sigstar'), trash: await inkContrast(win, '.sigrow:nth-child(2) .sigdelete') };
+      const ink = { name: await inkContrast(win, '.sigrow:nth-child(2) .signame'), title: await inkContrast(win, '#sigpanel h3'), starOn: await inkContrast(win, '.sigrow:nth-child(1) .sigstar'), starOff: await inkContrast(win, '.sigrow:nth-child(2) .sigstar'), trash: await inkContrast(win, '.sigrow:nth-child(2) .sigdelete') };
       check(`${theme}: names, the title and the Default badge read (${ink.name.ratio.toFixed(1)}, ${ink.title.ratio.toFixed(1)}, ${badge.toFixed(1)}:1) and the buttons show against the row (${ink.starOn.ratio.toFixed(1)}, ${ink.starOff.ratio.toFixed(1)}, ${ink.trash.ratio.toFixed(1)}:1)`, ink.name.ratio >= 4.5 && ink.title.ratio >= 4.5 && badge >= 4.5 && Math.min(ink.starOn.ratio, ink.starOff.ratio, ink.trash.ratio) >= 3, JSON.stringify(Object.fromEntries(Object.entries(ink).map(([k, v]) => [k, v.ratio]))));
       const over = await centre(win, 0, 'tile');
       win.webContents.sendInputEvent({ type: 'mouseMove', x: Math.round(over.x), y: Math.round(over.y) });
@@ -3179,9 +3230,31 @@ app.whenReady().then(async () => {
       await js(win, `(() => { const f = document.querySelectorAll('.signame')[1]; f.focus(); f.value = '  Contracts '; f.dispatchEvent(new Event('change')); })()`);
       await until('the new name', async () => kept(store)[1].name === 'Contracts');
       panel = await sheet(win);
-      check(`${theme}: a signature can be named, and the name is kept without its spaces`, names(panel) === 'Ada Lovelace|Contracts|Alan Turing' && kept(store)[1].name === 'Contracts' && kept(store).length === 3, JSON.stringify([names(panel), kept(store).map((s) => s.name)]));
+      check(`${theme}: a signature can be renamed, and the name is kept without its spaces`, names(panel) === 'Signature 1|Contracts|Signature 3' && kept(store)[1].name === 'Contracts' && kept(store).length === 3, JSON.stringify([names(panel), kept(store).map((s) => s.name)]));
       await js(win, `(() => { const f = document.querySelectorAll('.signame')[1]; f.focus(); f.value = '   '; f.dispatchEvent(new Event('change')); })()`);
-      check(`${theme}: a name cannot be emptied`, (await js(win, `document.querySelectorAll('.signame')[1].value`)) === 'Contracts' && kept(store)[1].name === 'Contracts');
+      const rename = (row, text) => js(win, `(() => { const f = document.querySelectorAll('.signame')[${row}]; f.focus(); f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input')); f.dispatchEvent(new Event('change')); })()`);
+      const field = (row) => js(win, `(() => { const f = document.querySelectorAll('.signame')[${row}]; return { value: f.value, invalid: f.getAttribute('aria-invalid') }; })()`);
+      await rename(1, '   ');
+      await until('the sentence', async () => (await sheet(win)).says !== '');
+      panel = await sheet(win);
+      let shown = await field(1);
+      check(`${theme}: a name cannot be emptied: the old one comes back with a sentence that says why`, shown.value === 'Contracts' && shown.invalid === 'true' && panel.says === 'Give the signature a name' && kept(store)[1].name === 'Contracts', JSON.stringify([shown, panel.says]));
+      await rename(2, 'CONTRACTS');
+      await until('the duplicate sentence', async () => (await sheet(win)).says.startsWith('Another'));
+      panel = await sheet(win);
+      shown = await field(2);
+      check(`${theme}: a name another signature has is refused whatever its case, and nothing is written`, panel.says === 'Another signature is already called "CONTRACTS"' && shown.value === 'Signature 3' && shown.invalid === 'true' && kept(store)[2].name === 'Signature 3' && names(panel) === 'Signature 1|Contracts|Signature 3', JSON.stringify([panel.says, shown, kept(store).map((s) => s.name)]));
+      await rename(2, 'x'.repeat(41));
+      await sleep(300);
+      check(`${theme}: a name that is too long cannot be typed`, (await field(2)).value.length <= 40 && kept(store)[2].name === 'Signature 3');
+      const says = await inkContrast(win, '#sigsays');
+      await shot(win, `workspace-sign-name-error-${theme}.png`);
+      check(`${theme}: the sentence reads against its box (${says.ratio.toFixed(1)}:1)`, says.ratio >= 4.5, says.ratio.toFixed(2));
+      await rename(1, 'contracts');
+      await until('the own name taken in another case', async () => kept(store)[1].name === 'contracts');
+      check(`${theme}: its own name in another case is allowed, and the sentence goes`, (await sheet(win)).says === '' && (await field(1)).invalid === null, JSON.stringify(await sheet(win)));
+      await rename(1, 'Contracts');
+      await until('the name back', async () => kept(store)[1].name === 'Contracts');
 
       await part(win, 1, 'star');
       await until('the new default', async () => keptState(store).default === ids(store)[1]);
@@ -3205,7 +3278,7 @@ app.whenReady().then(async () => {
       const keyed = await js(win, `({ id: document.activeElement.closest('.sigrow')?.dataset.id, part: document.activeElement.dataset.part })`);
       check(`${theme}: Down on a grip moves its signature one place on, and the focus stays on it`, ids(store).join() === [before[0], before[2], before[1]].join() && keyed.id === before[2] && keyed.part === 'grip', JSON.stringify([ids(store), keyed]));
 
-      const target = (await sheet(win)).rows.findIndex((r) => r.name === 'Alan Turing');
+      const target = (await sheet(win)).rows.findIndex((r) => r.name === 'Signature 3');
       const typed = kept(store)[target];
       await part(win, target, 'edit');
       await until('the card', async () => !!(await asked(win)).title);
@@ -3215,7 +3288,7 @@ app.whenReady().then(async () => {
       await cardButton(win, 'Save');
       await until('the new picture', async () => kept(store)[target]?.png !== typed.png);
       const after = kept(store)[target];
-      check(`${theme}: saving replaces the picture where it stood, with its id, name and place unchanged`, after.id === typed.id && after.name === 'Alan Turing' && after.text === 'A. Turing' && ids(store).join() === [before[0], before[2], before[1]].join() && keptState(store).default === before[1], JSON.stringify([after.id, after.name, after.text, ids(store)]));
+      check(`${theme}: saving replaces the picture where it stood, with its id, name and place unchanged`, after.id === typed.id && after.name === 'Signature 3' && after.text === 'A. Turing' && ids(store).join() === [before[0], before[2], before[1]].join() && keptState(store).default === before[1], JSON.stringify([after.id, after.name, after.text, ids(store)]));
 
       await part(win, 2, 'delete');
       await rows(win, 2);
@@ -3231,13 +3304,27 @@ app.whenReady().then(async () => {
       panel = await sheet(win);
       check(`${theme}: a signature made without keeping it is placed once and is not listed`, kept(store).length === 2 && panel.rows.length === 2 && panel.rows.every((r) => !r.armed) && (await bar(win)).text === 'Click the page to place itSignaturesCancel', JSON.stringify([panel.rows, await bar(win)]));
 
-      await js(win, `document.querySelector('.sigsheet .sidehead .sm').click()`);
+      await js(win, `document.getElementById('sigclose').click()`);
       await sleep(600);
       now = await bar(win);
       check(`${theme}: Close puts the panel away and leaves Sign on`, !(await sheet(win)).open && now.tool === 'sign' && now.panel === 'false', JSON.stringify([await sheet(win), now]));
       await barButton(win, 'Signatures');
       await sleep(600);
       check(`${theme}: the Signatures button in the bar brings it back`, (await sheet(win)).open && (await bar(win)).panel === 'true');
+      await js(win, `document.getElementById('docbtn').click()`);
+      await sleep(600);
+      const others = () => js(win, `({ doc: document.getElementById('docpanel').classList.contains('open'), links: document.getElementById('hitpanel').classList.contains('open') })`);
+      check(`${theme}: opening Document info puts the Signatures panel away, and Sign stays on`, !(await sheet(win)).open && (await others()).doc && (await bar(win)).tool === 'sign');
+      await barButton(win, 'Signatures');
+      await sleep(600);
+      check(`${theme}: and Signatures puts Document info away: only one panel on the right at a time`, (await sheet(win)).open && !(await others()).doc);
+      await js(win, `document.getElementById('linksbtn').click()`);
+      await sleep(600);
+      check(`${theme}: Links does the same`, !(await sheet(win)).open && (await others()).links);
+      await js(win, `document.getElementById('linksbtn').click()`);
+      await sleep(600);
+      await barButton(win, 'Signatures');
+      await sleep(600);
       await press(win, 'Escape');
       await sleep(600);
       check(`${theme}: Esc puts Sign down and the panel with it`, (await bar(win)).tool === null && !(await sheet(win)).open);

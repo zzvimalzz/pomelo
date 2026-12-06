@@ -346,7 +346,18 @@
     else redraw();
   }
 
-  const change = (call) => call.then(adopt).catch(() => window.workspaceApi.signatures().then(adopt, () => {}));
+  // Takes what the main process answers: the new state of the kept signatures, or { error } with the sentence that says why not.
+  // Resolves that sentence, or '' when it was done.
+  async function change(call) {
+    const result = await call.catch(() => ({ error: 'The signatures could not be saved' }));
+    if (result?.error) {
+      window.workspaceSignatures.say(result.error);
+      return result.error;
+    }
+    window.workspaceSignatures.say('');
+    await adopt(result);
+    return '';
+  }
 
   async function add() {
     const answer = await ask(null);
@@ -358,7 +369,7 @@
       redraw();
       return;
     }
-    await change(window.workspaceApi.saveSignature({ png, ...kind }));
+    if (await change(window.workspaceApi.saveSignature({ png, ...kind }))) return;
     const kept = library.signatures.at(-1);
     if (kept?.png === png) await arm(kept);
   }
@@ -367,7 +378,7 @@
     const answer = await ask(kept);
     if (!answer) return;
     const { made, ...kind } = answer;
-    await change(window.workspaceApi.saveSignature({ id: kept.id, name: kept.name, png: await base64(made.blob), ...kind }));
+    if (await change(window.workspaceApi.saveSignature({ id: kept.id, name: kept.name, png: await base64(made.blob), ...kind }))) return;
     if (armed?.id === kept.id) await arm(record(kept.id));
   }
 
@@ -377,10 +388,7 @@
     return b;
   };
 
-  function panel(open) {
-    window.workspaceSignatures.show(open);
-    hooks.redraw();
-  }
+  const panel = (open) => window.workspaceSignatures.show(open);
 
   function bar() {
     const hint = armed ? 'Click the page to place it' : library.signatures.length ? 'Choose a signature' : 'Add a signature';
@@ -423,7 +431,10 @@
 
   window.workspaceSignature = {
     bar, place, encode, enter, leave, panel, add, edit, thumbnail,
-    bind: (given) => { hooks = given; },
+    bind: (given) => {
+      hooks = given;
+      window.workspaceSignatures.onchange(() => hooks.redraw());
+    },
     library: () => library,
     armedId: () => armed?.id ?? null,
     use: (kept) => arm(kept),

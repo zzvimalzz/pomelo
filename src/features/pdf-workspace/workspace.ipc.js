@@ -14,11 +14,13 @@ const { ipcMain } = require('electron');
 // file another name. showInFolder(token): show it in Explorer. engine(): is the PDF engine installed. installEngine(key): install the PDF engine ('pdf') or
 // LibreOffice ('soffice') and resolve { ok, message }.
 // signatures(): the signatures kept, as { signatures: [{ id, name, png, kind, text, face }], default }. saveSignature(record): keep one, or replace the one with that
-// id. forgetSignature(id), orderSignatures(ids), defaultSignature(id): let one go, put them in another order, make one the default. Each answers the new state.
+// id. forgetSignature(id), orderSignatures(ids), defaultSignature(id): let one go, put them in another order, make one the default. Each answers the new state, or { error } with the sentence when it is refused.
 // setUnsaved(on): the page holds changes that are not a revision yet (marks and field values), so closing the window must ask first. closeWindow(): close the window now that the page has dealt with unsaved changes. setDock(side): keep the dock's place. setView(patch): keep the valid fields of the view (view.js). checkLink(url): the address a link may open, or null. openLink(url): open it. copyLink(url): put
 // it on the clipboard. copyLinks(urls): put the ones that may be opened on it, one to a line, and answer how many. isWorkspace(sender): is this the workspace window's page.
 function registerWorkspaceIpc({ documents, state, closeDocument, openDropped, putRevision, apply, properties, chooseSources, dropSources, unlockSource, extract, split, splitPlan, details, rename, showInFolder, engine, installEngine, undo, redo, save, saveAs, convertTargets, convert, reload, closeWindow, setUnsaved, setFocus, setDock, setView, signatures, saveSignature, forgetSignature, orderSignatures, defaultSignature, checkLink, openLink, copyLink, copyLinks, isWorkspace }) {
   const guard = (e) => { if (!isWorkspace(e.sender)) throw new Error('not the workspace window'); };
+  // The store refuses with a sentence a person can read, which the page shows as it is.
+  const sentence = (run) => { try { return run(); } catch (e) { return { error: e.message }; } };
   ipcMain.handle('pdfws:state', (e) => { guard(e); return state(); });
   ipcMain.handle('pdfws:read', (e, token, begin, end) => { guard(e); return documents.read(token, begin, end); });
   ipcMain.handle('pdfws:unlock', (e, token, password) => { guard(e); documents.unlock(token, password); });
@@ -51,10 +53,10 @@ function registerWorkspaceIpc({ documents, state, closeDocument, openDropped, pu
   ipcMain.handle('pdfws:view', (e, patch) => { guard(e); setView(patch); });
   ipcMain.handle('pdfws:focus', (e, on) => { guard(e); setFocus(on === true); });
   ipcMain.handle('pdfws:signatures', (e) => { guard(e); return signatures(); });
-  ipcMain.handle('pdfws:save-signature', (e, record) => { guard(e); return saveSignature(record); });
-  ipcMain.handle('pdfws:forget-signature', (e, id) => { guard(e); return forgetSignature(id); });
-  ipcMain.handle('pdfws:order-signatures', (e, ids) => { guard(e); return orderSignatures(ids); });
-  ipcMain.handle('pdfws:default-signature', (e, id) => { guard(e); return defaultSignature(id); });
+  ipcMain.handle('pdfws:save-signature', (e, record) => { guard(e); return sentence(() => saveSignature(record)); });
+  ipcMain.handle('pdfws:forget-signature', (e, id) => { guard(e); return sentence(() => forgetSignature(id)); });
+  ipcMain.handle('pdfws:order-signatures', (e, ids) => { guard(e); return sentence(() => orderSignatures(ids)); });
+  ipcMain.handle('pdfws:default-signature', (e, id) => { guard(e); return sentence(() => defaultSignature(id)); });
   ipcMain.handle('pdfws:check-link', (e, url) => { guard(e); return checkLink(url); });
   ipcMain.handle('pdfws:open-link', (e, url) => { guard(e); openLink(url); });
   ipcMain.handle('pdfws:copy-link', (e, url) => { guard(e); copyLink(url); });
