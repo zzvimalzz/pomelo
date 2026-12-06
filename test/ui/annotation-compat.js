@@ -27,7 +27,7 @@ const notices = [];
 const handle = ipcMain.handle.bind(ipcMain);
 const calls = [];
 ipcMain.handle = (channel, fn) => handle(channel, (event, ...args) => { calls.push(channel); return fn(event, ...args); });
-const CHANNELS = ['pdfws:state', 'pdfws:read', 'pdfws:unlock', 'pdfws:close', 'pdfws:drop', 'pdfws:focus', 'pdfws:dock', 'pdfws:view', 'pdfws:check-link', 'pdfws:open-link', 'pdfws:copy-link', 'pdfws:copy-links', 'pdfws:put-revision', 'pdfws:apply', 'pdfws:undo', 'pdfws:redo', 'pdfws:save', 'pdfws:save-as', 'pdfws:choose-sources', 'pdfws:drop-sources', 'pdfws:unlock-source', 'pdfws:extract', 'pdfws:split-plan', 'pdfws:split', 'pdfws:reload', 'pdfws:close-window', 'pdfws:properties', 'pdfws:details', 'pdfws:rename', 'pdfws:show', 'pdfws:engine', 'pdfws:install-engine', 'pdfws:convert-targets', 'pdfws:convert', 'pdfws:signatures', 'pdfws:save-signature', 'pdfws:forget-signature'];
+const CHANNELS = ['pdfws:state', 'pdfws:read', 'pdfws:unlock', 'pdfws:close', 'pdfws:drop', 'pdfws:focus', 'pdfws:dock', 'pdfws:view', 'pdfws:check-link', 'pdfws:open-link', 'pdfws:copy-link', 'pdfws:copy-links', 'pdfws:put-revision', 'pdfws:apply', 'pdfws:undo', 'pdfws:redo', 'pdfws:save', 'pdfws:save-as', 'pdfws:choose-sources', 'pdfws:drop-sources', 'pdfws:unlock-source', 'pdfws:extract', 'pdfws:split-plan', 'pdfws:split', 'pdfws:reload', 'pdfws:close-window', 'pdfws:properties', 'pdfws:details', 'pdfws:rename', 'pdfws:show', 'pdfws:engine', 'pdfws:install-engine', 'pdfws:convert-targets', 'pdfws:convert', 'pdfws:signatures', 'pdfws:save-signature', 'pdfws:forget-signature', 'pdfws:order-signatures', 'pdfws:default-signature', 'pdfws:unsaved'];
 const js = (win, code) => win.webContents.executeJavaScript(code);
 const until = async (what, fn, ms = 20000) => {
   for (let waited = 0; waited < ms; waited += 100) { if (await fn()) return true; await sleep(100); }
@@ -809,15 +809,14 @@ print(json.dumps({"count": len(found), "rect": [r.x0, r.y0, r.x1, r.y1], "first"
 const run = (code, ...args) => childProcess.execFileSync(python, ['-W', 'ignore', '-c', code, ...args], { encoding: 'utf8', windowsHide: true, timeout: 60000 }).trim();
 
 async function signing() {
-  fs.writeFileSync(path.join(root, 'signatures.json'), JSON.stringify({ signatures: [{ id: '0123456789abcdef', png: run(SIGNATURE) }] }));
+  fs.writeFileSync(path.join(root, 'signatures.json'), JSON.stringify({ signatures: [{ id: '0123456789abcdef', name: 'Ink', png: run(SIGNATURE) }], default: '0123456789abcdef' }));
   const cases = { upright: {}, 'turned 90': { turn: 90 }, 'turned 180': { turn: 180 }, 'turned 270': { turn: 270 }, 'a crop box inside the media box': { crop: [40, 50, 500, 700] } };
   for (const [name, options] of Object.entries(cases)) {
     console.log(`signing: ${name}`);
     const file = await makeDoc(`Sign-${name.replace(/\W+/g, '-')}.pdf`, options);
     const win = await open(fresh(true), file);
     await tool(win, 'Sign');
-    await until('the kept signature', () => js(win, `!!document.querySelector('.optbar .sigpick')`));
-    await js(win, `document.querySelector('.optbar .sigpick').click()`);
+    await until('the default signature ready', () => js(win, `document.querySelector('.optbar .hint')?.textContent === 'Click the page to place it'`));
     await sleep(400);
     const [px, py, pw, ph] = (await where(win)).page;
     await click(win, px + pw / 2, py + ph / 2);

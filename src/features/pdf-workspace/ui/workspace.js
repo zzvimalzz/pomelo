@@ -26,10 +26,13 @@
   const find = (token) => tabs.find((t) => t.doc.token === token);
   const changed = (tab) => !!tab && (tab.doc.dirty || window.workspaceAnnotate.pending(tab));
 
+  let told = false;
   function drawTabs() {
     line.hidden = tabs.length > 1;
     tabStrip.render(tabs.map((t) => ({ ...t.doc, dirty: changed(t) })), active?.doc.token);
     dot.hidden = saveButton.hidden = !changed(active);
+    const unsaved = tabs.some(changed);
+    if (unsaved !== told) window.workspaceApi.setUnsaved((told = unsaved));
     window.workspaceAnnotate.sync();
     drawNotes();
   }

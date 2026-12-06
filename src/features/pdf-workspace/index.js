@@ -39,13 +39,14 @@ const REASONS = {
 // when a file of it can be made into a PDF now, 'soffice' once LibreOffice is installed, or null. pdfSourceExts(): the extensions asPdf
 // takes. makePdf(file, folder, signal): make a PDF of it in that folder and resolve [its path]. targetsFor(file): the formats the wheel offers
 // for a file, as [{ id, label, sub }]. explainNoTargets(files): the notice for a file with none. convert(file, to): start converting it, as a drop
-// on the wheel does. signaturesFile: the file in the user-data folder where signatures kept for next time are stored. solid: draw an opaque window; by default only before Windows 11.
+// on the wheel does. signaturesFile: the file in the user-data folder where the signatures a person keeps are stored. solid: draw an opaque window; by default only before Windows 11.
 function createWorkspace({ asset, getSettings, setSettings, notify, log, openExternal, copyText, uniquePath, runPdfTool, showInFolder, hasPdfEngine, installEngine, probeLocked, checkPassword, asPdf, pdfSourceExts, makePdf, targetsFor, explainNoTargets, convert, signaturesFile, solid = Number(os.release().split('.')[2]) < WINDOWS_11 }) {
   const documents = createDocuments({ runPdfTool, checkPassword, makePdf, log });
   const signatures = createSignatures(signaturesFile);
   let win = null;
   let queue = Promise.resolve();
   let leaving = false;
+  let unsaved = false;
 
   const setView = (patch) => setSettings({ pdfView: { ...getSettings().pdfView, ...patch } });
   const dock = () => { const side = getSettings().pdfView?.dock; return DOCKS.includes(side) ? side : 'bottom'; };
@@ -93,11 +94,11 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
       });
       // The page asks about each document with changes before it lets the window go.
       win.on('close', (e) => {
-        if (leaving || !documents.list().some((d) => d.dirty)) return;
+        if (leaving || !(unsaved || documents.list().some((d) => d.dirty))) return;
         e.preventDefault();
         win.webContents.send('pdfws:closing');
       });
-      win.on('closed', () => { win = null; leaving = false; documents.closeAll(); });
+      win.on('closed', () => { win = null; leaving = false; unsaved = false; documents.closeAll(); });
     }
   }
 
@@ -289,12 +290,15 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     convert: convertDocument,
     reload: (token) => revised(documents.reload(token), true),
     closeWindow: () => { leaving = true; win?.close(); },
+    setUnsaved: (on) => { unsaved = on === true; },
     setFocus: (on) => win?.setFullScreen(on),
     setDock: (side) => { if (DOCKS.includes(side)) setView({ dock: side }); },
     setView: rememberView,
-    signatures: signatures.list,
-    saveSignature: signatures.add,
+    signatures: signatures.state,
+    saveSignature: signatures.save,
     forgetSignature: signatures.remove,
+    orderSignatures: signatures.order,
+    defaultSignature: signatures.makeDefault,
     checkLink: linkTarget,
     openLink,
     copyLink,

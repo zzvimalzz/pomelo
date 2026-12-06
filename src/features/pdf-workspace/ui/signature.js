@@ -14,7 +14,11 @@
   const PAD = { width: 760, height: 300 };
   const PAPER = { white: 240, grey: 150 };
   const TABS = [['type', 'Type'], ['draw', 'Draw'], ['picture', 'Picture']];
-  let saved = [];
+  const MAX_KEPT = 10;
+  let library = { signatures: [], default: null };
+  let armed = null;
+  let on = false;
+  let hooks = { redraw() {}, cancel() {} };
 
   async function base64(blob) {
     const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -101,7 +105,18 @@
     ctx.lineWidth = 6;
     ctx.lineCap = ctx.lineJoin = 'round';
     ctx.strokeStyle = ctx.fillStyle = INK;
-    const pad = { canvas, empty: true, clear() { ctx.clearRect(0, 0, canvas.width, canvas.height); pad.empty = true; changed(); } };
+    const pad = {
+      canvas,
+      empty: true,
+      clear() { ctx.clearRect(0, 0, canvas.width, canvas.height); pad.empty = true; changed(); },
+      fill(image) {
+        const k = Math.min(canvas.width / image.width, canvas.height / image.height) * 0.9;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(image, (canvas.width - image.width * k) / 2, (canvas.height - image.height * k) / 2, image.width * k, image.height * k);
+        pad.empty = false;
+        changed();
+      },
+    };
     let last = null;
     const at = (e) => {
       const r = canvas.getBoundingClientRect();
@@ -130,12 +145,20 @@
     return pad;
   }
 
-  function ask() {
+  async function fromPng(png) {
+    const bitmap = await createImageBitmap(blobOf(png));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return canvas;
+  }
+
+  function ask(editing) {
     const { box, close } = window.pomeloCard.frame(document.querySelector('.well'));
     box.classList.add('sigcard');
     const badge = el('i', 'badge');
     badge.innerHTML = icon('sign');
-    const title = el('h3', '', 'New signature');
+    const title = el('h3', '', editing ? 'Edit signature' : 'New signature');
     title.id = 'dialog-title';
     const head = el('div', 'uhead');
     head.append(badge, title);
@@ -230,16 +253,19 @@
 
     const keep = el('input');
     keep.type = 'checkbox';
-    keep.checked = true;
+    keep.checked = library.signatures.length < MAX_KEPT;
+    keep.disabled = !keep.checked;
     const keepLabel = el('label', 'sigkeep');
     keepLabel.append(keep, 'Keep on this PC for next time');
+    if (keep.disabled) keepLabel.title = 'Ten signatures are kept. Delete one to keep another.';
+    keepLabel.hidden = !!editing;
     const cancel = el('button', 'btn', 'Cancel');
-    const use = el('button', 'btn primary', 'Use');
+    const use = el('button', 'btn primary', editing ? 'Save' : 'Use');
     const row = el('div', 'row');
     row.append(cancel, use);
     box.append(head, tabs, ...Object.values(panes), keepLabel, row);
 
-    let tab = 'type';
+    let tab = editing ? editing.kind ?? 'draw' : 'type';
     const source = () => ({ type: () => name.value.trim() && typed(name.value.trim(), face), draw: () => !pad.empty && pad.canvas, picture: () => picture }[tab]() || null);
     const ready = () => { use.disabled = !source(); };
     const show = (id) => {
@@ -250,8 +276,18 @@
     };
     for (const b of buttons) b.onclick = () => { show(b.dataset.tab); (tab === 'type' ? name : b).focus(); };
     name.oninput = () => { showFace(); ready(); };
+    if (editing?.kind === 'type') {
+      name.value = editing.text ?? '';
+      if (FACES.includes(editing.face)) face = editing.face;
+    }
     showFace();
-    show('type');
+    show(tab);
+    if (editing && tab !== 'type') {
+      fromPng(editing.png).then((image) => {
+        if (tab === 'draw') pad.fill(image);
+        else { picture = image; preview.width = image.width; preview.height = image.height; preview.getContext('2d').drawImage(image, 0, 0); preview.hidden = false; zone.hidden = true; ready(); }
+      });
+    }
 
     return new Promise((resolve) => {
       const done = (answer) => {
@@ -263,15 +299,15 @@
       use.onclick = async () => {
         const made = await finish(source());
         if (!made) return;
-        if (keep.checked) saved = await window.workspaceApi.saveSignature(await base64(made.blob)).catch(() => saved);
-        done(made);
+        const typedName = tab === 'type' ? { text: name.value.trim(), face } : {};
+        done({ made, kind: tab, keep: !!editing || keep.checked, ...typedName });
       };
       box.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') { e.preventDefault(); done(null); }
         else if (e.key === 'Enter' && e.target === name && !use.disabled) { e.preventDefault(); use.click(); }
         else if (e.key === 'Tab') window.pomeloCard.loop(e, [...box.querySelectorAll('button, input:not([type="file"])')].filter((n) => n.offsetParent !== null));
       });
-      name.focus();
+      (tab === 'type' ? name : buttons.find((b) => b.dataset.tab === tab)).focus();
     });
   }
 
@@ -284,56 +320,116 @@
     bitmap.close();
   }
 
-  const button = (name, title, run) => {
-    const b = ui.option(name, title, false, run);
-    b.removeAttribute('aria-pressed');
+  const record = (id) => library.signatures.find((s) => s.id === id);
+
+  async function placeable(png, id) {
+    const bitmap = await createImageBitmap(blobOf(png));
+    const made = { id, blob: blobOf(png), width: bitmap.width / SCALE, height: bitmap.height / SCALE };
+    bitmap.close();
+    return made;
+  }
+
+  const redraw = () => { window.workspaceSignatures.refresh(); hooks.redraw(); };
+
+  async function arm(kept) {
+    const next = await placeable(kept.png, kept.id);
+    if (!on) return;
+    armed = next;
+    redraw();
+  }
+
+  // Takes a new state of the kept signatures. The one waiting to be placed gives way to the default when it has gone.
+  async function adopt(state) {
+    library = state;
+    if (armed?.id && !record(armed.id)) armed = null;
+    if (on && !armed && record(library.default)) await arm(record(library.default));
+    else redraw();
+  }
+
+  const change = (call) => call.then(adopt).catch(() => window.workspaceApi.signatures().then(adopt, () => {}));
+
+  async function add() {
+    const answer = await ask(null);
+    if (!answer) return;
+    const { made, keep, ...kind } = answer;
+    const png = await base64(made.blob);
+    if (!keep) {
+      armed = await placeable(png);
+      redraw();
+      return;
+    }
+    await change(window.workspaceApi.saveSignature({ png, ...kind }));
+    const kept = library.signatures.at(-1);
+    if (kept?.png === png) await arm(kept);
+  }
+
+  async function edit(kept) {
+    const answer = await ask(kept);
+    if (!answer) return;
+    const { made, ...kind } = answer;
+    await change(window.workspaceApi.saveSignature({ id: kept.id, name: kept.name, png: await base64(made.blob), ...kind }));
+    if (armed?.id === kept.id) await arm(record(kept.id));
+  }
+
+  const button = (name, title, pressed, run) => {
+    const b = ui.option(name, title, pressed, run);
+    if (pressed === null) b.removeAttribute('aria-pressed');
     return b;
   };
 
-  function bar({ chosen, pick, cancel, redraw }) {
-    if (chosen) return [el('span', 'hint', 'Click the page to place it'), el('span', 'sep'), button('close', 'Cancel', cancel)];
-    const parts = saved.map(({ id, png }) => {
-      const wrap = el('span', 'sigsaved');
-      const use = el('button', 'sigpick');
-      use.type = 'button';
-      use.title = use.ariaLabel = 'Use this signature';
-      const picture = el('canvas');
-      picture.width = 96;
-      picture.height = 36;
-      thumbnail(picture, png);
-      use.append(picture);
-      use.onclick = async () => {
-        const bitmap = await createImageBitmap(blobOf(png));
-        pick({ blob: blobOf(png), width: bitmap.width / SCALE, height: bitmap.height / SCALE });
-        bitmap.close();
-      };
-      const remove = ui.action('trash', 'Remove this signature', async () => { saved = await window.workspaceApi.forgetSignature(id); redraw(); });
-      wrap.append(use, remove);
-      return wrap;
-    });
-    if (parts.length) parts.push(el('span', 'sep'));
-    parts.push(button('plus', 'New signature', async () => { const made = await ask(); if (made) pick(made); else redraw(); }));
-    return parts;
+  function panel(open) {
+    window.workspaceSignatures.show(open);
+    hooks.redraw();
   }
 
-  function place(viewer, e, signature) {
+  function bar() {
+    const hint = armed ? 'Click the page to place it' : library.signatures.length ? 'Choose a signature' : 'Add a signature';
+    return [
+      el('span', 'hint', hint), el('span', 'sep'),
+      button('sign', 'Signatures', window.workspaceSignatures.isOpen(), () => panel(!window.workspaceSignatures.isOpen())),
+      button('close', 'Cancel', null, hooks.cancel),
+    ];
+  }
+
+  function place(viewer, e) {
     const page = e.target.closest?.('.page');
-    const layer = page && viewer.getPageView(Number(page.dataset.pageNumber) - 1)?.annotationEditorLayer?.annotationEditorLayer;
+    const layer = page && armed && viewer.getPageView(Number(page.dataset.pageNumber) - 1)?.annotationEditorLayer?.annotationEditorLayer;
     if (!layer) return false;
     const at = layer.div.getBoundingClientRect();
     const [across, down] = [e.clientX - at.left, e.clientY - at.top];
     // The editor counts a turned page's offsets from the page's own corner, as pdf.js does for the middle of the page.
     const sideways = viewer.getPageView(Number(page.dataset.pageNumber) - 1).viewport.rotation % 180 !== 0;
-    const editor = layer.createAndAddNewEditor({ offsetX: sideways ? down : across, offsetY: sideways ? across : down }, true, { bitmapFile: new File([signature.blob], 'signature.png', { type: 'image/png' }) });
+    const editor = layer.createAndAddNewEditor({ offsetX: sideways ? down : across, offsetY: sideways ? across : down }, true, { bitmapFile: new File([armed.blob], 'signature.png', { type: 'image/png' }) });
     const [width, height] = editor.pageDimensions;
-    editor.width = signature.width / width;
-    editor.height = signature.height / height;
+    editor.width = armed.width / width;
+    editor.height = armed.height / height;
     layer.setSelected(editor);
     return true;
   }
 
+  async function enter() {
+    on = true;
+    armed = null;
+    window.workspaceSignatures.show(true);
+    library = await window.workspaceApi.signatures().catch(() => library);
+    if (on) await adopt(library);
+  }
+
+  function leave() {
+    on = false;
+    armed = null;
+    window.workspaceSignatures.show(false);
+  }
+
   window.workspaceSignature = {
-    bar, place, encode,
-    load: async () => { saved = await window.workspaceApi.signatures().catch(() => saved); },
+    bar, place, encode, enter, leave, panel, add, edit, thumbnail,
+    bind: (given) => { hooks = given; },
+    library: () => library,
+    armedId: () => armed?.id ?? null,
+    use: (kept) => arm(kept),
+    rename: (kept, name) => change(window.workspaceApi.saveSignature({ ...kept, name })),
+    remove: (kept) => change(window.workspaceApi.forgetSignature(kept.id)),
+    reorder: (ids) => change(window.workspaceApi.orderSignatures(ids)),
+    makeDefault: (kept) => change(window.workspaceApi.defaultSignature(kept.id)),
   };
 })();
