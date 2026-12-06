@@ -188,7 +188,7 @@
   }
 
   function hiddenButton() {
-    const remove = el('button', 'pillbtn', 'Remove…');
+    const remove = el('button', 'pillbtn primary', 'Remove…');
     remove.type = 'button';
     remove.onclick = async () => {
       if (!(await api.engine()) && !(await window.workspaceDialogs.engineCard())) return;
