@@ -21,11 +21,11 @@ A single suite runs on its own too: `node test/unit/jobs/jobs.test.js`, or `npx 
 
 | Tier | Runs in | Needs | Suites |
 |---|---|---|---|
-| `unit` | Node | nothing; the input helper must be built (`npm run build:helper`) | `jobs`, `helper`, `engine-cli`, `installer`, `uninstall`, `autoupdate`, `updater`, `updateinstall`, `postupdate`, `ipc`, `output-dir`, `shell-menu`, `routing`, `kit-and-catalog`, `registry`, `tray`, `drop-flow`, `trigger`, `changelog`, `dev-tools`, `check-public`, `paths`, `fs-process`, `text`, `bounds`, `workspace-documents` |
+| `unit` | Node | nothing; the input helper must be built (`npm run build:helper`) | `jobs`, `helper`, `engine-cli`, `installer`, `uninstall`, `autoupdate`, `updater`, `updateinstall`, `postupdate`, `ipc`, `output-dir`, `shell-menu`, `routing`, `kit-and-catalog`, `registry`, `tray`, `drop-flow`, `trigger`, `changelog`, `dev-tools`, `check-public`, `paths`, `fs-process`, `text`, `bounds`, `workspace-documents`, `workspace-size` |
 | `integration` | Electron | LibreOffice and Pandoc for their pairs (skipped without) | `app-start` (CI only), `matrix`, `edge-cases` |
 | `pdf` | Node | the Python PDF engine, and OCR for the scan check | `pdf-layout`, `pdf-formats`, `render-compare` |
 | `ui` | Electron | the Windows desktop | `pipeline`, `overlay-shot`, `toast-shot`, `settings-shot`, `workspace-shot`, `downloader-shot` (they also save screenshots to `test/shots/`) |
-| `nightly` | Node | network; installs Python packages for real | `real-python` |
+| `nightly` | Node, Electron for `workspace-large` | network for `real-python`, which installs Python packages for real; the PDF engine and 8 GB free in the temp folder for `large` and `workspace-large` | `real-python`, `large`, `workspace-large` |
 
 The files sit in `unit/<feature>/`, `integration/<area>/` and `ui/`, next to the feature they test by name.
 
@@ -57,6 +57,18 @@ LibreOffice lays pages out differently from Word. `node test/fidelity/run.js --w
 ## Rendering compared with PyMuPDF
 
 `npx electron tools/pdf-render-compare.js <folder of PDFs>` opens each file in the real PDF window, then prints per file how long the first page took to appear (window included), how long pages reached by scrolling took to be drawn at 100 % (the first ten that were not drawn already), and, for the first 100 pages, the time pdf.js and PyMuPDF each take to draw a page at 100 dpi and the similarity of the two pictures (1 minus the mean grey difference). It exits 1 when a page is below 0.97 or a file does not open. It needs the PDF engine in `vendor\pyenv` (`npm run setup:pdf`), opens a window while it runs, and times are only fair when no other program is busy and the window is not covered. Draw your own PDFs, or point it at a folder you keep outside the repository; nothing it reads is copied. `render-compare` in the `pdf` tier checks the Python half on a PDF it draws.
+
+## Large PDFs
+
+`large` and `workspace-large` (tier `nightly`, so never part of a default run) make PDFs of about 100 MB, 500 MB and 1 GB in the temp folder with `support/large-pdf.py`, each with big pictures (`-img`) and with many pages (`-txt`), plus a locked and a signed copy of the 500 MB one, and delete them afterwards. The same seed gives the same bytes. Each prints a figure for every step and fails when one is over its budget; the budgets are the tables at the top of each file. Both skip without the PDF engine or without 8 GB free. Name the files to run only some of them:
+
+```bash
+node test/run.js --only=large                                      # the document store and the editing helper, in Node (about 15 min)
+node test/integration/pdf-workspace/large.test.js L100-img L500-img-locked
+npx electron test/ui/workspace-large.js L500-img                   # the window: opens one and leaves the mouse alone
+```
+
+`large` takes the time to mark, turn and delete pages and to save, the peak memory of the helper, the size of the session folder and how much the main process grows. `workspace-large` takes what the page and its renderer cost: the first page, the bytes read, memory, jumping, scrolling, thumbnails, searching and closing the tab. Memory figures are only fair on a PC that is not busy with something else. `python tools/pdf-helper-memory.py <in.pdf> <out.pdf> <ops.json>` runs the helper on a list of changes and prints the most memory it held; `large` uses it, and it works on any file. `workspace-size` (unit tier) fails when the workspace's code and helpers, as the package carries them, come to 1 MB.
 
 ## Things that trip people up
 

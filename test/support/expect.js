@@ -8,4 +8,6 @@ function expect(name, ok, extra = '') {
   console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? '  ' + extra : ''}`);
 }
 
-module.exports = { expect, failed: () => failed };
+const within = (name, value, budget, unit) => expect(`${name}: ${value.toFixed(1)} ${unit}, budget ${budget.toFixed(0)}`, value <= budget);
+
+module.exports = { expect, within, failed: () => failed };
