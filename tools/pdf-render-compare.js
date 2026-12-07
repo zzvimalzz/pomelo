@@ -6,51 +6,22 @@
 const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const { createWorkspace } = require('../src/features/pdf-workspace');
-const { uniquePath, runPdfTool, probeLocked, checkPassword, asPdf, pdfSourceExts, convertFile } = require('../src/features/conversion');
 const { APP_ROOT } = require('../src/shared/node/paths');
-const { withTempDir, sleep } = require('../src/shared/node/fs');
+const { withTempDir } = require('../src/shared/node/fs');
 const { runCapture } = require('../src/shared/node/process');
+const { makeWorkspace, js, firstPage, jump } = require('../test/support/workspace-page');
 
 const MAX_COMPARED = 100;
 const JUMPS = 10;
 const LEAST_SIMILAR = 0.97;
-const FIRST_PAGE_LIMIT_MS = 30000;
 const python = path.join(APP_ROOT, 'vendor', 'pyenv', 'Scripts', 'python.exe');
 
 app.on('window-all-closed', () => {});
 // Without this Chromium stops drawing a window that another program covers, and every time here would be a lie.
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
-const js = (win, code) => win.webContents.executeJavaScript(code);
 const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
 const ms = (n) => `${Math.round(n)} ms`;
-
-// Ends with the state of the window: 'page' once a page is drawn, 'failed' when the failure panel shows, '' after the time limit.
-async function firstPage(win, started) {
-  while (performance.now() - started < FIRST_PAGE_LIMIT_MS) {
-    const state = await js(win, `document.querySelector('.page[data-loaded="true"] canvas') ? 'page' : document.getElementById('failure').hidden ? '' : 'failed'`).catch(() => '');
-    if (state) return state;
-    await sleep(10);
-  }
-  return '';
-}
-
-// How long page n takes from the jump to a finished picture: null when it was drawn already (an earlier jump brought it into the buffer),
-// -1 when it was not drawn in 15 s.
-const jump = (win, n) => js(win, `(async () => {
-  const viewer = window.workspaceViewer.viewer;
-  const view = viewer.getPageView(${n - 1});
-  const started = performance.now();
-  const drawn = view.renderingState === 3 && view.canvas;
-  viewer.currentPageNumber = ${n};
-  if (drawn) return null;
-  while (view.renderingState !== 3 || !view.canvas) {
-    if (performance.now() - started > 15000) return -1;
-    await new Promise((r) => setTimeout(r, 2));
-  }
-  return performance.now() - started;
-})()`);
 
 const draw = (win, n) => js(win, `(async () => {
   const page = await window.workspaceViewer.viewer.pdfDocument.getPage(${n});
@@ -110,16 +81,9 @@ function report(r) {
 async function main(folder) {
   const files = fs.readdirSync(folder).filter((n) => /\.pdf$/i.test(n)).sort().map((n) => path.join(folder, n));
   if (!files.length) throw new Error(`There are no PDF files in ${folder}`);
-  let settings = { pdfView: {} };
   const results = [];
   await withTempDir(async (temp) => {
-    const workspace = createWorkspace({
-      hasPdfEngine: () => true, asset: (n) => path.join(APP_ROOT, 'assets', n), getSettings: () => settings, setSettings: (patch) => { settings = { ...settings, ...patch }; },
-      notify: () => {}, log: () => {}, openExternal: async () => {}, copyText: () => {}, uniquePath, runPdfTool, probeLocked, checkPassword, asPdf, pdfSourceExts,
-      makePdf: (src, outDir, signal) => convertFile(src, 'pdf', { outDir, signal }), showInFolder: () => {}, targetsFor: () => [], explainNoTargets: () => '', convert: () => {},
-      signaturesFile: path.join(temp, 'signatures.json'),
-    });
-    workspace.registerIpc();
+    const workspace = makeWorkspace(temp);
     for (const file of files) {
       const result = await measure(workspace, file);
       report(result);
