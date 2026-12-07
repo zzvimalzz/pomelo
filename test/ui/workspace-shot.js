@@ -5126,6 +5126,12 @@ app.whenReady().then(async () => {
     check('a text file with a .pdf name says it is damaged or not a PDF', ui.failure === 'This file is damaged or is not a PDF' && ui.pages === 0, JSON.stringify(ui));
     await shot(win, 'workspace-failure.png');
     await closeAndWait(win);
+    const looped = path.join(root, 'Looped.pdf');
+    fs.writeFileSync(looped, '%PDF-1.7\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[2 0 R]/Count 1>> endobj\ntrailer <</Root 1 0 R>>\n%%EOF\n');
+    const loopWin = await openAndWait(fresh(), looped);
+    const loop = await js(loopWin, `({ failure: document.getElementById('failure').hidden ? '' : document.getElementById('failure').textContent, pages: document.querySelectorAll('.page').length })`);
+    check('a PDF that opens but whose first page cannot be read says it is damaged (the window stayed empty)', loop.failure === 'This file is damaged or is not a PDF' && loop.pages === 0, JSON.stringify(loop));
+    await closeAndWait(loopWin);
     const workspace = fresh();
     await workspace.open([path.join(root, 'nope.pdf')]);
     check('a file that is not there opens no window and says so in the corner notice', workspace.getWindow() === null && BrowserWindow.getAllWindows().length === 0 && notices.length === 1 && notices[0].title === "Can't open this file" && notices[0].detail === 'The file is no longer there.', JSON.stringify(notices));
