@@ -23,8 +23,8 @@ A single suite runs on its own too: `node test/unit/jobs/jobs.test.js`, or `npx 
 |---|---|---|---|
 | `unit` | Node | nothing; the input helper must be built (`npm run build:helper`) | `jobs`, `helper`, `engine-cli`, `installer`, `uninstall`, `autoupdate`, `updater`, `updateinstall`, `postupdate`, `ipc`, `output-dir`, `shell-menu`, `routing`, `kit-and-catalog`, `registry`, `tray`, `drop-flow`, `trigger`, `changelog`, `dev-tools`, `check-public`, `paths`, `fs-process`, `text`, `bounds`, `workspace-documents`, `workspace-size` |
 | `integration` | Electron | LibreOffice and Pandoc for their pairs (skipped without) | `app-start` (CI only), `matrix`, `edge-cases` |
-| `pdf` | Node | the Python PDF engine, and OCR for the scan check | `pdf-layout`, `pdf-formats`, `render-compare` |
-| `ui` | Electron | the Windows desktop | `pipeline`, `overlay-shot`, `toast-shot`, `settings-shot`, `workspace-shot`, `downloader-shot` (they also save screenshots to `test/shots/`) |
+| `pdf` | Node | the Python PDF engine, and OCR for the scan check; Python started here cannot reach the network (see Working offline) | `pdf-layout`, `pdf-formats`, `render-compare` |
+| `ui` | Electron | the Windows desktop | `pipeline`, `overlay-shot`, `toast-shot`, `settings-shot`, `workspace-shot`, `workspace-offline`, `downloader-shot` (they also save screenshots to `test/shots/`) |
 | `nightly` | Node, Electron for `workspace-large` | network for `real-python`, which installs Python packages for real; the PDF engine and 8 GB free in the temp folder for `large` and `workspace-large` | `real-python`, `large`, `workspace-large` |
 
 The files sit in `unit/<feature>/`, `integration/<area>/` and `ui/`, next to the feature they test by name.
@@ -69,6 +69,17 @@ npx electron test/ui/workspace-large.js L500-img                   # the window:
 ```
 
 `large` takes the time to mark, turn and delete pages and to save, the peak memory of the helper, the size of the session folder and how much the main process grows. `workspace-large` takes what the page and its renderer cost: the first page, the bytes read, memory, jumping, scrolling, thumbnails, searching and closing the tab. Memory figures are only fair on a PC that is not busy with something else. `python tools/pdf-helper-memory.py <in.pdf> <out.pdf> <ops.json>` runs the helper on a list of changes and prints the most memory it held; `large` uses it, and it works on any file. `workspace-size` (unit tier) fails when the workspace's code and helpers, as the package carries them, come to 1 MB.
+
+## Working offline
+
+`workspace-offline` (tier `ui`, skipped without the PDF engine) starts Electron with `--proxy-server=http://127.0.0.1:9` and `--host-resolver-rules="MAP * ~NOTFOUND"` and uses every function of the PDF window on a PDF it draws, from opening and finding to signing, page changes, Save and Convert. It records the requests of every session with `webRequest`, and those of the page and its pdf.js worker through the DevTools protocol, because `webRequest` does not see what a worker fetches. It fails on any `http`, `https`, `ws`, `wss` or `ftp` request, when pdf.js did not load a cMap, the ICC profile or a wasm file from `node_modules/pdfjs-dist`, and when a Python helper tried the network.
+
+The Python check is `support/no-network/sitecustomize.py`. Python loads it from `PYTHONPATH` at start; its audit hook refuses `socket.connect`, `socket.getaddrinfo`, `socket.gethostbyname`, `socket.sendto` and `urllib.Request` and writes each attempt to the file named by `POMELO_NETWORK_LOG`. `run.js` sets both for every suite of the `pdf` tier and counts the suite as failed when that file is not empty. A helper started with `-I` ignores `PYTHONPATH` and is not covered.
+
+```bash
+node test/run.js --only=workspace-offline
+npx electron test/ui/workspace-offline.js
+```
 
 ## Things that trip people up
 

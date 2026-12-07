@@ -16,6 +16,7 @@ const { uniquePath, runPdfTool, detectEngines, probeLocked, checkPassword, asPdf
 const { expect: check, failed } = require('../support/expect');
 const finish = require('../support/finish');
 const { dir: tmpDir } = require('../support/tmp');
+const { until, press } = require('../support/workspace-page');
 
 app.on('window-all-closed', () => {});
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -29,11 +30,6 @@ const calls = [];
 ipcMain.handle = (channel, fn) => handle(channel, (event, ...args) => { calls.push(channel); return fn(event, ...args); });
 const CHANNELS = ['pdfws:state', 'pdfws:read', 'pdfws:unlock', 'pdfws:close', 'pdfws:drop', 'pdfws:focus', 'pdfws:dock', 'pdfws:view', 'pdfws:check-link', 'pdfws:open-link', 'pdfws:copy-link', 'pdfws:copy-links', 'pdfws:put-revision', 'pdfws:apply', 'pdfws:undo', 'pdfws:redo', 'pdfws:save', 'pdfws:save-as', 'pdfws:choose-sources', 'pdfws:drop-sources', 'pdfws:unlock-source', 'pdfws:extract', 'pdfws:split-plan', 'pdfws:split', 'pdfws:reload', 'pdfws:close-window', 'pdfws:properties', 'pdfws:details', 'pdfws:rename', 'pdfws:show', 'pdfws:engine', 'pdfws:install-engine', 'pdfws:convert-targets', 'pdfws:convert', 'pdfws:signatures', 'pdfws:save-signature', 'pdfws:forget-signature', 'pdfws:order-signatures', 'pdfws:default-signature', 'pdfws:unsaved'];
 const js = (win, code) => win.webContents.executeJavaScript(code);
-const until = async (what, fn, ms = 20000) => {
-  for (let waited = 0; waited < ms; waited += 100) { if (await fn()) return true; await sleep(100); }
-  console.log(`  (gave up waiting for ${what})`);
-  return false;
-};
 
 function fresh(engine) {
   for (const channel of CHANNELS) ipcMain.removeHandler(channel);
@@ -110,7 +106,6 @@ const drag = async (win, from, to) => {
   await sleep(500);
 };
 const type = async (win, text) => { for (const ch of text) for (const t of ['keyDown', 'char', 'keyUp']) win.webContents.sendInputEvent({ type: t, keyCode: ch }); await sleep(300); };
-const press = async (win, keyCode, modifiers = []) => { win.webContents.focus(); for (const t of ['keyDown', 'keyUp']) win.webContents.sendInputEvent({ type: t, keyCode, modifiers }); await sleep(300); };
 const tool = (win, title) => js(win, `[...document.querySelectorAll('.dock .tool')].find((b) => b.getAttribute('aria-label') === ${JSON.stringify(title)}).click()`).then(() => sleep(500));
 const barOf = (win) => js(win, `(() => { const bar = document.querySelector('.optbar:not([hidden])'); return bar ? [...bar.querySelectorAll('button, .size')].map((b) => b.title || b.textContent).join('|') : ''; })()`);
 const state = (win) => js(win, `({ save: !document.getElementById('savebtn').hidden, dot: !document.getElementById('docdot').hidden, tools: [...document.querySelectorAll('.dock .tool')].map((b) => b.title).join('|'), on: [...document.querySelectorAll('.dock .tool.on')].map((b) => b.getAttribute('aria-label')).join() })`);
