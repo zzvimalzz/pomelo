@@ -25,14 +25,14 @@ import pdf_ops  # noqa: E402
 CANNOT_APPEND = "this signed PDF was damaged and had to be repaired, so it cannot be changed without breaking its signatures"
 
 
-def edit(src, dst, ops, accept, secrets):
+def edit(src, dst, ops, accept, secrets, append=True):
     """The lines to print."""
     password = secrets.get("password")
     doc = pdf_ops.open_doc(src, password)
     try:
         rule = pdf_ops.signed_rule(doc, ops)
         appends = pdf_ops.incremental(ops)
-        in_place = appends and doc.can_save_incrementally()
+        in_place = append and appends and doc.can_save_incrementally()
         if rule and appends and not in_place and "rewrite" not in accept:
             raise ValueError(CANNOT_APPEND)
         if rule in pdf_ops.ASKED and rule not in accept:
@@ -43,6 +43,10 @@ def edit(src, dst, ops, accept, secrets):
             doc = pdf_ops.open_doc(dst, password)
         pages = doc.page_count
         added = pdf_ops.apply(doc, ops, helper.progress, secrets)
+        # MuPDF repairs a damaged file only when a change reaches the damage, and a repaired file cannot take an update.
+        if in_place and doc.is_repaired:
+            doc.close()
+            return edit(src, dst, ops, accept, secrets, append=False)
         pdf_ops.save(doc, dst, in_place)
         said = [{"saved": "incremental" if in_place else "full"}, {"pages": pages}, {"added": added}]
         return [{"signed": rule}] + said if rule else said

@@ -147,7 +147,10 @@
     let pdf;
     try {
       pdf = await viewer.openDocument(tab.doc);
+      // pdf_viewer only logs a first page it cannot load, and the window would stay empty.
+      await pdf.getPage(1);
     } catch (e) {
+      release(pdf);
       if (mine === turn && tabs.includes(tab)) {
         tab.error = e && e.name === 'PasswordException' ? 'locked' : 'damaged';
         showFailure(tab);
