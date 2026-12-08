@@ -5,6 +5,8 @@ const { ipcMain, shell } = require('electron');
 const { check, openDownload, downloadRules } = require('./check');
 const { download, launch } = require('./install');
 
+const UNSAVED = 'Save the pictures you are editing first';
+
 // deps:
 //   current            the running version
 //   autoCheck          the AutoUpdate object: .available is what the last check found, .remember(result) stores a new one
@@ -13,10 +15,11 @@ const { download, launch } = require('./install');
 //   sendToSettings(channel, payload)   send to the Settings window if it is open
 //   isSettingsOpen()   Settings is open now, so it should be open again after the restart
 //   downloader         the Downloader window (downloader.window.js)
+//   unsaved()          something open would be lost by a restart, which closes no window and so asks nothing
 //   stopForUpdate()    stop the helpers and child processes before the installer takes over
 //   exit(code)         quit now; will-quit does not run on exit(), which is why stopForUpdate exists
 //   log(...)
-function registerUpdatesIpc({ current, autoCheck, onChecked, isPackaged, execPath, sendToSettings, isSettingsOpen, downloader, stopForUpdate, exit, log }) {
+function registerUpdatesIpc({ current, autoCheck, onChecked, isPackaged, execPath, sendToSettings, isSettingsOpen, downloader, unsaved, stopForUpdate, exit, log }) {
   ipcMain.handle('updates:check', async () => {
     const result = await check({ current });
     autoCheck.remember(result);
@@ -34,6 +37,7 @@ function registerUpdatesIpc({ current, autoCheck, onChecked, isPackaged, execPat
     if (!isPackaged) return { ok: false, message: 'Updating in place only works in the installed app', fallback: true };
     if (!found.installable) return { ok: false, message: 'This release cannot be installed from here', fallback: true };
     if (running) { downloader.show(); return { ok: true }; }       // pressed again (Settings was reopened): show where it is
+    if (unsaved()) return { ok: false, message: UNSAVED };
     running = new AbortController();
     const startedAt = Date.now();
     let lastSent = 0;
@@ -58,6 +62,7 @@ function registerUpdatesIpc({ current, autoCheck, onChecked, isPackaged, execPat
           tell({ phase: 'download', received, total, fraction, left });
         },
       });
+      if (unsaved()) throw new Error(UNSAVED);
       tell({ phase: 'install' });
       log('update: installing', found.latest);
       launch(file, execPath, { version: found.latest, reopen: isSettingsOpen() });

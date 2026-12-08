@@ -21,6 +21,7 @@
   const tabStrip = window.pomeloTabs.create($('tabs'));
   const tabs = [];
   let active = null;
+  let savedTimer = 0;
 
   const state = await api.state();
   const piece = state.piece;
@@ -194,6 +195,7 @@
 
   function startCrop() {
     if (cropping || !active?.texture) return;
+    closeMenu();
     cropping = true;
     crop.begin();
     view.setCropping(true);
@@ -241,13 +243,14 @@
       return answer === 'copy' ? save(tab, true) : false;
     }
     if (!result.ok) return false;
-    if (result.copy === 'opened') { close(tab.token); return true; }
-    if (!result.copy) { tab.history.markSaved(); refresh(); }
-    if (tab === active && tabs.length === 1) {
+    // A copy that opened is already on show, in the edited picture's place.
+    if (result.copy === 'opened') close(tab.token);
+    else if (!result.copy) { tab.history.markSaved(); refresh(); }
+    if ((tab === active || result.copy === 'opened') && tabs.length === 1) {
       savedNote.textContent = 'Saved';
       savedNote.classList.add('on');
-      clearTimeout(tab.savedTimer);
-      tab.savedTimer = setTimeout(() => savedNote.classList.remove('on'), 1400);
+      clearTimeout(savedTimer);
+      savedTimer = setTimeout(() => savedNote.classList.remove('on'), 1400);
     }
     return true;
   }
@@ -313,7 +316,7 @@
     if (keyId === 'pasteEdits') pasteItem = item;
     menu.append(item);
   }
-  document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !e.target.closest('#mmenu, #more')) closeMenu(); });
+  for (const type of ['pointerdown', 'focusin']) document.addEventListener(type, (e) => { if (!menu.hidden && !e.target.closest('#mmenu, #more')) closeMenu(); });
   menu.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); closeMenu(); return; }
     const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];

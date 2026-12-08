@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The shader that draws a picture: one triangle that covers the canvas, and a fragment shader that finds, for every canvas pixel, the
 // source pixel under it, through the picture's turn, flips, level and crop. A second fragment shader blurs a picture once, for the
-// adjustments that compare a pixel with its surroundings. A classic script that adds window.editorShaders.
+// adjustments that compare a pixel with the area round it. A classic script that adds window.editorShaders.
 window.editorShaders = {
   vertex: `#version 300 es
 void main() {
@@ -44,8 +44,10 @@ void main() {
   // for each of the eight colours, the hue, saturation and luminance moves from -100 to 100. uShade: what the colour grading adds to
   // the shadows, the midtones and the highlights. uBalance: where the shadows end and the highlights begin, from -100 to 100.
   // uLocal: the strength of the clarity, the dehaze, the sharpening and the noise reduction. They add the difference between the source
-  // pixel and uNear or uWide, its surroundings blurred, so Exposure does not leak into them. uFinish: the fade, the vignette and the
-  // grain. The grain is a whole-number hash of the source pixel, so every save of a picture has the same grain.
+  // pixel and its surroundings, so Exposure does not leak into them: uWide, a wide blur, for clarity and dehaze, and the pixel's own
+  // neighbours for sharpening and noise reduction, whose detail a blurred copy of a large picture cannot hold.
+  // uFinish: the fade, the vignette and the grain. The grain is a whole-number hash of the source pixel, so every save of a picture has
+  // the same grain.
   fragment: `#version 300 es
 precision highp float;
 uniform sampler2D uSource;
@@ -66,7 +68,6 @@ uniform sampler2D uLut;
 uniform vec3 uMixer[8];
 uniform vec3 uShade[3];
 uniform float uBalance;
-uniform sampler2D uNear;
 uniform sampler2D uWide;
 uniform vec4 uLocal;
 uniform vec3 uFinish;
@@ -122,6 +123,15 @@ float speck(ivec2 cell) {
   uvec2 q = uvec2(cell) * uvec2(1597334673u, 3812015801u);
   return float((q.x ^ q.y) * 1597334673u) / 4294967295.0 - 0.5;
 }
+// The brightness round a point: it and its eight neighbours, the nearer counting for more. They are a picture pixel apart, further past
+// 3000 pixels so the effect looks alike as a photo grows.
+float around(vec2 at) {
+  vec2 size = vec2(textureSize(uSource, 0));
+  vec2 apart = max(1.0, max(size.x, size.y) / 3000.0) / size;
+  float sum = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) sum += float((2 - abs(x)) * (2 - abs(y))) * dot(texture(uSource, at + vec2(x, y) * apart).rgb, LUMA);
+  return sum / 16.0;
+}
 // s: the source pixel's colour. at: where it is on the source. shown: where it is on the shown picture, both from 0 to 1.
 vec3 adjust(vec3 s, vec2 at, vec2 shown) {
   vec3 p = toSrgb(toLinear(s) * uGain);
@@ -131,7 +141,7 @@ vec3 adjust(vec3 s, vec2 at, vec2 shown) {
   p = (p - uTone.z) / (uTone.w - uTone.z);
   p += uContrast * (p - 0.5) * max(1.0 - abs(2.0 * p - 1.0), 0.0);
   if (uLocal != vec4(0.0)) {
-    float own = dot(s, LUMA), wide = own - texture(uWide, at).r, near = own - texture(uNear, at).r;
+    float own = dot(s, LUMA), wide = own - texture(uWide, at).r, near = own - around(at);
     p += wide * (uLocal.x * 1.2 + 0.5 * uLocal.y) * mid;
     p = (p - 0.06 * uLocal.y) / (1.0 - 0.06 * uLocal.y);
     p += near * (uLocal.z * 2.0 - uLocal.w * (1.0 - smoothstep(0.02, 0.08, abs(near))));
