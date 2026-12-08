@@ -520,6 +520,7 @@ body.focus:not(.tooling) .editpill { display: none; }
 .docnote button:hover { background: var(--hover); color: var(--txt); }
 .docnote button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .docnote button .i { width: 14px; height: 14px; }
+.docnote .btn { width: auto; height: 26px; padding: 0 12px; border-radius: 8px; }
 .well:has(> .findbar:not([hidden])) .docnotes { top: 62px; }
 body.focus .docnotes { top: 56px; }
 body.focus .well:has(> .findbar:not([hidden])) .docnotes { top: 106px; }

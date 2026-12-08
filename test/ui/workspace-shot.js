@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { PDFDocument, PDFName, PDFRawStream, PDFString, PDFHexString, StandardFonts, clip, endPath, popGraphicsState, pushGraphicsState, rectangle, rgb } = require('pdf-lib');
+const { PDFArray, PDFDocument, PDFName, PDFRawStream, PDFString, PDFHexString, StandardFonts, clip, endPath, popGraphicsState, pushGraphicsState, rectangle, rgb } = require('pdf-lib');
 const { createWorkspace } = require('../../src/features/pdf-workspace');
 const { uniquePath, runPdfTool, detectEngines, probeLocked, checkPassword, asPdf, pdfSourceExts, convertFile, targetsFor, explainNoTargets } = require('../../src/features/conversion');
 const { expect: check, failed } = require('../support/expect');
@@ -2816,7 +2816,7 @@ app.whenReady().then(async () => {
         await pickFlatten(win);
         await answer(win, 'Flatten');
         await until('the notice', () => notices.length > 0);
-        check(`${theme}: with nothing left to flatten the corner of the screen says so, and nothing changes`, notices.length === 1 && notices[0].title === "Can't make this change" && notices[0].detail.endsWith('there are no annotations to flatten') && !(await state(win)).save, JSON.stringify(notices));
+        check(`${theme}: with nothing left to flatten the corner of the screen says so, and nothing changes`, notices.length === 1 && notices[0].title === "Can't make this change" && notices[0].detail === 'There are no annotations to flatten' && !(await state(win)).save, JSON.stringify(notices));
         notices.length = 0;
         await closeAndWait(win);
       }
@@ -5122,16 +5122,80 @@ app.whenReady().then(async () => {
     const notPdf = path.join(root, 'Notes.pdf');
     fs.writeFileSync(notPdf, 'This is a text file with a .pdf name.');
     const win = await openAndWait(fresh(), notPdf);
-    const ui = await js(win, `({ failure: document.getElementById('failure').hidden ? '' : document.getElementById('failure').textContent, pages: document.querySelectorAll('.page').length })`);
+    const ui = await js(win, `({ failure: document.getElementById('failure').hidden ? '' : document.getElementById('failure').firstChild.textContent, pages: document.querySelectorAll('.page').length })`);
     check('a text file with a .pdf name says it is damaged or not a PDF', ui.failure === 'This file is damaged or is not a PDF' && ui.pages === 0, JSON.stringify(ui));
+    await sleep(2500);
+    check('and, as the engine cannot read it either, offers no repair', await js(win, `document.querySelectorAll('#failure button').length === 0 && !document.getElementById('failure').textContent.includes('repair')`));
     await shot(win, 'workspace-failure.png');
     await closeAndWait(win);
     const looped = path.join(root, 'Looped.pdf');
     fs.writeFileSync(looped, '%PDF-1.7\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[2 0 R]/Count 1>> endobj\ntrailer <</Root 1 0 R>>\n%%EOF\n');
     const loopWin = await openAndWait(fresh(), looped);
-    const loop = await js(loopWin, `({ failure: document.getElementById('failure').hidden ? '' : document.getElementById('failure').textContent, pages: document.querySelectorAll('.page').length })`);
+    const loop = await js(loopWin, `({ failure: document.getElementById('failure').hidden ? '' : document.getElementById('failure').firstChild.textContent, pages: document.querySelectorAll('.page').length })`);
     check('a PDF that opens but whose first page cannot be read says it is damaged (the window stayed empty)', loop.failure === 'This file is damaged or is not a PDF' && loop.pages === 0, JSON.stringify(loop));
     await closeAndWait(loopWin);
+
+    if (!detectEngines().pdf) console.log('  PDF engine not installed: skipped');
+    else {
+      const whole = await makePdf('Whole.pdf', 6);
+      const cut = path.join(root, 'Cut.pdf');
+      fs.writeFileSync(cut, fs.readFileSync(whole).subarray(0, fs.statSync(whole).size - 200));
+      const repairing = await openAndWait(fresh(), cut);
+      const offered = await until('the offer to repair', () => js(repairing, `!!document.querySelector('#failure button')`), 15000);
+      const words = await js(repairing, `document.getElementById('failure').textContent`);
+      check('a PDF with its end cut off, which the engine can read, is offered a repair, in those words', offered && words === 'This file is damaged or is not a PDFDo you want to try to repair this PDF?Repair', words);
+      await shot(repairing, 'workspace-repair-offer.png');
+      await js(repairing, `document.querySelector('#failure button').click()`);
+      await until('the repaired pages', () => js(repairing, `!!document.querySelector('.page[data-loaded="true"] canvas')`));
+      const repaired = await js(repairing, `({ failure: !document.getElementById('failure').hidden, pages: workspaceViewer.viewer.pagesCount, save: !document.getElementById('savebtn').hidden, notes: [...document.querySelectorAll('.docnote')].map((n) => n.textContent).join() })`);
+      check('Repair shows the pages, marks the document as changed and says to save it', !repaired.failure && repaired.pages > 0 && repaired.save && repaired.notes === 'Pomelo repaired this PDF. Save it to keep the repaired version.', JSON.stringify(repaired));
+      await shot(repairing, 'workspace-repaired.png');
+      await js(repairing, `document.getElementById('savebtn').click()`);
+      await until('the question', () => js(repairing, `!!document.querySelector('.veil .row button')`));
+      await js(repairing, `[...document.querySelectorAll('.veil .row button')].find((b) => b.textContent === 'Replace').click()`);
+      await until('saved', () => js(repairing, `document.getElementById('savebtn').hidden`));
+      const onDisk = await PDFDocument.load(fs.readFileSync(cut)).then((doc) => doc.getPageCount(), () => 0);
+      check('saving puts the repaired file in place of the cut-off one, and it reads whole', onDisk === repaired.pages && fs.readFileSync(cut).includes('%%EOF'), `${onDisk} ${repaired.pages}`);
+      await closeAndWait(repairing);
+
+      const fontKid = path.join(root, 'Font file in the pages.pdf');
+      const fontDoc = await PDFDocument.load(fs.readFileSync(await makePdf('Kids.pdf', 3)));
+      const fontRef = fontDoc.context.register(PDFRawStream.of(fontDoc.context.obj({ Length1: 200 }), Buffer.alloc(200, 7)));
+      fontDoc.catalog.Pages().lookup(PDFName.of('Kids'), PDFArray).set(0, fontRef);
+      fs.writeFileSync(fontKid, await fontDoc.save({ useObjectStreams: false }));
+      const stubborn = await openAndWait(fresh(), fontKid);
+      const stubbornOffer = await until('the offer to repair', () => js(stubborn, `!!document.querySelector('#failure button')`), 15000);
+      notices.length = 0;
+      await js(stubborn, `document.querySelector('#failure button').click()`);
+      await until('the repair taken back', () => js(stubborn, `[...document.querySelectorAll('.docnote')].some((n) => n.textContent === 'Pomelo could not repair this PDF.')`), 20000);
+      const taken = await js(stubborn, `({ failure: !document.getElementById('failure').hidden, save: !document.getElementById('savebtn').hidden, repair: !!document.querySelector('#failure button'), notes: [...document.querySelectorAll('.docnote')].map((n) => n.textContent).join() })`);
+      check('a repair after which pdf.js still cannot show the file is taken back, with nothing to save and no second offer', stubbornOffer && taken.failure && !taken.save && !taken.repair && taken.notes === 'Pomelo could not repair this PDF.', JSON.stringify(taken));
+      await closeAndWait(stubborn);
+
+      const badLock = path.join(root, 'Broken lock.pdf');
+      fs.writeFileSync(badLock, fs.readFileSync(await makePdf('Lock.pdf', 2), 'latin1').replace('/Root', '/Encrypt<</Filter/Standard/V 2/R 3/Length 128/O(short)/U(short)/P -4>>/ID[<00><00>]/Root'), 'latin1');
+      const lockWorkspace = fresh();
+      await lockWorkspace.open([badLock]);
+      const lockWin = lockWorkspace.getWindow();
+      const lockAsked = await until('the password dialog', () => js(lockWin, `!!document.querySelector('.veil input') && !document.querySelector('.veil input').disabled`));
+      await js(lockWin, `(() => { const f = document.querySelector('.veil input'); f.value = 'anything'; f.dispatchEvent(new Event('input')); document.querySelector('.veil .primary').click(); })()`);
+      await until('the damaged message', () => js(lockWin, `!document.getElementById('failure').hidden`), 20000);
+      const lockUi = await js(lockWin, `({ failure: document.getElementById('failure').hidden ? '' : document.getElementById('failure').firstChild.textContent, asking: !!document.querySelector('.veil input') })`);
+      check('a file whose encryption is itself damaged is called damaged after the first password, instead of asking again', lockAsked && lockUi.failure === 'This file is damaged or is not a PDF' && !lockUi.asking, JSON.stringify(lockUi));
+      await closeAndWait(lockWin);
+
+      const lying = path.join(root, 'Count lies.pdf');
+      fs.writeFileSync(lying, fs.readFileSync(await makePdf('Count.pdf', 12), 'latin1').replace('/Count 12', '/Count 99'), 'latin1');
+      const lyingWin = await openAndWait(fresh(), lying);
+      notices.length = 0;
+      const shownPages = await js(lyingWin, `workspaceViewer.viewer.pagesCount`);
+      const token = (await js(lyingWin, `workspaceApi.state()`)).documents[0].token;
+      const turned = await js(lyingWin, `workspaceApi.apply(${JSON.stringify(token)}, [{ op: 'pages.rotate', pages: [1], by: 90 }])`);
+      check('a PDF the window shows but the engine cannot read says it is too damaged to change, with no engine code', shownPages > 0 && turned.stop === 'failed' && notices.length === 1 && notices[0].detail === 'Pomelo can show this PDF, but it is too damaged to change.', JSON.stringify([shownPages, turned, notices]));
+      notices.length = 0;
+      await closeAndWait(lyingWin);
+    }
+
     const workspace = fresh();
     await workspace.open([path.join(root, 'nope.pdf')]);
     check('a file that is not there opens no window and says so in the corner notice', workspace.getWindow() === null && BrowserWindow.getAllWindows().length === 0 && notices.length === 1 && notices[0].title === "Can't open this file" && notices[0].detail === 'The file is no longer there.', JSON.stringify(notices));

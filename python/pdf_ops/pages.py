@@ -33,6 +33,10 @@ def delete(doc, pages):
     doc.delete_pages(gone)
 
 
+def repair(doc):
+    """Nothing to do: MuPDF repairs a damaged file as it opens, and a change that rewrites the file whole writes what it made of it."""
+
+
 def move(doc, pages, before):
     """The pages keep their order and go in front of page `before`, counted before the move; one past the last page puts them at the end."""
     moved = sorted(pick(doc, pages))

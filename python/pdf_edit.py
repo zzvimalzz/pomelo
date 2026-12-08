@@ -47,7 +47,10 @@ def edit(src, dst, ops, accept, secrets, append=True):
         if in_place and doc.is_repaired:
             doc.close()
             return edit(src, dst, ops, accept, secrets, append=False)
-        pdf_ops.save(doc, dst, in_place)
+        repairing = any(op["op"] == "repair" for op in ops)
+        pdf_ops.save(doc, dst, in_place, garbage=0 if repairing else 1)
+        if repairing:
+            pdf_ops.read_every_page(dst, password)
         said = [{"saved": "incremental" if in_place else "full"}, {"pages": pages}, {"added": added}]
         return [{"signed": rule}] + said if rule else said
     finally:

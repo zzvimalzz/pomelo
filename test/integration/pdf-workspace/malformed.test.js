@@ -108,6 +108,15 @@ const failsCleanly = (seen) => seen !== 'hung' && (shown(seen) || (seen.refused 
     const seen = await timed(page(documents, opened.token, opened.size));
     expect(`${label}: the page shows it, or says it is damaged without asking for a password`, failsCleanly(seen), JSON.stringify(seen));
 
+    if (seen.refused) {
+      const mended = await timed(documents.apply(opened.token, [{ op: 'repair' }]).then((r) => r.stop ?? 'ok', (e) => e.message));
+      expect(`${label}: the page cannot show it, so the repair is made, or refused in a sentence`, mended === 'ok' || readable(mended), JSON.stringify(mended));
+      if (mended === 'ok') {
+        const again = await timed(page(documents, opened.token, documents.list().find((d) => d.token === opened.token).size));
+        expect(`${label}: and the page shows the repaired file`, again !== 'hung' && shown(again), JSON.stringify(again));
+      }
+    }
+
     const facts = await timed(documents.facts(opened.token).then(() => 'ok', (e) => e.message));
     expect(`${label}: the details helper answers or says why in a sentence`, facts === 'ok' || readable(facts), JSON.stringify(facts));
 
