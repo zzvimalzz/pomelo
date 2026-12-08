@@ -69,7 +69,10 @@ async function makePictures() {
   for (let y = 0; y < 100; y++) for (let x = 0; x < 200; x++) halves.fill(x < 100 ? 50 : 205, (y * 200 + x) * 3, (y * 200 + x) * 3 + 3);
   const speckled = Buffer.alloc(512 * 512 * 3);
   for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) speckled.fill((x + y) % 2 ? 131 : 125, (y * 512 + x) * 3, (y * 512 + x) * 3 + 3);
+  const long = Buffer.alloc(6000 * 100 * 3);
+  for (let y = 0; y < 100; y++) for (let x = 0; x < 6000; x++) long.fill(x < 3000 ? 50 : 205, (y * 6000 + x) * 3, (y * 6000 + x) * 3 + 3);
   return {
+    long: put('long.png', await sharp(long, { raw: { width: 6000, height: 100, channels: 3 } }).png().toBuffer()),
     speckled: put('speckled.png', await sharp(speckled, { raw: { width: 512, height: 512, channels: 3 } }).png().toBuffer()),
     red: put('red.png', await sharp({ create: { width: 64, height: 64, channels: 3, background: { r: 255, g: 0, b: 0 } } }).png().toBuffer()),
     halves: put('halves.png', await sharp(halves, { raw: { width: 200, height: 100, channels: 3 } }).png().toBuffer()),
@@ -219,6 +222,23 @@ app.whenReady().then(async () => {
   await js(win, `[...document.querySelectorAll('#zmenu .mi')].find((b) => b.firstChild.textContent === 'Fit').click()`);
   await sleep(500);
   check('Fit in the menu goes back to Fit', (await text('zoomval')) === 'Fit', await text('zoomval'));
+  const gone = (id) => js(win, `document.getElementById('${id}').hidden`);
+  for (const [opener, menu, name] of [['zoomval', 'zmenu', 'zoom'], ['more', 'mmenu', 'More']]) {
+    await js(win, `document.getElementById('${opener}').click()`);
+    await sleep(300);
+    await key(win, 'c');
+    await sleep(700);
+    check(`opening Crop with the keys closes the ${name} menu`, (await gone(menu)) === true);
+    await key(win, 'Escape');
+    await sleep(700);
+    await js(win, `document.getElementById('${opener}').click()`);
+    await sleep(300);
+    await key(win, 'S', true, true);
+    await sleep(500);
+    check(`and a card closes the ${name} menu`, (await js(win, `!!document.querySelector('.card')`)) === true && (await gone(menu)) === true);
+    await js(win, `[...document.querySelectorAll('.card .btn')].find((b) => b.textContent === 'Cancel').click()`);
+    await sleep(500);
+  }
   await key(win, '0', true);
   await sleep(400);
 
@@ -243,6 +263,14 @@ app.whenReady().then(async () => {
   await key(win, 'Escape');
   await sleep(500);
   check('the first Esc leaves Crop and keeps full screen', win.isFullScreen() && (await cropOn()) === false);
+  await js(win, `document.getElementById('more').click()`);
+  await sleep(400);
+  await js(win, `document.querySelector('#mmenu .mi').dispatchEvent(new PointerEvent('pointermove', { clientX: 500, clientY: 200, bubbles: true }))`);
+  await sleep(400);
+  const [menuTop, menuRight, moreBottom, moreLeft, viewport, rowTop] = await js(win, `(() => { const box = (s) => document.querySelector(s).getBoundingClientRect(), m = box('#mmenu'), b = box('#more'); return [m.top, m.right, b.bottom, b.left, innerWidth, box('.titlerow').top]; })()`);
+  check('in full screen the More menu hangs under its button, and the title row stays while it is open', menuTop >= moreBottom - 4 && menuRight >= moreLeft && menuRight <= viewport && rowTop === 0, [menuTop, menuRight, moreBottom, moreLeft, viewport, rowTop].join());
+  await shot(win, 'editor-full-screen-menu.png');
+  await js(win, `document.getElementById('more').click()`);
   await key(win, 'Escape');
   check('the next Esc leaves full screen', await until('the window to leave full screen', () => !win.isFullScreen()) && await until('the page to know', () => js(win, `!document.body.classList.contains('full')`)));
   await closeAll(editor);
@@ -284,6 +312,7 @@ app.whenReady().then(async () => {
   await key(win, 'R');
   await sleep(500);
   check('R turns it right: Undo, Save, the dot, Compare and Reset all wake up', is(await state(), { undo: true, redo: false, save: true, dot: true, compare: true, reset: true }), JSON.stringify(await state()));
+  check('and the app is told there are changes to save', editor.unsaved() === true);
   await key(win, 'z', true);
   await sleep(300);
   check('Ctrl+Z undoes it, and the changes go away', is(await state(), { undo: false, redo: true, save: false, dot: false, compare: false, reset: false }), JSON.stringify(await state()));
@@ -363,6 +392,7 @@ app.whenReady().then(async () => {
   const turnedMeta = await sharp(saveTo).metadata();
   check('a 4000 by 3000 picture turned right and saved as a PNG is 3000 by 4000', turnedMeta.format === 'png' && turnedMeta.width === 3000 && turnedMeta.height === 4000, `${turnedMeta.format} ${turnedMeta.width}x${turnedMeta.height}`);
   check('the dialog was asked once, and the copy opens in place of the edited picture, which is closed with no question', dialogs.length === 1 && await until('the copy tab', async () => (await js(win, `document.getElementById('imgname').textContent`)) === 'flat-turned.png') && (await state()).dot === false && (await js(win, `document.querySelector('.card')`)) === null);
+  check('and Saved shows beside the name of the copy', await until('Saved', () => js(win, `document.getElementById('imgsaved').classList.contains('on') && document.getElementById('imgsaved').textContent === 'Saved'`), 1000));
 
   console.log('save over a file, and closing with changes');
   await closeAll(editor);
@@ -381,6 +411,7 @@ app.whenReady().then(async () => {
   check('the first Save over a file asks Replace the original', (await js(win, `document.querySelector('.card h3')?.textContent`)) === 'Replace the original?');
   await js(win, `[...document.querySelectorAll('.card .btn')].find((b) => b.textContent === 'Replace').click()`);
   check('Replace writes over the file, the changes go away and Saved shows', await until('the save', async () => !(await state()).dot) && (await js(win, `document.getElementById('imgsaved').textContent`)) === 'Saved');
+  check('and the app is told nothing is left to save', await until('the app to know', () => editor.unsaved() === false));
   const ramp = await sharp(files.ramp).raw().toBuffer({ resolveWithObject: true });
   const px = (x, y) => [...ramp.data.subarray((y * ramp.info.width + x) * ramp.info.channels, (y * ramp.info.width + x) * ramp.info.channels + 3)];
   check('after a flip across, pixel (10, 10) is what was at (W - 11, 10)', ramp.info.width === 200 && near(px(10, 10), [189, 10, 128], 3) && near(px(ramp.info.width - 11, 10), [10, 10, 128], 3), `${px(10, 10)} ${px(189, 10)}`);
@@ -989,6 +1020,13 @@ app.whenReady().then(async () => {
     await closeAll(editor);
   }
 
+  await adjustEditor(files.long);
+  await typeValue('Sharpen', '100');
+  await sleep(500);
+  const fine = await savedAs('long-sharpen.png');
+  check('on a large picture Sharpen still works within a few pixels of an edge', fine.at(2999, 50) < 45 && fine.at(3000, 50) > 210 && Math.abs(fine.at(2980, 50) - 50) <= 1 && Math.abs(fine.at(3020, 50) - 205) <= 1, [2980, 2999, 3000, 3020].map((x) => fine.at(x, 50)).join());
+  await closeAll(editor);
+
   await adjustEditor(files.speckled);
   await typeValue('Noise reduction', '100');
   await sleep(500);
@@ -1201,6 +1239,47 @@ app.whenReady().then(async () => {
   await closeAll(editor);
   settings = { imageView: { window: null } };
 
+  console.log('reduced motion');
+  editor = fresh();
+  await editor.open([files.square, files.ramp]);
+  win = windowOf();
+  win.setSize(1100, 760);
+  await firstShown(win);
+  await motion('reduce');
+  // Colours may still ease. Anything that moves, fades or grows may not.
+  const unstilled = () => js(win, `[...document.querySelectorAll('*')].flatMap((n) => [null, '::before', '::after'].flatMap((pseudo) => {
+    const s = getComputedStyle(n, pseudo), seconds = s.transitionDuration.split(', ');
+    const eased = s.transitionProperty.split(', ').filter((p, i) => parseFloat(seconds[i % seconds.length]) > 0 && !/color|background|box-shadow/.test(p));
+    return s.animationName === 'none' && !eased.length ? [] : [(n.id || n.className.baseVal || n.className || n.tagName) + (pseudo || '') + ' ' + (s.animationName === 'none' ? eased.join(' ') : s.animationName)];
+  })).filter((line, i, all) => all.indexOf(line) === i).join('; ')`);
+  const still = async (what) => { const left = await unstilled(); check(`${what}: nothing moves`, left === '', left); };
+  await still('Adjust');
+  await key(win, 'p');
+  await tilesReady();
+  await choose('Warm');
+  await tuneOf('Warm');
+  await still('Presets and the parts of one');
+  await js(win, `document.getElementById('zoomval').click()`);
+  await still('the zoom menu');
+  await js(win, `document.getElementById('zoomval').click()`);
+  await js(win, `document.getElementById('more').click()`);
+  await still('the More menu');
+  await js(win, `document.querySelector('#mmenu .mi').click()`);
+  await sleep(300);
+  await still('a card');
+  await key(win, 'Escape');
+  await key(win, 'c');
+  await sleep(300);
+  await still('Crop');
+  await key(win, 'Escape');
+  await key(win, 'F11');
+  await sleep(900);
+  await still('full screen');
+  await key(win, 'Escape');
+  await sleep(900);
+  await closeAll(editor);
+  settings = { imageView: { window: null } };
+
   for (const theme of ['light', 'dark']) {
     console.log(`${theme} screenshots`);
     nativeTheme.themeSource = theme;
@@ -1359,6 +1438,18 @@ app.whenReady().then(async () => {
     console.log(`  (${theme} chip chosen ${pickedChip}, others ${otherChip}: contrast ${contrast(pickedChip, otherChip).toFixed(2)})`);
     check(`${theme}: the chosen chip is told from the others`, JSON.stringify(pickedChip) !== JSON.stringify(otherChip) && contrast(pickedChip, otherChip) >= 1.1, `${pickedChip} ${otherChip}`);
     await shot(win, `editor-${theme}-save-card.png`);
+    const chipEdge = await js(win, `getComputedStyle(document.querySelector('.card .chip.on')).boxShadow`);
+    check(`${theme}: the chosen chip has a ring as well as its fill`, chipEdge === `rgb(${theme === 'dark' ? '255, 148, 173' : '194, 43, 79'}) 0px 0px 0px 1px inset`, chipEdge);
+    const cdp = win.webContents.debugger;
+    cdp.attach('1.3');
+    await cdp.sendCommand('DOM.enable');
+    await cdp.sendCommand('CSS.enable');
+    const { root: page } = await cdp.sendCommand('DOM.getDocument');
+    const { nodeId } = await cdp.sendCommand('DOM.querySelector', { nodeId: page.nodeId, selector: '.card .chip:not(.on)' });
+    await cdp.sendCommand('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+    const hovered = await js(win, `getComputedStyle(document.querySelector('.card .chip:not(.on)')).backgroundColor`);
+    check(`${theme}: a chip under the pointer stands out from the rest`, hovered === (theme === 'dark' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.11)'), hovered);
+    await cdp.sendCommand('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
     await js(win, `[...document.querySelectorAll('.card .chip')].find((b) => b.textContent === 'Custom').click()`);
     await sleep(300);
     await shot(win, `editor-${theme}-save-card-custom.png`);

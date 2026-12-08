@@ -5,9 +5,9 @@
   const { vertex, fragment, blur } = window.editorShaders;
   const geometryOf = window.editorGeometry;
   const MIPMAP_BELOW = 0.5;
-  // The two blurs of a picture: the longest side they are made at, and the sigma as a share of that side. The wide one holds no fine
-  // detail, so a small copy says as much and costs a sixteenth.
-  const BLURS = [{ longest: 1024, sigma: 0.006 }, { longest: 256, sigma: 0.03 }];
+  // The wide blur of a picture: the longest side it is made at, and the sigma as a share of that side. It holds no fine detail, so a
+  // small copy says as much and costs less.
+  const BLUR = { longest: 256, sigma: 0.03 };
   const { BANDS, REGIONS, neutral, adjusted, effective } = window.editorModel;
   const { lut } = window.editorCurves;
   const NEUTRAL_CURVE = JSON.stringify(neutral().curve);
@@ -37,7 +37,7 @@
     const prog = program(gl, fragment);
     const blurProg = program(gl, blur);
     const locate = (of, names) => Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(of, name)]));
-    const uniform = locate(prog, ['uSource', 'uCanvas', 'uOrigin', 'uOut', 'uZoom', 'uGeom', 'uFlip', 'uVeil', 'uOn', 'uGain', 'uTone', 'uContrast', 'uColour', 'uUse', 'uLut', 'uMixer', 'uShade', 'uBalance', 'uNear', 'uWide', 'uLocal', 'uFinish']);
+    const uniform = locate(prog, ['uSource', 'uCanvas', 'uOrigin', 'uOut', 'uZoom', 'uGeom', 'uFlip', 'uVeil', 'uOn', 'uGain', 'uTone', 'uContrast', 'uColour', 'uUse', 'uLut', 'uMixer', 'uShade', 'uBalance', 'uWide', 'uLocal', 'uFinish']);
     const blurUniform = locate(blurProg, ['uSize', 'uStep', 'uSigma', 'uFromPicture']);
     const blurred = new Map();
     const maxSide = gl.getParameter(gl.MAX_TEXTURE_SIZE);
@@ -46,8 +46,7 @@
     gl.useProgram(prog);
     gl.uniform1i(uniform.uSource, 0);
     gl.uniform1i(uniform.uLut, 1);
-    gl.uniform1i(uniform.uNear, 2);
-    gl.uniform1i(uniform.uWide, 3);
+    gl.uniform1i(uniform.uWide, 2);
     gl.clearColor(0, 0, 0, 0);
 
     function sheet(width, height) {
@@ -62,7 +61,8 @@
 
     // The picture's luminance, blurred along the rows and then down the columns. The picture is read through its mipmaps, so a large
     // one shrinks without aliasing.
-    function soften(source, width, height, { longest, sigma }) {
+    function soften(source, width, height) {
+      const { longest, sigma } = BLUR;
       const k = Math.min(1, longest / Math.max(width, height));
       const w = Math.max(1, Math.round(width * k)), h = Math.max(1, Math.round(height * k));
       const half = sheet(w, h), done = sheet(w, h);
@@ -86,8 +86,8 @@
       return done;
     }
 
-    // Mipmaps are built once; below 50 % zoom plain linear filtering aliases badly, above it the mipmaps only blur. The blurred copies
-    // depend on the source alone, so they are made here and no slider ever blurs again.
+    // Mipmaps are built once; below 50 % zoom plain linear filtering aliases badly, above it the mipmaps only blur. The blurred copy
+    // depends on the source alone, so it is made here and no slider ever blurs again.
     function upload(width, height, pixels) {
       const texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -97,12 +97,12 @@
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      blurred.set(texture, BLURS.map((size) => soften(texture, width, height, size)));
+      blurred.set(texture, soften(texture, width, height));
       return texture;
     }
 
     function drop(texture) {
-      for (const copy of blurred.get(texture) ?? []) gl.deleteTexture(copy);
+      gl.deleteTexture(blurred.get(texture) ?? null);
       blurred.delete(texture);
       gl.deleteTexture(texture);
     }
@@ -162,10 +162,8 @@
       gl.clear(gl.COLOR_BUFFER_BIT);
       if (!picture) return;
       const { geometry } = edit;
-      blurred.get(picture.texture).forEach((copy, n) => {
-        gl.activeTexture(gl.TEXTURE2 + n);
-        gl.bindTexture(gl.TEXTURE_2D, copy);
-      });
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, blurred.get(picture.texture));
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, picture.texture);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, zoom < MIPMAP_BELOW ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);

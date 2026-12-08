@@ -380,7 +380,8 @@
     readout();
     (zmenu.querySelector('.on:not(:disabled)') ?? zmenu.querySelector('.mi:not(:disabled)'))?.focus({ preventScroll: true });
   };
-  document.addEventListener('pointerdown', (e) => { if (!zmenu.hidden && !e.target.closest('#zmenu, #zoomval')) closeMenu(); });
+  // Focus moving elsewhere closes the menu too, which is what happens when a card opens.
+  for (const type of ['pointerdown', 'focusin']) document.addEventListener(type, (e) => { if (!zmenu.hidden && !e.target.closest('#zmenu, #zoomval')) closeMenu(); });
   zmenu.addEventListener('keydown', (e) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (!step) return;
@@ -435,6 +436,7 @@
   function setCropping(on) {
     if (cropping === on) return;
     cropping = on;
+    closeMenu();
     cancelAnimationFrame(cropGlide);
     if (!on) held = null;
     gpuState();
