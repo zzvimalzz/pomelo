@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Every function of the PDF window with no network: Pomelo's proxy and name lookups lead nowhere, every request of every session and of the
 // page and its pdf.js worker is recorded, and every Python helper runs with test/support/no-network on its path, which refuses and records any
-// socket or URL call. A document drawn here is opened, read, searched, marked up, filled in, signed, reorganised, cleaned and converted, and
+// socket or URL call. A document drawn here is opened, read, searched, marked up, filled in, signed, reorganised, cleaned, converted and repaired, and
 // the suite fails on any web request, any Python network call, or a pdf.js asset that did not load from disk. Needs the PDF engine.
 //   npx electron test/ui/workspace-offline.js
 const { app, dialog, session } = require('electron');
@@ -267,6 +267,18 @@ async function main() {
   await js(win, `workspaceApi.convert(${JSON.stringify(token)}, 'txt')`);
   const [made] = await converted[0];
   expect('converting to text gives the document\'s text', /Inserted page/.test(fs.readFileSync(made, 'utf8')), made);
+
+  console.log('repairing a damaged file');
+  const cut = path.join(dir, 'Cut.pdf');
+  fs.writeFileSync(cut, fs.readFileSync(copy).subarray(0, fs.statSync(copy).size - 200));
+  await workspace.open([cut]);
+  expect('a PDF with its end cut off is offered a repair', await until('the offer', () => js(win, `!!document.querySelector('#failure button')`), 30000));
+  await js(win, `document.querySelector('#failure button').click()`);
+  expect('Repair shows its five pages', await settled(win, 5) && (await js(win, `[...document.querySelectorAll('.docnote')].map((n) => n.textContent).join()`)) === 'Pomelo repaired this PDF. Save it to keep the repaired version.');
+  await js(win, `document.getElementById('savebtn').click()`);
+  await until('the question', async () => (await cardTitle(win)) === 'Replace the original?');
+  await cardButton(win, 'Replace');
+  expect('the repaired file is saved over the cut one', await until('the save', () => js(win, `document.getElementById('savebtn').hidden`), 90000) && (await facts(python, cut)).pages.length === 5);
 
   const closed = new Promise((resolve) => win.once('closed', resolve));
   win.close();
