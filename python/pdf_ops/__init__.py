@@ -33,6 +33,7 @@ OPS = {
     "annot.delete": ("annotate", annots.delete),
     "annot.flatten": ("rewrite", annots.flatten),
     "sanitise": ("rewrite", secure.sanitise),
+    "repair": ("rewrite", pages.repair),
 }
 
 
@@ -70,6 +71,12 @@ def open_doc(path, password):
     if doc.needs_pass and not (password and doc.authenticate(password)):
         doc.close()
         raise ValueError("this PDF is password-protected")
+    if not doc.is_pdf:
+        doc.close()
+        raise ValueError("this file is not a PDF")
+    if doc.page_count == 0:
+        doc.close()
+        raise ValueError("this PDF has no pages")
     return doc
 
 
@@ -109,23 +116,39 @@ def apply(doc, ops, progress, secrets):
         arguments = {k: v for k, v in op.items() if k != "op"}
         if "secrets" in inspect.signature(run).parameters:
             arguments["secrets"] = secrets
-        try:
-            added.append(run(doc, **arguments) or 0)
-        except ValueError as e:
-            raise ValueError("%s: %s" % (op["op"], e))
+        added.append(run(doc, **arguments) or 0)
         progress((i + 1) / len(ops))
     return added
 
 
-def save(doc, dst, in_place):
+def read_every_page(path, password):
+    """Raises when a page of the file cannot be loaded, or when no page has anything on it. MuPDF's repair of a badly cut file can
+    be saved with a page tree that loops, and an encrypted file cut before its encryption dictionary repairs into pages whose
+    streams are still encrypted, so they draw nothing. The error is raised after the file is let go: an exception that carried the
+    document would keep Windows from deleting the file."""
+    loaded = drawn = False
+    try:
+        with open_doc(path, password) as doc:
+            for number in range(doc.page_count):
+                page = doc.load_page(number)
+                drawn = drawn or bool(page.get_text().strip() or page.get_images() or page.get_drawings() or page.first_annot or page.first_widget)
+            loaded = True
+    except Exception:
+        pass
+    if not (loaded and drawn):
+        raise ValueError("format error: the repaired file has no page that can be read")
+
+
+def save(doc, dst, in_place, garbage=1):
     """in_place: `doc` was opened from `dst` and its changes are appended. Otherwise the whole file is written to `dst`. PyMuPDF's
     save() decrypts unless told to keep the encryption, so a protected file would come out open; this refuses to leave one like that.
-    garbage=1 drops what nothing refers to any more, which is what a deleted page needs, and leaves every other page alone."""
+    garbage=1 drops what nothing refers to any more, which is what a deleted page needs, and leaves every other page alone. A repair keeps
+    everything (garbage=0): dropping the objects of a repaired file can leave a page tree that loops."""
     was_encrypted = doc.is_encrypted
     if in_place:
         doc.saveIncr()
     else:
-        doc.save(dst, garbage=1, encryption=pymupdf.PDF_ENCRYPT_KEEP)
+        doc.save(dst, garbage=garbage, encryption=pymupdf.PDF_ENCRYPT_KEEP)
     doc.close()
     if was_encrypted:
         with pymupdf.open(dst) as saved:

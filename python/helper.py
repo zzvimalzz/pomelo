@@ -9,6 +9,7 @@ Output: POMELO_PROGRESS <0..1> lines while it works, OK at the end, a one-line r
 import gc
 import importlib
 import os
+import re
 import sys
 import time
 import warnings
@@ -42,6 +43,9 @@ def reason(exc):
     low = msg.lower()
     if isinstance(exc, OcrUnavailable):
         return msg
+    code = re.match(r"code=(\d+):", msg)
+    if code:
+        return "This PDF is too large or too complex for the PDF engine" if code.group(1) in ("2", "5") else "This file is damaged or is not a PDF"
     if "password" in low or "encrypted" in low or "closed or encrypted" in low:
         return "This PDF is password-protected. Remove the password and try again"
     if "failed to open" in low or "cannot open" in low or "no such file" in low or "not a pdf" in low or "format error" in low or "xref" in low or "trailer" in low or "syntax error" in low:

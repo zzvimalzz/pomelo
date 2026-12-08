@@ -136,6 +136,39 @@ async function measure(workspace, name, file, size) {
   within(`${name}: renderer private memory above where it was, ${waited / 1000} s after closing the tab`, metrics(win).private - before.private, budget.closed ?? CLOSED_MB, 'MB');
 }
 
+// pdf.js rebuilds a large file whose startxref is wrong with only some of its pages, and does not say so, so the window compares the count
+// with the PDF engine's and offers the engine's repair.
+async function rebuilt(workspace, name, file) {
+  const copy = path.join(path.dirname(file), `${name} (startxref wrong).pdf`);
+  fs.copyFileSync(file, copy);
+  const fd = fs.openSync(copy, 'r+');
+  const size = fs.fstatSync(fd).size;
+  const tail = Buffer.alloc(1024);
+  fs.readSync(fd, tail, 0, tail.length, size - tail.length);
+  const found = /startxref\s+(\d+)/.exec(tail.toString('latin1'));
+  fs.writeSync(fd, Buffer.from('12'.padEnd(found[1].length)), 0, found[1].length, size - tail.length + found.index + found[0].length - found[1].length);
+  fs.closeSync(fd);
+  const win = workspace.getWindow();
+  await workspace.open([copy]);
+  expect(`${name} with a wrong startxref: the first page is drawn`, (await firstPage(win, performance.now(), 120000)) === 'page');
+  for (let waited = 0; waited < 60000 && !(await js(win, `!!document.querySelector('.docnote .btn')`)); waited += 500) await sleep(500);
+  const words = await js(win, `document.querySelector('.docnote .btn')?.parentElement.textContent ?? ''`);
+  const pages = large.FILES[name].pages;
+  expect(`${name} with a wrong startxref: the window says how many of the engine's pages it shows and offers the repair`, words.includes(`of its ${pages.toLocaleString('en-GB')} pages are shown. Do you want to try to repair this PDF?Repair`), words);
+  if (words) {
+    const started = performance.now();
+    await js(win, `document.querySelector('.docnote .btn').click()`);
+    while (performance.now() - started < 300000 && await js(win, 'window.workspaceViewer.viewer.pagesCount') !== pages) await sleep(500);
+    const shown = await js(win, 'window.workspaceViewer.viewer.pagesCount');
+    expect(`${name} with a wrong startxref: Repair shows all ${pages} pages, in ${((performance.now() - started) / 1000).toFixed(1)} s`, shown === pages, shown);
+  }
+  await js(win, `document.querySelector('.tab.on .x').click()`);
+  await sleep(500);
+  await js(win, `[...document.querySelectorAll('.veil .row button')].find((b) => b.textContent === "Don't save")?.click()`);
+  await sleep(1000);
+  fs.rmSync(copy, { force: true });
+}
+
 async function main() {
   const python = conversion.detectEngines().pdf;
   const lacking = !python ? 'PDF engine not installed' : large.lackOfRoom();
@@ -151,6 +184,7 @@ async function main() {
     const file = path.join(dir, `${name}.pdf`);
     large.make(python, name, file);
     await measure(workspace, name, file, fs.statSync(file).size);
+    if (name === 'L500-txt') await rebuilt(workspace, name, file);
     fs.rmSync(file, { force: true });
   }
   const closed = new Promise((resolve) => workspace.getWindow().once('closed', resolve));
