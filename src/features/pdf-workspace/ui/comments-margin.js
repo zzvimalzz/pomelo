@@ -116,7 +116,6 @@
       }
       page.layer.append(...lights(note), note.mark);
       if (!page.notes.includes(note)) page.notes.push(note);
-      layout(n, page);
     }
 
     function detach(n, note) {
@@ -217,6 +216,7 @@
     function compose(n, note) {
       if (settle()) return;
       attach(n, note);
+      layout(n, pages.get(n));
       show(n, note, note.text, true);
     }
 
@@ -395,8 +395,9 @@
       if (again) {
         if (kept.note.draft) again.mark = again.lights = null;
         attach(pageNumber, again);
-        show(pageNumber, again, kept.typed, kept.editing);
       }
+      layout(pageNumber, pages.get(pageNumber));
+      if (again) show(pageNumber, again, kept.typed, kept.editing);
       arrive();
     }
 

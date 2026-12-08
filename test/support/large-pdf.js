@@ -20,6 +20,8 @@ const FILES = {
   'L1G-img': { kind: 'jpg', pages: 3000, mb: 1000 },
   'L1G-txt': { kind: 'txt', pages: 80000, mb: 1000 },
   small: { kind: 'txt', pages: 3, mb: 0.03 },
+  ten: { kind: 'txt', pages: 10, mb: 0.3 },
+  pages3000: { kind: 'txt', pages: 3000, mb: 30 },
 };
 
 function run(python, args) {
@@ -31,6 +33,8 @@ function run(python, args) {
 const make = (python, name, out) => run(python, ['make', out, FILES[name].kind, FILES[name].pages, Math.round((FILES[name].mb * MB) / FILES[name].pages)]);
 const lock = (python, src, out, password) => run(python, ['lock', src, out, password]);
 const sign = (python, src, out) => run(python, ['sign', src, out]);
+const annots = (python, out, kind, count) => run(python, ['annots', out, kind, count]);
+const photo = (python, out, width, height, pages = 1) => run(python, ['photo', out, width, height, pages]);
 
 // The reason to skip, or '' when the temp folder has room.
 function lackOfRoom() {
@@ -38,4 +42,4 @@ function lackOfRoom() {
   return bavail * bsize < ROOM ? `the temp folder needs ${ROOM / GB} GB free` : '';
 }
 
-module.exports = { make, lock, sign, lackOfRoom, MB, FILES };
+module.exports = { make, lock, sign, annots, photo, lackOfRoom, MB, FILES };
