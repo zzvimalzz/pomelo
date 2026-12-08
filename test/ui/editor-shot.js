@@ -67,7 +67,10 @@ async function makePictures() {
   const small = await sharp({ create: { width: 50, height: 50, channels: 3, background: { r: 200, g: 60, b: 90 } } }).png().toBuffer();
   const halves = Buffer.alloc(200 * 100 * 3);
   for (let y = 0; y < 100; y++) for (let x = 0; x < 200; x++) halves.fill(x < 100 ? 50 : 205, (y * 200 + x) * 3, (y * 200 + x) * 3 + 3);
+  const speckled = Buffer.alloc(512 * 512 * 3);
+  for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) speckled.fill((x + y) % 2 ? 131 : 125, (y * 512 + x) * 3, (y * 512 + x) * 3 + 3);
   return {
+    speckled: put('speckled.png', await sharp(speckled, { raw: { width: 512, height: 512, channels: 3 } }).png().toBuffer()),
     red: put('red.png', await sharp({ create: { width: 64, height: 64, channels: 3, background: { r: 255, g: 0, b: 0 } } }).png().toBuffer()),
     halves: put('halves.png', await sharp(halves, { raw: { width: 200, height: 100, channels: 3 } }).png().toBuffer()),
     grey: put('grey.png', await sharp({ create: { width: 64, height: 64, channels: 3, background: { r: 128, g: 128, b: 128 } } }).png().toBuffer()),
@@ -747,12 +750,12 @@ app.whenReady().then(async () => {
   };
 
   await adjustEditor(files.grey);
-  check('Adjust shows its five sections with their sliders',(await sections()) === 'Light:Exposure/Contrast/Highlights/Shadows/Whites/Blacks,Colour:Temperature/Tint/Vibrance/Saturation,Colour grading:Balance,Curve:,Colour mixer:Hue/Saturation/Luminance', await sections());
-  check('Light and Colour start open and the rest shut',(await js(win, `[...document.querySelectorAll('#view-adjust .sec')].map((s) => s.classList.contains('open')).join()`)) === 'true,true,false,false,false');
+  check('Adjust shows its seven sections with their sliders',(await sections()) === 'Light:Exposure/Contrast/Highlights/Shadows/Whites/Blacks,Colour:Temperature/Tint/Vibrance/Saturation,Colour grading:Balance,Curve:,Colour mixer:Hue/Saturation/Luminance,Effects:Clarity/Dehaze/Vignette/Grain/Fade,Detail:Sharpen/Noise reduction', await sections());
+  check('Light and Colour start open and the rest shut',(await js(win, `[...document.querySelectorAll('#view-adjust .sec')].map((s) => s.classList.contains('open')).join()`)) === 'true,true,false,false,false,false,false');
   check('the histogram is drawn', await until('the histogram', () => js(win, `(() => { const c = document.querySelector('#view-adjust canvas.hist'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v > 0); })()`)));
   check('the panel scrolls with a thin bar that shows only while the pointer is over it', (await js(win, `(() => { const s = getComputedStyle(document.getElementById('view-adjust')); return [s.scrollbarWidth, s.scrollbarColor.startsWith('rgba(0, 0, 0, 0)')].join(); })()`)) === 'thin,true');
   check('the section reset arrow carries its name', (await js(win, `document.querySelector('#view-adjust .rs').title`)) === 'Reset');
-  check('a picture nobody touched shows every slider at its neutral value', (await js(win, `[...document.querySelectorAll('#view-adjust .val')].map((v) => v.textContent).join()`)) === '0.00,0,0,0,0,0,0,0,0,0,0,0,0,0');
+  check('a picture nobody touched shows every slider at its neutral value', (await js(win, `[...document.querySelectorAll('#view-adjust .val')].map((v) => v.textContent).join()`)) === ['0.00', ...Array(20).fill('0')].join());
   await js(win, `document.querySelector('#view-adjust .sec .tog').click()`);
   await sleep(200);
   check('closing a section is remembered', JSON.stringify(settings.imageView.sections) === '["colour"]', JSON.stringify(settings.imageView));
@@ -847,7 +850,7 @@ app.whenReady().then(async () => {
   console.log('curves, colour mixer and colour grading');
   const section = (title) => `[...document.querySelectorAll('#view-adjust .sec')].find((s) => s.querySelector('.tog span').textContent === ${JSON.stringify(title)})`;
   const openOnly = async (title) => {
-    for (const name of ['Light', 'Colour', 'Colour grading', 'Curve', 'Colour mixer']) await js(win, `(() => { const s = ${section(name)}; if (s.classList.contains('open') !== (${JSON.stringify(name)} === ${JSON.stringify(title)})) s.querySelector('.tog').click(); })()`);
+    for (const name of ['Light', 'Colour', 'Colour grading', 'Curve', 'Colour mixer', 'Effects', 'Detail']) await js(win, `(() => { const s = ${section(name)}; if (s.classList.contains('open') !== (${JSON.stringify(name)} === ${JSON.stringify(title)})) s.querySelector('.tog').click(); })()`);
     await sleep(500);
   };
   const toView = async (selector) => { await js(win, `document.querySelector('${selector}').scrollIntoView({ block: 'center' })`); await sleep(200); return rectOf(selector); };
@@ -935,6 +938,78 @@ app.whenReady().then(async () => {
   await sleep(400);
   check('a double click on the wheel puts it back, and with it every step', near(await shownAt(darkSide), darkBefore, 1) && (await state()).undo === false);
   await closeAll(editor);
+
+  console.log('effects and detail');
+  const greyOf = (value) => [value, value, value];
+  // The saved copy of the picture on show, with a reader of the red value at (x, y).
+  const savedAs = async (name) => {
+    await copyAsPng(path.join(root, name));
+    const { data, info } = await sharp(saveTo).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    return { data, at: (x, y) => data[(y * info.width + x) * 3] };
+  };
+
+  await adjustEditor(files.grey);
+  await typeValue('Fade', '100');
+  await sleep(500);
+  const faded = Math.round((128 / 255 * 0.85 + 0.12) * 255);
+  check('Fade at 100 lifts a mid grey as the formula says', near(await centre(), greyOf(faded), 2), `${await centre()} wanted ${faded}`);
+  check('a slider that starts at 0 writes its value with a plus', (await valueOf('Fade')) === '+100');
+  await typeValue('Fade', '0');
+  await typeValue('Dehaze', '100');
+  await sleep(500);
+  const cleared = Math.round((128 / 255 - 0.06) / 0.94 * 255);
+  check('Dehaze at +100 takes the veil off a flat grey as the formula says', near(await centre(), greyOf(cleared), 2), `${await centre()} wanted ${cleared}`);
+  await js(win, `${section('Effects')}.querySelector('.rs').click()`);
+  await sleep(500);
+  check('the reset arrow of Effects puts the picture back', (await valueOf('Dehaze')) === '0' && near(await centre(), greyOf(128), 2));
+  await typeValue('Vignette', '-100');
+  await sleep(500);
+  const vignetted = await savedAs('grey-vignette.png');
+  check('Vignette at -100 darkens the corners and leaves the middle', vignetted.at(0, 0) < 50 && Math.abs(vignetted.at(32, 32) - 128) <= 2, `corner ${vignetted.at(0, 0)}, middle ${vignetted.at(32, 32)}`);
+  await closeAll(editor);
+
+  const grains = [];
+  for (const name of ['grain-one.png', 'grain-two.png']) {
+    await adjustEditor(files.grey);
+    await typeValue('Grain', '100');
+    await sleep(500);
+    grains.push(await savedAs(name));
+    await closeAll(editor);
+  }
+  check('Grain speckles a flat grey', new Set(grains[0].data).size > 10, `${new Set(grains[0].data).size} values`);
+  check('and two saves of the same edits have the same grain', grains[0].data.equals(grains[1].data));
+
+  for (const label of ['Sharpen', 'Clarity']) {
+    await adjustEditor(files.halves);
+    await typeValue(label, '100');
+    await sleep(500);
+    const edged = await savedAs(`halves-${label.toLowerCase()}.png`);
+    check(`${label} deepens each side of an edge and leaves the flat parts`, edged.at(99, 50) < 45 && edged.at(100, 50) > 210 && Math.abs(edged.at(20, 50) - 50) <= 1 && Math.abs(edged.at(180, 50) - 205) <= 1, [20, 99, 100, 180].map((x) => edged.at(x, 50)).join());
+    await closeAll(editor);
+  }
+
+  await adjustEditor(files.speckled);
+  await typeValue('Noise reduction', '100');
+  await sleep(500);
+  const smooth = await savedAs('speckled-smooth.png');
+  check('Noise reduction at 100 evens out faint speckle', Math.abs(smooth.at(30, 30) - smooth.at(31, 30)) <= 2, `${smooth.at(30, 30)} and ${smooth.at(31, 30)}, from 125 and 131`);
+  await closeAll(editor);
+
+  await adjustEditor(files.square);
+  for (const [label, value] of [['Clarity', '60'], ['Dehaze', '40'], ['Vignette', '-50'], ['Grain', '60'], ['Fade', '30'], ['Sharpen', '70'], ['Noise reduction', '50']]) await typeValue(label, value);
+  await key(win, '1', true);
+  await js(win, `document.getElementById('panelbtn').click()`);
+  await sleep(1200);
+  const effectsSeen = await pixelsOf(win);
+  const effectsAt = await js(win, `(() => { const w = document.getElementById('well').getBoundingClientRect(), c = document.getElementById('canvas'), d = devicePixelRatio; return [w.left * d + Math.round((c.width - 512) / 2), w.top * d + Math.round((c.height - 512) / 2)]; })()`);
+  const effectsFile = await savedAs('square-effects.png');
+  let apart = 0;
+  for (let y = 0; y < 512; y += 7) for (let x = 0; x < 512; x += 7) {
+    const shownPixel = effectsSeen.at(effectsAt[0] + x, effectsAt[1] + y), i = (y * 512 + x) * 3;
+    apart = Math.max(apart, ...[0, 1, 2].map((c) => Math.abs(shownPixel[c] - effectsFile.data[i + c])));
+  }
+  check('with every effect on, the screen and the file saved agree to within 3 of 255', apart <= 3, `worst ${apart}`);
+  await closeAll(editor);
   settings = { imageView: { window: null } };
 
   for (const theme of ['light', 'dark']) {
@@ -1002,6 +1077,13 @@ app.whenReady().then(async () => {
     console.log(`  (${theme} chosen colour ring ${swatchRing} on the panel ${panelFill}: contrast ${contrast(swatchRing, panelFill).toFixed(2)})`);
     check(`${theme}: the chosen colour of the mixer has a ring that shows on the panel`, contrast(swatchRing, panelFill) >= 3, `${swatchRing} ${panelFill}`);
     await shot(win, `editor-${theme}-mixer.png`);
+    await openOnly('Effects');
+    await js(win, `${section('Detail')}.querySelector('.tog').click()`);
+    await typeValue('Vignette', '-60');
+    await typeValue('Sharpen', '40');
+    await sleep(500);
+    await toView('#view-adjust .sec:nth-of-type(6)');
+    await shot(win, `editor-${theme}-effects.png`);
     await openOnly('Light');
     await js(win, `${section('Colour')}.querySelector('.tog').click()`);
     await sleep(500);

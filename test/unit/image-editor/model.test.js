@@ -73,8 +73,9 @@ expect('a hundred entries are kept', steps === 99, String(steps));
 
 console.log('the adjustments');
 const flat = model.neutral();
-expect('every adjustment starts at 0, inside a range that holds 0', Object.entries(model.RANGES).every(([key, [low, high]]) => flat[key] === 0 && low < 0 && high > 0));
-expect('Exposure runs from -4 to 4 by hundredths, the rest from -100 to 100 by ones', JSON.stringify(model.RANGES.exposure) === '[-4,4,0.01]' && Object.entries(model.RANGES).every(([key, range]) => key === 'exposure' || JSON.stringify(range) === '[-100,100,1]'));
+expect('every adjustment starts at 0, inside a range that holds 0', Object.entries(model.RANGES).every(([key, [low, high]]) => flat[key] === 0 && low <= 0 && high > 0));
+const oneWay = ['grain', 'fade', 'sharpen', 'noise'];
+expect('Exposure runs from -4 to 4 by hundredths, Grain, Fade, Sharpen and Noise reduction from 0 to 100 and the rest from -100 to 100, by ones', JSON.stringify(model.RANGES.exposure) === '[-4,4,0.01]' && Object.entries(model.RANGES).every(([key, range]) => key === 'exposure' || JSON.stringify(range) === (oneWay.includes(key) ? '[0,100,1]' : '[-100,100,1]')), JSON.stringify(model.RANGES));
 expect('a picture with an adjustment is not neutral, and putting it back is', (() => { const edited = model.createHistory(); edited.commit({ ...model.neutral(), saturation: -100 }, 'Saturation'); const was = edited.isNeutral(); edited.commit(model.neutral(), 'Saturation'); return !was && edited.isNeutral(); })());
 
 console.log('curves, colour mixer and colour grading');

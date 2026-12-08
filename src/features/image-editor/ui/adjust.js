@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Adjust tool: the histogram, then the sections (Light, Colour, Colour grading, Curve, Colour mixer), each of
+// The Adjust tool: the histogram, then the sections (Light, Colour, Colour grading, Curve, Colour mixer, Effects, Detail), each of
 // which opens and closes and shows a reset arrow while it differs from neutral. The values live in the picture's edit, so the page shows, saves and undoes them like
 // any other change. While a slider moves, `live` shows the value without a history step; the step is made when the change ends. A
 // classic script that adds window.editorAdjust.
@@ -20,6 +20,8 @@
     { id: 'grading', title: 'Colour grading', keys: ['grading'], build: window.editorGrading.create },
     { id: 'curve', title: 'Curve', keys: ['curve'], build: window.editorCurveEditor.create },
     { id: 'mixer', title: 'Colour mixer', keys: ['mixer'], build: window.editorMixer.create },
+    { id: 'effects', title: 'Effects', rows: [['clarity', 'Clarity'], ['dehaze', 'Dehaze'], ['vignette', 'Vignette'], ['grain', 'Grain'], ['fade', 'Fade']] },
+    { id: 'detail', title: 'Detail', rows: [['sharpen', 'Sharpen'], ['noise', 'Noise reduction']] },
   ];
 
   // tab(): the tab on show. live(patch): shows a change to the tab's edit without a history step. commit(edit, key): makes it a step.
