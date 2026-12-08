@@ -1201,6 +1201,47 @@ app.whenReady().then(async () => {
   await closeAll(editor);
   settings = { imageView: { window: null } };
 
+  console.log('reduced motion');
+  editor = fresh();
+  await editor.open([files.square, files.ramp]);
+  win = windowOf();
+  win.setSize(1100, 760);
+  await firstShown(win);
+  await motion('reduce');
+  // Colours may still ease. Anything that moves, fades or grows may not.
+  const unstilled = () => js(win, `[...document.querySelectorAll('*')].flatMap((n) => [null, '::before', '::after'].flatMap((pseudo) => {
+    const s = getComputedStyle(n, pseudo), seconds = s.transitionDuration.split(', ');
+    const eased = s.transitionProperty.split(', ').filter((p, i) => parseFloat(seconds[i % seconds.length]) > 0 && !/color|background|box-shadow/.test(p));
+    return s.animationName === 'none' && !eased.length ? [] : [(n.id || n.className.baseVal || n.className || n.tagName) + (pseudo || '') + ' ' + (s.animationName === 'none' ? eased.join(' ') : s.animationName)];
+  })).filter((line, i, all) => all.indexOf(line) === i).join('; ')`);
+  const still = async (what) => { const left = await unstilled(); check(`${what}: nothing moves`, left === '', left); };
+  await still('Adjust');
+  await key(win, 'p');
+  await tilesReady();
+  await choose('Warm');
+  await tuneOf('Warm');
+  await still('Presets and the parts of one');
+  await js(win, `document.getElementById('zoomval').click()`);
+  await still('the zoom menu');
+  await js(win, `document.getElementById('zoomval').click()`);
+  await js(win, `document.getElementById('more').click()`);
+  await still('the More menu');
+  await js(win, `document.querySelector('#mmenu .mi').click()`);
+  await sleep(300);
+  await still('a card');
+  await key(win, 'Escape');
+  await key(win, 'c');
+  await sleep(300);
+  await still('Crop');
+  await key(win, 'Escape');
+  await key(win, 'F11');
+  await sleep(900);
+  await still('full screen');
+  await key(win, 'Escape');
+  await sleep(900);
+  await closeAll(editor);
+  settings = { imageView: { window: null } };
+
   for (const theme of ['light', 'dark']) {
     console.log(`${theme} screenshots`);
     nativeTheme.themeSource = theme;
@@ -1359,6 +1400,18 @@ app.whenReady().then(async () => {
     console.log(`  (${theme} chip chosen ${pickedChip}, others ${otherChip}: contrast ${contrast(pickedChip, otherChip).toFixed(2)})`);
     check(`${theme}: the chosen chip is told from the others`, JSON.stringify(pickedChip) !== JSON.stringify(otherChip) && contrast(pickedChip, otherChip) >= 1.1, `${pickedChip} ${otherChip}`);
     await shot(win, `editor-${theme}-save-card.png`);
+    const chipEdge = await js(win, `getComputedStyle(document.querySelector('.card .chip.on')).boxShadow`);
+    check(`${theme}: the chosen chip has a ring as well as its fill`, chipEdge === `rgb(${theme === 'dark' ? '255, 148, 173' : '194, 43, 79'}) 0px 0px 0px 1px inset`, chipEdge);
+    const cdp = win.webContents.debugger;
+    cdp.attach('1.3');
+    await cdp.sendCommand('DOM.enable');
+    await cdp.sendCommand('CSS.enable');
+    const { root: page } = await cdp.sendCommand('DOM.getDocument');
+    const { nodeId } = await cdp.sendCommand('DOM.querySelector', { nodeId: page.nodeId, selector: '.card .chip:not(.on)' });
+    await cdp.sendCommand('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+    const hovered = await js(win, `getComputedStyle(document.querySelector('.card .chip:not(.on)')).backgroundColor`);
+    check(`${theme}: a chip under the pointer stands out from the rest`, hovered === (theme === 'dark' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.11)'), hovered);
+    await cdp.sendCommand('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
     await js(win, `[...document.querySelectorAll('.card .chip')].find((b) => b.textContent === 'Custom').click()`);
     await sleep(300);
     await shot(win, `editor-${theme}-save-card-custom.png`);
