@@ -3,6 +3,7 @@
 // the result: a table, GitHub annotations and a step summary in CI, JUnit XML on request.
 //   node test/run.js [--tier=unit,integration,pdf] [--only=jobs,matrix] [--timeout=<seconds>] [--junit=<file>]
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 
@@ -77,10 +78,14 @@ const SUITES = [
   { name: 'settings-shot', file: 'ui/settings-shot.js', tier: 'ui', electron: true },
   { name: 'workspace-shot', file: 'ui/workspace-shot.js', tier: 'ui', electron: true, timeout: 1200 },
   { name: 'annotation-compat', file: 'ui/annotation-compat.js', tier: 'ui', electron: true, timeout: 600 },
+  { name: 'workspace-offline', file: 'ui/workspace-offline.js', tier: 'ui', electron: true, timeout: 600 },
   { name: 'editor-shot', file: 'ui/editor-shot.js', tier: 'ui', electron: true, timeout: 300 },
   { name: 'downloader-shot', file: 'ui/downloader-shot.js', tier: 'ui', electron: true },
 ];
 const DEFAULT_TIMEOUT = 120;
+// Python started by a suite of the pdf tier loads sitecustomize.py from here, which refuses and records any network call.
+const NO_NETWORK = path.join(__dirname, 'support', 'no-network');
+const NETWORK_LOG = path.join(os.tmpdir(), `pomelo-network-${process.pid}.log`);
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const inCI = !!process.env.GITHUB_ACTIONS;
@@ -93,6 +98,10 @@ function runSuite(suite, limit) {
     // ELECTRON_RUN_AS_NODE (set by some editors) would make it behave as Node and break the Electron suites.
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
+    if (suite.tier === 'pdf') {
+      env.PYTHONPATH = [NO_NETWORK, env.PYTHONPATH].filter(Boolean).join(path.delimiter);
+      env.POMELO_NETWORK_LOG = NETWORK_LOG;
+    }
     const child = spawn(suite.electron ? require('electron') : process.execPath, [path.join(__dirname, suite.file)], { cwd: root, env });
     let out = '';
     let timedOut = false;
@@ -144,8 +153,11 @@ function junit(results) {
     const { code, timedOut, out } = await runSuite(suite, limit);
     const { checks, skipped } = tally(out);
     const failures = checks.filter((c) => !c.ok).length;
+    const network = fs.existsSync(NETWORK_LOG) ? fs.readFileSync(NETWORK_LOG, 'utf8').trim() : '';
+    fs.rmSync(NETWORK_LOG, { force: true });
     let problem = '';
     if (timedOut) problem = `timed out after ${limit}s and was killed`;
+    else if (network) problem = `a Python helper tried to reach the network: ${network.split('\n')[0]}`;
     else if (code !== 0 && !failures) problem = `exited with code ${code}`;
     results.push({ ...suite, checks, skipped, failures, problem, ms: Date.now() - t0, passed: !problem && !failures && code === 0 });
     if (inCI) console.log('::endgroup::');

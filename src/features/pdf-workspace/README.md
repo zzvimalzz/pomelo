@@ -354,8 +354,10 @@ The window's size, place and maximised state are saved in `pdfView.window` of `s
 ```
 node test/run.js --tier=unit --only=workspace-documents,workspace-revisions,workspace-ops,fs-process,bounds,workspace-links,workspace-view,workspace-recent,workspace-signatures,ipc,tray,shell-menu
 node test/run.js --tier=pdf --only=edit-helper,signatures,annot-compat,sanitise,malformed,python-cli
-node test/run.js --tier=ui --only=workspace-shot,annotation-compat
+node test/run.js --tier=ui --only=workspace-shot,annotation-compat,workspace-offline
 ```
+
+`workspace-offline` (needs the PDF engine, about 20 s, opens a window) uses every function of the window on a PDF it draws with Pomelo's proxy and name lookups leading nowhere, and fails on any web request of a session, the page or pdf.js's worker, on a cMap, ICC profile or wasm file of pdf.js that did not load from disk, and on any network call by a Python helper. `test/README.md` (Working offline) says how.
 
 `annot-compat` (needs the PDF engine, about 20 s) writes a highlight, an ink stroke and a text box with `annot.add` into upright pages and pages turned 90, 180 and 270 degrees, a media box that does not start at 0, 0 (alone and turned), a crop box (alone and turned), a user unit of 2, a page with a link, and a protected file, and reads each result back with PyMuPDF: the highlight covers the line it was given, the stroke and the text box stand where they were asked, every mark has an appearance that draws something, the file reads without repair, the original bytes are the start of the result, and a protected file keeps its encryption. It also writes a text box in each of the three fonts and checks the font in the file, and one in Latin with accents, Greek, Cyrillic, Chinese, Arabic and with an emoji, and refuses a page past the end, blank text and a highlight with no quads. It also puts a picture stamp on each of those pages and checks where it lands and that a red corner of the picture is at the top left of the page as it is shown, and that a picture that is not a PNG, or is wider than 4096 pixels, is refused.
 
