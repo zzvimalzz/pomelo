@@ -95,6 +95,35 @@ for (const hue of [10, 20, 30]) h.commit({ ...base, grading: { ...base.grading, 
 h.undo();
 expect('three drags of one wheel in a row are one step', !h.canUndo() && h.isNeutral());
 
+console.log('presets');
+const look = (id, amount, more = {}) => model.effective({ ...base, ...more, preset: { id, amount } });
+expect('fifteen looks, in the order they are listed', model.PRESETS.map((p) => p.name).join() === 'Vivid,Bright,Warm,Cool,Golden,Cinematic,Matte,Film,Pastel,Moody,Dramatic,Mono,Noir,Silver,Sepia', model.PRESETS.map((p) => p.name).join());
+expect('every look changes something, and only by adjustments that exist', model.PRESETS.every((p) => model.adjusted(look(p.id, 100)) && Object.keys(p.add).every((key) => key in model.RANGES)));
+expect('an edit with no preset is drawn as it is', model.effective(base) === base);
+expect('every look at an amount of 0 is drawn as no look at all', model.PRESETS.every((p) => !model.adjusted(look(p.id, 0))));
+expect('a look is added on top of the user values, by its amount', look('vivid', 50, { contrast: 10 }).contrast === 19 && look('vivid', 100, { contrast: 10 }).contrast === 28);
+expect('a sum stops at the end of the range', look('mono', 100, { saturation: -40 }).saturation === -100 && look('sepia', 100, { temperature: 90 }).temperature === 100);
+const own = { grading: { ...base.grading, shadows: { hue: 90, amount: 10 } } };
+expect('a look tints only the regions the user has not', JSON.stringify([look('cinematic', 50, own).grading.shadows, look('cinematic', 50, own).grading.highlights]) === '[{"hue":90,"amount":10},{"hue":32,"amount":15}]');
+expect('the curve of a look goes after the user curves, closer to straight at a lower amount', JSON.stringify(look('film', 100).curve.after) === '[[0,0.06],[0.25,0.24],[0.75,0.8],[1,0.96]]' && Math.abs(look('film', 50).curve.after[0][1] - 0.03) < 1e-9 && look('film', 100).curve.rgb === base.curve.rgb);
+const chosen = { ...base, preset: { id: 'cinematic', amount: 100 } };
+model.effective(chosen);
+expect('drawing a look changes nothing in the edit', JSON.stringify(chosen) === JSON.stringify({ ...base, preset: { id: 'cinematic', amount: 100 } }));
+h = pushed(chosen);
+expect('a chosen look makes the picture changed', h.dirty() && !h.isNeutral());
+
+console.log('copy and paste edits');
+const from = { ...base, exposure: 1, preset: { id: 'warm', amount: 40 }, geometry: g.rotate(g.neutral(), 1) };
+const onto = { ...base, contrast: 30, geometry: g.flip(g.neutral(), 'h') };
+const taken = model.copy(from);
+const pasted = model.paste(onto, taken);
+expect('the geometry is not copied', !('geometry' in JSON.parse(taken)) && from.geometry.rotate === 90);
+expect('pasting replaces everything else', pasted.exposure === 1 && pasted.contrast === 0 && pasted.preset.id === 'warm' && pasted.preset.amount === 40);
+expect('and leaves the geometry of the picture pasted on', JSON.stringify(pasted.geometry) === JSON.stringify(onto.geometry));
+pasted.preset.amount = 5;
+expect('changing what was pasted does not change what was copied', model.paste(onto, taken).preset.amount === 40);
+expect('pasting a copy back onto its own picture is no change', JSON.stringify(model.paste(from, model.copy(from))) === JSON.stringify(from));
+
 console.log('changes');
 h = model.createHistory();
 turned(h, 1);

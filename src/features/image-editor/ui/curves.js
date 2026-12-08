@@ -33,14 +33,17 @@
     return Float32Array.from({ length: 256 }, (_, i) => clamp(f(i / 255), 0, 1));
   };
 
-  // The 256 x 1 RGBA table of an edit's curve, `curve` being { rgb, r, g, b }: each channel's own curve applied to what the RGB curve
-  // made of the value.
-  function lut({ rgb, r, g, b }) {
-    const all = table(rgb), own = [r, g, b].map(table);
+  // The 256 x 1 RGBA table of an edit's curve, `curve` being { rgb, r, g, b, after }: each channel's own curve applied to what the RGB
+  // curve made of the value, then `after`, a preset's curve, when there is one.
+  function lut({ rgb, r, g, b, after }) {
+    const all = table(rgb), own = [r, g, b].map(table), last = after && table(after);
     const out = new Uint8Array(1024);
     for (let v = 0; v < 256; v++) {
       const base = Math.round(all[v] * 255);
-      for (let c = 0; c < 3; c++) out[v * 4 + c] = Math.round(own[c][base] * 255);
+      for (let c = 0; c < 3; c++) {
+        const mine = own[c][base];
+        out[v * 4 + c] = Math.round((last ? last[Math.round(mine * 255)] : mine) * 255);
+      }
       out[v * 4 + 3] = 255;
     }
     return out;

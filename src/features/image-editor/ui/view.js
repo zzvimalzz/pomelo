@@ -455,8 +455,9 @@
     cropGlide = requestAnimationFrame(step);
   }
 
-  // A small copy of the picture on show as `edit` shows it, for the histogram; null while there is no picture to read.
-  const sample = (edit, longest) => (renderer && !lost && shown?.texture ? renderer.sample(shown, edit, longest) : null);
+  // A small copy of the picture on show as `edit` shows it, for the histogram and the preset tiles; null while there is no picture to
+  // read.
+  const sample = (edit, size) => (renderer && !lost && shown?.texture ? renderer.sample(shown, edit, size) : null);
 
-  window.editorView = { show, dispose, change, sample, setCompare, setPanel, setCropping, holdView, releaseView, cropFloor, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, onDraw: (listener) => drawn.push(listener), showPanel: () => { if (!panelOpen()) setPanel(true); } };
+  window.editorView = { show, dispose, change, crossfade, sample, setCompare, setPanel, setCropping, holdView, releaseView, cropFloor, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, onDraw: (listener) => drawn.push(listener), showPanel: () => { if (!panelOpen()) setPanel(true); } };
 })();

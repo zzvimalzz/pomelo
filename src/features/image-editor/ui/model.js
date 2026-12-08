@@ -14,17 +14,54 @@
   const BANDS = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta'];
   const REGIONS = ['shadows', 'midtones', 'highlights'];
   const CHANNELS = ['rgb', 'r', 'g', 'b'];
+  // `add` is put on top of the user's adjustments, `grading` tints the regions the user has not, and `curve` runs after the user's curves.
+  const PRESETS = [
+    { id: 'vivid', name: 'Vivid', add: { contrast: 18, vibrance: 35, saturation: 10, clarity: 10 } },
+    { id: 'bright', name: 'Bright', add: { exposure: 0.35, shadows: 25, highlights: -15, vibrance: 10 } },
+    { id: 'warm', name: 'Warm', add: { temperature: 28, tint: 4, vibrance: 8 } },
+    { id: 'cool', name: 'Cool', add: { temperature: -26, tint: -3, highlights: -5 } },
+    { id: 'golden', name: 'Golden', add: { temperature: 32, contrast: 8 }, grading: { highlights: { hue: 42, amount: 30 } } },
+    { id: 'cinematic', name: 'Cinematic', add: { contrast: 14, saturation: -8 }, grading: { shadows: { hue: 190, amount: 35 }, highlights: { hue: 32, amount: 30 } } },
+    { id: 'matte', name: 'Matte', add: { fade: 45, contrast: -10, saturation: -10 } },
+    { id: 'film', name: 'Film', add: { fade: 25, grain: 30, temperature: 6 }, curve: [[0, 0.06], [0.25, 0.24], [0.75, 0.8], [1, 0.96]] },
+    { id: 'pastel', name: 'Pastel', add: { exposure: 0.2, contrast: -25, saturation: -20, fade: 20, tint: 6 } },
+    { id: 'moody', name: 'Moody', add: { exposure: -0.3, contrast: 20, highlights: -30, saturation: -25, vignette: -35 } },
+    { id: 'dramatic', name: 'Dramatic', add: { contrast: 35, clarity: 40, highlights: -40, shadows: 20, vignette: -25 } },
+    { id: 'mono', name: 'Mono', add: { saturation: -100 } },
+    { id: 'noir', name: 'Noir', add: { saturation: -100, contrast: 40, blacks: -20, vignette: -30 } },
+    { id: 'silver', name: 'Silver', add: { saturation: -100, exposure: 0.25, contrast: -10, fade: 20, temperature: -10 } },
+    { id: 'sepia', name: 'Sepia', add: { saturation: -75, temperature: 45, tint: 8, fade: 15 } },
+  ];
   const each = (names, value) => Object.fromEntries(names.map((name) => [name, value()]));
   const neutral = () => ({
     ...each(Object.keys(RANGES), () => 0),
     grading: { ...each(REGIONS, () => ({ hue: 0, amount: 0 })), balance: 0 },
     curve: each(CHANNELS, () => [[0, 0], [1, 1]]),
     mixer: each(BANDS, () => ({ hue: 0, sat: 0, lum: 0 })),
+    preset: null,
     geometry: window.editorGeometry.neutral(),
   });
   const NEUTRAL = JSON.stringify({ ...neutral(), geometry: 0 });
   // Whether anything but the geometry is off its neutral value.
   const adjusted = (edit) => JSON.stringify({ ...edit, geometry: 0 }) !== NEUTRAL;
+
+  // The edit as it is drawn, with its preset worked into the adjustments by the preset's amount. The edit itself keeps the user's own
+  // values, so choosing a look moves no slider.
+  function effective(edit) {
+    if (!edit.preset) return edit;
+    const drawn = { ...edit, preset: null, grading: { ...edit.grading }, curve: { ...edit.curve } };
+    const k = edit.preset.amount / 100;
+    if (!k) return drawn;
+    const look = PRESETS.find((preset) => preset.id === edit.preset.id);
+    for (const [key, value] of Object.entries(look.add)) drawn[key] = Math.min(Math.max(edit[key] + value * k, RANGES[key][0]), RANGES[key][1]);
+    for (const [region, tint] of Object.entries(look.grading ?? {})) if (!edit.grading[region].amount) drawn.grading[region] = { hue: tint.hue, amount: tint.amount * k };
+    if (look.curve) drawn.curve.after = look.curve.map(([x, y]) => [x, x + (y - x) * k]);
+    return drawn;
+  }
+
+  // What Copy edits takes, as text: everything but the turn, flips, level and crop, which belong to the picture they were made on.
+  const copy = (edit) => JSON.stringify({ ...edit, geometry: undefined });
+  const paste = (edit, taken) => ({ ...edit, ...JSON.parse(taken) });
 
   // Undo steps through results, not through every move. A change made with the same control as the last one folds into the last
   // entry, and arriving back at an earlier snapshot (four quarter turns) drops the entries in between.
@@ -63,5 +100,5 @@
     };
   }
 
-  window.editorModel = { RANGES, BANDS, REGIONS, CHANNELS, neutral, adjusted, createHistory };
+  window.editorModel = { RANGES, BANDS, REGIONS, CHANNELS, PRESETS, neutral, adjusted, effective, copy, paste, createHistory };
 })();
