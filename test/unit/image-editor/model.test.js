@@ -109,6 +109,18 @@ expect('the curve of a look goes after the user curves, closer to straight at a 
 const chosen = { ...base, preset: { id: 'cinematic', amount: 100 } };
 model.effective(chosen);
 expect('drawing a look changes nothing in the edit', JSON.stringify(chosen) === JSON.stringify({ ...base, preset: { id: 'cinematic', amount: 100 } }));
+
+console.log('the parts of a preset');
+const named = (id) => model.PRESETS.find((p) => p.id === id);
+const withParts = (id, values, amount = 100) => model.effective({ ...base, preset: { id, amount, values } });
+expect('every part of every look has a name and a range that holds its value', model.PRESETS.every((p) => model.tuning(p).every(({ label, value, range }) => !!label && value >= range[0] && value <= range[1])));
+expect('a look with tints has their strength among its parts', model.tuning(named('cinematic')).map((p) => p.label).join() === 'Contrast,Saturation,Shadows tint,Highlights tint');
+expect('a value of the user takes the place of the look\'s', withParts('warm', { temperature: -40 }).temperature === -40 && withParts('warm', { temperature: -40 }).vibrance === 8);
+expect('and is scaled by the strength like the rest', withParts('warm', { temperature: -40 }, 50).temperature === -20);
+expect('the strength of a tint can be changed, its hue stays', withParts('golden', { highlightsTint: 80 }).grading.highlights.amount === 80 && withParts('golden', { highlightsTint: 80 }).grading.highlights.hue === 42);
+expect('a value out of range stops at the end', withParts('warm', { temperature: 5000 }).temperature === 100);
+expect('only the look\'s own parts with a number are kept', JSON.stringify(model.cleanValues(named('warm'), { temperature: 3, contrast: 9, tint: '5', vibrance: NaN, constructor: 1 })) === '{"temperature":3}');
+expect('no values at all are the look\'s own', JSON.stringify(model.cleanValues(named('warm'), undefined)) === '{}' && withParts('warm', null).temperature === 28);
 h = pushed(chosen);
 expect('a chosen look makes the picture changed', h.dirty() && !h.isNeutral());
 

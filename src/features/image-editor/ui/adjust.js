@@ -5,7 +5,7 @@
 // classic script that adds window.editorAdjust.
 (() => {
   const { el, icon } = window.pomeloUi;
-  const { RANGES, neutral } = window.editorModel;
+  const { RANGES, NAMES, neutral } = window.editorModel;
   const HISTOGRAM_MS = 80;
   const SAMPLE = 256;
   const RAILS = {
@@ -15,13 +15,13 @@
   };
   // A section is rows of sliders, or a tool that builds its own controls with `build`. `keys` are the parts of the edit it changes.
   const SECTIONS = [
-    { id: 'light', title: 'Light', rows: [['exposure', 'Exposure'], ['contrast', 'Contrast'], ['highlights', 'Highlights'], ['shadows', 'Shadows'], ['whites', 'Whites'], ['blacks', 'Blacks']] },
-    { id: 'colour', title: 'Colour', rows: [['temperature', 'Temperature', RAILS.temperature], ['tint', 'Tint', RAILS.tint], ['vibrance', 'Vibrance', RAILS.colour], ['saturation', 'Saturation', RAILS.colour]] },
+    { id: 'light', title: 'Light', rows: [['exposure'], ['contrast'], ['highlights'], ['shadows'], ['whites'], ['blacks']] },
+    { id: 'colour', title: 'Colour', rows: [['temperature', RAILS.temperature], ['tint', RAILS.tint], ['vibrance', RAILS.colour], ['saturation', RAILS.colour]] },
     { id: 'grading', title: 'Colour grading', keys: ['grading'], build: window.editorGrading.create },
     { id: 'curve', title: 'Curve', keys: ['curve'], build: window.editorCurveEditor.create },
     { id: 'mixer', title: 'Colour mixer', keys: ['mixer'], build: window.editorMixer.create },
-    { id: 'effects', title: 'Effects', rows: [['clarity', 'Clarity'], ['dehaze', 'Dehaze'], ['vignette', 'Vignette'], ['grain', 'Grain'], ['fade', 'Fade']] },
-    { id: 'detail', title: 'Detail', rows: [['sharpen', 'Sharpen'], ['noise', 'Noise reduction']] },
+    { id: 'effects', title: 'Effects', rows: [['clarity'], ['dehaze'], ['vignette'], ['grain'], ['fade']] },
+    { id: 'detail', title: 'Detail', rows: [['sharpen'], ['noise']] },
   ];
 
   // tab(): the tab on show. live(patch): shows a change to the tab's edit without a history step. commit(edit, key): makes it a step.
@@ -84,8 +84,9 @@
       const body = el('div', 'secbody');
       const clip = el('div');
       const inner = el('div', 'secin');
-      for (const [key, label, rail] of section.rows ?? []) {
+      for (const [key, rail] of section.rows ?? []) {
         const [min, max, step] = RANGES[key];
+        const label = NAMES[key];
         inner.append(slider({ label, key: label, min, max, step, rail, decimals: key === 'exposure' ? 2 : 0, get: (edit) => edit[key], set: (edit, value) => ({ [key]: value }) }).el);
       }
       if (section.build) {

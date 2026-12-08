@@ -11,6 +11,13 @@
     clarity: [-100, 100, 1], dehaze: [-100, 100, 1], vignette: [-100, 100, 1],
     grain: [0, 100, 1], fade: [0, 100, 1], sharpen: [0, 100, 1], noise: [0, 100, 1],
   };
+  // The name of each adjustment, and of the strength of each tint a preset can add.
+  const NAMES = {
+    exposure: 'Exposure', contrast: 'Contrast', highlights: 'Highlights', shadows: 'Shadows', whites: 'Whites', blacks: 'Blacks',
+    temperature: 'Temperature', tint: 'Tint', vibrance: 'Vibrance', saturation: 'Saturation',
+    clarity: 'Clarity', dehaze: 'Dehaze', vignette: 'Vignette', grain: 'Grain', fade: 'Fade', sharpen: 'Sharpen', noise: 'Noise reduction',
+    shadowsTint: 'Shadows tint', highlightsTint: 'Highlights tint',
+  };
   const BANDS = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta'];
   const REGIONS = ['shadows', 'midtones', 'highlights'];
   const CHANNELS = ['rgb', 'r', 'g', 'b'];
@@ -45,6 +52,17 @@
   // Whether anything but the geometry is off its neutral value.
   const adjusted = (edit) => JSON.stringify({ ...edit, geometry: 0 }) !== NEUTRAL;
 
+  // What a preset is made of, by name: its adjustments, and the amount of each region it tints.
+  const parts = (look) => ({ ...look.add, ...Object.fromEntries(Object.entries(look.grading ?? {}).map(([region, tint]) => [`${region}Tint`, tint.amount])) });
+  const limits = (key) => RANGES[key] ?? [0, 100, 1];
+  const within = (key, value) => Math.min(Math.max(value, limits(key)[0]), limits(key)[1]);
+  const tuning = (look) => Object.entries(parts(look)).map(([key, value]) => ({ key, label: NAMES[key], value, range: limits(key) }));
+  // The user's own values for parts of a preset. They come from the settings file or from another edit, so only the preset's own
+  // names with a number are kept, within range.
+  const cleanValues = (look, values) => Object.fromEntries(Object.entries(values ?? {})
+    .filter(([key, value]) => Object.hasOwn(parts(look), key) && Number.isFinite(value))
+    .map(([key, value]) => [key, within(key, value)]));
+
   // The edit as it is drawn, with its preset worked into the adjustments by the preset's amount. The edit itself keeps the user's own
   // values, so choosing a look moves no slider.
   function effective(edit) {
@@ -53,8 +71,9 @@
     const k = edit.preset.amount / 100;
     if (!k) return drawn;
     const look = PRESETS.find((preset) => preset.id === edit.preset.id);
-    for (const [key, value] of Object.entries(look.add)) drawn[key] = Math.min(Math.max(edit[key] + value * k, RANGES[key][0]), RANGES[key][1]);
-    for (const [region, tint] of Object.entries(look.grading ?? {})) if (!edit.grading[region].amount) drawn.grading[region] = { hue: tint.hue, amount: tint.amount * k };
+    const use = { ...parts(look), ...cleanValues(look, edit.preset.values) };
+    for (const key of Object.keys(look.add)) drawn[key] = within(key, edit[key] + use[key] * k);
+    for (const [region, tint] of Object.entries(look.grading ?? {})) if (!edit.grading[region].amount) drawn.grading[region] = { hue: tint.hue, amount: use[`${region}Tint`] * k };
     if (look.curve) drawn.curve.after = look.curve.map(([x, y]) => [x, x + (y - x) * k]);
     return drawn;
   }
@@ -100,5 +119,5 @@
     };
   }
 
-  window.editorModel = { RANGES, BANDS, REGIONS, CHANNELS, PRESETS, neutral, adjusted, effective, copy, paste, createHistory };
+  window.editorModel = { RANGES, NAMES, BANDS, REGIONS, CHANNELS, PRESETS, tuning, cleanValues, neutral, adjusted, effective, copy, paste, createHistory };
 })();

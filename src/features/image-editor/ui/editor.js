@@ -59,6 +59,8 @@
     commit: (edit, key) => commit(edit, key),
     sample: view.sample,
     fade: () => view.crossfade(180),
+    kept: { ...state.view.looks },
+    remember: (looks) => api.setView({ looks }),
   });
   const settleEdits = () => { crop.settle(); adjust.settle(); presets.settle(); };
 
