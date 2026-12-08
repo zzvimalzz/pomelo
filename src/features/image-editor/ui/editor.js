@@ -53,7 +53,16 @@
     open: new Set(state.view.sections ?? ['light', 'colour']),
     remember: (sections) => api.setView({ sections }),
   });
-  const settleEdits = () => { crop.settle(); adjust.settle(); };
+  const presets = window.editorPresets.create({
+    tab: () => active,
+    live: (patch) => { active.edit = { ...active.edit, ...patch }; view.redraw(); presets.paint(); },
+    commit: (edit, key) => commit(edit, key),
+    sample: view.sample,
+    fade: () => view.crossfade(180),
+    kept: { ...state.view.looks },
+    remember: (looks) => api.setView({ looks }),
+  });
+  const settleEdits = () => { crop.settle(); adjust.settle(); presets.settle(); };
 
   function paintGeometry() {
     resetButton.disabled = !active || geometry.isNeutral(active.edit.geometry);
@@ -67,6 +76,7 @@
     compare.disabled = !history || history.isNeutral();
     paintGeometry();
     adjust.paint();
+    presets.paint();
     const changed = !!history?.dirty();
     dot.hidden = saveButton.hidden = !changed;
     line.hidden = tabs.length > 1;
@@ -96,6 +106,7 @@
     tab.shownBefore = true;
     view.show(tab, first ? 'first' : 'switch');
     adjust.edited();
+    presets.edited();
   }
 
   function close(token) {
@@ -138,6 +149,10 @@
   const turn = (dir) => { if (ready()) commit({ ...active.edit, geometry: geometry.rotate(active.edit.geometry, dir) }, 'rotate', { turn: dir }); };
   const flip = (axis) => { if (ready()) commit({ ...active.edit, geometry: geometry.flip(active.edit.geometry, axis) }, `flip-${axis}`, { flip: axis }); };
   const resetAll = () => { if (ready()) commit(window.editorModel.neutral(), null); };
+  // Kept for the life of the window, so edits can be carried from one picture to another.
+  let copied = null;
+  const copyEdits = () => { if (ready()) copied = window.editorModel.copy(active.edit); };
+  const pasteEdits = () => { if (copied && ready()) commit(window.editorModel.paste(active.edit, copied), null); };
   function step(way) {
     if (!ready()) return;
     view.change(() => { active.history[way](); active.edit = active.history.current(); });
@@ -150,6 +165,8 @@
   redoButton.onclick = () => step('redo');
   bind('undo', () => (active ? step('undo') : false));
   bind('redo', () => (active ? step('redo') : false));
+  bind('copyEdits', () => (active ? copyEdits() : false));
+  bind('pasteEdits', () => (active ? pasteEdits() : false));
   bind('rotateLeft', () => (active ? turn(-1) : false));
   bind('rotateRight', () => (active ? turn(1) : false));
   bind('compare', () => { if (compare.disabled) return false; view.setCompare(true); });
@@ -277,13 +294,15 @@
     menu.hidden = true;
     more.setAttribute('aria-expanded', 'false');
   };
+  let pasteItem = null;
   more.onclick = () => {
     if (!menu.hidden) { closeMenu(); return; }
+    pasteItem.disabled = !copied;
     menu.hidden = false;
     more.setAttribute('aria-expanded', 'true');
     menu.querySelector('.mi').focus({ preventScroll: true });
   };
-  for (const [text, keyId, run] of [['Save a copy…', 'saveCopy', () => active && save(active, true)], ['Reset all', null, resetAll], [], ['Show in folder', null, () => active && api.showInFolder(active.token)]]) {
+  for (const [text, keyId, run] of [['Save a copy…', 'saveCopy', () => active && save(active, true)], ['Copy edits', 'copyEdits', copyEdits], ['Paste edits', 'pasteEdits', pasteEdits], ['Reset all', null, resetAll], [], ['Show in folder', null, () => active && api.showInFolder(active.token)]]) {
     if (!run) { menu.append(el('hr')); continue; }
     const item = el('button', 'mi');
     item.type = 'button';
@@ -291,6 +310,7 @@
     item.append(el('span', '', text));
     if (keyId) item.append(el('kbd', '', label(keyId)));
     item.onclick = () => { closeMenu(); run(); };
+    if (keyId === 'pasteEdits') pasteItem = item;
     menu.append(item);
   }
   document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !e.target.closest('#mmenu, #more')) closeMenu(); });
@@ -298,7 +318,7 @@
     if (e.key === 'Escape') { e.preventDefault(); closeMenu(); return; }
     const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (!by) return;
-    const items = [...menu.querySelectorAll('.mi')];
+    const items = [...menu.querySelectorAll('.mi:not(:disabled)')];
     items[(items.indexOf(document.activeElement) + by + items.length) % items.length].focus({ preventScroll: true });
     e.preventDefault();
   });
@@ -316,6 +336,7 @@
     for (const button of tools.children) button.setAttribute('aria-checked', String(button.dataset.tool === tool));
     for (const t of TOOLS) $(`view-${t}`).hidden = t !== tool;
     if (tool === 'adjust') adjust.edited();
+    presets.paint();
   }
   tools.addEventListener('click', (e) => { const button = e.target.closest('button'); if (button) setTool(button.dataset.tool); });
   for (const id of TOOLS) bind(id, () => setTool(id));

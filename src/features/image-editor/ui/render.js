@@ -8,7 +8,7 @@
   // The two blurs of a picture: the longest side they are made at, and the sigma as a share of that side. The wide one holds no fine
   // detail, so a small copy says as much and costs a sixteenth.
   const BLURS = [{ longest: 1024, sigma: 0.006 }, { longest: 256, sigma: 0.03 }];
-  const { BANDS, REGIONS, neutral, adjusted } = window.editorModel;
+  const { BANDS, REGIONS, neutral, adjusted, effective } = window.editorModel;
   const { lut } = window.editorCurves;
   const NEUTRAL_CURVE = JSON.stringify(neutral().curve);
   const luma = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -177,7 +177,7 @@
       gl.uniformMatrix3fv(uniform.uGeom, false, geometryOf.matrix(geometry, picture.width, picture.height));
       gl.uniform1f(uniform.uFlip, flip ? 1 : 0);
       gl.uniform1f(uniform.uVeil, veil);
-      adjustments(edit);
+      adjustments(effective(edit));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 
@@ -187,12 +187,13 @@
       return pixels;
     }
 
-    // The picture as the edit shows it, at most `longest` pixels along its long side, as { width, height, rgba } with the top row first.
-    // It is drawn off screen, so the canvas is left as it was.
-    function sample(picture, edit, longest) {
+    // The picture as the edit shows it, as { width, height, rgba } with the top row first. `size` is the most pixels along the long
+    // side of a copy of the whole picture, or [width, height] of a box the picture fills, cut about its middle. It is drawn off screen,
+    // so the canvas is left as it was.
+    function sample(picture, edit, size) {
       const [w, h] = geometryOf.outputSize(edit.geometry, picture.width, picture.height);
-      const k = Math.min(1, longest / Math.max(w, h));
-      const width = Math.max(1, Math.round(w * k)), height = Math.max(1, Math.round(h * k));
+      const [width, height] = Array.isArray(size) ? size : [w, h].map((side) => Math.max(1, Math.round(side * Math.min(1, size / Math.max(w, h)))));
+      const zoom = Math.max(width / w, height / h);
       const texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -200,7 +201,7 @@
       const target = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, target);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-      draw(picture, { edit, zoom: width / w, x: 0, y: 0, flip: true, size: [width, height] });
+      draw(picture, { edit, zoom, x: (width - w * zoom) / 2, y: (height - h * zoom) / 2, flip: true, size: [width, height] });
       const rgba = read(width, height);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.deleteFramebuffer(target);

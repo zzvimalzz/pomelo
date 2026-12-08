@@ -15,13 +15,16 @@
     return Number(text) === 0 ? `${text}${unit}` : `${v > 0 ? '+' : '−'}${text}${unit}`;
   }
   const along = (share) => `calc(${share} * (100% - ${2 * INSET}px) + ${INSET}px)`;
+  // A fill that reaches an end of the range reaches the end of the track too, past the inset the thumb stops at.
+  const edge = (share) => (share <= 0 ? '0px' : share >= 1 ? '100%' : along(share));
 
   // label, min, max, step, neutral: what it controls. get(): the value now. set(v): show a new value. done(): the change is over.
   // rail: a CSS gradient for the track instead of the accent fill. ticks: { count, major } draws a ruler of count steps with a longer mark
   // at every major one, and the value above it, in place of the label and the fill. decimals: digits shown after the point. unit: written after the value.
+  // show(v): how the value is written, in place of the signed number.
   // Returns { el, paint, flush, setRail }: paint() shows get() again, flush() ends a change a key press has started and `done` has not run
   // for, setRail(gradient) changes the gradient of a track that has one.
-  function create({ label, min, max, step, neutral = 0, rail, ticks, decimals = 0, unit = '', get, set, done }) {
+  function create({ label, min, max, step, neutral = 0, rail, ticks, decimals = 0, unit = '', show = (v) => signed(v, decimals, unit), get, set, done }) {
     const row = el('div', 'srow');
     const text = el('label', '', label);
     const value = el('span', 'val');
@@ -49,13 +52,16 @@
     row.append(text, value, track);
     let pause = 0;
 
-    const show = (v) => signed(v, decimals, unit);
     function paint() {
       const v = get(), span = max - min, at = (v - min) / span, zero = (neutral - min) / span;
+      // Neutral at one end fills from the start of the track to the thumb; neutral inside the range fills from there.
+      const oneWay = neutral === min || neutral === max;
+      const from = edge(oneWay ? 0 : Math.min(at, zero));
       knob.style.left = along(at);
       notch.style.left = along(zero);
-      fill.style.left = along(Math.min(at, zero));
-      fill.style.width = `calc(${Math.abs(at - zero)} * (100% - ${2 * INSET}px))`;
+      notch.hidden = oneWay;
+      fill.style.left = from;
+      fill.style.width = `calc(${edge(oneWay ? at : Math.max(at, zero))} - ${from})`;
       value.textContent = show(v);
       row.classList.toggle('moved', v !== neutral);
       track.setAttribute('aria-valuenow', String(v));

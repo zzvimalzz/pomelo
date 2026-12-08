@@ -31,4 +31,6 @@ const red = lutOf({ r: [[0, 0], [0.5, 0.75], [1, 1]] });
 expect('the red curve moves red and leaves green and blue', red[128 * 4] > 128 && red[128 * 4 + 1] === 128 && red[128 * 4 + 2] === 128);
 const both = lutOf({ rgb: [[0, 0], [0.5, 0.75], [1, 1]], r: [[0, 0], [0.5, 0.25], [1, 1]] });
 expect('the red curve works on what the RGB curve made of the value', Math.abs(both[128 * 4] - Math.round(curves.table([[0, 0], [0.5, 0.25], [1, 1]])[lifted[128 * 4]] * 255)) <= 1 && both[128 * 4 + 1] === lifted[128 * 4]);
+const after = lutOf({ rgb: [[0, 0], [0.5, 0.75], [1, 1]], after: [[0, 0.2], [1, 1]] });
+expect('a curve that goes after the others works on what they made, in every channel', [0, 1, 2].every((c) => Math.abs(after[128 * 4 + c] - Math.round((0.2 + 0.8 * lifted[128 * 4] / 255) * 255)) <= 1) && after[0] === 51, `${after[128 * 4]} ${after[0]}`);
 finish();

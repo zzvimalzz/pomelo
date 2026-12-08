@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The editor's own rules: the picture in its rounded well, the pill and zoom menu, the panel. The shared window rules are in ui-shared/window.css. */
-:root { --red-ink: #c0302a; --green-ink: #1a7f47; --blue-ink: #2358c4; --check-a: rgba(255, 255, 255, .55); --check-b: rgba(0, 0, 0, .06); --slider-track: rgba(0, 0, 0, .12); --thumb-ring: rgba(0, 0, 0, .18); }
-@media (prefers-color-scheme: dark) { :root { --red-ink: #ff8a80; --green-ink: #6fdc99; --blue-ink: #8ab4ff; --check-a: rgba(255, 255, 255, .04); --check-b: rgba(255, 255, 255, .08); --slider-track: rgba(255, 255, 255, .16); --thumb-ring: rgba(0, 0, 0, .5); } }
+:root { --red-ink: #c0302a; --green-ink: #1a7f47; --blue-ink: #2358c4; --check-a: rgba(255, 255, 255, .55); --check-b: rgba(0, 0, 0, .06); --slider-track: rgba(0, 0, 0, .12); --thumb-ring: rgba(0, 0, 0, .18); --card: #fff; }
+@media (prefers-color-scheme: dark) { :root { --red-ink: #ff8a80; --green-ink: #6fdc99; --blue-ink: #8ab4ff; --check-a: rgba(255, 255, 255, .04); --check-b: rgba(255, 255, 255, .08); --slider-track: rgba(255, 255, 255, .16); --thumb-ring: rgba(0, 0, 0, .5); --card: #3a3a41; } }
 
 .imgname { min-width: 0; padding: 3px 0; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -155,9 +155,9 @@ body.full .well { margin-top: 8px; }
 .sec.changed .rs { opacity: 1; visibility: visible; }
 .sechead :is(.tog, .rs):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .secbody { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s var(--out); }
-.sec.open .secbody { grid-template-rows: 1fr; }
+.sec.open .secbody, .strength.open .secbody { grid-template-rows: 1fr; }
 .secbody > div { overflow: hidden; min-height: 0; opacity: 0; transition: opacity .2s; }
-.sec.open .secbody > div { opacity: 1; transition: opacity .28s .06s; }
+.sec.open .secbody > div, .strength.open .secbody > div { opacity: 1; transition: opacity .28s .06s; }
 .secin { padding: 0 0 12px; }
 
 .srow[hidden] { display: none; }
@@ -220,8 +220,48 @@ body.full .well { margin-top: 8px; }
 .sw.on { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sw:focus-visible { outline: 2px solid var(--txt); outline-offset: 2px; }
 
+/* The scroll bar takes half of the right padding's place, so the two columns of 136 px keep room between them and for their rings. */
+#view-presets { padding-right: 4px; scrollbar-gutter: stable; }
+.looks { display: grid; grid-template-columns: repeat(2, 136px); justify-content: space-between; row-gap: 14px; padding-top: 6px; }
+.look { position: relative; color: var(--muted); }
+.pick { display: grid; gap: 6px; width: 100%; padding: 0; border: 0; background: none; font: 600 12px var(--font); text-align: left; color: inherit; cursor: pointer; }
+.pick > span:last-child { padding-left: 2px; }
+.look:hover, .look.on { color: var(--txt); }
+.look.on { font-weight: 700; }
+.shot { position: relative; width: 136px; height: 102px; border-radius: 10px; background: var(--well); transition: box-shadow .15s, transform .2s var(--out); }
+.shot canvas { display: block; width: 100%; height: 100%; border-radius: 10px; opacity: 0; transition: opacity .2s; }
+.shot canvas.ready { opacity: 1; }
+.look:hover .shot { transform: translateY(-1px); box-shadow: 0 0 0 1px var(--faint); }
+.look.on .shot { box-shadow: 0 0 0 2px var(--accent); }
+.pick:focus-visible { outline: none; }
+.pick:focus-visible .shot { outline: 2px solid var(--txt); outline-offset: 1px; }
+.tick { position: absolute; right: 6px; top: 6px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: #fff; box-shadow: 0 0 0 1.5px #fff; transform: scale(0); transition: transform .25s var(--spring); }
+.tick .i { width: 12px; height: 12px; stroke-width: 2.6; }
+.look.on .tick { transform: scale(1); }
+/* In the middle of the 136 x 102 shot, over any picture: dark behind a white icon and ring. */
+.tune { position: absolute; left: 51px; top: 34px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: rgba(24, 24, 28, .66); color: #fff; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .92), 0 2px 8px rgba(0, 0, 0, .35); cursor: pointer;
+  transform: scale(.6); opacity: 0; visibility: hidden; transition: transform .25s var(--spring), opacity .2s, visibility .25s, background .15s; }
+.tune .i { width: 17px; height: 17px; }
+.look.on .tune { transform: none; opacity: 1; visibility: visible; }
+.tune:hover { background: rgba(24, 24, 28, .86); }
+.tune[aria-expanded="true"] { background: var(--accent); }
+.tune:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.strength { position: absolute; left: 8px; right: 8px; bottom: 0; padding: 4px 12px 8px; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 1px var(--field-line), 0 -4px 22px rgba(0, 0, 0, .2); --slider-track: rgba(0, 0, 0, .18);
+  transition: transform .28s var(--out), opacity .2s, visibility .28s; }
+@media (prefers-color-scheme: dark) { .strength { --slider-track: rgba(255, 255, 255, .28); } }
+.strength.off { transform: translateY(100%); opacity: 0; visibility: hidden; }
+.strength .srow label { color: var(--txt); }
+.strength > .srow label { font-size: 13px; font-weight: 700; }
+.tunehead { display: flex; align-items: center; justify-content: space-between; height: 36px; margin-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.revert { display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: var(--tab-hover); color: var(--txt); font: 600 12px var(--font); cursor: pointer; }
+.revert .i { width: 13px; height: 13px; }
+.revert:hover:not(:disabled) { background: var(--accent-soft); }
+.revert:disabled { opacity: .4; cursor: default; }
+.revert:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
 @media (prefers-color-scheme: dark) { .disc { filter: saturate(.8) brightness(.9); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .well, #panel, .pill, .cropui, .zmenu, .stage.first, .mmenu, .views[data-turn] .view, body.full .titlerow, .frame, .frame .grid, .frame .fine, .chev, .curve circle, .curvechips .chip, .gw, .sw, .secbody, .secbody > div, .sec.open .secbody > div, .track .knob { animation: none; transition: none; }
+  .shot, .shot canvas, .tick, .tune, .strength, .strength.open .secbody > div, .well, #panel, .pill, .cropui, .zmenu, .stage.first, .mmenu, .views[data-turn] .view, body.full .titlerow, .frame, .frame .grid, .frame .fine, .chev, .curve circle, .curvechips .chip, .gw, .sw, .secbody, .secbody > div, .sec.open .secbody > div, .track .knob { animation: none; transition: none; }
 }

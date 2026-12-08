@@ -7,6 +7,8 @@
     undo: { keys: ['Ctrl+z', 'Ctrl+Z'], label: 'Ctrl+Z' },
     saveCopy: { keys: ['Ctrl+Shift+S'], label: 'Ctrl+Shift+S' },
     save: { keys: ['Ctrl+s', 'Ctrl+S'], label: 'Ctrl+S' },
+    copyEdits: { keys: ['Ctrl+Shift+C'], label: 'Ctrl+Shift+C' },
+    pasteEdits: { keys: ['Ctrl+Shift+V'], label: 'Ctrl+Shift+V' },
     compare: { keys: ['\\'], label: '\\' },
     rotateLeft: { keys: ['Shift+R'], label: 'Shift+R' },
     rotateRight: { keys: ['r', 'R'], label: 'R' },
