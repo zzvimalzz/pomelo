@@ -38,4 +38,4 @@ function lackOfRoom() {
   return bavail * bsize < ROOM ? `the temp folder needs ${ROOM / GB} GB free` : '';
 }
 
-module.exports = { make, lock, sign, lackOfRoom, MB };
+module.exports = { make, lock, sign, lackOfRoom, MB, FILES };

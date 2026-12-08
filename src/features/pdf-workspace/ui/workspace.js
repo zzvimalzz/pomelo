@@ -13,6 +13,8 @@
   const saveButton = document.getElementById('savebtn');
   const { choose, askSigned, chooseFormat, isOpen } = window.workspaceDialogs;
   const SIGNED_NOTE = 'This document is signed. Pomelo adds your changes after the signed part and does not check signatures.';
+  const REPAIRED_NOTE = 'Pomelo repaired this PDF. Save it to keep the repaired version.';
+  const REPAIR_FAILED_NOTE = 'Pomelo could not repair this PDF.';
   const noteArea = window.pomeloUi.el('div', 'docnotes');
   noteArea.setAttribute('role', 'status');
   document.querySelector('.well').append(noteArea);
@@ -53,14 +55,23 @@
       closer.setAttribute('aria-label', 'Close');
       closer.innerHTML = window.pomeloUi.icon('close');
       closer.onclick = () => { owner.notes.set(text, false); drawNotes(); };
-      row.append(window.pomeloUi.el('span', '', text), closer);
+      row.append(window.pomeloUi.el('span', '', text));
+      const action = owner.noteActions.get(text);
+      if (action) {
+        const run = window.pomeloUi.el('button', 'btn primary', action.label);
+        run.type = 'button';
+        run.onclick = () => { owner.notes.set(text, false); drawNotes(); action.run(); };
+        row.append(run);
+      }
+      row.append(closer);
       return row;
     }));
   }
 
-  function note(tab, text) {
+  function note(tab, text, action) {
     if (!tab || tab.notes.has(text)) return;
     tab.notes.set(text, true);
+    if (action) tab.noteActions.set(text, action);
     drawNotes();
   }
 
@@ -98,8 +109,52 @@
       const unlock = window.pomeloUi.el('button', 'btn primary', 'Unlock');
       unlock.onclick = () => { tab.error = null; display(tab); };
       failure.append(unlock);
+    } else if (!tab.repairTried) {
+      offerRepair(tab);
+    } else if (tab.repairTried === 'applied') {
+      giveUpRepair(tab);
     }
     failure.hidden = false;
+  }
+
+  // The PDF engine reads many files pdf.js cannot, so a file with at least one page for the engine can be offered a repair: the engine's
+  // version of it becomes the next version of the document, which is saved like any other change.
+  async function offerRepair(tab) {
+    const found = await window.workspaceApi.properties(tab.doc.token).catch(() => null);
+    if (!found?.facts?.pageCount || active !== tab || tab.error !== 'damaged' || failure.hidden) return;
+    const button = window.pomeloUi.el('button', 'btn primary', 'Repair');
+    button.onclick = async () => {
+      button.disabled = true;
+      if (!(await repair(tab))) button.disabled = false;
+    };
+    failure.append(window.pomeloUi.el('span', '', 'Do you want to try to repair this PDF?'), button);
+  }
+
+  async function repair(tab) {
+    tab.repairTried = 'applied';
+    const result = await window.workspaceChanges.apply(tab.doc.token, [{ op: 'repair' }]).catch(() => null);
+    if (!result?.info) tab.repairTried = 'failed';
+    else if (tab.repairTried === 'applied') note(tab, REPAIRED_NOTE);
+    return !!result?.info;
+  }
+
+  // pdf.js rebuilds a file whose cross-reference table is missing or misplaced, and in a large one it can find only some of the pages
+  // without saying so (18 608 of 40 000 in a 500 MB file), so the engine is asked how many there are.
+  async function checkPageCount(tab) {
+    const found = await window.workspaceApi.properties(tab.doc.token).catch(() => null);
+    const counted = found?.facts?.pageCount;
+    const shown = tab.pdf?.numPages;
+    if (!(counted > shown)) return;
+    const n = (v) => v.toLocaleString('en-GB');
+    note(tab, `This PDF is damaged, and only ${n(shown)} of its ${n(counted)} pages are shown. Do you want to try to repair this PDF?`, { label: 'Repair', run: () => repair(tab) });
+  }
+
+  // Some files the engine reads without fault still fail in pdf.js, so a repair that leaves the pages unreadable is taken back.
+  async function giveUpRepair(tab) {
+    tab.repairTried = 'failed';
+    tab.notes.delete(REPAIRED_NOTE);
+    await window.workspaceApi.undo(tab.doc.token);
+    note(tab, REPAIR_FAILED_NOTE);
   }
 
   // The pages are read again from the revision the main process now has, in the place the tab was left.
@@ -160,6 +215,7 @@
     if (!tabs.includes(tab)) { release(pdf); return; }
     tab.pdf = pdf;
     if (mine === turn) put(tab);
+    if (tab.doc.rebuilt && !tab.repairTried) checkPageCount(tab);
   }
 
   function showName(tab) {
@@ -189,7 +245,7 @@
   }
 
   function add(doc) {
-    const tab = { doc, pdf: null, left: {}, shown: false, error: null, notes: new Map() };
+    const tab = { doc, pdf: null, left: {}, shown: false, error: null, notes: new Map(), noteActions: new Map() };
     tabs.push(tab);
     return tab;
   }

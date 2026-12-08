@@ -170,6 +170,11 @@
     });
   }
 
+  // A picture that was just placed is read into its editor a moment later, and until then the editor has nothing of it to write.
+  async function picturesReady() {
+    for (let waited = 0; waited < 3000 && [...document.querySelectorAll('.stampEditor')].some((editor) => !editor.querySelector('canvas')); waited += 50) await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+
   // Makes what the editor holds a version of the document. Resolves true when nothing is left to write, false when it was not written (a card
   // or a notice says why) and the markup is still in the editor. A written version makes the page read the document again.
   // `extra` is more operations to write in the same version. The card of a comment that is still open is written with them.
@@ -177,6 +182,7 @@
     if (!target?.pdf) return true;
     if (target === tab) {
       await putDown();
+      await picturesReady();
       // The open card's words come first: flattening leaves no comment for them to change.
       extra = [...window.workspaceComments.take(), ...extra];
     }

@@ -10,6 +10,7 @@ const { linkTarget } = require('./links');
 const { createSignatures } = require('./signatures');
 const { addRecent, startFolder } = require('./recent');
 const { cleanView } = require('./view');
+const { capitalize } = require('#shared/core/text');
 const { registerWorkspaceIpc } = require('./workspace.ipc');
 
 const WINDOWS_11 = 22621;
@@ -24,6 +25,10 @@ const WHY_NOT_SAVED = {
   'read-only': ({ name }) => `${name} is read-only. Save a copy instead.`,
   'no-space': ({ name, drive }) => `There is not enough free space on ${drive} to save ${name}.`,
 };
+
+// The window shows these documents, so an engine that cannot read them has found damage pdf.js got past.
+const ENGINE_CANNOT_READ = new Set(['This file is damaged or is not a PDF', 'This PDF has no pages']);
+const TOO_DAMAGED = 'Pomelo can show this PDF, but it is too damaged to change.';
 
 const REASONS = {
   ENOENT: 'The file is no longer there.', ENOTFILE: 'This is not a file.',
@@ -131,21 +136,23 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
 
   // A helper that failed says why in the corner of the screen, in its own one line; a file system error would name a temp path, so it
   // gets a fixed sentence. A missing engine and a stop are the page's to explain, so it gets only the reason.
-  function applyFailed(e) {
+  function applyFailed(e, ops = []) {
     if (e.code === 'NO_ENGINE') return { stop: 'no-engine' };
     if (e.name === 'CancelledError') return { stop: 'cancelled' };
     log('PDF change failed:', e.code || e.message);
-    notify({ title: "Can't make this change", detail: e.code ? 'The new version could not be written.' : e.message });
+    const detail = ops.some((op) => op.op === 'repair') ? 'Pomelo could not repair this PDF.' : ENGINE_CANNOT_READ.has(e.message) ? TOO_DAMAGED : capitalize(e.message);
+    notify({ title: "Can't make this change", detail: e.code ? 'The new version could not be written.' : detail });
     return { stop: 'failed' };
   }
 
-  // What the PDF engine knows about the document, or { stop } with 'no-engine' or 'failed'. A helper that failed is only logged: the panel
+  // What the PDF engine knows about the document, or { stop } with 'no-engine', 'damaged' or 'failed'. A helper that failed is only logged: the panel
   // simply shows less.
   async function properties(token) {
     try {
       return { facts: await documents.facts(token) };
     } catch (e) {
       if (e.code === 'NO_ENGINE') return { stop: 'no-engine' };
+      if (ENGINE_CANNOT_READ.has(e.message)) return { stop: 'damaged' };
       log('PDF details failed:', e.code || e.message);
       return { stop: 'failed' };
     }
@@ -269,7 +276,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     closeDocument,
     openDropped,
     putRevision: (token, bytes) => revised(documents.putRevision(token, bytes), true),
-    apply: (token, ops, accept) => revised(documents.apply(token, ops, accept).catch(applyFailed), true),
+    apply: (token, ops, accept) => revised(documents.apply(token, ops, accept).catch((e) => applyFailed(e, ops)), true),
     properties,
     chooseSources,
     dropSources: sourcesOf,
