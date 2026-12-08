@@ -5,6 +5,7 @@
   const SPAN = 4 * 1048576;
   const WHOLE_LIMIT = 128 * 1048576;
   const MAX_PICTURE_PIXELS = 2 ** 28;
+  const PICTURE_PAGE_BYTES = 524288;
   const PRESETS = ['page-fit', 'page-width'];
   const LAYOUTS = { continuous: 0, spread: 1 };
   const root = new URL('../../../../node_modules/pdfjs-dist/', location.href).href;
@@ -42,8 +43,9 @@
   // claims more than maxImageSize pixels is left out, so a small file that says its picture is 60 000 pixels square cannot fill the memory.
   // One over canvasMaxAreaInBytes / 4 pixels (8192 square) is drawn at half size or less: a 12 000 pixel square photo filling an A4 page
   // took this page to 2.9 GB at full size and 1 GB at half, and half is still sharp at 700 % zoom.
-  function loadOptions(range) {
+  function loadOptions(range, extra) {
     return {
+      ...extra,
       range, rangeChunkSize: 65536, disableAutoFetch: true, disableStream: true, disableRange: false,
       enableScripting: false, isEvalSupported: false, useWorkerFetch: true, maxImageSize: MAX_PICTURE_PIXELS, canvasMaxAreaInBytes: 2 ** 28,
       cMapUrl: `${root}cmaps/`, cMapPacked: true, standardFontDataUrl: `${root}standard_fonts/`, wasmUrl: `${root}wasm/`, iccUrl: `${root}iccs/`,
@@ -71,6 +73,15 @@
     let pdf;
     try {
       pdf = await task.promise;
+      // pdf.js draws a picture that has a colour profile with its own JavaScript JPEG decoder, at full size: 8 MB of file a second, so the page
+      // of a 144 megapixel photo took 11 s. Without its WebAssembly colour code (useWasm: false, which also takes the profiles and the JPEG 2000
+      // and JBIG2 decoders off WebAssembly) it hands the picture to the browser's decoder, which shrinks it as it decodes: 1.2 s. The profiles are
+      // then not applied, so only a file whose pages average over half a megabyte, which means pictures, is opened that way, a second time once its
+      // page count is known.
+      if (doc.size > pdf.numPages * PICTURE_PAGE_BYTES) {
+        await task.destroy();
+        pdf = await lib.getDocument(loadOptions((await transport(lib, doc.token, doc.size)).range, { useWasm: false, password: password ?? undefined })).promise;
+      }
     } catch (e) {
       if (damaged) throw new Error('damaged encryption', { cause: e });
       throw gaveUp ? Object.assign(new Error('password needed'), { name: 'PasswordException' }) : e;

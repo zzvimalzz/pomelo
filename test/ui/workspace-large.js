@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Large PDFs in the real PDF window: files of about 100 MB, 500 MB and 1 GB with big pictures or with many pages, opened one after another
-// beside a small one. For each it prints what the page and its renderer cost (time to the first page, bytes read, memory, jumping, scrolling,
-// thumbnails, searching, closing the tab) and fails when a figure is over its budget. Takes a good while, opens a window, and needs 8 GB free
+// beside a small one, then a 70 megapixel photo with a colour profile and a page with 5000 annotations. For each it prints what the page and
+// its renderer cost (time to the first page, bytes read, memory, jumping, scrolling, thumbnails, searching, closing the tab) and fails when a
+// figure is over its budget. Takes a good while, opens a window, and needs 8 GB free
 // in the temp folder (skipped without it). Needs the PDF engine (skipped without it).
-//   npx electron test/ui/workspace-large.js [L100-img L500-txt ...]
+//   npx electron test/ui/workspace-large.js [L100-img L500-txt photo annotations ten pages3000 ...]
 const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const conversion = require('../../src/features/conversion');
 const { sleep } = require('../../src/shared/node/fs');
 const large = require('../support/large-pdf');
-const { makeWorkspace, js, firstPage, jump } = require('../support/workspace-page');
+const { makeWorkspace, js, until, firstPage, jump } = require('../support/workspace-page');
 const { expect, within } = require('../support/expect');
 const finish = require('../support/finish');
 const tmp = require('../support/tmp');
@@ -43,6 +44,12 @@ const CLOSED_MB = 100;
 const CLOSED_WAIT_MS = 40000;
 const FIRST_HIT_S = 1;
 const ALL_HITS_S = 60;
+
+const PHOTO = { width: 9600, height: 7296, first: 2.5, set: 1100 };
+const ANNOTATIONS = { count: 5000, markers: 1667, shown: 5, set: 3000, alive: 1000 };
+
+const TEN = { first: 800, scroll: 300, photoScroll: 1000, turn: 1200, runs: 5 };
+const THREE_THOUSAND = { thumbnail: THUMBNAIL_MS, firstHit: FIRST_HIT_S, allHits: ALL_HITS_S };
 
 const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
 const metrics = (win) => {
@@ -136,6 +143,148 @@ async function measure(workspace, name, file, size) {
   within(`${name}: renderer private memory above where it was, ${waited / 1000} s after closing the tab`, metrics(win).private - before.private, budget.closed ?? CLOSED_MB, 'MB');
 }
 
+const watchSet = (win) => {
+  let peak = 0;
+  const timer = setInterval(() => { peak = Math.max(peak, metrics(win).set); }, 100);
+  return () => { clearInterval(timer); return peak; };
+};
+
+// A single JPEG of 70 million pixels with a colour profile: pdf.js decodes that in JavaScript at full size unless the window opens the file
+// without its WebAssembly colour code, which lets the browser decode and shrink it. The left and right ends of the picture are checked
+// against the colours the file was made with, so a picture that is drawn at the wrong size or colour fails here.
+async function photo(workspace, dir, python) {
+  const file = path.join(dir, 'photo.pdf');
+  large.photo(python, file, PHOTO.width, PHOTO.height);
+  const win = workspace.getWindow();
+  const stop = watchSet(win);
+  const started = performance.now();
+  await workspace.open([file]);
+  const state = await firstPage(win, started, 60000);
+  const first = (performance.now() - started) / 1000;
+  expect('photo: the first page is drawn', state === 'page', state);
+  within('photo: first page', first, PHOTO.first, 's');
+  await sleep(3000);
+  within('photo: renderer working set at its highest', stop(), PHOTO.set, 'MB');
+  const ends = await js(win, `(() => {
+    const canvas = document.querySelector('.page canvas');
+    const at = (fx) => [...canvas.getContext('2d').getImageData(Math.round(canvas.width * fx), Math.round(canvas.height / 2), 16, 16).data].reduce((sum, v, i) => { sum[i % 4] += v / 256; return sum; }, [0, 0, 0, 0]).slice(0, 3).map(Math.round);
+    return { left: at(0.02), right: at(0.9) };
+  })()`);
+  const near = (got, want) => got.every((v, i) => Math.abs(v - want[i]) <= 20);
+  expect('photo: the left end is the colour the file was made with', near(ends.left, [72, 103, 206]), JSON.stringify(ends));
+  expect('photo: the right end is the colour the file was made with', near(ends.right, [180, 102, 104]), JSON.stringify(ends));
+  await js(win, `document.querySelector('.tab.on .x').click()`);
+
+  const locked = path.join(dir, 'photo (locked).pdf');
+  large.lock(python, file, locked, 'secret');
+  await workspace.open([locked]);
+  expect('photo, protected: the file asks for its password', await until('the password card', () => js(win, `!!document.querySelector('.veil input') && !document.querySelector('.veil input').disabled`)));
+  await js(win, `(() => { const f = document.querySelector('.veil input'); f.value = 'secret'; f.dispatchEvent(new Event('input')); document.querySelector('.veil .primary').click(); })()`);
+  expect('photo, protected: the page is drawn once the password is given', await until('the page', () => js(win, `!!document.querySelector('.page[data-loaded="true"] canvas')`), 30000));
+  await js(win, `document.querySelector('.tab.on .x').click()`);
+  fs.rmSync(file, { force: true });
+  fs.rmSync(locked, { force: true });
+}
+
+// One page of notes, highlights and ink strokes: a marker for every note has to stand within seconds, and the renderer has to stay small.
+async function annotations(workspace, dir, python) {
+  const file = path.join(dir, 'annotations.pdf');
+  large.annots(python, file, 'mixed', ANNOTATIONS.count);
+  const win = workspace.getWindow();
+  const stop = watchSet(win);
+  const started = performance.now();
+  await workspace.open([file]);
+  expect('annotations: the first page is drawn', (await firstPage(win, started, 60000)) === 'page');
+  let markers = 0;
+  while (performance.now() - started < 20000 && markers < ANNOTATIONS.markers) {
+    markers = await js(win, `document.querySelectorAll('.cmark').length`);
+    await sleep(100);
+  }
+  const shown = (performance.now() - started) / 1000;
+  expect(`annotations: a marker for each of the ${ANNOTATIONS.markers} notes`, markers === ANNOTATIONS.markers, markers);
+  within('annotations: time until the markers stand', shown, ANNOTATIONS.shown, 's');
+  await sleep(5000);
+  within('annotations: renderer working set at its highest', stop(), ANNOTATIONS.set, 'MB');
+  const asked = performance.now();
+  await js(win, '1');
+  within('annotations: the page answers a request', performance.now() - asked, ANNOTATIONS.alive, 'ms');
+  await js(win, `document.querySelector('.tab.on .x').click()`);
+  fs.rmSync(file, { force: true });
+}
+
+async function closeWindow(workspace) {
+  const win = workspace.getWindow();
+  if (!win || win.isDestroyed()) return;
+  const closed = new Promise((resolve) => win.once('closed', resolve));
+  win.close();
+  await closed;
+}
+
+async function coldFirstPage(workspace, file) {
+  await closeWindow(workspace);
+  const started = performance.now();
+  await workspace.open([file]);
+  const state = await firstPage(workspace.getWindow(), started, 30000);
+  expect('the first page is drawn', state === 'page', state);
+  return performance.now() - started;
+}
+
+async function scrollTimes(win) {
+  await js(win, `window.workspaceViewer.viewer.currentScaleValue = '1'`);
+  const pages = await js(win, 'window.workspaceViewer.viewer.pagesCount');
+  await jump(win, 1);
+  const times = [];
+  for (let n = 2; n <= pages; n++) {
+    const took = await jump(win, n);
+    if (took !== null) times.push(took);
+  }
+  return times;
+}
+
+async function tenPages(workspace, dir, python) {
+  const text = path.join(dir, 'ten.pdf');
+  large.make(python, 'ten', text);
+  const firsts = [];
+  for (let run = 0; run < TEN.runs; run++) firsts.push(await coldFirstPage(workspace, text));
+  within(`ten pages: first page, median of ${TEN.runs} opens with the window`, median(firsts), TEN.first, 'ms');
+  const win = workspace.getWindow();
+  within('ten pages: scrolling, median time to a sharp page of text', median(await scrollTimes(win)), TEN.scroll, 'ms');
+
+  await js(win, `document.querySelector('.dock .tool[aria-label="Pages"]').click()`);
+  await until('ten sheets', () => js(win, `document.querySelectorAll('.pgrid .cell canvas').length >= 10`));
+  const at = await js(win, `(() => { const r = document.querySelector('.cell[data-n="1"] .sheet').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+  win.webContents.sendInputEvent({ type: 'mouseMove', ...at });
+  for (const type of ['mouseDown', 'mouseUp']) win.webContents.sendInputEvent({ type, ...at, button: 'left', clickCount: 1 });
+  await sleep(300);
+  const started = performance.now();
+  await js(win, `[...document.querySelectorAll('.optbar button')].find((b) => b.getAttribute('aria-label') === 'Rotate right').click()`);
+  const turned = await until('the turned page', () => js(win, `!document.querySelector('.pgrid').classList.contains('busy') && document.querySelector('.cell[data-n="1"]').style.getPropertyValue('--r') < 1 && document.querySelectorAll('.pgrid .cell canvas').length >= 10`), 15000);
+  expect('ten pages: Rotate right turns the page in the grid', turned);
+  within('ten pages: Rotate right, click to the redrawn sheet', performance.now() - started, TEN.turn, 'ms');
+  win.destroy();
+  fs.rmSync(text, { force: true });
+
+  const photos = path.join(dir, 'photos.pdf');
+  large.photo(python, photos, 4000, 3000, 10);
+  await coldFirstPage(workspace, photos);
+  within('ten pages of photos: scrolling, median time to a sharp page', median(await scrollTimes(workspace.getWindow())), TEN.photoScroll, 'ms');
+  await closeWindow(workspace);
+  fs.rmSync(photos, { force: true });
+}
+
+async function threeThousand(workspace, dir, python) {
+  const file = path.join(dir, 'pages3000.pdf');
+  large.make(python, 'pages3000', file);
+  await coldFirstPage(workspace, file);
+  const win = workspace.getWindow();
+  within('3 000 pages: a thumbnail', (await thumbnails(win)) / THUMBNAILS, THREE_THOUSAND.thumbnail, 'ms');
+  const found = await search(win);
+  within('3 000 pages: search, first hit', (found.first ?? Infinity) / 1000, THREE_THOUSAND.firstHit, 's');
+  within('3 000 pages: search, every page', (found.all ?? Infinity) / 1000, THREE_THOUSAND.allHits, 's');
+  await closeWindow(workspace);
+  fs.rmSync(file, { force: true });
+}
+
 // pdf.js rebuilds a large file whose startxref is wrong with only some of its pages, and does not say so, so the window compares the count
 // with the PDF engine's and offers the engine's repair.
 async function rebuilt(workspace, name, file) {
@@ -173,23 +322,31 @@ async function main() {
   const python = conversion.detectEngines().pdf;
   const lacking = !python ? 'PDF engine not installed' : large.lackOfRoom();
   if (lacking) { console.log(`  ${lacking}: skipped`); return; }
-  const wanted = process.argv.slice(2);
+  const wanted = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+  const only = (name) => !wanted.length || wanted.includes(name);
   const dir = tmp.dir('large-ui');
   const workspace = makeWorkspace(dir);
   const small = path.join(dir, 'small.pdf');
   large.make(python, 'small', small);
   await workspace.open([small]);
   await firstPage(workspace.getWindow(), performance.now());
-  for (const name of Object.keys(BUDGETS).filter((n) => !wanted.length || wanted.includes(n))) {
+  for (const name of Object.keys(BUDGETS).filter(only)) {
     const file = path.join(dir, `${name}.pdf`);
     large.make(python, name, file);
     await measure(workspace, name, file, fs.statSync(file).size);
     if (name === 'L500-txt') await rebuilt(workspace, name, file);
     fs.rmSync(file, { force: true });
   }
-  const closed = new Promise((resolve) => workspace.getWindow().once('closed', resolve));
-  workspace.getWindow().close();
-  await closed;
+  await closeWindow(workspace);
+  if (only('photo') || only('annotations')) {
+    await workspace.open([small]);
+    await firstPage(workspace.getWindow(), performance.now());
+    if (only('photo')) await photo(workspace, dir, python);
+    if (only('annotations')) await annotations(workspace, dir, python);
+    await closeWindow(workspace);
+  }
+  if (only('ten')) await tenPages(workspace, dir, python);
+  if (only('pages3000')) await threeThousand(workspace, dir, python);
 }
 
 app.whenReady().then(main).then(() => finish(), (e) => { expect('the run finished', false, e.stack); finish(1); });
