@@ -124,12 +124,14 @@ float speck(ivec2 cell) {
   return float((q.x ^ q.y) * 1597334673u) / 4294967295.0 - 0.5;
 }
 // The brightness round a point: it and its eight neighbours, the nearer counting for more. They are a picture pixel apart, further past
-// 3000 pixels so the effect looks alike as a photo grows.
+// 3000 pixels so the effect looks alike as a photo grows. The mipmap level is worked out from the zoom: texture() would take it from the
+// neighbouring pixels, and software graphics then runs all nine reads for every pixel, even of a picture with no adjustments.
 float around(vec2 at) {
   vec2 size = vec2(textureSize(uSource, 0));
   vec2 apart = max(1.0, max(size.x, size.y) / 3000.0) / size;
+  float level = max(0.0, -log2(uZoom));
   float sum = 0.0;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) sum += float((2 - abs(x)) * (2 - abs(y))) * dot(texture(uSource, at + vec2(x, y) * apart).rgb, LUMA);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) sum += float((2 - abs(x)) * (2 - abs(y))) * dot(textureLod(uSource, at + vec2(x, y) * apart, level).rgb, LUMA);
   return sum / 16.0;
 }
 // s: the source pixel's colour. at: where it is on the source. shown: where it is on the shown picture, both from 0 to 1.
