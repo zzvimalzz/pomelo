@@ -89,8 +89,8 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
   function openDropped(paths) {
     if (!Array.isArray(paths)) return;
     const pictures = paths.filter((file) => typeof file === 'string' && path.isAbsolute(file) && canEdit(file));
-    if (pictures.length) open(pictures);
-    else notify({ title: 'Images only', detail: 'Drop an image to edit it.' });
+    if (pictures.length) return open(pictures);
+    notify({ title: 'Images only', detail: 'Drop an image to edit it.' });
   }
 
   function closeImage(token) {
@@ -112,7 +112,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     isEditor: (sender) => !!win && !win.isDestroyed() && win.webContents === sender,
   });
 
-  return { open, registerIpc, editable: canEdit, closeAll: images.closeAll };
+  return { open, openDropped, registerIpc, editable: canEdit, closeAll: images.closeAll };
 }
 
 module.exports = { createEditor };

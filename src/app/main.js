@@ -22,7 +22,7 @@ const { createEditor } = require('../features/image-editor');
 const { createTray } = require('./tray');
 const { createDropFlow } = require('./drop-flow');
 const { createOutputDir, folderName } = require('./output-dir');
-const { installShellMenu, removeShellMenu, convertPathsFromArgv, openPathsFromArgv, createBatcher } = require('./shell-menu');
+const { installShellMenu, removeShellMenu, convertPathsFromArgv, openPathsFromArgv, editPathsFromArgv, createBatcher } = require('./shell-menu');
 const { stopAll } = require('./shutdown');
 
 const cli = engineSetup.parseCommandLine(process.argv);     // --install-engines / --uninstall-engines: run by the installer, no window, no tray
@@ -32,10 +32,13 @@ app.on('window-all-closed', () => { /* tray app: keep running */ });
 let flow;
 const convertBatch = createBatcher(400, (files) => app.whenReady().then(() => flow.onOpen(files, true)));
 const openBatch = createBatcher(400, (files) => app.whenReady().then(() => showPdf(files)));
+const editBatch = createBatcher(400, (files) => app.whenReady().then(() => editor.openDropped(files)).catch((e) => log('image window failed:', e.message)));
 app.on('second-instance', (_e, argv, cwd) => {
   const files = convertPathsFromArgv(argv);
   const pdfs = openPathsFromArgv(argv, cwd);
+  const pictures = editPathsFromArgv(argv, cwd);
   if (pdfs.length) openBatch.add(pdfs);
+  else if (pictures.length) editBatch.add(pictures);
   else if (files.length) convertBatch.add(files);
   else openSettings();
 });
@@ -164,13 +167,15 @@ app.whenReady().then(async () => {
 
   applySettings();
   autoUpdate.apply();
-  installShellMenu({ exe: process.execPath, launch: app.isPackaged ? [] : [app.getAppPath()], version: app.getVersion(), exts: conversion.sourceExts })
+  installShellMenu({ exe: process.execPath, launch: app.isPackaged ? [] : [app.getAppPath()], version: app.getVersion(), exts: conversion.sourceExts, editExts: conversion.sourceExts.filter((ext) => editor.editable(`x.${ext}`)) })
     .then((written) => { if (written) log('right-click menu entries written'); })
     .catch((e) => log('right-click menu not written:', e.message));
   const toConvert = convertPathsFromArgv(process.argv);
   if (toConvert.length) convertBatch.add(toConvert);
   const toOpen = openPathsFromArgv(process.argv, process.cwd());
   if (toOpen.length) openBatch.add(toOpen);
+  const toEdit = editPathsFromArgv(process.argv, process.cwd());
+  if (toEdit.length) editBatch.add(toEdit);
   // started again by an in-app update: add the engines the new version expects, then say it is done
   updates.reportUpdate({
     argv: process.argv, current: app.getVersion(), notify: (m) => jobs.addInfo(m), cleanup: updates.cleanup, log, ui: downloader,
@@ -178,7 +183,7 @@ app.whenReady().then(async () => {
   }).catch((e) => log('update follow-up failed:', e.message));
   log('ready');
   // Show the window on every manual launch so there is always a visible way in; login starts stay in the tray.
-  if (!process.argv.includes('--hidden') && !toConvert.length && !toOpen.length) {
+  if (!process.argv.includes('--hidden') && !toConvert.length && !toOpen.length && !toEdit.length) {
     openSettings(firstRun ? { page: 'help' } : undefined);
   }
 });
