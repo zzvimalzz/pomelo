@@ -3,7 +3,7 @@
 // and gathering one selection's starts into a batch.   node test/unit/app/shell-menu.test.js
 const fs = require('fs');
 const path = require('path');
-const { installShellMenu, removeShellMenu, convertPathsFromArgv, openPathsFromArgv, createBatcher } = require('../../../src/app/shell-menu');
+const { installShellMenu, removeShellMenu, convertPathsFromArgv, openPathsFromArgv, editPathsFromArgv, createBatcher } = require('../../../src/app/shell-menu');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 const { dir: tmpDir } = require('../../support/tmp');
@@ -32,6 +32,13 @@ const readReg = (file) => fs.readFileSync(file).subarray(2).toString('utf16le');
   expect('it does not matter where Electron put the switch', openPathsFromArgv(['electron.exe', '--allow-file-access-from-files', `--open=${pdf}`, 'C:/app'], root).join() === pdf);
   expect('an empty path or no switch gives nothing', openPathsFromArgv(['Pomelo.exe', '--open='], root).length === 0 && openPathsFromArgv(['Pomelo.exe', '--hidden'], root).length === 0);
 
+  console.log('the file --edit names');
+  const png = path.join(root, 'a b.png');
+  expect('an absolute path is taken as it is', editPathsFromArgv(['Pomelo.exe', `--edit=${png}`], 'C:\\elsewhere').join() === png);
+  expect('a relative path starts from the folder of the start', editPathsFromArgv(['Pomelo.exe', '--edit=a b.png'], root).join() === png);
+  expect('an empty path or no switch gives nothing', editPathsFromArgv(['Pomelo.exe', '--edit='], root).length === 0 && editPathsFromArgv(['Pomelo.exe', `--open=${png}`], root).length === 0);
+  expect('--edit is not read as --open', openPathsFromArgv(['Pomelo.exe', `--edit=${png}`], root).length === 0);
+
   console.log('one selection, several starts');
   const batches = [];
   const batcher = createBatcher(40, (b) => batches.push(b));
@@ -46,13 +53,14 @@ const readReg = (file) => fs.readFileSync(file).subarray(2).toString('utf16le');
   const exe = 'C:\\Users\\Zoë\\AppData\\Local\\Programs\\Pomelo\\Pomelo.exe';
   const calls = [];
   let written = '';
-  const run = (known, tail = '|2|open') => async (cmd, args) => {
+  const run = (known, tail = '|2|open|edit') => async (cmd, args) => {
     calls.push(args[0]);
     if (args[0] === 'query') return known ? { code: 0, out: `    PomeloMenu    REG_SZ    0.2.0|"${exe}" "--convert=%1"${tail}\r\n` } : { code: 1, out: '' };
     written = readReg(args[1]);
     return { code: 0, out: '' };
   };
-  const wrote = await installShellMenu({ exe, version: '0.2.0', exts: ['docx', 'png'], run: run(false) });
+  const menu = { exe, version: '0.2.0', exts: ['docx', 'png'], editExts: ['png'] };
+  const wrote = await installShellMenu({ ...menu, run: run(false) });
   expect('a first start writes the entries', wrote === true && calls.join() === 'query,import', calls.join());
   expect('for each format, under the file association of that format', written.includes('[HKEY_CURRENT_USER\\Software\\Classes\\SystemFileAssociations\\.docx\\shell\\Pomelo]') && written.includes('SystemFileAssociations\\.png\\shell\\Pomelo]'));
   expect('and for folders', written.includes('[HKEY_CURRENT_USER\\Software\\Classes\\Directory\\shell\\Pomelo]'));
@@ -61,21 +69,22 @@ const readReg = (file) => fs.readFileSync(file).subarray(2).toString('utf16le');
   expect('the file starts with the registry header', written.startsWith('Windows Registry Editor Version 5.00'));
   const openKey = (ext, name) => `[HKEY_CURRENT_USER\\Software\\Classes\\SystemFileAssociations\\.${ext}\\shell\\${name}]`;
   expect('PDFs alone get Open in Pomelo, which starts the same program with --open', written.includes(openKey('pdf', 'PomeloOpen')) && written.includes('@="Open in Pomelo"') && written.includes('--open=%1') && !written.includes(openKey('docx', 'PomeloOpen')) && !written.includes('Directory\\shell\\PomeloOpen'));
+  expect('pictures alone get Edit in Pomelo, which starts the same program with --edit', written.includes(openKey('png', 'PomeloEdit')) && written.includes('@="Edit in Pomelo"') && written.includes('--edit=%1') && !written.includes(openKey('docx', 'PomeloEdit')) && !written.includes('Directory\\shell\\PomeloEdit'));
   calls.length = 0;
-  const again = await installShellMenu({ exe, version: '0.2.0', exts: ['docx', 'png'], run: run(true) });
+  const again = await installShellMenu({ ...menu, run: run(true) });
   expect('a start that finds them already there writes nothing', again === false && calls.join() === 'query', calls.join());
   calls.length = 0;
-  const before = await installShellMenu({ exe, version: '0.2.0', exts: ['docx', 'png'], run: run(true, '|2') });
-  expect('a menu written before the Open entry existed is written again, even for the same version', before === true && calls.join() === 'query,import');
+  const before = await installShellMenu({ ...menu, run: run(true, '|2|open') });
+  expect('a menu written before the Edit entry existed is written again, even for the same version', before === true && calls.join() === 'query,import');
   calls.length = 0;
-  const newer = await installShellMenu({ exe, version: '0.3.0', exts: ['docx', 'png'], run: run(true) });
+  const newer = await installShellMenu({ ...menu, version: '0.3.0', run: run(true) });
   expect('a new version writes them again', newer === true && calls.join() === 'query,import');
   calls.length = 0;
-  await installShellMenu({ exe: 'C:\\electron\\electron.exe', launch: ['C:\\src\\pomelo'], version: '0.2.0', exts: ['docx'], run: run(false) });
+  await installShellMenu({ exe: 'C:\\electron\\electron.exe', launch: ['C:\\src\\pomelo'], version: '0.2.0', exts: ['docx'], editExts: [], run: run(false) });
   expect('run from source, the command carries the app folder', written.includes('@="\\"C:\\\\electron\\\\electron.exe\\" \\"C:\\\\src\\\\pomelo\\" \\"--convert=%1\\""'), written.split('\r\n').find((l) => l.includes('--convert')));
   calls.length = 0;
   await removeShellMenu({ exts: ['docx', 'png'], run: run(true) });
-  expect('removing deletes every key it wrote', written.includes('[-HKEY_CURRENT_USER\\Software\\Classes\\SystemFileAssociations\\.docx\\shell\\Pomelo]') && written.includes('[-HKEY_CURRENT_USER\\Software\\Classes\\Directory\\shell\\Pomelo]') && written.includes(`[-${openKey('pdf', 'PomeloOpen').slice(1)}`) && !written.includes('--convert'));
+  expect('removing deletes every key it wrote', written.includes('[-HKEY_CURRENT_USER\\Software\\Classes\\SystemFileAssociations\\.docx\\shell\\Pomelo]') && written.includes('[-HKEY_CURRENT_USER\\Software\\Classes\\Directory\\shell\\Pomelo]') && written.includes(`[-${openKey('pdf', 'PomeloOpen').slice(1)}`) && written.includes(`[-${openKey('png', 'PomeloEdit').slice(1)}`) && !written.includes('--convert'));
 
   finish();
 })().catch((e) => { console.error(e); finish(1); });
