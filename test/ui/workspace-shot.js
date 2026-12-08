@@ -17,6 +17,7 @@ const { encryptedPdf } = require('../support/encrypted-pdf');
 const signed = require('../support/signed-pdf');
 const finish = require('../support/finish');
 const { dir: tmpDir } = require('../support/tmp');
+const { until, press } = require('../support/workspace-page');
 
 app.on('window-all-closed', () => {});
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -50,11 +51,6 @@ const fresh = ({ keepView = false, ...options } = {}) => {
 const forgetSize = () => { settings = { ...settings, pdfView: { ...settings.pdfView, window: null } }; };
 const js = (win, code) => win.webContents.executeJavaScript(code);
 const shot = async (win, name) => fs.writeFileSync(path.join(out, name), (await win.webContents.capturePage()).toPNG());
-const until = async (what, fn, ms = 20000) => {
-  for (let waited = 0; waited < ms; waited += 100) { if (await fn()) return true; await sleep(100); }
-  console.log(`  (gave up waiting for ${what})`);
-  return false;
-};
 
 // The ink in an element that differs most from the paper at its top left corner, against that paper, from a capture of the window, so
 // see-through colours are measured as they are shown.
@@ -254,11 +250,6 @@ async function makeOutlinePdf(name) {
 const inkOnFirstPage = (win) => js(win, `(() => { const c = document.querySelector('.page canvas'); if (!c) return -1; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
   let dark = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 100 && d[i + 1] < 100 && d[i + 2] < 100) dark++; return dark; })()`);
 const closeAndWait = async (win) => { win.close(); await sleep(500); };
-const press = async (win, keyCode, modifiers = []) => {
-  win.webContents.focus();
-  for (const type of ['keyDown', 'keyUp']) win.webContents.sendInputEvent({ type, keyCode, modifiers });
-  await sleep(300);
-};
 const DOCK_IN_VIEW = `(() => { const r = document.querySelector('.dock').getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth ? 1 : 0; })()`;
 const dockState = (win) => js(win, `(() => { const d = document.querySelector('.dock'); const own = [...d.querySelectorAll('button:not(.mi)')];
   return { titles: own.map((b) => b.title), page: d.querySelector('.pageno').value, count: d.querySelector('.pagecount').textContent, zoom: d.querySelector('.zoom').textContent,
