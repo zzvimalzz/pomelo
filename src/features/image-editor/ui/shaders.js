@@ -1,11 +1,34 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The shader that draws a picture: one triangle that covers the canvas, and a fragment shader that finds, for every canvas pixel, the
-// source pixel under it, through the picture's turn, flips, level and crop. A classic script that adds window.editorShaders.
+// source pixel under it, through the picture's turn, flips, level and crop. A second fragment shader blurs a picture once, for the
+// adjustments that compare a pixel with its surroundings. A classic script that adds window.editorShaders.
 window.editorShaders = {
   vertex: `#version 300 es
 void main() {
   vec2 corner = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
   gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
+}`,
+  // One direction of a Gaussian blur of luminance. uStep: one pixel of the target in that direction. The first pass reads the picture
+  // (uFromPicture 1) and the second reads the first's result, which is luminance already.
+  blur: `#version 300 es
+precision highp float;
+uniform sampler2D uImage;
+uniform vec2 uSize;
+uniform vec2 uStep;
+uniform float uSigma;
+uniform float uFromPicture;
+out vec4 colour;
+void main() {
+  vec2 at = gl_FragCoord.xy / uSize;
+  int reach = int(ceil(3.0 * uSigma));
+  float sum = 0.0, total = 0.0;
+  for (int i = -reach; i <= reach; i++) {
+    float weight = exp(-0.5 * float(i * i) / (uSigma * uSigma));
+    vec3 c = texture(uImage, at + float(i) * uStep).rgb;
+    sum += weight * (uFromPicture > 0.5 ? dot(c, vec3(0.2126, 0.7152, 0.0722)) : c.r);
+    total += weight;
+  }
+  colour = vec4(sum / total, 0.0, 0.0, 1.0);
 }`,
   // uCanvas: the canvas in pixels. uOrigin: where the shown picture's top-left corner is on it. uOut: the shown picture in pixels, after
   // the turn and crop. uZoom: canvas pixels for each picture pixel. uGeom: from a point of the shown picture to the source's, both from
@@ -20,6 +43,9 @@ void main() {
   // the colour mixer and the colour grading have anything to do. uLut: the curves, 256 values for each of red, green and blue. uMixer:
   // for each of the eight colours, the hue, saturation and luminance moves from -100 to 100. uShade: what the colour grading adds to
   // the shadows, the midtones and the highlights. uBalance: where the shadows end and the highlights begin, from -100 to 100.
+  // uLocal: the strength of the clarity, the dehaze, the sharpening and the noise reduction. They add the difference between the source
+  // pixel and uNear or uWide, its surroundings blurred, so Exposure does not leak into them. uFinish: the fade, the vignette and the
+  // grain. The grain is a whole-number hash of the source pixel, so every save of a picture has the same grain.
   fragment: `#version 300 es
 precision highp float;
 uniform sampler2D uSource;
@@ -40,6 +66,10 @@ uniform sampler2D uLut;
 uniform vec3 uMixer[8];
 uniform vec3 uShade[3];
 uniform float uBalance;
+uniform sampler2D uNear;
+uniform sampler2D uWide;
+uniform vec4 uLocal;
+uniform vec3 uFinish;
 out vec4 colour;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 vec3 toLinear(vec3 s) { return mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(0.04045, s)); }
@@ -87,12 +117,25 @@ vec3 grade(vec3 p) {
   float shadows = 1.0 - smoothstep(0.0, edge, l), highlights = smoothstep(edge, 1.0, l);
   return p + uShade[0] * shadows + uShade[1] * max(1.0 - shadows - highlights, 0.0) + uShade[2] * highlights;
 }
-vec3 adjust(vec3 s) {
+// A float sine hash loses its precision on large coordinates, so the cell is hashed in whole numbers.
+float speck(ivec2 cell) {
+  uvec2 q = uvec2(cell) * uvec2(1597334673u, 3812015801u);
+  return float((q.x ^ q.y) * 1597334673u) / 4294967295.0 - 0.5;
+}
+// s: the source pixel's colour. at: where it is on the source. shown: where it is on the shown picture, both from 0 to 1.
+vec3 adjust(vec3 s, vec2 at, vec2 shown) {
   vec3 p = toSrgb(toLinear(s) * uGain);
   float l = dot(p, LUMA);
+  float mid = 1.0 - pow(2.0 * clamp(l, 0.0, 1.0) - 1.0, 2.0);
   p += uTone.x * smoothstep(0.5, 1.0, l) + uTone.y * (1.0 - smoothstep(0.0, 0.5, l));
   p = (p - uTone.z) / (uTone.w - uTone.z);
   p += uContrast * (p - 0.5) * max(1.0 - abs(2.0 * p - 1.0), 0.0);
+  if (uLocal != vec4(0.0)) {
+    float own = dot(s, LUMA), wide = own - texture(uWide, at).r, near = own - texture(uNear, at).r;
+    p += wide * (uLocal.x * 1.2 + 0.5 * uLocal.y) * mid;
+    p = (p - 0.06 * uLocal.y) / (1.0 - 0.06 * uLocal.y);
+    p += near * (uLocal.z * 2.0 - uLocal.w * (1.0 - smoothstep(0.02, 0.08, abs(near))));
+  }
   p = clamp(p, 0.0, 1.0);
   if (uUse.x > 0.5) p = curve(p);
   if (uUse.y > 0.5 || uColour.x != 0.0 || uColour.y != 1.0) {
@@ -103,14 +146,23 @@ vec3 adjust(vec3 s) {
     p = hslToRgb(hsl);
   }
   if (uUse.z > 0.5) p = clamp(grade(p), 0.0, 1.0);
-  return p;
+  p = mix(p, p * 0.85 + 0.12, uFinish.x);
+  float aspect = uOut.x / uOut.y;
+  float reach = length((shown - 0.5) * vec2(aspect, 1.0)) / length(vec2(aspect, 1.0) * 0.5);
+  p *= 1.0 + uFinish.y * 0.8 * smoothstep(0.35, 1.0, reach) * (uFinish.y < 0.0 ? 1.0 : 0.6);
+  if (uFinish.z > 0.0) {
+    vec2 size = vec2(textureSize(uSource, 0));
+    // A cell grows with the picture past 1500 pixels, so grain looks alike on a small and a large one.
+    p += speck(ivec2(floor(at * size / max(1.0, max(size.x, size.y) / 1500.0)))) * uFinish.z * 0.12 * mid;
+  }
+  return clamp(p, 0.0, 1.0);
 }
 void main() {
   vec2 pixel = vec2(gl_FragCoord.x, uFlip > 0.5 ? gl_FragCoord.y : uCanvas.y - gl_FragCoord.y);
   vec2 shown = (pixel - uOrigin) / (uZoom * uOut);
   vec2 at = (uGeom * vec3(shown, 1.0)).xy;
   vec4 c = texture(uSource, at);
-  if (uOn > 0.5) c.rgb = adjust(c.rgb);
+  if (uOn > 0.5) c.rgb = adjust(c.rgb, at, shown);
   bool kept = shown.x >= 0.0 && shown.y >= 0.0 && shown.x <= 1.0 && shown.y <= 1.0;
   vec2 slack = kept ? 1.0 / vec2(textureSize(uSource, 0)) : vec2(0.0);
   bool clear = any(lessThan(at, -slack)) || any(greaterThan(at, 1.0 + slack));

@@ -8,6 +8,8 @@
     exposure: [-4, 4, 0.01],
     contrast: [-100, 100, 1], highlights: [-100, 100, 1], shadows: [-100, 100, 1], whites: [-100, 100, 1], blacks: [-100, 100, 1],
     temperature: [-100, 100, 1], tint: [-100, 100, 1], vibrance: [-100, 100, 1], saturation: [-100, 100, 1],
+    clarity: [-100, 100, 1], dehaze: [-100, 100, 1], vignette: [-100, 100, 1],
+    grain: [0, 100, 1], fade: [0, 100, 1], sharpen: [0, 100, 1], noise: [0, 100, 1],
   };
   const BANDS = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta'];
   const REGIONS = ['shadows', 'midtones', 'highlights'];
