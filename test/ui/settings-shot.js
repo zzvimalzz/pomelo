@@ -314,8 +314,8 @@ app.whenReady().then(async () => {
     const downloading = await ui();
     check('one press of Try again starts the download again', updateInstalls.length === 2 && downloading.btn === 'Downloading 42%' && downloading.disabled, JSON.stringify(downloading));
     const fill = await js(win, `(() => { const b = document.querySelector('#page-updates [data-action="update"]'); const f = getComputedStyle(b, '::before');
-      return { share: parseFloat(f.width) / b.getBoundingClientRect().width, shown: f.opacity, sheen: getComputedStyle(b, '::after').animationName, opacity: getComputedStyle(b).opacity }; })()`);
-    check('the Downloading button fills from the left as the update downloads, at full strength, with a sheen', Math.abs(fill.share - 0.42) < 0.03 && fill.shown === '1' && fill.sheen === 'sheen' && fill.opacity === '1', JSON.stringify(fill));
+      return { share: parseFloat(f.width) / b.getBoundingClientRect().width, shown: f.opacity, sheen: getComputedStyle(b, '::after').animationName, still: matchMedia('(prefers-reduced-motion: reduce)').matches, opacity: getComputedStyle(b).opacity }; })()`);
+    check('the Downloading button fills from the left as the update downloads, at full strength, with a sheen unless motion is reduced', Math.abs(fill.share - 0.42) < 0.03 && fill.shown === '1' && fill.sheen === (fill.still ? 'none' : 'sheen') && fill.opacity === '1', JSON.stringify(fill));
     await shot(win, 'settings-update-downloading.png');
     const same = await js(win, `(() => { const b = document.querySelector('#page-updates [data-action="update"]'); b.dataset.mark = 'kept'; return true; })()`);
     win.webContents.send('updates:progress', { phase: 'download', fraction: 0.8, received: 80 * 1048576, total: 100 * 1048576, left: 2 });
