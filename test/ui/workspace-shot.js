@@ -935,7 +935,8 @@ app.whenReady().then(async () => {
       check('a round button stands just past the end of the dock, level with it, and offers to hide it', Math.abs(f.fy) < 2 && f.gap > 6 && f.gap < 14 && f.title === 'Hide controls' && f.label === 'Hide controls' && f.round === '50%', JSON.stringify(f));
       check('the dock is opaque enough that text under it does not show through, and cannot be selected from it', f.alpha >= 0.95 && f.select === 'none', JSON.stringify(f));
       await js(win, `document.querySelector('.fold').click()`);
-      await sleep(700);
+      // The button moves for .6 s after a .26 s delay, and its ease leaves it 2 px short at 700 ms.
+      await sleep(1000);
       f = await foldState();
       check('the button slides the dock off the bottom edge, and then the button takes the middle of where the dock was', f.folded && f.away && f.opacity === '1' && f.inert && !f.reachable && f.button === '1' && Math.abs(f.fx) < 2 && Math.abs(f.fy) < 2 && f.title === 'Show controls' && f.label === 'Show controls', JSON.stringify(f));
       await shot(win, `workspace-dock-folded-${theme}.png`);
@@ -3597,12 +3598,14 @@ app.whenReady().then(async () => {
       await sleep(200);
     };
     // Just after the grid is scrolled by script, Chromium can still hit-test sent input at the old scroll position, so a press meant
-    // for one page lands on the page that was there before. The pointer is moved over the page until it is the one under it.
+    // for one page lands on the page that was there before. The pointer is moved over the page until it is the one under it. Hover can
+    // update a frame before a press does, so the press waits two frames and 150 ms more.
     const over = (win, n, p) => until(`page ${n} under the pointer`, async () => {
       win.webContents.sendInputEvent({ type: 'mouseMove', x: p.x, y: p.y });
       return js(win, `document.querySelector('.cell[data-n="${n}"]').matches(':hover')`);
     }, 3000);
-    const clickCell = async (win, n, modifiers = [], times = 1) => { const p = await centre(win, n); await over(win, n, p); await click(win, p, modifiers, times); };
+    const frames = (win) => js(win, `new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
+    const clickCell = async (win, n, modifiers = [], times = 1) => { const p = await centre(win, n); await over(win, n, p); await frames(win); await sleep(150); await click(win, p, modifiers, times); };
     const sheetsDrawn = (win, n) => until(`${n} thumbnails`, async () => (await grid(win)).canvases >= n);
     const across = (win) => js(win, `(() => { const top = document.querySelector('.cell').offsetTop; return [...document.querySelectorAll('.cell')].filter((c) => c.offsetTop === top).length; })()`);
     const openGrid = async (win, wait = 500) => { await js(win, `document.querySelector('.dock .tool[aria-label="Pages"]').click()`); await sleep(wait); };
@@ -3983,7 +3986,6 @@ app.whenReady().then(async () => {
       const edge = async (win, n, side) => { const c = await centre(win, n); return js(win, `(() => { const r = document.querySelector('.cell[data-n="${n}"] .sheet').getBoundingClientRect(); return { x: ${side === 'left'} ? r.left + 10 : r.right - 10, y: ${c.y} }; })()`); };
       // Presses page `from`, pulls to the left or right half of page `n` as the grid has it once the others have made way, and lets go
       // unless asked not to. Resolves when it let go.
-      const frames = (win) => js(win, `new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
       const pull = async (win, from, [side, n], { release = true } = {}) => {
         win.webContents.focus();
         await edge(win, n, side);
@@ -4129,7 +4131,8 @@ app.whenReady().then(async () => {
         await sleep(400);
         check(`${theme}: dropping a page where it already is changes nothing`, applied() === mark && (await pages(win)) === '1,3,4,2,5,6,7,8,9,10,11,12');
         await clickCell(win, 1);
-        await clickCell(win, 2, ['shift']);
+        // Shift and an arrow, not a second click: just after a drop a press can still land on the page that stood there before.
+        await press(win, 'Right', ['shift']);
         await pull(win, 1, ['right', 12]);
         await changed(win, '4,2,5,6,7,8,9,10,11,12,1,3');
         await settled(win);
@@ -4145,7 +4148,7 @@ app.whenReady().then(async () => {
         const open = await grid(win);
         check(`${theme}: Esc in the middle of a pull puts the page down where it was, and the grid stays open`, applied() === cancelled && open.shown && (await pages(win)) === '4,2,5,6,7,8,9,10,11,12,1,3' && (await js(win, `document.querySelectorAll('.cell.lifted').length + (document.querySelector('.cell.hole') ? 10 : 0) + (document.querySelector('.ghost') ? 100 : 0)`)) === 0, JSON.stringify(open));
         await clickCell(win, 11);
-        await clickCell(win, 12, ['shift']);
+        await press(win, 'Right', ['shift']);
         await pull(win, 11, ['left', 1]);
         await changed(win, '1,3,4,2,5,6,7,8,9,10,11,12');
         await settled(win);
