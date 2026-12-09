@@ -92,11 +92,11 @@ app.whenReady().then(async () => {
       const ui = await js(win, `({ nav: [...document.querySelectorAll('.nav')].map((n) => n.dataset.v).join(), groups: [...document.querySelectorAll('.navgroup')].map((g) => g.textContent).join(),
         pages: document.querySelectorAll('.page').length, shown: [...document.querySelectorAll('.page')].filter((p) => !p.hidden).length, current: document.querySelector('.nav[aria-current="page"]').dataset.v,
         pill: document.getElementById('pill').textContent, ver: document.getElementById('ver').textContent, logo: (() => { const i = document.querySelector('.brand img'); return i.complete && i.naturalWidth > 0; })(),
-        title: document.querySelector('.page:not([hidden]) h1').textContent, steps: document.querySelectorAll('.step').length })`);
+        title: document.querySelector('.page:not([hidden]) h1').textContent, steps: [...document.querySelectorAll('.step > span:last-child')].map((s) => s.textContent).join('|') })`);
       if (theme === 'light' && scenario === 'all-ready') {
         check('seven sections in three groups, General is open', ui.nav === SECTIONS.join() && ui.groups === 'Settings,Help,Advanced' && ui.current === 'general' && ui.shown === 1 && ui.title === 'General', JSON.stringify(ui));
         check('the sidebar shows the status and the version, and the logo is real', ui.pill === 'Running' && ui.ver === 'Version 0.1.0' && ui.logo);
-        check('the three steps are on the General page', ui.steps === 3);
+        check('the three steps are on the General page, naming both keys', ui.steps === 'Drag a file|Tap Ctrl or Shift|Drop on the wheel', ui.steps);
       }
       for (const id of SECTIONS) {
         await open(win, id);

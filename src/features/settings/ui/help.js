@@ -16,11 +16,11 @@
     `<div class="reply"><span class="qa a">A</span><div class="text">${answer}</div></div></details>`;
 
   const QUESTIONS = [
-    faq('How do I convert a file?', how('<b>Drag</b> a file in Explorer or on the desktop. Keep the left mouse button held.', 'Tap <kbd>Ctrl</kbd>. The wheel of formats opens.', '<b>Drop</b> the file on the format you want.') +
-      '<p class="note">Changed your mind? Press <kbd>Esc</kbd> to close the wheel.</p>', true),
-    faq('Can I convert several files at once?', '<p><b>Yes.</b> Select the files, then drag and tap <kbd>Ctrl</kbd> as usual.</p><p class="note">The wheel shows the formats that every selected file can become.</p>'),
+    faq('How do I convert a file?', how('<b>Drag</b> a file in Explorer or on the desktop. Keep the left mouse button held.', 'Tap <kbd>Ctrl</kbd> to convert, or <kbd>Shift</kbd> to open a PDF or edit a picture.', '<b>Drop</b> the file on the wheel.') +
+      '<p class="note"><kbd>Esc</kbd> closes the wheel.</p>', true),
+    faq('Can I convert several files at once?', '<p><b>Yes.</b> Select the files, then drag and tap <kbd>Ctrl</kbd> as usual.</p>'),
     faq('Where do converted files go?', '<p>Right <b>next to the original</b>, in the same folder. The original is never changed.</p><figure class="fig pair" id="figPair"></figure>' +
-      '<p class="note">Prefer one place for everything? Choose it under <b>Save conversions to</b> in General.</p><button class="btn" data-action="nav" data-v="general">Open General</button>'),
+      '<p class="note">Or pick one folder under <b>Save conversions to</b> in General.</p><button class="btn" data-action="nav" data-v="general">Open General</button>'),
     faq('Can I use the right-click menu instead?', how('<b>Right-click</b> a file, then <b>Show more options</b> on Windows 11.', 'Choose <b>Convert with Pomelo</b>, then click a format.') +
       `<figure class="fig menus" role="img" aria-label="The Windows 11 right-click menu ends with Show more options. The classic menu it opens has Convert with Pomelo.">
         <div class="menu" aria-hidden="true"><span>Open</span><span>Pin to Quick access</span><hr><span>Copy</span><hr><span class="hot">Show more options</span></div>
@@ -61,8 +61,8 @@
     </div>
     <ol class="tour-steps">
       <li class="s1"><span class="n">1</span><span><b>Drag</b> a file</span></li>
-      <li class="s2"><span class="n">2</span><span>Tap <kbd>Ctrl</kbd></span></li>
-      <li class="s3"><span class="n">3</span><span><b>Drop</b> on a format</span></li>
+      <li class="s2"><span class="n">2</span><span>Tap <kbd>Ctrl</kbd> or <kbd>Shift</kbd></span></li>
+      <li class="s3"><span class="n">3</span><span><b>Drop</b> on the wheel</span></li>
     </ol>
   </section>`;
 

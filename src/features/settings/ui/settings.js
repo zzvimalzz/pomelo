@@ -32,7 +32,7 @@ const toggle = (key, label) => `<input type="checkbox" class="switch" data-bind=
 const general = () =>
   '<section class="panel"><div class="hero"><img src="logo.png" alt=""><span class="grow"><h3 id="statusTitle"></h3></span>' +
   `${toggle('enabled', 'Enabled')}</div>` +
-  '<div class="steps" aria-label="How it works"><div class="step"><span class="n">1</span><span><b>Drag</b> a file</span></div><div class="step"><span class="n">2</span><span>Tap <kbd>Ctrl</kbd></span></div><div class="step"><span class="n">3</span><span><b>Drop</b> on a format</span></div></div></section>' +
+  '<div class="steps" aria-label="How it works"><div class="step"><span class="n">1</span><span><b>Drag</b> a file</span></div><div class="step"><span class="n">2</span><span>Tap <kbd>Ctrl</kbd> or <kbd>Shift</kbd></span></div><div class="step"><span class="n">3</span><span><b>Drop</b> on the wheel</span></div></div></section>' +
   group([
     row('Start with Windows', '', toggle('openAtLogin', 'Start with Windows')),
     '<div class="row"><span class="info"><b>Save conversions to</b><small id="outputNote" hidden></small></span><span class="dd">' +
@@ -91,7 +91,7 @@ const diagnostics = () => group([
 
 const about = () =>
   `<div class="about"><img src="logo.png" alt=""><div><h3>Pomelo</h3><p class="muted">Version ${esc(state.version || '')}</p></div></div>` +
-  group([row('Source code and licences', 'Free software under the GNU AGPL', `<a class="btn" href="https://github.com/zzvimalzz/pomelo#licence" target="_blank" rel="noopener">Open${icon('external')}</a>`)]) +
+  group([row('Source code and licences', '', `<a class="btn" href="https://github.com/zzvimalzz/pomelo#licence" target="_blank" rel="noopener">Open${icon('external')}</a>`)]) +
   group([row('Uninstall', 'Removes Pomelo, its settings and the engines it installed', '<button class="btn danger" id="uninstall" data-action="uninstall">Uninstall</button>', { id: 'uninstallNote' })], 'Remove Pomelo', 'danger');
 
 const SECTIONS = [
