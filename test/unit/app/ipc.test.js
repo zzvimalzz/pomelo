@@ -17,7 +17,13 @@ const fakeElectron = {
   ipcMain, dialog: {}, clipboard: {}, shell: {}, screen: {}, BrowserWindow: class {}, app: {},
 };
 const realLoad = Module._load;
-Module._load = (request, ...rest) => (request === 'electron' ? fakeElectron : realLoad(request, ...rest));
+const steps = [];
+const fakeInstall = { download: async () => 'Pomelo-Setup-x64.exe', launch: () => steps.push('launch') };
+Module._load = (request, parent, ...rest) => {
+  if (request === 'electron') return fakeElectron;
+  if (request === './install' && parent?.filename.endsWith('updates.ipc.js')) return fakeInstall;
+  return realLoad(request, parent, ...rest);
+};
 
 const features = path.join(__dirname, '..', '..', '..', 'src', 'features');
 const quiet = { log: noop, sendToSettings: noop };
@@ -145,10 +151,26 @@ for (const f of walk(path.join(features, '..'))) {
 const unsent = [...listened].filter((c) => !sent.has(c));
 expect(`every message a page listens for is sent by the main process (${listened.size} channels)`, unsent.length === 0, unsent.join(', '));
 
-// An update restarts Pomelo without closing its windows, so nothing would ask about changes that are not saved.
-let shownDownloader = false;
-require(path.join(features, 'updates', 'updates.ipc')).registerUpdatesIpc({ current: '0.0.0', autoCheck: { available: { installable: true } }, isPackaged: true, execPath: '', isSettingsOpen: noop, downloader: { show: () => { shownDownloader = true; }, update: noop, close: noop }, unsaved: () => true, stopForUpdate: noop, exit: noop, ...quiet });
-handlers['updates:install']().then((r) => {
-  expect('an update does not start while there are unsaved changes', r.ok === false && r.message === 'Save the pictures you are editing first' && !shownDownloader, JSON.stringify(r));
+// An update restarts Pomelo, which asks nothing about changes that are not saved: it must stop for them, and close the editors before the installer runs.
+const UNSAVED = 'Save or close files with unsaved changes, then try again';
+const installWith = (deps) => {
+  steps.length = 0;
+  require(path.join(features, 'updates', 'updates.ipc')).registerUpdatesIpc({ current: '0.0.0', autoCheck: { available: { installable: true } }, isPackaged: true, execPath: '', isSettingsOpen: noop,
+    downloader: { show: () => steps.push('show'), update: noop, close: noop }, stopForUpdate: () => steps.push('stop'), exit: noop, ...quiet, ...deps });
+  return handlers['updates:install']();
+};
+(async () => {
+  let r = await installWith({ unsaved: () => true, closeEditors: async () => { steps.push('close'); return true; } });
+  expect('an update does not start while there are unsaved changes', r.ok === false && r.message === UNSAVED && steps.length === 0, JSON.stringify({ r, steps }));
+
+  let asked = 0;
+  r = await installWith({ unsaved: () => ++asked > 1, closeEditors: async () => { steps.push('close'); return true; } });
+  expect('a change made during the download stops the installer, and no window is closed', r.ok === false && r.message === UNSAVED && steps.join() === 'show', JSON.stringify({ r, steps }));
+
+  r = await installWith({ unsaved: () => false, closeEditors: async () => { steps.push('close'); return false; } });
+  expect('a window that would not close stops the installer', r.ok === false && r.message === UNSAVED && !steps.includes('launch'), JSON.stringify({ r, steps }));
+
+  r = await installWith({ unsaved: () => false, closeEditors: async () => { await new Promise((done) => setTimeout(done, 20)); steps.push('close'); return true; } });
+  expect('the PDF and picture windows are closed before the installer starts', r.ok === true && steps.join() === 'show,close,launch,stop', JSON.stringify({ r, steps }));
   finish();
-});
+})();

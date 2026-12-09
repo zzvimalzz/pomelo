@@ -2463,18 +2463,21 @@ app.whenReady().then(async () => {
     const original = fs.readFileSync(file);
     const edited = Buffer.concat([original, Buffer.from('\n% edited\n%%EOF\n')]);
     const editedAgain = Buffer.concat([edited, Buffer.from('% edited again\n%%EOF\n')]);
-    const win = await openAndWait(fresh(), file);
+    const workspace = fresh();
+    const win = await openAndWait(workspace, file);
     const token = (await js(win, `workspaceApi.state()`)).documents[0].token;
     const put = (bytes) => js(win, `workspaceApi.putRevision(${JSON.stringify(token)}, Uint8Array.from(atob(${JSON.stringify(bytes.toString('base64'))}), (c) => c.charCodeAt(0)))`);
     const state = () => js(win, `({ dot: !document.getElementById('docdot').hidden, button: !document.getElementById('savebtn').hidden, title: document.getElementById('savebtn').title, saved: document.getElementById('docsaved').classList.contains('on') ? document.getElementById('docsaved').textContent : '',
       card: document.querySelector('.veil h3')?.textContent ?? '', buttons: [...document.querySelectorAll('.veil .row button')].map((b) => b.textContent).join(), note: document.querySelector('.veil .note')?.textContent ?? '', pages: document.querySelectorAll('.page canvas').length })`);
     let st = await state();
     check(`${theme}: a document with no changes shows no dot and no Save button`, !st.dot && !st.button && st.card === '', JSON.stringify(st));
+    check(`${theme}: and the app is told nothing is left to save`, workspace.unsaved() === false);
 
     await put(edited);
     await until('the Save button', async () => (await state()).button);
     st = await state();
     check(`${theme}: a change shows the dot after the name and the Save button, and the file on disk is as it was`, st.dot && st.button && st.title === 'Save (Ctrl+S)' && fs.readFileSync(file).equals(original), JSON.stringify(st));
+    check(`${theme}: and the app is told there are changes to save`, workspace.unsaved() === true);
 
     await press(win, 's', ['control']);
     await until('the question', async () => (await state()).card !== '');
@@ -3187,7 +3190,8 @@ app.whenReady().then(async () => {
       nativeTheme.themeSource = theme;
       const store = path.join(root, `Signatures-${theme}.json`);
       const file = await makePdf(`Sign-${theme}.pdf`, 1);
-      const win = await openAndWait(fresh({ solid: true, signaturesFile: store }), file);
+      const workspace = fresh({ solid: true, signaturesFile: store });
+      const win = await openAndWait(workspace, file);
       const tool = await js(win, `(() => { const b = document.querySelector('.dock .tool[aria-label="Sign"]'); return { title: b?.title, after: b?.previousElementSibling?.getAttribute('aria-label') }; })()`);
       check(`${theme}: the dock has a Sign tool after Comment, with its shortcut`, tool.title === 'Sign (S)' && tool.after === 'Comment', JSON.stringify(tool));
 
@@ -3233,6 +3237,7 @@ app.whenReady().then(async () => {
       check(`${theme}: a click places it centred there, 180 points wide, selected, with Select on`, placed && Math.abs(placed.width / scale - 180) < 3 && Math.abs(placed.x + placed.width / 2 - (settled.x + settled.width / 2)) < 3 && placed.selected && (await bar(win)).tool === 'select', JSON.stringify([placed, page, settled]));
       check(`${theme}: placing it puts the panel away`, !(await sheet(win)).open && (await js(win, `document.getElementById('siginner').hidden`)));
       check(`${theme}: the document shows a change to save`, (await savedState(win)).save);
+      check(`${theme}: and the app is told before the signature is written`, await until('the app to know', () => workspace.unsaved() === true));
       const noAlt = await js(win, `getComputedStyle(document.querySelector('.stampEditor .editToolbar .altText')).display`);
       check(`${theme}: the picture's toolbar has no Alt text button`, noAlt === 'none', noAlt);
       await shot(win, `workspace-sign-placed-${theme}.png`);

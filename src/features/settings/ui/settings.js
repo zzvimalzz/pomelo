@@ -32,7 +32,7 @@ const toggle = (key, label) => `<input type="checkbox" class="switch" data-bind=
 const general = () =>
   '<section class="panel"><div class="hero"><img src="logo.png" alt=""><span class="grow"><h3 id="statusTitle"></h3></span>' +
   `${toggle('enabled', 'Enabled')}</div>` +
-  '<div class="steps" aria-label="How it works"><div class="step"><span class="n">1</span><span><b>Drag</b> a file</span></div><div class="step"><span class="n">2</span><span>Tap <kbd>Ctrl</kbd></span></div><div class="step"><span class="n">3</span><span><b>Drop</b> on a format</span></div></div></section>' +
+  '<div class="steps" aria-label="How it works"><div class="step"><span class="n">1</span><span><b>Drag</b> a file</span></div><div class="step"><span class="n">2</span><span><kbd>Ctrl</kbd> to convert<br><kbd>Shift</kbd> to open or edit</span></div><div class="step"><span class="n">3</span><span><b>Drop</b> on the wheel</span></div></div></section>' +
   group([
     row('Start with Windows', '', toggle('openAtLogin', 'Start with Windows')),
     '<div class="row"><span class="info"><b>Save conversions to</b><small id="outputNote" hidden></small></span><span class="dd">' +
@@ -60,28 +60,59 @@ function engines() {
   return group([`<b>${ready === ENGINES.length ? 'All engines ready' : `${ready} of ${ENGINES.length} engines ready`}</b><div class="meter"><i data-w="${ready / ENGINES.length * 100}"></i></div>`]) + group(ENGINES.map(line));
 }
 
-function updates() {
+// What the update row shows: the version line and its note, and the button's label, state and fill (a percentage, or null).
+function updateLook() {
   const mb = (n) => `${((n || 0) / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB`;
   const now = esc(state.version || '');
-  let title = `Version ${now}`, label = 'Check for updates', note = '', cls = '', extra = '';
-  const found = () => { title = `Version ${now}<span class="vnew">&gt;</span>Version ${esc(update.latest)}`; };
+  const look = { title: `Version ${now}`, note: '', cls: '', label: 'Check for updates', primary: false, disabled: false, fill: null, phase: update.state };
+  const found = () => { look.title = `Version ${now}<span class="vnew">&gt;</span>Version ${esc(update.latest)}`; };
   switch (update.state) {
-    case 'checking': label = 'Checking…'; extra = ' disabled'; note = 'Looking for a newer version…'; break;
-    case 'uptodate': label = 'Check again'; note = update.note ? `You're up to date. ${esc(update.note)}.` : "You're up to date"; cls = 'ok'; break;
-    case 'available': found(); label = 'Download update'; extra = ' primary'; note = 'A new version is available'; cls = 'ok'; break;
+    case 'checking': Object.assign(look, { label: 'Checking…', disabled: true, note: 'Looking for a newer version…' }); break;
+    case 'uptodate': Object.assign(look, { label: 'Check again', note: update.note ? `You're up to date. ${esc(update.note)}.` : "You're up to date", cls: 'ok' }); break;
+    case 'available': found(); Object.assign(look, { label: 'Download update', primary: true, note: 'A new version is available', cls: 'ok' }); break;
     case 'downloading': {
       const p = update.progress || {};
+      const installing = p.phase === 'install';
       found();
-      label = p.phase === 'install' ? 'Installing…' : `Downloading ${p.fraction ? `${Math.floor(p.fraction * 100)}%` : ''}`.trim();
-      extra = ' disabled';
-      note = p.phase === 'install' ? 'Pomelo will restart in a moment' : `${mb(p.received)} of ${mb(p.total)}${p.left ? ` · about ${esc(p.left)} s left` : ''}`;
+      Object.assign(look, {
+        label: installing ? 'Installing…' : `Downloading ${p.fraction ? `${Math.floor(p.fraction * 100)}%` : ''}`.trim(),
+        disabled: true,
+        note: installing ? 'Pomelo will restart in a moment' : `${mb(p.received)} of ${mb(p.total)}${p.left ? ` · about ${esc(p.left)} s left` : ''}`,
+        fill: installing ? 100 : Math.floor(Math.min(1, p.fraction || 0) * 100),
+        phase: installing ? 'installing' : 'downloading',
+      });
       break;
     }
-    case 'unconfigured': note = 'Update checks start once Pomelo is released'; break;
-    case 'error': label = 'Try again'; note = `${update.retry ? 'The update failed' : 'Update check failed'}. ${esc(update.message)}`; cls = 'bad'; break;
+    case 'unconfigured': look.note = 'Update checks start once Pomelo is released'; break;
+    case 'error': Object.assign(look, { label: 'Try again', note: `${update.retry ? 'The update failed' : 'Update check failed'}. ${esc(update.message)}`, cls: 'bad' }); break;
   }
-  const button = `<button class="btn${extra.includes('primary') ? ' primary' : ''}" data-action="update"${extra.includes('disabled') ? ' disabled' : ''}>${label}</button>`;
+  return look;
+}
+
+function updates() {
+  const { title, note, cls } = updateLook();
+  const button = '<button class="btn update" data-action="update"><span class="lbl"></span></button>';
   return group([row(title, note, button, { cls }), row('Check automatically', '', toggle('autoUpdate', 'Check automatically'))]);
+}
+
+// The update button is changed in place, never redrawn, so its fill and colours glide from one state to the next. A fill that
+// starts again begins at 0 without sliding back from where the last one ended.
+function paintUpdate() {
+  const button = $('#updateControls [data-action="update"]');
+  if (!button) return;
+  const look = updateLook();
+  const filling = look.fill !== null;
+  if (filling && !button.classList.contains('filling')) { button.style.setProperty('--fill', '0%'); void button.offsetWidth; }
+  button.classList.toggle('primary', look.primary);
+  button.classList.toggle('filling', filling);
+  button.disabled = look.disabled;
+  if (filling) button.style.setProperty('--fill', `${look.fill}%`);
+  const label = button.firstElementChild;
+  if (label.textContent !== look.label) {
+    label.textContent = look.label;
+    if (button.dataset.phase && button.dataset.phase !== look.phase) { label.classList.remove('swap'); void label.offsetWidth; label.classList.add('swap'); }
+  }
+  button.dataset.phase = look.phase;
 }
 
 const diagnostics = () => group([
@@ -91,7 +122,7 @@ const diagnostics = () => group([
 
 const about = () =>
   `<div class="about"><img src="logo.png" alt=""><div><h3>Pomelo</h3><p class="muted">Version ${esc(state.version || '')}</p></div></div>` +
-  group([row('Source code and licences', 'Free software under the GNU AGPL', `<a class="btn" href="https://github.com/zzvimalzz/pomelo#licence" target="_blank" rel="noopener">Open${icon('external')}</a>`)]) +
+  group([row('Source code and licences', '', `<a class="btn" href="https://github.com/zzvimalzz/pomelo#licence" target="_blank" rel="noopener">Open${icon('external')}</a>`)]) +
   group([row('Uninstall', 'Removes Pomelo, its settings and the engines it installed', '<button class="btn danger" id="uninstall" data-action="uninstall">Uninstall</button>', { id: 'uninstallNote' })], 'Remove Pomelo', 'danger');
 
 const SECTIONS = [
@@ -127,8 +158,10 @@ function renderPage(id) {
 
 function renderUpdates() {
   if (!state) return;
-  $('#updateControls').innerHTML = updates();
-  sync();
+  const fresh = document.createElement('template');
+  fresh.innerHTML = updates();
+  $('#updateControls .info').replaceWith(fresh.content.querySelector('.info'));
+  paintUpdate();
   applySearch();
 }
 
@@ -169,6 +202,7 @@ function sync() {
   const theme = ['light', 'dark'].includes(settings.theme) ? settings.theme : 'system';
   for (const b of $$('.tc')) b.setAttribute('aria-checked', String(b.dataset.v === theme));
   for (const m of $$('.meter i')) m.style.width = `${m.dataset.w}%`;
+  paintUpdate();
   renderOutput(settings.outputDir);
 }
 
@@ -258,13 +292,13 @@ async function checkNow() {
 }
 
 async function updateClick() {
-  if (update.state === 'available') {                       // the download starts only here, when the user presses the button
-    if (!update.installable) {                              // no checksum to verify against: the browser download instead
-      const r = await api.downloadUpdate(update.url);
+  const found = update.state === 'available' ? update : update.retry;      // the download starts only here, when the user presses the button
+  if (found) {
+    if (!found.installable) {                               // no checksum to verify against: the browser download instead
+      const r = await api.downloadUpdate(found.url);
       if (!r.ok) { update = { state: 'error', message: r.message }; renderUpdates(); }
       return;
     }
-    const found = update;
     update = { ...found, state: 'downloading', progress: { phase: 'download' } };
     renderUpdates();
     const r = await api.installUpdate();                    // on success Pomelo restarts itself, so this rarely returns
@@ -272,7 +306,6 @@ async function updateClick() {
     if (!r.ok) { update = { state: 'error', message: r.message, retry: found }; renderUpdates(); }
     return;
   }
-  if (update.state === 'error' && update.retry) { update = update.retry; renderUpdates(); return; }
   checkNow();
 }
 

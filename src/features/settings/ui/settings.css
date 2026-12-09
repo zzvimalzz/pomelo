@@ -85,6 +85,23 @@ body { font: 13.5px/1.4 var(--font); -webkit-font-smoothing: antialiased; }
 
 .meter { height: 6px; margin: 10px 0 12px; border-radius: 99px; background: var(--off); overflow: hidden; }
 .meter i { display: block; height: 100%; background: linear-gradient(90deg, var(--ok), color-mix(in srgb, var(--ok) 60%, #fff)); border-radius: 99px; transition: width .4s var(--ease); }
+.btn.update { position: relative; overflow: hidden; isolation: isolate; min-width: 0; justify-content: center; font-variant-numeric: tabular-nums;
+  transition: background-color .35s var(--ease), border-color .35s var(--ease), color .35s var(--ease), min-width .35s var(--ease); }
+.btn.update::before, .btn.update::after { content: ''; position: absolute; inset: 0 auto 0 0; z-index: -1; width: var(--fill, 0%); opacity: 0; transition: opacity .4s var(--ease); }
+.btn.update::before { background: linear-gradient(90deg, color-mix(in srgb, var(--ok) 16%, transparent), color-mix(in srgb, var(--ok) 34%, transparent)); }
+.btn.update::after { background: linear-gradient(105deg, transparent 30%, color-mix(in srgb, var(--ok) 40%, transparent) 50%, transparent 70%) no-repeat;
+  background-size: 60% 100%; animation: sheen 1.8s ease-in-out infinite; }
+.btn.update.filling { min-width: 150px; opacity: 1; }
+.btn.update.filling::before, .btn.update.filling::after { opacity: 1; transition: width .6s cubic-bezier(.22, 1, .36, 1), opacity .4s var(--ease); }
+.btn.update .lbl { display: inline-block; }
+.btn.update .lbl.swap { animation: label-in .35s var(--ease); }
+@keyframes sheen { from { background-position: -150% 0; } to { background-position: 250% 0; } }
+@keyframes label-in { from { opacity: 0; transform: translateY(5px); } }
+@media (prefers-reduced-motion: reduce) {
+  .btn.update, .btn.update.filling::before, .btn.update.filling::after { transition: none; }
+  .btn.update::after { animation: none; }
+  .btn.update .lbl.swap { animation: none; }
+}
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font-size: 11.5px; font-weight: 600; white-space: nowrap; background: var(--ok-bg); color: var(--ok); border: 0; }
 button.chip { background: none; border: 1px solid var(--accent); color: var(--accent); cursor: pointer; }
 button.chip:hover:not(:disabled) { background: var(--off); }

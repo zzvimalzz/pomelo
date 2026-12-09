@@ -5,8 +5,8 @@
 <h1 align="center">Pomelo</h1>
 
 <p align="center">
-  <b>Drag a file. Tap Ctrl. Drop it on a format.</b><br>
-  A zero-click file converter for Windows that runs entirely on your PC.
+  <b>Drag a file. Tap Ctrl or Shift. Drop it.</b><br>
+  Convert files, mark up PDFs and edit photos on Windows, entirely on your PC.
 </p>
 
 <p align="center">
@@ -22,34 +22,84 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/wheel.png" alt="The Pomelo format wheel opened over a document" width="300">
-  &nbsp;&nbsp;
-  <img src="assets/screenshots/toasts.png" alt="Conversion progress toasts" width="300">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/pdf-window-dark.webp">
+    <img src="assets/screenshots/pdf-window-light.webp" alt="The Pomelo PDF window with a highlighted page and the list of its comments" width="820">
+  </picture>
 </p>
 
-> ### Fully offline, fully on your device
-> Every conversion happens on your computer. There is no account, no upload, no cloud service and no telemetry, so **your files never leave your PC**. Pomelo only goes online when you ask it to: installing an optional engine, clicking **Check for updates**, or, if you switch on **Check automatically**, a once-a-day look for a newer version (it never downloads one by itself).
+> **Your files never leave your PC.** No account, no upload, no telemetry. Pomelo goes online only to install an optional engine or to check for updates.
 
 ## How it works
 
-1. **Drag** a file or folder in Explorer, or an icon on the desktop. Hold the left mouse button.
-2. **Tap Ctrl** while dragging. A wheel of formats opens at the cursor.
-3. **Drop** on a segment. The converted copy is saved next to the original, or in the folder you chose in the **Save conversions to** dropdown in Settings. Your original is never changed.
+1. **Drag** a file or folder in Explorer or on the desktop.
+2. **Tap a key** while you hold the mouse button.
+3. **Drop** it on the wheel.
 
-Prefer a menu? Right-click a file and choose **Convert with Pomelo** (on Windows 11 it is under **Show more options**), then click a format. Pomelo adds that entry for your user account when it starts, and removes it when you uninstall. **How Pomelo works** in Settings shows an animation of the gesture and answers a few common questions.
+| Tap | The wheel offers |
+| --- | --- |
+| **Ctrl** | Formats to convert to. The copy is saved next to the original, which is never changed |
+| **Shift** | **Open** for a PDF, **Edit** for a picture |
 
-Esc cancels. The appearance (System, Light or Dark) can be changed in Settings. Progress and results show in small toasts in the bottom-right corner, never over your work. Click a finished toast to show the file, or the ✕ in a progress ring to cancel (partial files are deleted).
+<p align="center">
+  <img src="assets/screenshots/wheel.png" alt="The conversion wheel for a PDF" width="250">
+  &nbsp;
+  <img src="assets/screenshots/wheel-open.png" alt="Shift on a PDF shows the Open wheel" width="250">
+  &nbsp;
+  <img src="assets/screenshots/wheel-edit.png" alt="Shift on a picture shows the Edit wheel" width="250">
+</p>
 
-## Screenshots
+Or right-click a file: **Convert with Pomelo**, **Open in Pomelo** or **Edit in Pomelo** (on Windows 11, under **Show more options**). **Esc** closes the wheel.
+
+## The PDF window
+
+Drop a PDF on **Open**, choose **Open in Pomelo** from Explorer, or pick **Open a PDF…** in the tray menu.
+
+- **Read.** Tabs, thumbnails, bookmarks, search with a list of every hit, links that ask before they open, focus reading, two pages side by side, and sepia, dark or custom page colours.
+- **Mark up.** Highlight, underline, strike through, draw, type, comment and erase, with a searchable list of every comment.
+- **Forms and signatures.** Fill in forms and place a typed, drawn or picture signature. This is a picture of a signature, not a certificate signature. Pomelo asks before it changes a signed PDF.
+- **Pages.** Turn, move, delete, insert, extract, split and add files, with undo.
+- **Clean up.** Repair a damaged file, flatten markup, edit the title and author, and remove hidden information.
+- **Convert** the open document with the same formats as the wheel.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/pdf-pages-dark.webp">
+    <img src="assets/screenshots/pdf-pages-light.webp" alt="The page grid of the PDF window with two pages selected" width="820">
+  </picture>
+</p>
+
+Reading, highlighting and drawing work without any extra download. Changing pages, comments, clean-up and repair use the optional PDF engine, which Pomelo offers to install when you first need it. Details are in the [PDF window notes](src/features/pdf-workspace/README.md).
+
+## The image editor
+
+Drop a picture on **Edit** or choose **Edit in Pomelo** from Explorer. Up to ten pictures open as tabs.
+
+- **Light and colour** with a histogram, **curves**, a **colour mixer** and **colour grading**.
+- **Effects and detail:** clarity, dehaze, vignette, grain, fade, sharpening and noise reduction.
+- **Crop and straighten**, rotate and flip.
+- **Fifteen looks** drawn from your own picture, and copy and paste of edits between pictures.
+- **Save** over the file or as a copy in JPG, PNG, WebP, AVIF, HEIC, TIFF, BMP, GIF or PDF. Hold **Compare** to see the original.
+
+<p align="center">
+  <img src="assets/screenshots/editor-adjust.webp" alt="The image editor with a lake photograph and its light and colour sliders" width="820">
+</p>
+<p align="center">
+  <img src="assets/screenshots/editor-presets.webp" alt="The image editor's preset looks" width="820">
+</p>
+
+It opens PNG, JPG, WebP, AVIF, TIFF, BMP, HEIC and SVG, up to 50 megapixels. Details are in the [image editor notes](src/features/image-editor/README.md).
+
+## Conversions
 
 <table>
   <tr>
-    <td align="center"><img src="assets/screenshots/wheel-docs.png" alt="Wheel for a Word document" width="300"><br><sub>A document: PDF, Markdown, text, HTML, EPUB, RTF and images</sub></td>
-    <td align="center"><img src="assets/screenshots/wheel-video.png" alt="Wheel for a video" width="300"><br><sub>A video: other video formats, GIF or audio only</sub></td>
+    <td align="center"><img src="assets/screenshots/wheel-docs.png" alt="Wheel for a Word document" width="300"></td>
+    <td align="center"><img src="assets/screenshots/wheel-video.png" alt="Wheel for a video" width="300"></td>
   </tr>
   <tr>
-    <td align="center"><img src="assets/screenshots/toasts.png" alt="Several conversions running" width="300"><br><sub>Conversions run in parallel and stack, with a cancel button on each</sub></td>
-    <td align="center"><img src="assets/screenshots/toast-done.png" alt="Finished conversions" width="300"><br><sub>Beyond three they fold into one summary. Click it to show the files</sub></td>
+    <td align="center"><img src="assets/screenshots/toasts.png" alt="Several conversions running" width="300"></td>
+    <td align="center"><img src="assets/screenshots/toast-done.png" alt="Finished conversions" width="300"></td>
   </tr>
   <tr>
     <td align="center" colspan="2">
@@ -57,7 +107,6 @@ Esc cancels. The appearance (System, Light or Dark) can be changed in Settings. 
         <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/settings-dark.png">
         <img src="assets/screenshots/settings-light.png" alt="The Pomelo settings window" width="560">
       </picture>
-      <br><sub>Settings can follow your Windows theme or stay light or dark. Pomelo lives in the tray</sub>
     </td>
   </tr>
 </table>
@@ -67,8 +116,10 @@ Esc cancels. The appearance (System, Light or Dark) can be changed in Settings. 
 Download **Pomelo-Setup-x64.exe** from the [latest release](https://github.com/zzvimalzz/pomelo/releases/latest) and run it. It needs no administrator rights and takes three short screens:
 
 1. **Where to install.** The default is per-user (`%LOCALAPPDATA%\Programs\Pomelo`).
-2. **Conversion engines.** Optional extras: editable PDF to Word, reading scanned PDFs (OCR), Office, Markdown and HEIC conversion. They are downloaded during setup with a progress bar. Pomelo works without them, and you can add or remove them later in Settings.
+2. **Conversion engines.** Optional extras: editable PDF to Word, page editing and comments in the PDF window, reading scanned PDFs (OCR), Office, Markdown and HEIC conversion. They are downloaded during setup with a progress bar. Pomelo works without them, and you can add or remove them later in Settings.
 3. **Shortcuts.** A desktop shortcut and "Start Pomelo with Windows", then **Install**.
+
+The installer is about 164 MB and Pomelo takes about 635 MB once installed. The optional engines add about 420 MB (PDF, OCR and HEIC), 1.1 GB (LibreOffice) and a little for Pandoc.
 
 Every release lists the SHA-256 checksum of the installer. Early releases may not be code-signed yet, in which case Windows SmartScreen can show "Windows protected your PC": check the checksum, then choose **More info > Run anyway**. Uninstall from Windows Settings > Apps, or from Pomelo's own Settings > About. Both remove only what Pomelo installed.
 
@@ -99,16 +150,16 @@ Not supported: Apple Pages (`.pages`) and RTFD, because Apple's own software is 
 
 ## Privacy and security
 
-- **On your device.** Files are converted locally and nothing is uploaded. There is no telemetry and no account.
-- **No remote fetches while converting.** The PDF print window and Pandoc are blocked from loading remote resources, so a document that links to an online image does not make a request. LibreOffice can still fetch linked content in some Office files.
+- **On your device.** Files are converted, read and edited locally and nothing is uploaded. There is no telemetry and no account.
+- **No remote fetches while working.** The PDF window, the image editor, the PDF print window and Pandoc are blocked from loading remote resources, so a document that links to an online image does not make a request. LibreOffice can still fetch linked content in some Office files.
 - **Network use is your choice.** The only requests Pomelo makes itself are installing an optional engine and the update check, which runs when you click **Check for updates** or, only if you turn it on, once a day (**Check automatically**, off by default; it only tells you, the download starts when you press the button, and goes straight to GitHub; an engine the update adds to components you already installed is downloaded as part of it).
-- **No keylogging.** Drag detection uses a Windows input hook in a small helper, `pomelo-input.exe` ([source](native/pomelo-input.cs), one short file, no network code). It reports only the left mouse button and the mouse position while that button is held, plus Ctrl and Esc while that button is held. Other keys are never recorded, and nothing it sees is stored or logged.
+- **No keylogging.** Drag detection uses a Windows input hook in a small helper, `pomelo-input.exe` ([source](native/pomelo-input.cs), one short file, no network code). It reports only the left mouse button and the mouse position while that button is held, plus Ctrl, Shift and Esc while that button is held. Other keys are never recorded, and nothing it sees is stored or logged.
 
 Found a vulnerability? Please report it privately, see [SECURITY.md](SECURITY.md).
 
 ## Optional engines
 
-Pomelo works out of the box for images, video, audio, archives, subtitles, EPUB, Markdown/HTML/TXT, CSV/XLSX and basic DOCX/PDF. Optional engines add fidelity. Open **Settings > Engines**: anything not installed shows an **Install** button. The PDF engine, OCR and HEIC export share one private Python environment in `%LOCALAPPDATA%\Pomelo\engines`. LibreOffice is the official download, unpacked into that same folder (about 1 GB, no administrator permission, no extra shortcuts), and Pandoc comes from winget. Pomelo remembers what it installed, so **Uninstall** removes only that. Engines you installed yourself are detected automatically (PATH, standard install folders, or a `vendor/` folder) and never removed.
+Pomelo works out of the box for images, video, audio, archives, subtitles, EPUB, Markdown/HTML/TXT, CSV/XLSX and basic DOCX/PDF, and for reading PDFs and editing pictures. Optional engines add fidelity. Open **Settings > Engines**: anything not installed shows an **Install** button. The PDF engine, OCR and HEIC export share one private Python environment in `%LOCALAPPDATA%\Pomelo\engines`. LibreOffice is the official download, unpacked into that same folder (about 1 GB, no administrator permission, no extra shortcuts), and Pandoc comes from winget. Pomelo remembers what it installed, so **Uninstall** removes only that. Engines you installed yourself are detected automatically (PATH, standard install folders, or a `vendor/` folder) and never removed.
 
 <details>
 <summary>Install the engines from a terminal</summary>
@@ -134,7 +185,7 @@ npm run setup:pdf                                  # developer setup: PDF to Wor
 | [Pandoc](https://pandoc.org) (optional) | GPL-2.0-or-later, separate process | Markdown / HTML / RTF / ODT / DOCX / EPUB |
 | [python-docx](https://github.com/python-openxml/python-docx) (optional, Python) | MIT | Writes the Word file for PDF to DOCX (`python/pdf_flow/`) |
 | [RapidOCR](https://github.com/RapidAI/RapidOCR) with ONNX Runtime (optional, Python) | Apache-2.0 / MIT | Reads scanned PDF pages (`python/pdf_ocr.py`); its PP-OCR models are fetched once when the engine is installed |
-| [PyMuPDF](https://pymupdf.readthedocs.io) (optional, Python) | AGPL-3.0-or-later or Artifex commercial; separate process | Reads every PDF: PDF to Word (`python/pdf_flow/`), PowerPoint, Markdown, HTML, text, EPUB and Excel (`python/pdf_to_text.py`, `pdf_structure.py`, `pdf_layout.py`, `pdf_to_tables.py`) |
+| [PyMuPDF](https://pymupdf.readthedocs.io) (optional, Python) | AGPL-3.0-or-later or Artifex commercial; separate process | Reads every PDF: PDF to Word (`python/pdf_flow/`), PowerPoint, Markdown, HTML, text, EPUB and Excel (`python/pdf_to_text.py`, `pdf_structure.py`, `pdf_layout.py`, `pdf_to_tables.py`). Makes the PDF window's page, comment and clean-up changes (`python/pdf_edit.py`) |
 | [msoffcrypto-tool](https://github.com/nolze/msoffcrypto-tool) (optional, Python) | MIT | Opens password-protected Word, Excel and PowerPoint files (`python/unlock.py`) |
 | [pillow-heif](https://github.com/bigcat88/pillow_heif) (optional, Python) | BSD-3 (bundles libheif and the GPL x265 encoder) | Writing HEIC. Reading HEIC works without it |
 
@@ -155,7 +206,10 @@ Settings shows your version, a **Check for updates** button and a **Check automa
 ## Known limits
 
 - Only drags that start in File Explorer or on the desktop are detected, and not from windows running as administrator.
-- OCR reads Latin-script text (English and similar languages) in scans; pictures inside a scanned page are not kept, only its text. Rotated text (a stamp, a margin label), symbol-font glyphs and right-to-left text in a PDF stay as pictures in the Word file.
+- The PDF window does not retype text that is already in a PDF. Its text boxes use three standard fonts, and no script in a document runs, so calculated form fields keep their old value.
+- The image editor does not open GIFs or animations, or pictures over 50 megapixels. You cannot save your own presets.
+- OCR reads Latin-script text (English and similar languages) in scans; a scanned page keeps its look in Word as a picture behind the recognised text.
+- Some symbol-font glyphs in a PDF stay as pictures in the Word file.
 - PDF to Word needs the PDF engine; without it a basic rebuild of headings and paragraphs is used.
 - Without the optional engines: `.doc` input is text-only, and `.ppt/.pptx` cannot be converted.
 - RAR: no encrypted or multi-part archives.
@@ -188,7 +242,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). In short:
 ```bash
 npm run check      # ESLint, unused-code scan, and a check that no private notes are tracked
 npm test           # job logic, input helper, updater, routing snapshot, full conversion matrix, edge cases
-npm run test:ui    # wheel, toast and settings windows (also regenerates the screenshots in test/shots)
+npm run test:ui    # wheel, toast, settings, PDF window and image editor (also writes screenshots to test/shots)
 npm run fidelity:samples && npm run test:fidelity   # PDF to Word: convert, print back to PDF, score against the original (needs the engines)
 ```
 

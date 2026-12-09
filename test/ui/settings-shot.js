@@ -66,6 +66,9 @@ ipcMain.handle('engines:install', async (e, key) => {
 ipcMain.handle('app:uninstall', async () => { uninstalls.push(1); await sleep(200); return uninstallAnswer; });
 ipcMain.handle('updates:check', async () => { checks.push(1); await sleep(250); return nextUpdate; });
 ipcMain.handle('updates:download', (_e, url) => { downloads.push(url); return { ok: true }; });
+const updateInstalls = [];
+let installAnswer = null;
+ipcMain.handle('updates:install', (e) => { updateInstalls.push(1); return installAnswer(e); });
 
 const js = (win, code) => win.webContents.executeJavaScript(code);
 const shot = async (win, name) => fs.writeFileSync(path.join(out, name), (await win.webContents.capturePage()).toPNG());
@@ -92,11 +95,11 @@ app.whenReady().then(async () => {
       const ui = await js(win, `({ nav: [...document.querySelectorAll('.nav')].map((n) => n.dataset.v).join(), groups: [...document.querySelectorAll('.navgroup')].map((g) => g.textContent).join(),
         pages: document.querySelectorAll('.page').length, shown: [...document.querySelectorAll('.page')].filter((p) => !p.hidden).length, current: document.querySelector('.nav[aria-current="page"]').dataset.v,
         pill: document.getElementById('pill').textContent, ver: document.getElementById('ver').textContent, logo: (() => { const i = document.querySelector('.brand img'); return i.complete && i.naturalWidth > 0; })(),
-        title: document.querySelector('.page:not([hidden]) h1').textContent, steps: document.querySelectorAll('.step').length })`);
+        title: document.querySelector('.page:not([hidden]) h1').textContent, steps: [...document.querySelectorAll('.step > span:last-child')].map((s) => s.textContent).join('|') })`);
       if (theme === 'light' && scenario === 'all-ready') {
         check('seven sections in three groups, General is open', ui.nav === SECTIONS.join() && ui.groups === 'Settings,Help,Advanced' && ui.current === 'general' && ui.shown === 1 && ui.title === 'General', JSON.stringify(ui));
         check('the sidebar shows the status and the version, and the logo is real', ui.pill === 'Running' && ui.ver === 'Version 0.1.0' && ui.logo);
-        check('the three steps are on the General page', ui.steps === 3);
+        check('the three steps are on the General page, naming both keys', ui.steps === 'Drag a file|Ctrl to convertShift to open or edit|Drop on the wheel', ui.steps);
       }
       for (const id of SECTIONS) {
         await open(win, id);
@@ -294,6 +297,52 @@ app.whenReady().then(async () => {
         check('available: Download update opens the download link', downloads[0] === update.url);
       }
     }
+    const installable = { state: 'available', current: '0.1.0', latest: '0.2.0', installable: true, url: 'https://github.com/o/r/releases/download/v0.2.0/Pomelo-Setup-x64.exe' };
+    installAnswer = async () => ({ ok: false, message: 'Save or close files with unsaved changes, then try again', fallback: true });
+    await js(win, `update = ${JSON.stringify(installable)}; renderUpdates();`);
+    await click();
+    await sleep(150);
+    const blocked = await ui();
+    check('an update held back by unsaved changes says what to do, with Try again', blocked.btn === 'Try again' && /Save or close files with unsaved changes, then try again/.test(blocked.status), JSON.stringify(blocked));
+    let finishInstall;
+    installAnswer = (e) => {
+      e.sender.send('updates:progress', { phase: 'download', fraction: 0.42, received: 42 * 1048576, total: 100 * 1048576, left: 9 });
+      return new Promise((resolve) => { finishInstall = resolve; });
+    };
+    await click();
+    await sleep(500);
+    const downloading = await ui();
+    check('one press of Try again starts the download again', updateInstalls.length === 2 && downloading.btn === 'Downloading 42%' && downloading.disabled, JSON.stringify(downloading));
+    const fill = await js(win, `(() => { const b = document.querySelector('#page-updates [data-action="update"]'); const f = getComputedStyle(b, '::before');
+      return { share: parseFloat(f.width) / b.getBoundingClientRect().width, shown: f.opacity, sheen: getComputedStyle(b, '::after').animationName, still: matchMedia('(prefers-reduced-motion: reduce)').matches, opacity: getComputedStyle(b).opacity }; })()`);
+    check('the Downloading button fills from the left as the update downloads, at full strength, with a sheen unless motion is reduced', Math.abs(fill.share - 0.42) < 0.03 && fill.shown === '1' && fill.sheen === (fill.still ? 'none' : 'sheen') && fill.opacity === '1', JSON.stringify(fill));
+    await shot(win, 'settings-update-downloading.png');
+    const same = await js(win, `(() => { const b = document.querySelector('#page-updates [data-action="update"]'); b.dataset.mark = 'kept'; return true; })()`);
+    win.webContents.send('updates:progress', { phase: 'download', fraction: 0.8, received: 80 * 1048576, total: 100 * 1048576, left: 2 });
+    await sleep(80);
+    const gliding = await js(win, `(() => { const b = document.querySelector('#page-updates [data-action="update"]'); return { kept: b.dataset.mark, share: parseFloat(getComputedStyle(b, '::before').width) / b.getBoundingClientRect().width, label: b.textContent }; })()`);
+    check('more progress changes the same button, and the fill glides there instead of jumping', same && gliding.kept === 'kept' && gliding.label === 'Downloading 80%' && gliding.share > 0.42 && gliding.share < 0.79, JSON.stringify(gliding));
+    win.webContents.send('updates:progress', { phase: 'install' });
+    await sleep(700);
+    const installing = await js(win, `(() => { const b = document.querySelector('#page-updates [data-action="update"]'); return { label: b.textContent, share: parseFloat(getComputedStyle(b, '::before').width) / b.getBoundingClientRect().width, swap: b.firstElementChild.classList.contains('swap') }; })()`);
+    check('when the download is in, the full button says Installing, and the label slides in', installing.label === 'Installing…' && installing.share > 0.98 && installing.swap, JSON.stringify(installing));
+    await shot(win, 'settings-update-installing.png');
+    const look = `(() => { const b = document.querySelector('#page-updates [data-action="update"]'); const f = getComputedStyle(b, '::before');
+      return { label: b.textContent, opacity: Number(f.opacity), share: parseFloat(f.width) / b.getBoundingClientRect().width, swap: b.firstElementChild.classList.contains('swap') }; })()`;
+    finishInstall({ ok: false, message: 'The download was interrupted' });
+    await sleep(120);
+    const failing = await js(win, look);
+    check('a failed download turns the button into Try again, and the fill fades out instead of vanishing', failing.label === 'Try again' && failing.swap && failing.opacity > 0.05 && failing.opacity < 0.95, JSON.stringify(failing));
+    await sleep(500);
+    installAnswer = () => new Promise((resolve) => { finishInstall = resolve; });
+    await click();
+    await sleep(60);
+    const again = await js(win, look);
+    check('Try again starts the fill from empty, not from where the last one ended', again.label === 'Downloading' && again.share < 0.05, JSON.stringify(again));
+    finishInstall({ ok: false, cancelled: true });
+    await sleep(150);
+    const cancelled = await ui();
+    check('a cancelled download goes back to Download update, with no fill', cancelled.btn === 'Download update' && cancelled.primary && !(await js(win, `document.querySelector('#page-updates [data-action="update"]').classList.contains('filling')`)), JSON.stringify(cancelled));
     await js(win, `update = { state: 'error', message: '<b>x</b>' }; renderUpdates();`);
     check('text from outside is shown as text, never as markup', (await js(win, `document.querySelectorAll('#updateControls b').length`)) === 2);
     win.close();

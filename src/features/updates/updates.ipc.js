@@ -5,7 +5,7 @@ const { ipcMain, shell } = require('electron');
 const { check, openDownload, downloadRules } = require('./check');
 const { download, launch } = require('./install');
 
-const UNSAVED = 'Save the pictures you are editing first';
+const UNSAVED = 'Save or close files with unsaved changes, then try again';
 
 // deps:
 //   current            the running version
@@ -16,10 +16,11 @@ const UNSAVED = 'Save the pictures you are editing first';
 //   isSettingsOpen()   Settings is open now, so it should be open again after the restart
 //   downloader         the Downloader window (downloader.window.js)
 //   unsaved()          something open would be lost by a restart, which closes no window and so asks nothing
+//   closeEditors()     close the PDF and picture windows unless one has changes; resolves whether they all closed
 //   stopForUpdate()    stop the helpers and child processes before the installer takes over
 //   exit(code)         quit now; will-quit does not run on exit(), which is why stopForUpdate exists
 //   log(...)
-function registerUpdatesIpc({ current, autoCheck, onChecked, isPackaged, execPath, sendToSettings, isSettingsOpen, downloader, unsaved, stopForUpdate, exit, log }) {
+function registerUpdatesIpc({ current, autoCheck, onChecked, isPackaged, execPath, sendToSettings, isSettingsOpen, downloader, unsaved, closeEditors, stopForUpdate, exit, log }) {
   ipcMain.handle('updates:check', async () => {
     const result = await check({ current });
     autoCheck.remember(result);
@@ -62,7 +63,9 @@ function registerUpdatesIpc({ current, autoCheck, onChecked, isPackaged, execPat
           tell({ phase: 'download', received, total, fraction, left });
         },
       });
-      if (unsaved()) throw new Error(UNSAVED);
+      // unsaved() looks at both editors before either window closes, so a PDF window is not closed for an update that a picture
+      // then holds back. The installer starts only once both windows are gone, so nothing can be edited while Pomelo hands over.
+      if (unsaved() || !(await closeEditors())) throw new Error(UNSAVED);
       tell({ phase: 'install' });
       log('update: installing', found.latest);
       launch(file, execPath, { version: found.latest, reopen: isSettingsOpen() });
