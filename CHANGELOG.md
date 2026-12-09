@@ -6,6 +6,8 @@ Every entry starts with a bold headline, then the detail. The release history in
 
 ## [Unreleased]
 
+## [0.2.0] - 09-12-2026
+
 ### Added
 - **Choose a format with the keyboard.** When the wheel opens from the right-click menu, the arrow keys move between the formats, **Home** and **End** go to the first and the last, and **Enter** or **Space** converts; **Esc** still closes it. The ring is a list box and each format an option, so a screen reader names the one that is lit.
 - **The Downloading button fills up as an update downloads.** On the Updates page the button fills from the left as the installer arrives, gliding between updates with a light sheen running across it, and stays full while it installs. Its label slides in when it changes to **Installing…** or **Try again**, and after a failure the fill fades out; a new download starts it from empty. With reduced motion in Windows the fill moves without gliding and the sheen stays still.
@@ -62,7 +64,7 @@ Every entry starts with a bold headline, then the detail. The release history in
 - **Word files made from tagged PDFs keep the document's own paragraphs, headings and tables.** A PDF saved from Word, Google Docs or LibreOffice carries tags that say which lines make a paragraph, which are headings and which are the rows and cells of a table. These are now read: lines are joined into paragraphs as the tags say, so a contents list or the lines of a code sample are no longer run together, headings get the level the author gave them, and a table without rules, or with only its cells shaded, is a Word table instead of shading and loose text. A table the grid finder read wrong where the tags put another one gives way to the tagged table. PDFs without tags are read as before.
 
 ### Changed
-- **FFmpeg 9.1 and 7-Zip 26.06.** The programs that convert video, audio and archives are the current releases, in place of FFmpeg 6.1.1 and 7-Zip 21.07, and Pomelo runs on Electron 45.6.2. `npm install` downloads both into `native/bin` and checks each against its published SHA-256 (`tools/fetch-tools.js`), so `ffmpeg-static` and `7zip-bin` are gone. The PDF engine pins python-docx 1.2.0, pillow-heif 1.8.1 and ONNX Runtime 1.31.1.
+- **Newer programs for video, audio and archives.** FFmpeg 9.1 and 7-Zip 26.06, the programs that convert video, audio and archives, are the current releases, in place of FFmpeg 6.1.1 and 7-Zip 21.07, and Pomelo runs on Electron 45.6.2. `npm install` downloads both into `native/bin` and checks each against its published SHA-256 (`tools/fetch-tools.js`), so `ffmpeg-static` and `7zip-bin` are gone. The PDF engine pins python-docx 1.2.0, pillow-heif 1.8.1 and ONNX Runtime 1.31.1.
 - **Labels that are easier to read.** The word on a lit format in the wheel, the pink name in its centre, the version under the Settings sidebar, the reason an engine install failed and the grey line under a toast's title all reach a contrast of 4.5:1 in both themes. The lit format is a slightly deeper pink.
 - **The debug log keeps your file names out.** It records how many files were dragged and their extensions, not their paths or names, and no longer where the pointer was.
 - **Settings shows both keys: Ctrl to convert, Shift for tools.** The second step on General reads **Ctrl to convert** and **Shift for tools** on two lines, the steps under the animation on How Pomelo works read the same (both come from one list, `steps` in `help.js`), the first Help answer says what each does (**Shift for tools: open a PDF or edit a picture**), the pill above the conversion wheel reads **Shift Tools** for PDFs and pictures alike, the right-click answer names **Convert with Pomelo**, **Open in Pomelo** and **Edit in Pomelo**, and a few lines of explanation that repeated their titles are gone.
@@ -89,6 +91,7 @@ Every entry starts with a bold headline, then the detail. The release history in
 - **Scanned pages are read in about half the time, with nothing extra to download.** OCR uses the recognition model that comes with the OCR package, which reads English as well as the English model that was downloaded during the install and is twice as fast. The install no longer downloads any model.
 
 ### Fixed
+- **The PDF engine no longer picks a Python it cannot use.** The installer used a Python 3.9 or 3.10, a 32-bit, ARM64 or free-threaded one when it found one, and pip then failed: ONNX Runtime 1.31 has no build for an older or 32-bit Python, pyclipper (for OCR) none for ARM64, and PyMuPDF none for a free-threaded build. It now takes only a standard x64 Python 3.11 to 3.13 and otherwise adds the x64 Python 3.12 for the current user with winget, as it does on a PC with no Python, and checks that one the same way before using it. When a 32-bit Python 3.12 of the same version was installed with winget, winget treats the x64 one as an upgrade and refuses it; the install then stops and says to install the 64-bit Python 3.12 from python.org.
 - **The toast says where a converted file was saved.** With an output folder chosen in Settings, a finished conversion still said **Saved next to the original**. It now names the folder (**Saved in Converted · click to show**, a long name shortened in the middle), says **next to the original** only when the file is there, and a batch split between both places says **Saved**.
 - **Settings fits a small screen.** On a desktop narrower than 880 px, such as a small laptop at a high scaling, Settings ran off the side of the screen and could not be resized. It now takes the width of the work area, and the animation on the Help page shrinks to fit.
 - **Messages point to Settings, Engines.** The installer's finish page, the note after an update that could not add an engine, and the message for a scan without OCR sent people to Settings, Advanced, where the engines no longer are. They now say Settings, Engines.
@@ -362,7 +365,8 @@ Every entry starts with a bold headline, then the detail. The release history in
 - **Engine commands.** Headless `Pomelo.exe --install-engines=...` and `--uninstall-engines`, used by the installer and uninstaller.
 - **A release workflow.** It builds the installer from a version tag into a draft GitHub release, with a SHA-256 checksum and a build attestation.
 
-[Unreleased]: https://github.com/zzvimalzz/pomelo/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/zzvimalzz/pomelo/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/zzvimalzz/pomelo/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/zzvimalzz/pomelo/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/zzvimalzz/pomelo/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/zzvimalzz/pomelo/compare/v0.1.2...v0.1.3

@@ -11,14 +11,22 @@ const { inApp, pyenvPython } = require('#shared/node/paths');
 
 const requirementsFile = () => inApp('python', 'requirements.txt');
 
-// A Python the engine's packages ship wheels for (3.9 to 3.13). A newer one (a pre-release such as 3.15 is what `py -3` can
-// pick) has no ONNX Runtime yet, so it is skipped and Python 3.12 is added instead, for this user only.
+// The engine's packages ship wheels only for standard x64 CPython 3.11 to 3.13: ONNX Runtime 1.31 needs 3.11 and has no 32-bit
+// build, pyclipper (for RapidOCR) has no ARM64 one, and PyMuPDF's abi3 wheels do not load in a free-threaded build. Another build
+// prints 0 here; an older Python, or a pre-release such as 3.15 that `py -3` can pick, fails the range check.
+const PROBE = "import sys, sysconfig; print((sys.version_info[0] * 100 + sys.version_info[1]) * (sysconfig.get_platform() == 'win-amd64' and not sysconfig.get_config_var('Py_GIL_DISABLED'))); print(sys.executable)";
+
+async function usablePython(run, cmd, args) {
+  const r = await run(cmd, [...args, '-c', PROBE]);
+  if (r.code !== 0) return null;
+  const [version, exe] = r.out.trim().split(/\r?\n/).slice(-2);
+  return +version >= 311 && +version <= 313 && exe && fs.existsSync(exe.trim()) ? exe.trim() : null;   // skips the Microsoft Store stub, which prints nothing useful
+}
+
 async function findSystemPython(run) {
-  for (const [cmd, args] of [['py', ['-3.12']], ['py', ['-3.13']], ['py', ['-3.11']], ['py', ['-3.10']], ['python', []], ['py', ['-3']]]) {
-    const r = await run(cmd, [...args, '-c', 'import sys; print(sys.version_info[0] * 100 + sys.version_info[1]); print(sys.executable)']);
-    if (r.code !== 0) continue;
-    const [version, exe] = r.out.trim().split(/\r?\n/).slice(-2);
-    if (+version >= 309 && +version <= 313 && exe && fs.existsSync(exe.trim())) return exe.trim();   // skips the Microsoft Store stub, which prints nothing useful
+  for (const [cmd, args] of [['py', ['-3.12']], ['py', ['-3.13']], ['py', ['-3.11']], ['python', []], ['py', ['-3']]]) {
+    const exe = await usablePython(run, cmd, args);
+    if (exe) return exe;
   }
   return null;
 }
@@ -27,11 +35,17 @@ async function installPython({ run, root, note, manifest }) {
   let py = await findSystemPython(run);
   if (!py) {
     const runtime = PACKS.python.runtime;
-    await wingetInstall(run, { ...runtime, args: ['--scope', 'user'] }, note);
+    // On an ARM64 PC winget would pick the ARM64 build, and a Python312 folder already there may be any build, so it is probed too.
+    // A 32-bit Python 3.12 of the same version installed with winget makes it treat the x64 one as an upgrade and refuse it.
+    try {
+      await wingetInstall(run, { ...runtime, args: ['--scope', 'user', '--architecture', 'x64'] }, note);
+    } catch (err) {
+      throw new Error(`${err.message.replace(/\.$/, '')}. Install the 64-bit (x64) Python 3.12 from python.org, then try again`, { cause: err });
+    }
     manifest.record({ winget: runtime });
     const known = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Python', 'Python312', 'python.exe');
-    py = fs.existsSync(known) ? known : await findSystemPython(run);
-    if (!py) throw new Error('Python was installed but could not be found. Restart Pomelo and try again');
+    py = (fs.existsSync(known) && await usablePython(run, known, [])) || await findSystemPython(run);
+    if (!py) throw new Error('Python 3.12 (x64) could not be found after it was installed. Restart Pomelo and try again, or install the 64-bit (x64) Python 3.12 from python.org');
   }
   // An older environment (other package versions) is rebuilt, not patched. It is moved aside, not deleted, and comes back if the new
   // one fails, so a failed rebuild never takes away an engine that worked. A previous copy left by a rebuild that was cut off wins.
