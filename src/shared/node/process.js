@@ -58,12 +58,12 @@ function parsePercent(line) {
 // env: extra environment variables for the child. onLine: each output line while the program runs (progress).
 // signal: an AbortSignal; aborting it kills the program and rejects (with the program's message, or at once if already aborted).
 // input: written to the program's standard input, which is always closed afterwards: 7-Zip waits at its password prompt for as long as
-// the pipe stays open, and with it closed it gives up at once.
-function runCapture(cmd, args, { timeout = 180000, cwd, env, onLine, signal, input } = {}) {
+// the pipe stays open, and with it closed it gives up at once. maxBuffer: the most output kept; past it the program is stopped.
+function runCapture(cmd, args, { timeout = 180000, cwd, env, onLine, signal, input, maxBuffer = 16 * 1024 * 1024 } = {}) {
   if (signal?.aborted) return Promise.reject(new Error('Cancelled'));
   return new Promise((resolve, reject) => {
     let stop = () => {};
-    const child = execFile(cmd, args, { windowsHide: true, timeout, cwd, env: env && { ...process.env, ...env }, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+    const child = execFile(cmd, args, { windowsHide: true, timeout, cwd, env: env && { ...process.env, ...env }, maxBuffer }, (err, stdout, stderr) => {
       stop();
       if (err) return reject(new Error(lastMeaningfulLine(stderr || stdout || err.message, err.message)));   // pdf2docx and friends log progress to stderr
       resolve(stdout.toString());

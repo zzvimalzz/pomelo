@@ -24,6 +24,7 @@ const FROM = new Set(['zip', '7z', 'tar', 'gz', 'rar']);
 const TO = new Set(['zip', '7z', 'tar', 'gz']);
 const MAX_ENTRIES = 100000;
 const SPARE = 1024 ** 3;                 // left free on the drive, so unpacking never fills it
+const LISTING_BUFFER = 128 * 1024 ** 2;  // 7-Zip's listing takes 300 to 700 bytes an entry, so this holds MAX_ENTRIES of them
 
 const room = () => { const s = fs.statfsSync(os.tmpdir()); return s.bavail * s.bsize - SPARE; };
 const TOO_BIG = 'This archive would unpack to more than the free space on this PC';
@@ -34,19 +35,29 @@ function assertFits(entries, bytes) {
   if (bytes > room()) throw new Error(TOO_BIG);
 }
 
+// The listing is counted line by line as it arrives. A listing that outgrows LISTING_BUFFER fails the run, and by then it has
+// counted more entries than may be unpacked, so the refusal says that instead of the program's last line.
+async function assertListingFits(list, count) {
+  try { await list(); } catch (e) { const [entries, bytes] = count(); if (entries <= MAX_ENTRIES && bytes <= room()) throw e; }
+  assertFits(...count());
+}
+
 // 7-Zip's technical listing: an archive block, a line of dashes, then one "Path = " block per entry with its "Size = ".
-async function checkListing(engines, file) {
-  const listing = await sevenZip(engines, ['l', '-slt', file], { password: currentContext()?.password });
-  const entries = listing.split(/\r?\n-{10,}\r?\n/)[1] || '';
-  const bytes = [...entries.matchAll(/^Size = (\d+)/gm)].reduce((sum, m) => sum + Number(m[1]), 0);
-  assertFits((entries.match(/^Path = /gm) || []).length, bytes);
+function checkListing(engines, file) {
+  let listed = false, entries = 0, bytes = 0;
+  const onLine = (line) => {
+    if (/^-{10,}$/.test(line)) listed = true;
+    else if (listed && line.startsWith('Path = ')) entries++;
+    else if (listed && line.startsWith('Size = ')) bytes += Number(line.slice(7)) || 0;
+  };
+  return assertListingFits(() => sevenZip(engines, ['l', '-slt', file], { password: currentContext()?.password, onLine, maxBuffer: LISTING_BUFFER }), () => [entries, bytes]);
 }
 
 // bsdtar's long listing has the size in the fifth column ("-rw-r--r--  0 0  0  1234 Jan  1  2020 name").
-async function checkRarListing(file) {
-  const lines = (await run(BSDTAR, ['-tvf', file], { timeout: 600000 })).split(/\r?\n/).filter(Boolean);
-  const bytes = lines.reduce((sum, l) => sum + Number(/^\S+\s+\S+\s+\S+\s+\S+\s+(\d+)\s/.exec(l)?.[1] || 0), 0);
-  assertFits(lines.length, bytes);
+function checkRarListing(file) {
+  let entries = 0, bytes = 0;
+  const onLine = (line) => { entries++; bytes += Number(/^\S+\s+\S+\s+\S+\s+\S+\s+(\d+)\s/.exec(line)?.[1] || 0); };
+  return assertListingFits(() => run(BSDTAR, ['-tvf', file], { timeout: 600000, onLine, maxBuffer: LISTING_BUFFER }), () => [entries, bytes]);
 }
 
 // A gzip stream has no listing, so it is stopped as soon as it outgrows the free space.
