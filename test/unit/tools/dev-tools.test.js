@@ -43,7 +43,7 @@ console.log('unused-exports');
     'src/features/conversion/engines/one/helper.js': 'module.exports = { run() {}, detect() {} };',
     'src/shared/node/x.js': 'const viaAlias = 1, unreadAlias = 2;\nmodule.exports = { viaAlias, unreadAlias };',
     'src/app/alias-user.js': "const { viaAlias } = require('#shared/node/x');",
-    'notes/spike/main.js': "ipcMain.on('cmd', () => {});",
+    'notes/spike/main.js': "const { dead } = require('../../src/app/a');",
   }));
   expect('an export that is read is not reported', !/"used"|"createThing"/.test(out));
   expect('a name that only appears as JSON.parse is reported', /"parse"/.test(out));
@@ -54,7 +54,7 @@ console.log('unused-exports');
   expect('a name read through the #shared alias counts as used, one that is not read does not', !/"viaAlias"/.test(out) && /"unreadAlias"/.test(out));
   const engineLines = out.split('\n').filter((l) => /engines[\\/]one[\\/]index\.js/.test(l));
   expect('an engine\'s interface names are not reported, its other exports are', engineLines.length === 1 && /"extra"/.test(engineLines[0]), engineLines.join(' | '));
-  expect('a folder beside src, test and tools is not read: its one-sided channel is not reported', !/"cmd"/.test(out));
+  expect('a file beside src, test and tools does not count as a reader', /"dead"/.test(out));
   expect('a helper next to an engine gets no such exemption', /helper\.js: "run"/.test(out) && /helper\.js: "detect"/.test(out));
 }
 
