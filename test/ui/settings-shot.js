@@ -413,19 +413,18 @@ app.whenReady().then(async () => {
 
       await js(win, `(() => { const b = document.querySelectorAll('.release')[2].querySelector('.more'); b.focus(); b.click(); })()`);
       await sleep(500);
-      const sheet = await js(win, `(() => { const s = document.querySelector('.sheet[open]'); const pane = s.querySelector('.sheet-scroll'); const rail = s.querySelector('.rail'); const thumb = rail.firstElementChild;
+      const sheet = await js(win, `(() => { const s = document.querySelector('.sheet[open]'); const pane = s.querySelector('.sheet-scroll');
         const box = s.getBoundingClientRect(); const head = s.querySelector('header');
         return { open: !!s, modal: s.matches(':modal'), title: head.querySelector('.ver').textContent, label: s.getAttribute('aria-label'), focus: document.activeElement.matches('[data-close]'), items: s.querySelectorAll('li').length,
-          scrolls: pane.scrollHeight > pane.clientHeight, native: pane.offsetWidth - pane.clientWidth, thumb: Math.round(thumb.offsetHeight), rail: Math.round(rail.clientHeight), top: thumb.style.transform,
+          scrolls: pane.scrollHeight > pane.clientHeight, bar: pane.offsetWidth - pane.clientWidth,
           inside: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight }; })()`);
-      check(`${look}: Read more opens a modal dialog for that release, focus on Close, a scroll pane with its own thumb and no native bar`,
-        sheet.open && sheet.modal && sheet.title === '0.0.8' && sheet.label === 'Changes in 0.0.8' && sheet.focus && sheet.items === 17 && sheet.scrolls && sheet.native === 0 && sheet.thumb > 0 && sheet.thumb < sheet.rail && sheet.inside, JSON.stringify(sheet));
+      check(`${look}: Read more opens a modal dialog for that release, focus on Close, a scroll pane with the shared slim bar`,
+        sheet.open && sheet.modal && sheet.title === '0.0.8' && sheet.label === 'Changes in 0.0.8' && sheet.focus && sheet.items === 17 && sheet.scrolls && sheet.bar === 10 && sheet.inside, JSON.stringify(sheet));
       await shot(win, `settings-updates-dialog-${look}.png`);
       await js(win, `document.querySelector('.sheet[open] .sheet-scroll').scrollTop = 1e6`);
       await sleep(250);
-      const end = await js(win, `(() => { const s = document.querySelector('.sheet[open]'); const rail = s.querySelector('.rail').getBoundingClientRect(); const thumb = s.querySelector('.rail i').getBoundingClientRect();
-        const pane = s.querySelector('.sheet-scroll'); return { gap: Math.round(rail.bottom - thumb.bottom), atEnd: Math.abs(pane.scrollHeight - pane.clientHeight - pane.scrollTop) < 2, last: [...s.querySelectorAll('li')].pop().textContent.slice(0, 12) }; })()`);
-      check(`${look}: scrolled to the end the thumb rests at the bottom of its rail`, end.atEnd && end.gap >= 0 && end.gap < 3 && end.last === 'Fixed thing ', JSON.stringify(end));
+      const end = await js(win, `(() => { const pane = document.querySelector('.sheet[open] .sheet-scroll'); return { atEnd: Math.abs(pane.scrollHeight - pane.clientHeight - pane.scrollTop) < 2, last: [...pane.querySelectorAll('li')].pop().textContent.slice(0, 12) }; })()`);
+      check(`${look}: scrolled to the end it shows the last change`, end.atEnd && end.last === 'Fixed thing ', JSON.stringify(end));
       await shot(win, `settings-updates-dialog-end-${look}.png`);
       const edge = await js(win, `(() => { ${SEEN} const s = document.querySelector('.sheet[open]'); const b = getComputedStyle(s);
         return { edge: seen(b.borderTopColor, getComputedStyle(s).backgroundColor), card: seen(b.backgroundColor) }; })()`);

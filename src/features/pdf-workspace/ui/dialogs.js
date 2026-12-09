@@ -146,7 +146,7 @@
     title.id = 'dialog-title';
     const head = el('div', 'uhead');
     head.append(badge, title);
-    const shown = el('p', 'addr', address);
+    const shown = el('p', 'addr slimbar', address);
     const cancel = el('button', 'btn', 'Cancel');
     const open = el('button', 'btn primary', 'Open');
     const copy = el('button', 'copy');

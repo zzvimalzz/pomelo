@@ -7,7 +7,7 @@ Every entry starts with a bold headline, then the detail. The release history in
 ## [Unreleased]
 
 ### Added
-- **Long release notes fold behind Read more.** In Settings, under Updates, a release with many changes now shows its first ten and a **Read more…** button, which opens every change for that version in a window you can scroll and close with **Close**, **Esc** or a click outside it. Older, shorter releases show everything as before. The dialog is kept inside each card so the search box still finds a change that is not shown, and it scrolls under its own thumb because the native Windows scroll bar draws arrows that the dialog has no room for.
+- **Long release notes fold behind Read more.** In Settings, under Updates, a release with many changes now shows its first ten and a **Read more…** button, which opens every change for that version in a window you can scroll and close with **Close**, **Esc** or a click outside it. Older, shorter releases show everything as before. The dialog is kept inside each card so the search box still finds a change that is not shown.
 
 ### Internal
 - **The README sizes match 0.2.0.** The README gives the installer as about 168 MB and the installed app as about 650 MB, as measured from the 0.2.0 build.

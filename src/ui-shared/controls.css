@@ -43,3 +43,9 @@ kbd { padding: 0 6px; border-radius: 6px; border: 1px solid var(--line); border-
 .num-step { width: 22px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .num-step:hover { background: var(--off); color: var(--txt); }
 .num-step .i { width: 13px; height: 13px; }
+
+.slimbar::-webkit-scrollbar { width: 10px; }
+.slimbar::-webkit-scrollbar-button { display: none; }
+.slimbar::-webkit-scrollbar-track { background: transparent; margin: 4px 0; }
+.slimbar::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 6px; background-clip: padding-box; background-color: color-mix(in srgb, var(--txt) 26%, transparent); }
+.slimbar::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--txt) 46%, transparent); }
