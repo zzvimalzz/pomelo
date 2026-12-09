@@ -77,7 +77,7 @@ async function readImage(src, { maxPixels, maxEdge }) {
   const img = await sharpInput(src, extOf(src));
   const { width, height, pages = 1, hasAlpha } = await img.metadata();
   if (pages > 1) throw Object.assign(new Error('animated image'), { code: 'ANIMATED' });
-  if (width * height > maxPixels || Math.max(width, height) > maxEdge) throw Object.assign(new Error('image too large'), { code: 'TOO_LARGE' });
+  if (width * height > maxPixels || Math.max(width, height) > maxEdge) throw Object.assign(new Error('image too large'), { code: 'TOO_LARGE', pixels: width * height, edge: Math.max(width, height) });
   const { data, info } = await img.rotate().toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { data, width: info.width, height: info.height, hasAlpha };
 }

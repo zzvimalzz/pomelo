@@ -6,14 +6,14 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { fileIdentity } = require('#shared/node/fs');
-const { MAX_PIXELS, MAX_EDGE, PIECE, WRITABLE } = require('./limits');
+const { MAX_PIXELS, MAX_OPEN_PIXELS, MAX_EDGE, PIECE, WRITABLE } = require('./limits');
 
 const keyOf = (file) => path.resolve(file).toLowerCase();
 const info = ({ token, name, ext, width, height, alpha }) => ({ token, name, ext, width, height, alpha, writable: WRITABLE.includes(ext) });
 
 // readImage(file, { maxPixels, maxEdge }): decodes a picture to upright sRGB RGBA, resolving { data, width, height, hasAlpha } (the
-// conversion feature's, handed in by the app). extOf(file): the format a file name stands for. `writable` tells the page whether Save can
-// write over the file.
+// conversion feature's, handed in by the app; its TOO_LARGE error carries the picture's `pixels` and longest `edge`). extOf(file): the
+// format a file name stands for. `writable` tells the page whether Save can write over the file.
 function createImages({ readImage, extOf }) {
   const byToken = new Map();
 
@@ -31,7 +31,15 @@ function createImages({ readImage, extOf }) {
   async function open(file) {
     if (!(await fs.promises.stat(file)).isFile()) throw Object.assign(new Error('not a file'), { code: 'ENOTFILE' });
     const identity = await fileIdentity(file);
-    const { data, width, height, hasAlpha } = await readImage(file, { maxPixels: MAX_PIXELS, maxEdge: MAX_EDGE });
+    const room = MAX_OPEN_PIXELS - [...byToken.values()].reduce((sum, i) => sum + i.width * i.height, 0);
+    let decoded;
+    try {
+      decoded = await readImage(file, { maxPixels: Math.min(MAX_PIXELS, room), maxEdge: MAX_EDGE });
+    } catch (e) {
+      if (e.code === 'TOO_LARGE' && e.pixels <= MAX_PIXELS && e.edge <= MAX_EDGE) e.code = 'NO_ROOM';     // it fits alone, not beside the others
+      throw e;
+    }
+    const { data, width, height, hasAlpha } = decoded;
     const image = {
       token: crypto.randomBytes(32).toString('hex'), file, key: keyOf(file), name: path.basename(file), ext: extOf(file),
       width, height, alpha: hasAlpha, data, identity, dirty: false, saving: false,

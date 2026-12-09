@@ -16,6 +16,7 @@ const REASONS = {
 const REFUSALS = {
   TOO_LARGE: { title: 'This image is too large to edit', detail: 'Pomelo edits images up to 50 megapixels.' },
   ANIMATED: { title: "Can't edit an animated image", detail: 'Pomelo edits still images.' },
+  NO_ROOM: { title: 'Too many large images open', detail: 'Close an image to open this one.' },
 };
 
 // asset(name): path of a file shipped in assets/. getSettings(), setSettings(patch): the stored settings. notify({ title, detail }): the
