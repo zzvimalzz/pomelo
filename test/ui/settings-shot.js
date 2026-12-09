@@ -542,6 +542,37 @@ app.whenReady().then(async () => {
   await shot(win, 'settings-help-light.png');
   win.close();
 
+  await sleep(500);
+  console.log('a work area narrower than the window: it fits, and no section scrolls sideways');
+  {
+    const { screen } = require('electron');
+    const real = screen.getPrimaryDisplay;
+    screen.getPrimaryDisplay = () => { const d = real.call(screen); return { ...d, workArea: { ...d.workArea, width: 664 } }; };
+    for (const theme of ['light', 'dark']) {
+      const narrow = await fresh('all-ready', theme);
+      check(`${theme}: the window is as wide as the work area allows`, narrow.getContentBounds().width === 640, String(narrow.getContentBounds().width));
+      for (const id of SECTIONS) {
+        await open(narrow, id);
+        await sleep(id === 'help' ? 1200 : 350);
+        const d = await js(narrow, `({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, cs: document.getElementById('content').scrollWidth, cc: document.getElementById('content').clientWidth })`);
+        check(`${theme}: ${id} at 640 px scrolls only up and down`, d.sw <= d.cw && d.cs <= d.cc, JSON.stringify(d));
+        await shot(narrow, `settings-narrow-${theme}-${id}.png`);
+      }
+      await open(narrow, 'help');
+      await sleep(1200);
+      const wide = [];
+      for (let i = 0; i < 7; i++) {
+        await js(narrow, `(() => { const d = document.querySelectorAll('.faq')[${i}]; if (!d.open) d.querySelector('summary').click(); })()`);
+        await sleep(350);
+        if (await js(narrow, `document.getElementById('content').scrollWidth > document.getElementById('content').clientWidth`)) wide.push(i + 1);
+      }
+      check(`${theme}: every Help answer and its picture fit at 640 px`, !wide.length, `too wide: ${wide.join()}`);
+      narrow.close();
+      await sleep(300);
+    }
+    screen.getPrimaryDisplay = real;
+  }
+
   console.log(failed() ? `\n${failed()} failed` : '\nall passed');
   finish();
 }).catch((e) => { console.error(e); finish(2); });

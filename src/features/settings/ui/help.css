@@ -125,6 +125,10 @@ img { -webkit-user-drag: none; }
 .tour-card { margin-bottom: 26px; }
 .tour-card .stage { margin: 0 auto; }
 .tour-steps { max-width: 480px; margin-left: auto; margin-right: auto; }
+/* Settings is narrower on a small work area, and the stage cannot reflow, so it shrinks: 480 px at .75 fits a 650 px window, at .6
+   a 580 px one (the sidebar, the page padding and the scroll bar take about 290 px). The steps under it wrap at their own size. */
+@media (max-width: 769px) { .tour-card .stage { zoom: .75; } .tour-steps { flex-wrap: wrap; justify-content: center; column-gap: 16px; } }
+@media (max-width: 649px) { .tour-card .stage { zoom: .6; } }
 .more { display: flex; justify-content: center; }
 
 /* the animation starts when the page has built it */

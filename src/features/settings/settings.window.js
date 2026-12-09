@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The settings window: a fixed 880 x 600 window (shorter on a screen that is) whose title bar is part of the page. Windows draws
+// The settings window: a fixed 880 x 600 window (narrower or shorter on a work area that is) whose title bar is part of the page. Windows draws
 // the minimise and close buttons over it, in colours that follow the theme.
 const path = require('path');
 const { BrowserWindow, nativeTheme, screen, shell } = require('electron');
@@ -15,8 +15,9 @@ const chrome = () => CHROME[nativeTheme.shouldUseDarkColors ? 'dark' : 'light'];
 
 // target: { page, check } opens on a section; check also starts an update check.
 function create(assetPath, target) {
+  const area = screen.getPrimaryDisplay().workArea;
   win = new BrowserWindow({
-    width: WIDTH, height: Math.min(HEIGHT, screen.getPrimaryDisplay().workArea.height - 24), useContentSize: true, resizable: false, maximizable: false, minimizable: true, fullscreenable: false,
+    width: Math.min(WIDTH, area.width - 24), height: Math.min(HEIGHT, area.height - 24), useContentSize: true, resizable: false, maximizable: false, minimizable: true, fullscreenable: false,
     title: 'Pomelo', icon: assetPath('icon.png'), autoHideMenuBar: true, show: false, backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1c1e' : '#f6f4f1',
     titleBarStyle: 'hidden', titleBarOverlay: { ...chrome(), height: TITLEBAR - 1 },       // stops above the bar's 1 px bottom border, so the line runs the full width
     webPreferences: { preload: path.join(__dirname, 'ui', 'preload.js'), contextIsolation: true, sandbox: true },
