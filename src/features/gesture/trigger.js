@@ -50,9 +50,10 @@ class Trigger extends EventEmitter {
       if (this.state !== 'dragging') return;
       this.state = 'wheel';
       this.wheel = wheel;
-      this.files.then(({ files, explorer }) => {
+      const asked = this.files;
+      asked.then(({ files, explorer }) => {
         log('selection:', files.length, 'explorer=' + explorer);
-        if (this.state !== 'wheel') return;           // released while we were looking
+        if (this.state !== 'wheel' || this.files !== asked) return;    // released while we were looking, or this answer is an earlier drag's
         if (files.length) { this.shown = true; this.emit('open', files, { wheel: this.wheel }); }
         else if (explorer) this.emit('unsupported');   // e.g. a folder: tell the user instead of staying silent
         else this.state = 'dragging';                  // not an Explorer drag; stay quiet
