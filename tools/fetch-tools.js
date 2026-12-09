@@ -55,4 +55,4 @@ if (require.main === module) {
   })().catch((e) => { console.error(`fetch-tools: ${e.message}`); process.exit(1); });
 }
 
-module.exports = { TOOLS };
+module.exports = { TOOLS, fetchTool };

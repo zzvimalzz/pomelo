@@ -11,9 +11,10 @@ node test/run.js --tier=unit                  # about 3 s
 node test/run.js --only=jobs,matrix           # suites by name
 node test/run.js --tier=ui --junit=out.xml    # also write a JUnit report
 node test/run.js --timeout=60                 # time limit in seconds for every suite
+node test/run.js --tier=pdf --no-skip=LibreOffice   # a skip fails its suite, unless its line names LibreOffice
 ```
 
-`run.js` kills a suite that runs past its time limit and counts it as failed. It prints a table with the checks that passed, failed and were skipped. A skip is not a pass: a suite that needs an engine you do not have prints `skipped` and the table counts it. In GitHub Actions it also writes an `::error` annotation per failed check and a step summary.
+`run.js` kills a suite that runs past its time limit and counts it as failed. It prints a table with the checks that passed, failed and were skipped. A skip is not a pass: a suite that needs an engine you do not have prints `skipped` and the table counts it. With `--no-skip` a suite that skips fails; `--no-skip=LibreOffice,Pandoc` lets through the skips whose line names one of those words, for a run that leaves those engines out on purpose (CI's PDF engine job). In GitHub Actions it also writes an `::error` annotation per failed check and a step summary.
 
 A single suite runs on its own too: `node test/unit/jobs/jobs.test.js`, or `npx electron test/integration/conversion/matrix.test.js --only=mp4,pdf` for the conversion matrix.
 
@@ -21,7 +22,7 @@ A single suite runs on its own too: `node test/unit/jobs/jobs.test.js`, or `npx 
 
 | Tier | Runs in | Needs | Suites |
 |---|---|---|---|
-| `unit` | Node | nothing; the input helper must be built (`npm run build:helper`) | `jobs`, `helper`, `engine-cli`, `installer`, `uninstall`, `autoupdate`, `updater`, `updateinstall`, `postupdate`, `ipc`, `output-dir`, `shell-menu`, `routing`, `kit-and-catalog`, `registry`, `tray`, `drop-flow`, `trigger`, `changelog`, `dev-tools`, `check-public`, `paths`, `fs-process`, `text`, `bounds`, `workspace-documents`, `workspace-size` |
+| `unit` | Node | nothing; the input helper must be built (`npm run build:helper`) | `jobs`, `helper`, `engine-cli`, `installer`, `uninstall`, `autoupdate`, `updater`, `updateinstall`, `postupdate`, `ipc`, `output-dir`, `shell-menu`, `routing`, `kit-and-catalog`, `registry`, `tray`, `drop-flow`, `trigger`, `changelog`, `dev-tools`, `check-public`, `fetch-tools`, `paths`, `fs-process`, `text`, `bounds`, `workspace-documents`, `workspace-size` |
 | `integration` | Electron | LibreOffice and Pandoc for their pairs (skipped without) | `app-start` (CI only), `matrix`, `edge-cases` |
 | `pdf` | Node | the Python PDF engine, and OCR for the scan check; Python started here cannot reach the network (see Working offline) | `pdf-layout`, `pdf-formats`, `render-compare` |
 | `ui` | Electron | the Windows desktop | `pipeline`, `overlay-shot`, `toast-shot`, `settings-shot`, `workspace-shot`, `workspace-offline`, `downloader-shot` (they also save screenshots to `test/shots/`) |
