@@ -9,6 +9,7 @@ const { Toast, heightFor } = require('../../src/features/jobs/toast.window');
 const { Jobs } = require('../../src/features/jobs/jobs');
 const { timingFormats } = require('../../src/features/conversion');
 const { expect: check, failed } = require('../support/expect');
+const { contrast, SEEN } = require('../support/contrast');
 const finish = require('../support/finish');
 
 app.on('window-all-closed', () => {});
@@ -21,7 +22,7 @@ app.whenReady().then(async () => {
   // converter that finishes jobs when told to
   const pending = [];
   const convert = (src, to, { onProgress, signal }) => new Promise((resolve, reject) => {
-    pending.push({ src, to, onProgress, signal, resolve: () => resolve([src.replace(/\.\w+$/, '.' + to)]), reject });
+    pending.push({ src, to, onProgress, signal, resolve: (output) => resolve([output ?? src.replace(/\.\w+$/, '.' + to)]), reject });
     signal.addEventListener('abort', () => reject(new Error('Cancelled')), { once: true });
   });
   const jobs = new Jobs({ convert, formats: timingFormats, concurrency: 3, maxStack: 3 });
@@ -106,6 +107,23 @@ app.whenReady().then(async () => {
   d = await dom();
   check('info + error stacked, error newest on top', d.cards.length === 2 && /Conversion failed/.test(d.cards[0].title), d.cards.map((c) => c.title).join(' | '));
   await shot('toast-light-mixed.png');
+
+  console.log('a file saved in the output folder: the card names the folder, in both themes');
+  for (const theme of ['dark', 'light']) {
+    nativeTheme.themeSource = theme;
+    for (const c of [...jobs.view().cards]) jobs.remove(c.id);
+    await sleep(400);
+    jobs.addConversion('C:/v/holiday.mov', 'mp4', 'MP4');
+    await sleep(500);
+    pending.at(-1).resolve('C:/Users/me/Converted files for the quarterly report/holiday.mp4');
+    await sleep(700);
+    const card = await toast.win.webContents.executeJavaScript(`(() => { ${SEEN} const el = document.querySelector('.card .detail'); return { words: el.textContent, fits: el.scrollWidth <= el.clientWidth && el.scrollHeight < 2 * parseFloat(getComputedStyle(el).fontSize), ...ink(el) }; })()`);
+    check(`${theme}: the card says the folder it went to, shortened in the middle`, card.words === 'Saved in Converted fi… report · click to show', card.words);
+    check(`${theme}: the whole sentence fits on one line of the card`, card.fits);
+    const ratio = contrast(card.text, card.back);
+    check(`${theme}: the sentence has 4.5:1 contrast or more`, ratio >= 4.5, ratio.toFixed(2));
+    await shot(`toast-saved-in-folder-${theme}.png`);
+  }
 
   console.log('a card that is a button');
   for (const c of [...jobs.view().cards]) jobs.remove(c.id);
