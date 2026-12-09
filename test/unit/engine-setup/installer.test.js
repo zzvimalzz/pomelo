@@ -144,30 +144,46 @@ function fake(script = () => null) {
     const root = tmp(); let installed = false;
     const f = fake((cmd, args) => {
       if (cmd === 'winget') { installed = true; touch(path.join(local, 'Programs', 'Python', 'Python312', 'python.exe')); return null; }
-      if (args.includes('-c') && /sys.executable/.test(args[args.indexOf('-c') + 1]) && !installed) return { code: 9009, out: 'Python was not found' };
+      if (args.includes('-c') && /sys.executable/.test(args[args.indexOf('-c') + 1])) return installed ? { code: 0, out: `312\n${cmd}\n` } : { code: 9009, out: 'Python was not found' };
       if (args[0] === '-m' && args[1] === 'venv') { touch(path.join(args[2], 'Scripts', 'python.exe')); return null; }
       return null;
     });
     const inst = createInstaller({ root, run: f.run, redetect: () => ({ pdf: 'x', ocr: 'z', heic: 'y' }) });
     const r = await inst.install('heic');
     const w = f.named('winget')[0];
-    expect('no Python: adds it for the current user only, then carries on', r.ok && w && w.includes('Python.Python.3.12') && w.includes('--scope') && w.includes('user'), String(w));
+    expect('no Python: adds the x64 build for the current user only, then carries on', r.ok && w && w.includes('Python.Python.3.12') && w.includes('--scope') && w.includes('user') && w.join(' ').includes('--architecture x64'), String(w));
     expect('Python is on the manifest so uninstall can remove it again', inst.readManifest().winget.some((x) => x.id === 'Python.Python.3.12'));
     process.env.LOCALAPPDATA = savedLocal;
   }
-  for (const [what, answer] of [['Python 3.10', () => '310'], ['a 32-bit Python 3.12', (code) => (/sys\.maxsize > 2\*\*32/.test(code) ? '0' : '312')]]) {
+  const standard = (code) => /get_platform\(\) == 'win-amd64'/.test(code) && /Py_GIL_DISABLED/.test(code);
+  for (const [what, answer] of [['Python 3.10', () => '310'], ['a 32-bit, ARM64 or free-threaded Python 3.12', (code) => (standard(code) ? '0' : '312')]]) {
     const local = tmp(); process.env.LOCALAPPDATA = local;
     const root = tmp(); const py = path.join(root, 'sys-python.exe'); touch(py);
+    const added = path.join(local, 'Programs', 'Python', 'Python312', 'python.exe');
     const f = fake((cmd, args) => {
-      if (cmd === 'winget') { touch(path.join(local, 'Programs', 'Python', 'Python312', 'python.exe')); return null; }
+      if (cmd === 'winget') { touch(added); return null; }
       const code = args.includes('-c') ? args[args.indexOf('-c') + 1] : '';
-      if (/sys.executable/.test(code)) return { code: 0, out: `${answer(code)}\n${py}\n` };
+      if (/sys.executable/.test(code)) return { code: 0, out: cmd === added ? `312\n${added}\n` : `${answer(code)}\n${py}\n` };
       if (args[0] === '-m' && args[1] === 'venv') { touch(path.join(args[2], 'Scripts', 'python.exe')); return null; }
       return null;
     });
     const r = await createInstaller({ root, run: f.run, redetect: () => ({ pdf: 'x', ocr: 'z', heic: 'y' }) }).install('pdf');
     const venv = f.calls.find((c) => c.includes('venv'));
-    expect(`${what} on the PC, which ONNX Runtime has no build for, is passed over and Python 3.12 is added`, r.ok && f.named('winget').length === 1 && venv && !venv.includes(py), String(venv));
+    expect(`${what} on the PC, which the engine's packages have no build for, is passed over and Python 3.12 is added`, r.ok && f.named('winget').length === 1 && venv && venv[0] === added, String(venv));
+    process.env.LOCALAPPDATA = savedLocal;
+  }
+  {
+    const local = tmp(); process.env.LOCALAPPDATA = local;
+    const root = tmp();
+    const added = path.join(local, 'Programs', 'Python', 'Python312', 'python.exe');
+    const f = fake((cmd, args) => {
+      if (cmd === 'winget') { touch(added); return null; }
+      const code = args.includes('-c') ? args[args.indexOf('-c') + 1] : '';
+      if (/sys.executable/.test(code)) return cmd === added ? { code: 0, out: `${standard(code) ? 0 : 312}\n${added}\n` } : { code: 9009, out: 'Python was not found' };
+      return null;
+    });
+    const r = await createInstaller({ root, run: f.run, redetect: () => ({}) }).install('pdf');
+    expect('a Python 3.12 folder that holds another build is probed after winget, not used as it is', !r.ok && /could not be found/.test(r.message) && !f.calls.some((c) => c.includes('venv')), r.message);
     process.env.LOCALAPPDATA = savedLocal;
   }
   {
