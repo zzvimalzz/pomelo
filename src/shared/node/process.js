@@ -11,6 +11,7 @@ function track(child) {
   child.once('exit', () => children.delete(child));
   return child;
 }
+const anyRunning = () => children.size > 0;
 
 // Kill a helper and everything it started (soffice.exe starts soffice.bin).
 const killTree = (child) => execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
@@ -57,12 +58,12 @@ function parsePercent(line) {
 // env: extra environment variables for the child. onLine: each output line while the program runs (progress).
 // signal: an AbortSignal; aborting it kills the program and rejects (with the program's message, or at once if already aborted).
 // input: written to the program's standard input, which is always closed afterwards: 7-Zip waits at its password prompt for as long as
-// the pipe stays open, and with it closed it gives up at once.
-function runCapture(cmd, args, { timeout = 180000, cwd, env, onLine, signal, input } = {}) {
+// the pipe stays open, and with it closed it gives up at once. maxBuffer: the most output kept; past it the program is stopped.
+function runCapture(cmd, args, { timeout = 180000, cwd, env, onLine, signal, input, maxBuffer = 16 * 1024 * 1024 } = {}) {
   if (signal?.aborted) return Promise.reject(new Error('Cancelled'));
   return new Promise((resolve, reject) => {
     let stop = () => {};
-    const child = execFile(cmd, args, { windowsHide: true, timeout, cwd, env: env && { ...process.env, ...env }, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+    const child = execFile(cmd, args, { windowsHide: true, timeout, cwd, env: env && { ...process.env, ...env }, maxBuffer }, (err, stdout, stderr) => {
       stop();
       if (err) return reject(new Error(lastMeaningfulLine(stderr || stdout || err.message, err.message)));   // pdf2docx and friends log progress to stderr
       resolve(stdout.toString());
@@ -96,4 +97,4 @@ function runStatus(cmd, args, { onLine, timeout = 45 * 60 * 1000, verbatim = fal
   });
 }
 
-module.exports = { track, killAll, killOnAbort, lastMeaningfulLine, parsePercent, runCapture, runStatus };
+module.exports = { track, anyRunning, killAll, killOnAbort, lastMeaningfulLine, parsePercent, runCapture, runStatus };

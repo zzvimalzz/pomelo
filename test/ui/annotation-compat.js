@@ -242,7 +242,9 @@ async function conditions() {
     const wanted = meant.stroke.map(([x, y]) => [(x - meant.at.page[0]) / scale, (y - meant.at.page[1]) / scale]);
     const xs = ink?.points.map((p) => p[0]) ?? [];
     const ys = ink?.points.map((p) => p[1]) ?? [];
-    check('the stroke lies along the line that was drawn', ink && near([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], [wanted[0][0], wanted[0][1], wanted[1][0], wanted[1][1]], 4), JSON.stringify([ink?.rect, wanted]));
+    // The pointer lands on whole screen pixels, and on a small screen one pixel of a page with a user unit of 2 is more than 4 units.
+    const drawn = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    check('the stroke lies along the line that was drawn', ink && near(drawn, [wanted[0][0], wanted[0][1], wanted[1][0], wanted[1][1]], Math.max(4, 3 / scale)), JSON.stringify([drawn, wanted, scale]));
     if (options.text !== false) {
       const text = mine.find((a) => a.type === 'FreeText');
       const sat = [(meant.click[0] - meant.at.page[0]) / scale, (meant.click[1] - meant.at.page[1]) / scale];

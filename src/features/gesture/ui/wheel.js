@@ -9,7 +9,8 @@ const plate = document.getElementById('plate');
 const pill = document.getElementById('pill');
 const pillIn = document.getElementById('pillIn');
 const pillKey = document.getElementById('pillKey');
-window.pomeloIcons.addDefs(el, document.getElementById('wheel'));
+const wheelEl = document.getElementById('wheel');
+window.pomeloIcons.addDefs(el, wheelEl);
 
 let targets = [];
 let leaving = [];          // targets turning away while the other wheel turns in
@@ -17,13 +18,13 @@ let hot = -1;
 let picking = false;       // opened from the right-click menu: segments are clicked, not dropped on
 let wheel = 'convert';     // 'convert' or 'open': which wheel is showing
 let sent = false;          // files were dropped or a segment was clicked: the main process is checking them, and the wheel waits for its answer
+let segIds = 0;            // the turning wheels overlap for a moment, so each segment's id is new
 
 const ICONS = {
   book: ['M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z', 'M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z'],
   pencil: ['M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z', 'm15 5 4 4'],
 };
-const OTHER = { convert: { key: 'Shift', name: 'Open' }, open: { key: 'Ctrl', name: 'Convert' } };    // what the pill names: the other wheel
-let shiftName = OTHER.convert.name;      // what Shift does on this selection: Open for PDFs, Edit for pictures
+const OTHER = { convert: { key: 'Shift', name: 'Tools' }, open: { key: 'Ctrl', name: 'Convert' } };    // what the pill names: the other wheel
 const EASE_OUT = 'cubic-bezier(0.2, 0.9, 0.25, 1.12)';
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -62,7 +63,7 @@ function addTargets(list) {
   return list.map((t, i) => {
     const mid = -90 + i * step;
     const spin = el('g', { class: 'spin' }, segmentsEl);
-    const g = el('g', { class: n === 1 ? 'seg ring' : 'seg' }, spin);
+    const g = el('g', { class: n === 1 ? 'seg ring' : 'seg', id: `seg${++segIds}`, role: 'option', 'aria-selected': 'false', 'aria-label': t.sub ? `${t.label} ${t.sub}` : t.label }, spin);
     el('path', n === 1 ? { 'fill-rule': 'evenodd', d: ringPath() } : { d: segmentPath(mid, step) }, g);
     const [lx, ly] = pt((R_IN + R_OUT) / 2, mid);
     if (ICONS[t.icon]) {
@@ -90,6 +91,7 @@ function setHot(i) {
   if (hot >= 0) {
     const old = targets[hot];
     old.node.classList.remove('hot');
+    old.node.setAttribute('aria-selected', 'false');
     old.node.style.transform = '';
     old.labelEl.textContent = old.label;
   }
@@ -99,8 +101,10 @@ function setHot(i) {
     setName(t ? (wheel === 'open' ? t.label : `to ${t.label}`) : centerText);
     centerName.classList.toggle('to', !!t);
   }
-  if (!t) return;
+  if (!t) { wheelEl.removeAttribute('aria-activedescendant'); return; }
   t.node.classList.add('hot');
+  t.node.setAttribute('aria-selected', 'true');
+  wheelEl.setAttribute('aria-activedescendant', t.node.id);
   if (t.whole) { t.node.style.transform = 'scale(1.03)'; return; }
   const rad = (t.mid * Math.PI) / 180;
   t.node.style.transform = `translate(${Math.cos(rad) * 7}px, ${Math.sin(rad) * 7}px)`;
@@ -119,7 +123,7 @@ function hitTest(x, y) {
 
 const fillPill = () => {
   document.getElementById('pillKbd').textContent = OTHER[wheel].key;
-  document.getElementById('pillName').textContent = wheel === 'convert' ? shiftName : OTHER[wheel].name;
+  document.getElementById('pillName').textContent = OTHER[wheel].name;
 };
 
 // The key just pressed sinks, its words lift away, and the other wheel's key and name rise in while the pill eases to its new width.
@@ -164,7 +168,6 @@ function turn(out, inn, dir) {
 api.onOpen((data) => {
   picking = data.pick;
   wheel = data.wheel || 'convert';
-  shiftName = data.other || OTHER.convert.name;
   stage.dataset.wheel = wheel;
   stage.classList.toggle('picking', picking);
   stage.classList.remove('open', 'closing');
@@ -175,6 +178,7 @@ api.onOpen((data) => {
   pill.hidden = picking || !data.switchable;
   fillPill();
   requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.add('open')));
+  if (picking) wheelEl.focus();
 });
 
 api.onSwitch((data) => {
@@ -182,7 +186,6 @@ api.onSwitch((data) => {
   const out = targets;
   setHot(-1);
   wheel = data.wheel;
-  shiftName = data.other || OTHER.convert.name;
   stage.dataset.wheel = wheel;
   targets = addTargets(data.targets);
   turn(out, targets, wheel === 'open' ? 1 : -1);
@@ -211,7 +214,7 @@ window.addEventListener('dragover', (e) => {
   e.preventDefault();
   if (window.pomeloCard.isOpen()) { e.dataTransfer.dropEffect = 'none'; return; }
   const i = hitTest(e.clientX, e.clientY);
-  if (!loggedOver) { loggedOver = true; api.log(`dragover at ${e.clientX},${e.clientY} segment=${i}`); }
+  if (!loggedOver) { loggedOver = true; api.log(`dragover segment=${i}`); }
   setHot(i);
   e.dataTransfer.dropEffect = i >= 0 ? 'copy' : 'none';
 });
@@ -232,7 +235,19 @@ window.addEventListener('click', (e) => {
   const i = hitTest(e.clientX, e.clientY);
   if (i >= 0) { sent = true; api.pick(targets[i].id); } else api.cancel();
 });
-window.addEventListener('keydown', (e) => { if (picking && e.key === 'Escape') api.cancel(); });
+const STEP = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+window.addEventListener('keydown', (e) => {
+  if (!picking) return;
+  if (e.key === 'Escape') { api.cancel(); return; }
+  const n = targets.length;
+  if (sent || !n) return;
+  const step = STEP[e.key];
+  if (step) setHot(hot < 0 ? (step > 0 ? 0 : n - 1) : (hot + step + n) % n);
+  else if (e.key === 'Home' || e.key === 'End') setHot(e.key === 'Home' ? 0 : n - 1);
+  else if ((e.key === 'Enter' || e.key === ' ') && hot >= 0) { sent = true; api.pick(targets[hot].id); }
+  else return;
+  e.preventDefault();
+});
 
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 api.ready();

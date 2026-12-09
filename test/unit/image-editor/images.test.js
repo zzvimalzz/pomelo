@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { createImages } = require('../../../src/features/image-editor/images');
 const { extOf } = require('../../../src/features/conversion/catalog/formats');
-const { MAX_TABS, MAX_PIXELS, MAX_EDGE, PIECE } = require('../../../src/features/image-editor/limits');
+const { MAX_TABS, MAX_PIXELS, MAX_OPEN_PIXELS, MAX_EDGE, PIECE } = require('../../../src/features/image-editor/limits');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 const { dir } = require('../../support/tmp');
@@ -59,6 +59,7 @@ const readImage = async (file, limits) => {
   expect('no picture has changes until the page says so', !images.anyDirty());
   images.setDirty(info.token, true);
   expect('the page can say a picture has changes, and say it has none', images.anyDirty() && (images.setDirty(info.token, false), !images.anyDirty()));
+  expect('a picture being saved counts as work an update must wait for, and stops counting when the save ends', !images.anySaving() && (entry.saving = true, images.anySaving()) && (entry.saving = false, !images.anySaving()));
 
   console.log('closing');
   images.close(info.token);
@@ -66,6 +67,21 @@ const readImage = async (file, limits) => {
   expect('and can be opened again as a new tab', (await images.open(jpg)).token !== info.token);
   images.closeAll();
   expect('closing everything leaves nothing', images.list().length === 0);
+
+  console.log('large pictures share one budget');
+  const sizes = { 'big1.png': [8000, 6000], 'big2.png': [8000, 6000], 'big3.png': [8000, 6000], 'big4.png': [8000, 6000], 'huge.png': [10000, 6000] };
+  const sized = async (file, { maxPixels, maxEdge }) => {
+    const [width, height] = sizes[path.basename(file)];
+    if (width * height > maxPixels || Math.max(width, height) > maxEdge) throw Object.assign(new Error('image too large'), { code: 'TOO_LARGE', pixels: width * height, edge: Math.max(width, height) });
+    return { data: null, width, height, hasAlpha: false };
+  };
+  const budget = createImages({ readImage: sized, extOf });
+  for (const name of ['big1.png', 'big2.png', 'big3.png']) await budget.open(make(name));
+  expect(`three 48 MP pictures fit in the ${MAX_OPEN_PIXELS / 1e6} MP the tabs may hold`, budget.list().length === 3);
+  expect('a fourth is refused as one that needs room, not as too large', (await threw(() => budget.open(make('big4.png'))))?.code === 'NO_ROOM' && budget.list().length === 3);
+  expect('a picture over the limit on its own is still too large', (await threw(() => budget.open(make('huge.png'))))?.code === 'TOO_LARGE');
+  budget.close(budget.list()[0].token);
+  expect('closing one makes room for it', (await budget.open(make('big4.png'))).width === 8000 && budget.list().length === 3);
 
   finish();
 })().catch((e) => { console.error(e); finish(2); });

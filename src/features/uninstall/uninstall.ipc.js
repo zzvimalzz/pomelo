@@ -2,14 +2,16 @@
 // The Settings page's Uninstall button: confirm, then hand over to the Windows uninstaller (or, from source, remove the engines).
 const fs = require('fs');
 const path = require('path');
-const { ipcMain, dialog } = require('electron');
+const { dialog } = require('electron');
+const { fromWindow } = require('#shared/electron/ipc');
 const { plan, confirmText, uninstall } = require('./uninstall');
 
 // installer: the engine installer (its uninstall() and installed()). getWindow(): the Settings window, or null.
 // setLoginItem(bool). removeShellMenu(): removes the right-click entries (used when there is no Windows uninstaller to do it).
 // isPackaged, execPath: where the running Pomelo is, to find unins000.exe next to it. quit(). log(...).
-function registerUninstallIpc({ installer, getWindow, setLoginItem, removeShellMenu, isPackaged, execPath, quit, log }) {
-  ipcMain.handle('app:uninstall', async () => {
+// allowed(sender): the message came from the Settings window.
+function registerUninstallIpc({ installer, getWindow, setLoginItem, removeShellMenu, isPackaged, execPath, quit, allowed, log }) {
+  fromWindow(allowed).handle('app:uninstall', async () => {
     const win = getWindow();
     const what = plan(installer);
     const { response } = await dialog.showMessageBox(win, {

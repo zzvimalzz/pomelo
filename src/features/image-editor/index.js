@@ -16,6 +16,7 @@ const REASONS = {
 const REFUSALS = {
   TOO_LARGE: { title: 'This image is too large to edit', detail: 'Pomelo edits images up to 50 megapixels.' },
   ANIMATED: { title: "Can't edit an animated image", detail: 'Pomelo edits still images.' },
+  NO_ROOM: { title: 'Too many large images open', detail: 'Close an image to open this one.' },
 };
 
 // asset(name): path of a file shipped in assets/. getSettings(), setSettings(patch): the stored settings. notify({ title, detail }): the
@@ -63,7 +64,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
       try {
         shown.push(await images.open(file));
       } catch (e) {
-        log('cannot open image:', path.basename(file), e.code || e.message);
+        log('cannot open image:', path.extname(file), e.code || e.message);
         refusal ??= REFUSALS[e.code] || { title: "Can't open this image", detail: REASONS[e.code] || 'The file could not be read.' };
       }
     }
@@ -84,6 +85,10 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
       });
       win.on('closed', () => { win = null; leaving = false; images.closeAll(); });
     }
+  }
+
+  async function openDialog() {
+    await open(await require('./editor.window').choosePictures(win && !win.isDestroyed() ? win : null));
   }
 
   function openDropped(paths) {
@@ -119,7 +124,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     isEditor: (sender) => !!win && !win.isDestroyed() && win.webContents === sender,
   });
 
-  return { open, openDropped, registerIpc, editable: canEdit, unsaved: images.anyDirty, closeIfSaved, closeAll: images.closeAll };
+  return { open, openDialog, openDropped, registerIpc, editable: canEdit, unsaved: images.anyDirty, busy: images.anySaving, closeIfSaved, closeAll: images.closeAll };
 }
 
 module.exports = { createEditor };

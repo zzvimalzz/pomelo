@@ -68,6 +68,13 @@ app.whenReady().then(async () => {
     try { await within(60000, convert.convertFile(f(name), to)); } catch { /* failing is fine, calling out is not */ }
     expect(`${name} -> ${to}: no request to the remote host`, hits === before, hits === before ? '' : `${hits - before} request(s) made`);
   }
+  // FFmpeg reads a playlist by its content, whatever the extension, and a playlist may name its pieces by web address.
+  fs.writeFileSync(f('playlist.mp4'), `#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\nhttp://127.0.0.1:${server.address().port}/piece.ts\n#EXT-X-ENDLIST\n`);
+  for (const to of ['mp3', 'gif']) {
+    const before = hits;
+    try { await within(60000, convert.convertFile(f('playlist.mp4'), to)); } catch { /* failing is fine, calling out is not */ }
+    expect(`a playlist named .mp4 -> ${to}: no request to the remote host`, hits === before, hits === before ? '' : `${hits - before} request(s) made`);
+  }
   server.close();
 
   console.log('broken input fails fast with a message');
@@ -91,6 +98,42 @@ app.whenReady().then(async () => {
   const pdfs = fs.readdirSync(dir).filter((n) => /^twice.*\.pdf$/.test(n)).sort();
   expect('both outputs exist under different names', pdfs.length === 2, pdfs.join(', '));
   expect('neither job failed', jobs.batch.every((j) => j.state === 'done'), jobs.batch.map((j) => j.state + (j.error ? ': ' + j.error : '')).join(' | '));
+
+  console.log('two files with the same name, from two folders, into one output folder at once');
+  const outDir = path.join(dir, 'chosen');
+  fs.mkdirSync(outDir);
+  for (const [folder, words] of [['one', 'first'], ['two', 'second']]) {
+    fs.mkdirSync(path.join(dir, folder));
+    fs.writeFileSync(path.join(dir, folder, 'same.docx'), await Packer.toBuffer(new Document({ sections: [{ children: [new Paragraph(words)] }] })));
+  }
+  const both = await within(120000, Promise.all(['one', 'two'].map((folder) => convert.convertFile(path.join(dir, folder, 'same.docx'), 'txt', { outDir }))));
+  const texts = fs.readdirSync(outDir).sort().map((n) => fs.readFileSync(path.join(outDir, n), 'utf8').trim());
+  expect('each has its own file and neither overwrote the other', both[0][0] !== both[1][0] && texts.length === 2 && texts.includes('first') && texts.includes('second'), JSON.stringify({ both, texts }));
+
+  console.log('an archive with too many files is refused before anything is written');
+  const JSZip = require('jszip');
+  const many = new JSZip();
+  for (let i = 0; i <= 100000; i++) many.file(`f${i}`, '');
+  fs.writeFileSync(f('many.zip'), await many.generateAsync({ type: 'nodebuffer' }));
+  try { await within(120000, convert.convertFile(f('many.zip'), 'folder')); expect('100 001 files: should not unpack', false); }
+  catch (e) { expect('100 001 files: refused with a sentence, and no folder was made', /too many to unpack/.test(e.message) && !fs.existsSync(f('many')), e.message); }
+
+  console.log('an archive whose names climb out of its folder is refused before anything is written');
+  const tarOf = (name, body) => {
+    const head = Buffer.alloc(512);
+    for (const [at, text] of [[0, name], [100, '0000644\0'], [108, '0000000\0'], [116, '0000000\0'], [124, `${body.length.toString(8).padStart(11, '0')}\0`], [136, '00000000000\0'], [148, '        '], [156, '0'], [257, 'ustar\0'], [263, '00']]) head.write(text, at, 'latin1');
+    head.write(`${head.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, '0')}\0 `, 148, 'latin1');
+    return Buffer.concat([head, body, Buffer.alloc(512 - (body.length % 512 || 512)), Buffer.alloc(1024)]);
+  };
+  const climbing = new JSZip();
+  climbing.file('inside.txt', 'fine');
+  climbing.file('../escape.txt', 'not here');
+  fs.writeFileSync(f('climb.zip'), await climbing.generateAsync({ type: 'nodebuffer' }));
+  fs.writeFileSync(f('climb.tar'), tarOf('../escape.txt', Buffer.from('not here')));
+  for (const name of ['climb.zip', 'climb.tar']) {
+    try { await within(60000, convert.convertFile(f(name), 'folder')); expect(`${name}: should not unpack`, false); }
+    catch (e) { expect(`${name}: refused with a sentence, nothing written beside it or inside`, /outside its folder/.test(e.message) && !fs.existsSync(f('escape.txt')) && !fs.existsSync(f('climb')), e.message); }
+  }
 
   console.log('GIF export: whole clip, any source, animation kept');
   {

@@ -26,7 +26,7 @@ function build(id) {
     if (!c) return;
     if (e.target.closest('.cancel')) return api.cancel(id);
     if (e.target.closest('.close')) return dismiss(id);
-    if (c.state === 'done' && c.outPath) { api.reveal(c.outPath); dismiss(id); }
+    if (c.state === 'done' && c.outPath) { api.reveal(id); dismiss(id); }
     else if (c.clickable) { api.click(id); dismiss(id); }
   });
   return el;

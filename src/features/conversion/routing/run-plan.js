@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { extOf, baseOf, labelOf } = require('../catalog/formats');
 const { withContext, CancelledError } = require('../engine-kit/context');
-const { removeOutputs } = require('../engine-kit/outputs');
+const { removeOutputs, releaseOutputs } = require('../engine-kit/outputs');
 const { unlock, unlocksToCopy } = require('../engine-kit/lock');
 const { scaled } = require('../engine-kit/progress');
 const { getEngines } = require('../engines/registry');
@@ -53,9 +53,13 @@ async function convertFile(src, to, { onProgress, signal, outDir, password } = {
     }
     throw firstErr;
   };
-  return withContext(ctx, () => (password && unlocksToCopy(from)
-    ? withTempFile(from, async (copy) => { await unlock(src, password, copy, getEngines()); return attempt(copy); })
-    : attempt(src)));
+  try {
+    return await withContext(ctx, () => (password && unlocksToCopy(from)
+      ? withTempFile(from, async (copy) => { await unlock(src, password, copy, getEngines()); return attempt(copy); })
+      : attempt(src)));
+  } finally {
+    releaseOutputs(ctx.outputs);
+  }
 }
 
 module.exports = { convertFile };

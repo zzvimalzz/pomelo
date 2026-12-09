@@ -8,10 +8,16 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the run it replaces; runs on main and staging always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     name: Lint and unit tests (Node ${{ matrix.node }})
     runs-on: windows-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -23,6 +29,15 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
+      - name: Reuse FFmpeg and 7-Zip from an earlier run
+        uses: actions/cache@v4
+        with:
+          path: |
+            native/bin/ffmpeg.exe
+            native/bin/ffmpeg.exe.source
+            native/bin/7za.exe
+            native/bin/7za.exe.source
+          key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
       - run: npm ci
       - run: npm run check
       - run: npm run build:helper
@@ -31,6 +46,7 @@ jobs:
   conversions:
     name: Conversion tests (built-in engines)
     runs-on: windows-latest
+    timeout-minutes: 20
     needs: check
     steps:
       - uses: actions/checkout@v4
@@ -38,6 +54,15 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Reuse FFmpeg and 7-Zip from an earlier run
+        uses: actions/cache@v4
+        with:
+          path: |
+            native/bin/ffmpeg.exe
+            native/bin/ffmpeg.exe.source
+            native/bin/7za.exe
+            native/bin/7za.exe.source
+          key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
       - run: npm ci
       # LibreOffice, Pandoc and the Python PDF engine are not installed here, so tests that need them are skipped.
       - run: node test/run.js --tier=integration
@@ -45,6 +70,7 @@ jobs:
   pdf-engine:
     name: PDF engine (install it, then convert)
     runs-on: windows-latest
+    timeout-minutes: 40
     needs: check
     steps:
       - uses: actions/checkout@v4
@@ -55,6 +81,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Reuse FFmpeg and 7-Zip from an earlier run
+        uses: actions/cache@v4
+        with:
+          path: |
+            native/bin/ffmpeg.exe
+            native/bin/ffmpeg.exe.source
+            native/bin/7za.exe
+            native/bin/7za.exe.source
+          key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
       - run: npm ci
       - run: python -m compileall -q python
       # The same code behind the Install button and the installer's engine page: a private Python environment with PyMuPDF,
@@ -73,22 +108,50 @@ jobs:
             Write-Host "::error title=python::$py"
             exit 1
           }
-      - run: node test/run.js --tier=pdf
+      # The engine is installed on purpose here, so a skipped check fails the job; only LibreOffice is left out.
+      - run: node test/run.js --tier=pdf --no-skip=LibreOffice
 
   ui:
     name: Window tests (wheel, toast, settings)
     runs-on: windows-latest
+    timeout-minutes: 60
     needs: check
-    # Not required yet: these have not run on a hosted runner, so a failure here is reported but does not block the PR.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - name: Reuse FFmpeg and 7-Zip from an earlier run
+        uses: actions/cache@v4
+        with:
+          path: |
+            native/bin/ffmpeg.exe
+            native/bin/ffmpeg.exe.source
+            native/bin/7za.exe
+            native/bin/7za.exe.source
+          key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - run: npm ci
-      - run: node test/run.js --tier=ui
+      # Without the engine the PDF window skips its page grid, signatures and annotation checks.
+      - run: npx electron . --install-engines=pdf
+      - run: node test/run.js --tier=ui --no-skip=LibreOffice
+      - name: Gather the screenshots and the debug log
+        if: failure()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force test/shots | Out-Null
+          $log = Join-Path $env:APPDATA 'Pomelo\debug.log'
+          if (Test-Path $log) { Copy-Item $log test/shots }
+      - name: Upload them
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: window-tests
+          path: test/shots
+          if-no-files-found: ignore
 
   installer:
     name: Installer (silent install, update, uninstall)
@@ -101,6 +164,15 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Reuse FFmpeg and 7-Zip from an earlier run
+        uses: actions/cache@v4
+        with:
+          path: |
+            native/bin/ffmpeg.exe
+            native/bin/ffmpeg.exe.source
+            native/bin/7za.exe
+            native/bin/7za.exe.source
+          key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
       - run: npm ci
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y

@@ -5,12 +5,13 @@ const { run } = require('./run');
 const { CancelledError, PasswordError } = require('./context');
 const { parsePercent } = require('#shared/node/process');
 
-// password: a Buffer. report(0..1) gets the "42%" 7-Zip prints while it works (-bsp1 sends that to stdout).
-async function sevenZip(exe, args, { report, password, timeout = 3600000, ...opts } = {}) {
+// password: a Buffer. report(0..1) gets the "42%" 7-Zip prints while it works (-bsp1 sends that to stdout). onLine(line) gets every line.
+async function sevenZip(exe, args, { report, password, onLine: also, timeout = 3600000, ...opts } = {}) {
   if (password?.some((byte) => byte > 127)) throw new PasswordError('ascii');
   let asked = false;
   const input = password && Buffer.concat([password, Buffer.from('\n')]);
   const onLine = (line) => {
+    also?.(line);
     if (line.startsWith('Enter password')) asked = true;
     const p = report ? parsePercent(line) : undefined;
     if (p !== undefined) report(p);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Dev tool: exported names (and settings/IPC channels) that nothing else in the project uses.   node tools/unused-exports.js [root]
+// Dev tool: exported names (and settings/IPC channels) in src, test and tools that nothing else there uses.   node tools/unused-exports.js [root]
 // A name is used when a file that requires the module destructures it or reads it off the object it got from require().
 // A word that merely appears somewhere else (JSON.parse) does not count.
 const fs = require('fs');
@@ -11,7 +11,7 @@ const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => {
   if (e.isDirectory()) return ['node_modules', 'vendor', 'dist', '.git', 'shots'].includes(e.name) ? [] : walk(p);
   return /\.(js|mjs|html)$/.test(e.name) ? [p] : [];
 });
-const files = walk(root);
+const files = ['src', 'test', 'tools'].map((d) => path.join(root, d)).filter((d) => fs.existsSync(d)).flatMap(walk);
 const text = Object.fromEntries(files.map((f) => [f, fs.readFileSync(f, 'utf8')]));
 let found = 0;
 

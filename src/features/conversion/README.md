@@ -18,7 +18,7 @@ Turns one file into another format, next to the original or, when `convertFile` 
 | `index.js` | The public API |
 | `catalog/` | `formats.js`; `explain.js` is the reason shown when the wheel has nothing to offer |
 | `routing/` | `plans.js`, `run-plan.js` |
-| `engine-kit/` | What every engine uses: `context.js` (cancel signal, password, `CancelledError`, `PasswordError`), `lock.js` (protected files), `seven-zip.js` (7-Zip with a password on stdin), `outputs.js` (`uniquePath`, `assertProduced`, `removeOutputs`), `run.js` (cancellable process run), `python.js` (`findPython`, `runHelper`), `progress.js` (`scaled`) |
+| `engine-kit/` | What every engine uses: `context.js` (cancel signal, password, `CancelledError`, `PasswordError`), `lock.js` (protected files), `seven-zip.js` (7-Zip with a password on stdin), `outputs.js` (`uniquePath`, which also keeps a name it gave out from being given again until that conversion ends, so two files of the same name converted into one folder at once do not overwrite each other; `assertProduced`, `removeOutputs`, `releaseOutputs`), `run.js` (cancellable process run), `python.js` (`findPython`, `runHelper`), `progress.js` (`scaled`) |
 | `engines/<name>/` | One folder per engine; `index.js` exports `{ name, supports, run }` and, if it needs something installed, `detect()` |
 | `lib/` | Code that engines share and that is no engine: `html.js`, `print-pdf.js`, `text-blocks.js`, `pptx.js`, `pdfjs.js`, `epub.js`, `mime.js`, `image-input.js` |
 
@@ -31,8 +31,8 @@ Engines and what they do:
 | `pandoc/` | `pandoc` | Markup conversions |
 | `pdf-python/` | `pdf-hifi` | PDF to Word, Excel, slides, Markdown, HTML, text and EPUB through PyMuPDF (`to-pptx.js`, `to-xlsx.js`), with OCR for scans |
 | `heic-python/` | `heic` | Writing HEIC through pillow-heif |
-| `ffmpeg/` | `ffmpeg` | Video and audio |
-| `archive/` | `archive` | ZIP, 7Z, TAR, GZIP and RAR (input only), and folders |
+| `ffmpeg/` | `ffmpeg` | Video and audio. FFmpeg is `native/bin/ffmpeg.exe`, or one on `PATH`. It is started with `-protocol_whitelist file`, so a playlist or another file that points at an address cannot make it go online |
+| `archive/` | `archive` | ZIP, 7Z, TAR, GZIP and RAR (input only), and folders. Before it unpacks anything it reads the archive's listing and refuses one with more than 100,000 entries, or one whose contents would leave less than 1 GB free in the temporary folder; a GZIP stream is counted as it is unpacked against the same room. 7-Zip is `native/bin/7za.exe` |
 | `subtitle/` | `subtitle` | SRT and VTT |
 
 ## Rules

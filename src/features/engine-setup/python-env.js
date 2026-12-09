@@ -33,9 +33,15 @@ async function installPython({ run, root, note, manifest }) {
     py = fs.existsSync(known) ? known : await findSystemPython(run);
     if (!py) throw new Error('Python was installed but could not be found. Restart Pomelo and try again');
   }
+  // An older environment (other package versions) is rebuilt, not patched. It is moved aside, not deleted, and comes back if the new
+  // one fails, so a failed rebuild never takes away an engine that worked. A previous copy left by a rebuild that was cut off wins.
   const env = path.join(root, 'pyenv');
+  const previous = path.join(root, 'pyenv.previous');
+  if (fs.existsSync(previous)) { await removeDirReliably(env); fs.renameSync(previous, env); }
+  if (fs.existsSync(env)) {
+    try { fs.renameSync(env, previous); } catch { throw new Error('The PDF components are in use. Wait for conversions to finish and try again'); }
+  }
   try {
-    await removeDirReliably(env);                                                          // an older environment (other package versions) is rebuilt, not patched
     note('Creating a private Python environment…', 0.05);
     let r = await run(py, ['-m', 'venv', env]);
     if (r.code !== 0) throw new Error(`Could not create the Python environment: ${lastMeaningfulLine(r.out)}`);
@@ -47,9 +53,11 @@ async function installPython({ run, root, note, manifest }) {
     r = await run(pyenvPython(root), ['-W', 'ignore', '-c', `import ${PACKS.python.check}`]);
     if (r.code !== 0) throw new Error(`The components did not start: ${lastMeaningfulLine(r.out)}`);
   } catch (e) {
-    fs.rmSync(env, { recursive: true, force: true });                              // no half-installed environment left behind
+    await removeDirReliably(env);
+    if (fs.existsSync(previous)) fs.renameSync(previous, env);
     throw e;
   }
+  await removeDirReliably(previous);
 }
 
 module.exports = { installPython };

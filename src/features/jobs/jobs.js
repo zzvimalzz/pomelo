@@ -11,6 +11,14 @@ const { EventEmitter } = require('events');
 const { shownProgress, remaining, guessMs } = require('./estimate');
 const { middleEllipsis } = require('#shared/core/text');
 
+// A file in the output folder chosen in Settings is said to be there by name, so nobody looks for it beside the original.
+function savedTo(done, original) {
+  const dirs = new Set(done.map((j) => (path.dirname(j.outPath).toLowerCase() === path.dirname(j.src).toLowerCase() ? '' : path.dirname(j.outPath))));
+  if (dirs.size > 1) return 'Saved';
+  const [dir] = dirs;
+  return dir ? `Saved in ${middleEllipsis(path.basename(dir) || dir, 20)}` : `Saved next to the ${original}`;
+}
+
 const sizeOf = (file) => { try { const st = fs.statSync(file); return st.isFile() ? st.size : 0; } catch { return 0; } };
 
 class Jobs extends EventEmitter {
@@ -181,7 +189,7 @@ class Jobs extends EventEmitter {
     const queued = b.filter((j) => j.state === 'queued');
     const partial = working.reduce((sum, j) => sum + this.measure(j).value, 0);
     const progress = Math.min(1, (finished.length + partial) / total);
-    const firstOut = b.find((j) => j.state === 'done');
+    const done = b.filter((j) => j.state === 'done');
     const base = { id: 'summary', ring: true, progress };
     if (working.length || queued.length) {
       // time left for the whole batch: the pace so far, once there is a pace to speak of
@@ -193,7 +201,7 @@ class Jobs extends EventEmitter {
     }
     if (failed.length === total) return { ...base, state: 'error', title: 'Conversion failed', detail: failed[0].error || 'Nothing could be converted' };
     return { ...base, state: 'done', title: failed.length ? `${ok} converted · ${failed.length} failed` : `${ok} files converted`,
-      detail: 'Saved next to the originals · click to show', outPath: firstOut && firstOut.outPath };
+      detail: `${savedTo(done, 'originals')} · click to show`, outPath: done[0]?.outPath };
   }
 }
 
@@ -207,7 +215,7 @@ function jobCard(j, jobs) {
     const detail = [middleEllipsis(j.name, 30), `${Math.round(m.value * 100)}%`, m.left].filter(Boolean).join(' · ');
     return { id: j.id, state: 'working', ring: true, title: `Converting to ${j.label}…`, detail, progress: m.value, outPath: '' };
   }
-  if (j.state === 'done') return { id: j.id, state: 'done', title: path.basename(j.outPath), detail: 'Saved next to the original · click to show', progress: null, outPath: j.outPath };
+  if (j.state === 'done') return { id: j.id, state: 'done', title: path.basename(j.outPath), detail: `${savedTo([j], 'original')} · click to show`, progress: null, outPath: j.outPath };
   return { id: j.id, state: 'error', title: 'Conversion failed', detail: `${j.name}: ${j.error}`, progress: null, outPath: '' };
 }
 

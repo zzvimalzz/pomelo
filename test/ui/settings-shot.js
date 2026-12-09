@@ -9,6 +9,7 @@ const settingsWindow = require('../../src/features/settings/settings.window');
 const { registerSettingsIpc } = require('../../src/features/settings/settings.ipc');
 const { expect: check, failed } = require('../support/expect');
 const finish = require('../support/finish');
+const { contrast, SEEN } = require('../support/contrast');
 
 app.on('window-all-closed', () => {});
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -51,6 +52,7 @@ registerSettingsIpc({
   logPath: () => path.join(out, 'debug.log'),
   describe: (name) => ({ ext: name.split('.').pop(), ...FORMATS[name.split('.').pop()] }),
   history: () => HISTORY,
+  allowed: (sender) => sender === settingsWindow.getWindow()?.webContents,
 });
 const installs = [];
 let installOutcome = { ok: true };
@@ -95,11 +97,12 @@ app.whenReady().then(async () => {
       const ui = await js(win, `({ nav: [...document.querySelectorAll('.nav')].map((n) => n.dataset.v).join(), groups: [...document.querySelectorAll('.navgroup')].map((g) => g.textContent).join(),
         pages: document.querySelectorAll('.page').length, shown: [...document.querySelectorAll('.page')].filter((p) => !p.hidden).length, current: document.querySelector('.nav[aria-current="page"]').dataset.v,
         pill: document.getElementById('pill').textContent, ver: document.getElementById('ver').textContent, logo: (() => { const i = document.querySelector('.brand img'); return i.complete && i.naturalWidth > 0; })(),
-        title: document.querySelector('.page:not([hidden]) h1').textContent, steps: [...document.querySelectorAll('.step > span:last-child')].map((s) => s.textContent).join('|') })`);
+        title: document.querySelector('.page:not([hidden]) h1').textContent, steps: [...document.querySelectorAll('.step > span:last-child')].map((s) => s.textContent).join('|'), tour: [...document.querySelectorAll('.tour-steps li > span:last-child')].map((s) => s.innerHTML).join('|'), general: [...document.querySelectorAll('.step > span:last-child')].map((s) => s.innerHTML).join('|') })`);
       if (theme === 'light' && scenario === 'all-ready') {
         check('seven sections in three groups, General is open', ui.nav === SECTIONS.join() && ui.groups === 'Settings,Help,Advanced' && ui.current === 'general' && ui.shown === 1 && ui.title === 'General', JSON.stringify(ui));
         check('the sidebar shows the status and the version, and the logo is real', ui.pill === 'Running' && ui.ver === 'Version 0.1.0' && ui.logo);
-        check('the three steps are on the General page, naming both keys', ui.steps === 'Drag a file|Ctrl to convertShift to open or edit|Drop on the wheel', ui.steps);
+        check('the three steps are on the General page, naming both keys', ui.steps === 'Drag a file|Ctrl to convertShift for tools|Drop on the wheel', ui.steps);
+        check('General and the Help animation show the same three steps, from one list', ui.tour === ui.general && ui.general.split('|').length === 3, `${ui.general} / ${ui.tour}`);
       }
       for (const id of SECTIONS) {
         await open(win, id);
@@ -261,6 +264,13 @@ app.whenReady().then(async () => {
     const lo = r.find((x) => x.name === 'LibreOffice');
     check('a failed install shows the reason and a Retry button', lo.chip === 'Retry' && /winget/.test(lo.role), `${lo.chip} | ${lo.role}`);
     await shot(win, 'settings-engines-failed.png');
+    for (const look of ['light', 'dark']) {
+      nativeTheme.themeSource = look;
+      await sleep(300);
+      const inks = await js(win, `(() => { ${SEEN} return [ink(document.getElementById('ver')), ink([...document.querySelectorAll('small.bad')].find((s) => /winget/.test(s.textContent)))]; })()`);
+      const ratios = inks.map((i) => +contrast(i.text, i.back).toFixed(2));
+      check(`${look}: the version under the sidebar and the reason an install failed reach 4.5:1 (${ratios.join(', ')})`, ratios.every((n) => n >= 4.5), JSON.stringify(inks));
+    }
     installOutcome = { ok: true };
     win.close();
     await sleep(300);
@@ -532,6 +542,37 @@ app.whenReady().then(async () => {
   await at(5.6);
   await shot(win, 'settings-help-light.png');
   win.close();
+
+  await sleep(500);
+  console.log('a work area narrower than the window: it fits, and no section scrolls sideways');
+  {
+    const { screen } = require('electron');
+    const real = screen.getPrimaryDisplay;
+    screen.getPrimaryDisplay = () => { const d = real.call(screen); return { ...d, workArea: { ...d.workArea, width: 664 } }; };
+    for (const theme of ['light', 'dark']) {
+      const narrow = await fresh('all-ready', theme);
+      check(`${theme}: the window is as wide as the work area allows`, narrow.getContentBounds().width === 640, String(narrow.getContentBounds().width));
+      for (const id of SECTIONS) {
+        await open(narrow, id);
+        await sleep(id === 'help' ? 1200 : 350);
+        const d = await js(narrow, `({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, cs: document.getElementById('content').scrollWidth, cc: document.getElementById('content').clientWidth })`);
+        check(`${theme}: ${id} at 640 px scrolls only up and down`, d.sw <= d.cw && d.cs <= d.cc, JSON.stringify(d));
+        await shot(narrow, `settings-narrow-${theme}-${id}.png`);
+      }
+      await open(narrow, 'help');
+      await sleep(1200);
+      const wide = [];
+      for (let i = 0; i < 7; i++) {
+        await js(narrow, `(() => { const d = document.querySelectorAll('.faq')[${i}]; if (!d.open) d.querySelector('summary').click(); })()`);
+        await sleep(350);
+        if (await js(narrow, `document.getElementById('content').scrollWidth > document.getElementById('content').clientWidth`)) wide.push(i + 1);
+      }
+      check(`${theme}: every Help answer and its picture fit at 640 px`, !wide.length, `too wide: ${wide.join()}`);
+      narrow.close();
+      await sleep(300);
+    }
+    screen.getPrimaryDisplay = real;
+  }
 
   console.log(failed() ? `\n${failed()} failed` : '\nall passed');
   finish();

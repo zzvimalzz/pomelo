@@ -2,7 +2,7 @@
 // Progress, results and errors appear in a small toast stack in the bottom-right corner, just above the taskbar,
 // instead of over whatever the user is working on. It never takes focus. What to show comes from jobs.js.
 const path = require('path');
-const { screen } = require('electron');
+const { screen, shell } = require('electron');
 const { registerToastIpc } = require('./toast.ipc');
 const { createFloatingWindow } = require('#shared/electron/windows');
 
@@ -24,12 +24,20 @@ class Toast {
     this.win = null;
     this.visible = false;
     this.count = 0;
+    this.files = new Map();
     this.loaded = new Promise((resolve) => { this.markLoaded = resolve; });
   }
 
   create() {
     this.win = createFloatingWindow({ width: W, height: heightFor(1), preload: path.join(__dirname, 'ui', 'preload.js'), level: 'status' });
-    registerToastIpc({ onReady: () => this.markLoaded(), onRemove: (id) => this.onRemove(id), onCancel: (id) => this.onCancel(id), onClick: (id) => this.onClick(id) });
+    const win = this.win;
+    registerToastIpc({
+      allowed: (sender) => !win.isDestroyed() && sender === win.webContents,
+      onReady: () => this.markLoaded(),
+      onReveal: (id) => { const file = this.files.get(id); if (file) shell.showItemInFolder(file); },
+      onRemove: (id) => { this.files.delete(id); this.onRemove(id); },
+      onCancel: (id) => this.onCancel(id), onClick: (id) => this.onClick(id),
+    });
     this.win.loadFile(path.join(__dirname, 'ui', 'toast.html'));
   }
 
@@ -51,6 +59,7 @@ class Toast {
     }
     if (n !== this.count || !this.visible) this.place(n);
     this.count = n;
+    for (const c of view.cards) if (c.outPath) this.files.set(c.id, c.outPath);
     this.win.webContents.send('toast:view', view);
     if (!this.visible) { this.win.showInactive(); this.visible = true; }
   }

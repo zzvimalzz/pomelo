@@ -9,6 +9,8 @@ const finish = require('../../support/finish');
 
 const unlockRequests = [];
 const cards = [];
+const revealed = [];
+const fromSettings = (sender) => sender === 'the settings page';
 const registered = { handle: new Set(), on: new Set(), once: new Set() };
 const handlers = {};
 const ipcMain = Object.fromEntries(['handle', 'on', 'once'].map((kind) => [kind, (channel, fn) => { registered[kind].add(channel); handlers[channel] = fn; }]));
@@ -30,9 +32,9 @@ const quiet = { log: noop, sendToSettings: noop };
 
 console.log('registering the IPC modules');
 require(path.join(features, 'gesture', 'wheel.ipc')).registerWheelIpc({ onLog: noop, onReady: noop, onDrop: noop, onPick: noop, onCancel: noop, onUnlock: (request) => { unlockRequests.push(request); return { state: 'ok' }; }, onCard: (rect) => cards.push(rect), isWheel: (sender) => sender === 'the wheel page' });
-require(path.join(features, 'jobs', 'toast.ipc')).registerToastIpc({ onReady: noop, onRemove: noop, onCancel: noop, onClick: noop });
+require(path.join(features, 'jobs', 'toast.ipc')).registerToastIpc({ onReady: noop, onReveal: (id) => revealed.push(id), onRemove: noop, onCancel: noop, onClick: noop, allowed: (sender) => sender === 'the toast page' });
 const stored = [];
-require(path.join(features, 'settings', 'settings.ipc')).registerSettingsIpc({ store: { get: () => ({}), set: (patch) => stored.push(patch) }, getState: noop, onChange: noop, logPath: noop, describe: noop, history: noop });
+require(path.join(features, 'settings', 'settings.ipc')).registerSettingsIpc({ store: { get: () => ({}), set: (patch) => stored.push(patch) }, getState: noop, onChange: noop, logPath: noop, describe: noop, history: noop, allowed: fromSettings });
 const served = [];
 const unlocked = [];
 const focused = [];
@@ -58,17 +60,18 @@ require(path.join(features, 'image-editor', 'editor.ipc')).registerEditorIpc({
   state: () => ({ images: [] }), closeImage: (token) => imaged.push(['close', token]), openDropped: (paths) => imaged.push(['drop', paths]), showInFolder: (token) => imaged.push(['show', token]),
   setView: (patch) => imaged.push(['view', patch]), setFullScreen: (on) => imaged.push(['full-screen', on]), closeWindow: () => imaged.push(['close-window']), isEditor: (sender) => sender === 'the editor page',
 });
-require(path.join(features, 'engine-setup', 'engine-setup.ipc')).registerEngineSetupIpc({ installer: {}, getEngines: noop, ...quiet });
-require(path.join(features, 'updates', 'updates.ipc')).registerUpdatesIpc({ current: '0.0.0', autoCheck: {}, onChecked: noop, isPackaged: false, execPath: '', isSettingsOpen: noop, downloader: {}, stopForUpdate: noop, exit: noop, ...quiet });
-require(path.join(features, 'uninstall', 'uninstall.ipc')).registerUninstallIpc({ installer: {}, getWindow: noop, setLoginItem: noop, isPackaged: false, execPath: '', quit: noop, log: noop });
+require(path.join(features, 'engine-setup', 'engine-setup.ipc')).registerEngineSetupIpc({ installer: {}, getEngines: noop, allowed: fromSettings, ...quiet });
+require(path.join(features, 'updates', 'updates.ipc')).registerUpdatesIpc({ current: '0.0.0', autoCheck: {}, onChecked: noop, isPackaged: false, execPath: '', isSettingsOpen: noop, downloader: {}, stopForUpdate: noop, exit: noop, allowed: fromSettings, ...quiet });
+require(path.join(features, 'uninstall', 'uninstall.ipc')).registerUninstallIpc({ installer: {}, getWindow: noop, setLoginItem: noop, isPackaged: false, execPath: '', quit: noop, allowed: fromSettings, log: noop });
 Module._load = realLoad;
 
 // A page can clear the output folder but never set one: only the folder dialog stores a path.
-handlers['settings:set']({}, { theme: 'dark', outputDir: 'C:/somewhere' });
-handlers['settings:set']({}, { outputDir: '' });
+const settingsPage = { sender: 'the settings page' };
+handlers['settings:set'](settingsPage, { theme: 'dark', outputDir: 'C:/somewhere' });
+handlers['settings:set'](settingsPage, { outputDir: '' });
 expect('a page cannot choose the output folder, only clear it', stored[0].outputDir === undefined && stored[0].theme === 'dark' && stored[1].outputDir === '', JSON.stringify(stored));
-handlers['settings:set']({}, { enabled: 'yes', theme: 'neon', autoUpdate: true, lastUpdateCheck: 1, constructor: true, toString: true });
-handlers['settings:set']({}, null);
+handlers['settings:set'](settingsPage, { enabled: 'yes', theme: 'neon', autoUpdate: true, lastUpdateCheck: 1, constructor: true, toString: true });
+handlers['settings:set'](settingsPage, null);
 expect('a page can set only its own settings, and only to values they can hold', JSON.stringify(stored.slice(2)) === '[{"autoUpdate":true},{}]', JSON.stringify(stored.slice(2)));
 
 // Only the workspace window's own page may ask for a document's bytes.
@@ -122,6 +125,13 @@ const box = { x: 20, y: 30, width: 336, height: 200 };
 for (const [sender, rect] of [['another page', box], ['the wheel page', undefined], ['the wheel page', 'big'], ['the wheel page', { ...box, width: 'wide' }], ['the wheel page', { ...box, y: NaN }], ['the wheel page', { x: 1, y: 2 }]]) handlers['wheel:card']({ sender }, rect);
 handlers['wheel:card']({ sender: 'the wheel page' }, { ...box, extra: 'x' });
 handlers['wheel:card']({ sender: 'the wheel page' }, null);
+// Settings, the updater and the toast answer their own windows only, so a PDF or any other page cannot reach them.
+const before = stored.length;
+expect('another page is refused the settings, an engine install, the uninstaller and the updater', ['settings:get', 'settings:set', 'engines:install', 'app:uninstall', 'updates:check', 'updates:install']
+  .every((c) => refused(() => handlers[c]({ sender: 'another page' }, { theme: 'dark' }))) && stored.length === before);
+handlers['toast:reveal']({ sender: 'another page' }, 'job1');
+handlers['toast:reveal']({ sender: 'the toast page' }, 'job2');
+expect('the toast reveals a card by its id, and only when the toast page asks', JSON.stringify(revealed) === '["job2"]', JSON.stringify(revealed));
 expect('only the wheel page can say where the card is, as four numbers or as none, and nothing else is passed on', JSON.stringify(cards) === JSON.stringify([box, null]), JSON.stringify(cards));
 
 // What each preload sends to the main process, with ipcRenderer invoke or send
@@ -156,8 +166,8 @@ const UNSAVED = 'Save or close files with unsaved changes, then try again';
 const installWith = (deps) => {
   steps.length = 0;
   require(path.join(features, 'updates', 'updates.ipc')).registerUpdatesIpc({ current: '0.0.0', autoCheck: { available: { installable: true } }, isPackaged: true, execPath: '', isSettingsOpen: noop,
-    downloader: { show: () => steps.push('show'), update: noop, close: noop }, stopForUpdate: () => steps.push('stop'), exit: noop, ...quiet, ...deps });
-  return handlers['updates:install']();
+    downloader: { show: () => steps.push('show'), update: noop, close: noop }, stopForUpdate: () => steps.push('stop'), exit: noop, busy: () => false, allowed: fromSettings, ...quiet, ...deps });
+  return handlers['updates:install']({ sender: 'the settings page' });
 };
 (async () => {
   let r = await installWith({ unsaved: () => true, closeEditors: async () => { steps.push('close'); return true; } });
@@ -166,6 +176,13 @@ const installWith = (deps) => {
   let asked = 0;
   r = await installWith({ unsaved: () => ++asked > 1, closeEditors: async () => { steps.push('close'); return true; } });
   expect('a change made during the download stops the installer, and no window is closed', r.ok === false && r.message === UNSAVED && steps.join() === 'show', JSON.stringify({ r, steps }));
+
+  r = await installWith({ unsaved: () => false, busy: () => true, closeEditors: async () => { steps.push('close'); return true; } });
+  expect('an update does not start while a conversion or an install is working', r.ok === false && r.message === 'Wait for conversions, installs and changes in progress to finish, then try again' && steps.length === 0, JSON.stringify({ r, steps }));
+
+  let checks = 0;
+  r = await installWith({ unsaved: () => false, busy: () => ++checks > 1, closeEditors: async () => { steps.push('close'); return true; } });
+  expect('work started during the download stops the installer, and no window is closed', r.ok === false && /Wait for conversions/.test(r.message) && steps.join() === 'show', JSON.stringify({ r, steps }));
 
   r = await installWith({ unsaved: () => false, closeEditors: async () => { steps.push('close'); return false; } });
   expect('a window that would not close stops the installer', r.ok === false && r.message === UNSAVED && !steps.includes('launch'), JSON.stringify({ r, steps }));

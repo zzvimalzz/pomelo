@@ -1,5 +1,5 @@
 :root {
-  --card: rgba(255, 255, 255, 0.97); --sub: rgba(0, 0, 0, 0.52);
+  --card: rgba(255, 255, 255, 0.97); --sub: rgba(0, 0, 0, 0.58);
   --shadow: rgba(30, 20, 10, 0.3); --info: #3b82f6; --track: rgba(128, 128, 128, 0.28);
 }
 @media (prefers-color-scheme: dark) {

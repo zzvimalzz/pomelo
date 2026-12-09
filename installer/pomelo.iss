@@ -394,7 +394,7 @@ procedure CurPageChanged(CurPageID: Integer);
 begin
   if (CurPageID = wpFinished) and (FailedEngines <> '') then
     WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 +
-      'These conversion engines could not be installed: ' + FailedEngines + '. You can add them later in Pomelo, Settings, Advanced.';
+      'These conversion engines could not be installed: ' + FailedEngines + '. You can add them later in Pomelo, Settings, Engines.';
 end;
 
 // ---- uninstall -----------------------------------------------------------------------------------------------

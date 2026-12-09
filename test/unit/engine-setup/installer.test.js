@@ -135,7 +135,7 @@ function fake(script = () => null) {
     const file = pip && pip[pip.indexOf('-r') + 1];
     const pins = file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')) : [];
     expect('pip installs python/requirements.txt', pip && pip.includes('-r') && path.basename(file) === 'requirements.txt' && path.basename(path.dirname(file)) === 'python', String(pip));
-    expect('which pins PyMuPDF (so its 2.x layout stack is not pulled in), python-docx, OCR and HEIC', pins.includes('pymupdf==1.28.2') && pins.includes('python-docx') && pins.includes('pillow-heif') && pins.some((a) => /^rapidocr==/.test(a)) && !pins.some((a) => /pdf2docx|pymupdf4llm/.test(a)), pins.join(' '));
+    expect('which pins PyMuPDF (so its 2.x layout stack is not pulled in), python-docx, OCR and HEIC', pins.includes('pymupdf==1.28.2') && pins.some((a) => /^python-docx==/.test(a)) && pins.some((a) => /^pillow-heif==/.test(a)) && pins.some((a) => /^onnxruntime==/.test(a)) && pins.some((a) => /^rapidocr==/.test(a)) && !pins.some((a) => /pdf2docx|pymupdf4llm/.test(a)), pins.join(' '));
     expect('environment lives under the engines folder and is on the manifest', inst.readManifest().pyenv === true && fs.existsSync(path.join(root, 'pyenv', 'Scripts', 'python.exe')));
     expect('Python itself was not recorded (the user already had it)', inst.readManifest().winget.length === 0);
   }
@@ -165,6 +165,25 @@ function fake(script = () => null) {
     });
     const r = await createInstaller({ root, run: f.run, redetect: () => ({}) }).install('pdf');
     expect('pip failure: reason shown, half-built environment removed', !r.ok && /No matching distribution/.test(r.message) && !fs.existsSync(path.join(root, 'pyenv')), r.message);
+  }
+  {
+    const root = tmp(); const py = path.join(root, 'sys-python.exe'); touch(py);
+    const working = path.join(root, 'pyenv', 'working.txt'); touch(working);
+    const f = fake((cmd, args) => {
+      if (args.includes('-c') && /sys.executable/.test(args[args.indexOf('-c') + 1])) return { code: 0, out: `312\n${py}\n` };
+      if (args[0] === '-m' && args[1] === 'venv') { touch(path.join(args[2], 'Scripts', 'python.exe')); return null; }
+      if (args.includes('pip')) return { code: 1, out: 'ERROR: No matching distribution found for pymupdf' };
+      return null;
+    });
+    const r = await createInstaller({ root, run: f.run, redetect: () => ({}) }).install('pdf');
+    expect('a rebuild that fails puts the environment that worked back, untouched', !r.ok && fs.existsSync(working) && !fs.existsSync(path.join(root, 'pyenv', 'Scripts')) && !fs.existsSync(path.join(root, 'pyenv.previous')), r.message);
+    const ok = fake((cmd, args) => {
+      if (args.includes('-c') && /sys.executable/.test(args[args.indexOf('-c') + 1])) return { code: 0, out: `312\n${py}\n` };
+      if (args[0] === '-m' && args[1] === 'venv') { touch(path.join(args[2], 'Scripts', 'python.exe')); return null; }
+      return null;
+    });
+    const again = await createInstaller({ root, run: ok.run, redetect: () => ({ pdf: 'x', ocr: 'z', heic: 'y' }) }).install('pdf');
+    expect('a rebuild that works replaces it and leaves no copy behind', again.ok && !fs.existsSync(working) && fs.existsSync(path.join(root, 'pyenv', 'Scripts', 'python.exe')) && !fs.existsSync(path.join(root, 'pyenv.previous')), again.message);
   }
   {
     const root = tmp(); let release;

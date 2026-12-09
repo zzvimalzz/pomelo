@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Video and audio through FFmpeg (the ffmpeg-static build, GPL-3.0+, or a system FFmpeg). Runs as a separate process.
+// Video and audio through FFmpeg (gyan.dev's essentials build, GPL-3.0+, fetched into native/bin by tools/fetch-tools.js, or a system
+// FFmpeg). Runs as a separate process.
 const fs = require('fs');
 const { spawn, execFile } = require('child_process');
 const { killOnCancel, currentContext, CancelledError } = require('../../engine-kit/context');
 const { uniquePath } = require('../../engine-kit/outputs');
 const { VIDEO, VIDEO_SOURCES, AUDIO, AUDIO_SOURCES } = require('../../catalog/formats');
 const { track } = require('#shared/node/process');
-const { bundled } = require('#shared/node/paths');
+const { inApp } = require('#shared/node/paths');
 const { where } = require('#shared/node/which');
 
 function detect() {
-  try {
-    const p = require('ffmpeg-static');
-    const unpacked = p && bundled(p);
-    if (unpacked && fs.existsSync(unpacked)) return unpacked;
-  } catch { /* package not installed */ }
-  return where('ffmpeg.exe');
+  const exe = inApp('native', 'bin', 'ffmpeg.exe');
+  return fs.existsSync(exe) ? exe : where('ffmpeg.exe');
 }
 
 const EVEN = 'scale=trunc(iw/2)*2:trunc(ih/2)*2';                              // H.264 + yuv420p need even dimensions
@@ -49,9 +46,13 @@ const ARGS = {
 
 const seconds = (h, m, s) => +h * 3600 + +m * 60 + parseFloat(s);
 
+// The input may only be read from disk. A playlist or a container can name a web address for FFmpeg to fetch, and nothing a user
+// converts may reach the network; this child process is outside Electron's request filter.
+const LOCAL_ONLY = ['-protocol_whitelist', 'file'];
+
 // Length of a media file in seconds (0 if FFmpeg cannot tell). `ffmpeg -i` prints it and exits with an error, which is fine here.
 const probeDuration = (bin, src) => new Promise((resolve) => {
-  const child = execFile(bin, ['-hide_banner', '-nostdin', '-i', src], { windowsHide: true, timeout: 20000 }, (_err, _out, stderr) => {
+  const child = execFile(bin, ['-hide_banner', '-nostdin', ...LOCAL_ONLY, '-i', src], { windowsHide: true, timeout: 20000 }, (_err, _out, stderr) => {
     const m = /Duration:\s*(\d+):(\d+):([\d.]+)/.exec(stderr || '');
     resolve(m ? seconds(m[1], m[2], m[3]) : 0);
   });
@@ -75,7 +76,7 @@ module.exports = {
       extra = ['-vf', gifFilter(length)];
     }
     const out = uniquePath(dir, base, to);
-    const args = ['-hide_banner', '-nostdin', '-y', '-i', src, ...ARGS[to], ...extra, '-map_metadata', '0', '-progress', 'pipe:1', '-nostats', out];
+    const args = ['-hide_banner', '-nostdin', '-y', ...LOCAL_ONLY, '-i', src, ...ARGS[to], ...extra, '-map_metadata', '0', '-progress', 'pipe:1', '-nostats', out];
     return new Promise((resolve, reject) => {
       const child = track(spawn(engines.ffmpeg, args, { windowsHide: true }));
       const stopListening = killOnCancel(child);

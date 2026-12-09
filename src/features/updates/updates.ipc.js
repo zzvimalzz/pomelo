@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The update buttons of the Settings window and the Pomelo Downloader window: check, open the download page, or download
 // and install in place.
-const { ipcMain, shell } = require('electron');
+const { shell } = require('electron');
+const { fromWindow } = require('#shared/electron/ipc');
 const { check, openDownload, downloadRules } = require('./check');
 const { download, launch } = require('./install');
 
 const UNSAVED = 'Save or close files with unsaved changes, then try again';
+const BUSY = 'Wait for conversions, installs and changes in progress to finish, then try again';
 
 // deps:
 //   current            the running version
@@ -16,11 +18,14 @@ const UNSAVED = 'Save or close files with unsaved changes, then try again';
 //   isSettingsOpen()   Settings is open now, so it should be open again after the restart
 //   downloader         the Downloader window (downloader.window.js)
 //   unsaved()          something open would be lost by a restart, which closes no window and so asks nothing
+//   busy()             a conversion, an engine install, a helper program or a change to an open file is still working; a restart would stop it
 //   closeEditors()     close the PDF and picture windows unless one has changes; resolves whether they all closed
 //   stopForUpdate()    stop the helpers and child processes before the installer takes over
 //   exit(code)         quit now; will-quit does not run on exit(), which is why stopForUpdate exists
+//   allowed(sender)    the message came from the Settings or the Downloader window
 //   log(...)
-function registerUpdatesIpc({ current, autoCheck, onChecked, isPackaged, execPath, sendToSettings, isSettingsOpen, downloader, unsaved, closeEditors, stopForUpdate, exit, log }) {
+function registerUpdatesIpc({ current, autoCheck, onChecked, isPackaged, execPath, sendToSettings, isSettingsOpen, downloader, unsaved, busy, closeEditors, stopForUpdate, exit, allowed, log }) {
+  const ipcMain = fromWindow(allowed);
   ipcMain.handle('updates:check', async () => {
     const result = await check({ current });
     autoCheck.remember(result);
@@ -39,6 +44,7 @@ function registerUpdatesIpc({ current, autoCheck, onChecked, isPackaged, execPat
     if (!found.installable) return { ok: false, message: 'This release cannot be installed from here', fallback: true };
     if (running) { downloader.show(); return { ok: true }; }       // pressed again (Settings was reopened): show where it is
     if (unsaved()) return { ok: false, message: UNSAVED };
+    if (busy()) return { ok: false, message: BUSY };
     running = new AbortController();
     const startedAt = Date.now();
     let lastSent = 0;
@@ -65,6 +71,7 @@ function registerUpdatesIpc({ current, autoCheck, onChecked, isPackaged, execPat
       });
       // unsaved() looks at both editors before either window closes, so a PDF window is not closed for an update that a picture
       // then holds back. The installer starts only once both windows are gone, so nothing can be edited while Pomelo hands over.
+      if (busy()) throw new Error(BUSY);
       if (unsaved() || !(await closeEditors())) throw new Error(UNSAVED);
       tell({ phase: 'install' });
       log('update: installing', found.latest);

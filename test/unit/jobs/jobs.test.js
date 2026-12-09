@@ -35,6 +35,24 @@ const titles = (jobs) => jobs.view().cards.map((x) => x.title);
     c.pending[0].resolve(); await tick();
     v = jobs.view();
     expect('finishes as a done card with the output name', v.cards[0].state === 'done' && v.cards[0].title === 'report.pdf' && v.cards[0].outPath === 'C:/out/report.pdf');
+    expect('saved in another folder: the card names that folder', v.cards[0].detail === 'Saved in out · click to show', v.cards[0].detail);
+  }
+
+  console.log('where the toast says a file was saved');
+  {
+    const beside = (src, to) => Promise.resolve([src.replace(/\.\w+$/, `.${to}`)]);
+    const one = new Jobs({ convert: beside, formats: timingFormats });
+    one.addConversion('C:/a/report.docx', 'pdf', 'PDF');
+    await tick(); await tick();
+    expect('saved beside the source: next to the original', one.view().cards[0].detail === 'Saved next to the original · click to show', one.view().cards[0].detail);
+    const many = new Jobs({ convert: beside, formats: timingFormats, maxStack: 1 });
+    for (const name of ['a.docx', 'b.docx']) many.addConversion(`C:/x/${name}`, 'pdf', 'PDF');
+    await tick(); await tick();
+    expect('a batch saved beside its sources: next to the originals', many.view().cards[0].detail === 'Saved next to the originals · click to show', many.view().cards[0].detail);
+    const mixed = new Jobs({ convert: (src, to) => (src.includes('a.') ? beside(src, to) : Promise.resolve([`C:/out/b.${to}`])), formats: timingFormats, maxStack: 1 });
+    for (const name of ['a.docx', 'b.docx']) mixed.addConversion(`C:/x/${name}`, 'pdf', 'PDF');
+    await tick(); await tick();
+    expect('a batch split between two places names neither', mixed.view().cards[0].detail === 'Saved · click to show', mixed.view().cards[0].detail);
   }
 
   console.log('same file to two targets at once, plus a third');
@@ -69,6 +87,7 @@ const titles = (jobs) => jobs.view().cards.map((x) => x.title);
     await tick(); await tick();
     v = jobs.view();
     expect('all done: "4 files converted", clickable', v.cards[0].state === 'done' && v.cards[0].title === '4 files converted' && !!v.cards[0].outPath, v.cards[0].title);
+    expect('the summary names the one folder every file went to', v.cards[0].detail === 'Saved in out · click to show', v.cards[0].detail);
     jobs.remove('summary');
     expect('dismissing the summary clears the batch', jobs.view().cards.length === 0 && jobs.mode === 'stack');
   }

@@ -14,9 +14,10 @@ function dimmed(image) {
 }
 
 // icon: path of the tray image. getSettings(): the stored settings. onChange(patch): a switch in the menu was flipped.
-// onOpen(target): open Settings, on { page } or { page, check } for an update check. onOpenPdf(): choose a PDF to read. onQuit().
+// onOpen(target): open Settings, on { page } or { page, check } for an update check. onOpenPdf(): choose a PDF to read.
+// onEditPicture(): choose pictures to edit. onQuit().
 // -> { setTooltip(text), refreshMenu() }
-function createTray({ icon, getSettings, onChange, onOpen, onOpenPdf, onQuit }) {
+function createTray({ icon, getSettings, onChange, onOpen, onOpenPdf, onEditPicture, onQuit }) {
   const normal = nativeImage.createFromPath(icon);
   const paused = dimmed(normal);
   const small = normal.resize({ width: 16, height: 16 });
@@ -34,6 +35,7 @@ function createTray({ icon, getSettings, onChange, onOpen, onOpenPdf, onQuit }) 
       { label: 'Start with Windows', type: 'checkbox', checked: s.openAtLogin, click: (i) => onChange({ openAtLogin: i.checked }) },
       { type: 'separator' },
       { label: 'Open a PDF…', click: onOpenPdf },
+      { label: 'Edit a picture…', click: onEditPicture },
       { label: 'Settings', click: () => onOpen() },
       { label: 'How Pomelo works', click: () => onOpen({ page: 'help' }) },
       { label: 'Check for updates', click: () => onOpen({ page: 'updates', check: true }) },

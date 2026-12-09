@@ -59,7 +59,7 @@ expect('nothing to convert to: no wheel, and the reason is shown', json(take()) 
 
 flow.onOpen(['C:\\a.jpg', 'C:\\b.PNG']);
 [open] = take();
-expect('pictures get the formats, and the pill that names Shift as Edit', open[0] === 'openWheel' && json(open[2]) === json(targets) && json(open[4]) === json({ wheel: 'convert', switchable: true, other: 'Edit' }), json(open));
+expect('pictures get the formats, and the pill that names Shift', open[0] === 'openWheel' && json(open[2]) === json(targets) && json(open[4]) === json({ wheel: 'convert', switchable: true }), json(open));
 flow.onOpen(['C:\\a.jpg', 'C:\\b.pdf']);
 [open] = take();
 expect('a picture and a PDF together get no pill, because Shift would mean two things', open[4].switchable === false, json(open[4]));
@@ -89,7 +89,7 @@ expect('and on a file nothing converts it says nothing either', take().length ==
 console.log('the Edit wheel');
 flow.onOpen(['C:\\a.jpg', 'C:\\b.svg'], false, 'open');
 [open] = take();
-expect('Shift on pictures shows the Edit wheel, one ring with a pencil', open[0] === 'openWheel' && json(open[2]) === json(EDIT) && open[3] === null && json(open[4]) === json({ wheel: 'open', switchable: true, other: 'Edit' }), json(open));
+expect('Shift on pictures shows the Edit wheel, one ring with a pencil', open[0] === 'openWheel' && json(open[2]) === json(EDIT) && open[3] === null && json(open[4]) === json({ wheel: 'open', switchable: true }), json(open));
 for (const [what, files] of [['a picture and a PDF', ['C:\\a.jpg', 'C:\\b.pdf']], ['a picture and a document', ['C:\\a.jpg', 'C:\\b.docx']]]) {
   flow.onOpen(files, false, 'open');
   expect(`Shift on ${what} shows no wheel`, take().length === 0);
@@ -122,10 +122,10 @@ expect('and Shift and Ctrl after that do not draw it again', take().length === 0
 flow.onOpen(['C:\\a.jpg'], false, 'open'); take();
 flow.onSwitch('convert');
 [turn] = take();
-expect('Ctrl turns the Edit wheel into the conversion wheel, which keeps naming Shift as Edit', turn[0] === 'switchWheel' && json(turn[1]) === json(targets) && json(turn[2]) === json({ wheel: 'convert', switchable: true, other: 'Edit' }), json(turn));
+expect('Ctrl turns the Edit wheel into the conversion wheel', turn[0] === 'switchWheel' && json(turn[1]) === json(targets) && json(turn[2]) === json({ wheel: 'convert', switchable: true }), json(turn));
 flow.onSwitch('open');
 [turn] = take();
-expect('and Shift turns it back', turn[0] === 'switchWheel' && json(turn[1]) === json(EDIT) && json(turn[2]) === json({ wheel: 'open', switchable: true, other: 'Edit' }), json(turn));
+expect('and Shift turns it back', turn[0] === 'switchWheel' && json(turn[1]) === json(EDIT) && json(turn[2]) === json({ wheel: 'open', switchable: true }), json(turn));
 flow.onOpen(['C:\\a.jpg', 'C:\\b.docx']); take();
 flow.onSwitch('open');
 expect('Shift on a picture with a document turns nothing', take().length === 0);

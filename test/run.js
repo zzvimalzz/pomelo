@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The one list of test suites, used by the npm scripts and by CI. Runs them one after another, kills one that hangs, and reports
 // the result: a table, GitHub annotations and a step summary in CI, JUnit XML on request.
-//   node test/run.js [--tier=unit,integration,pdf] [--only=jobs,matrix] [--timeout=<seconds>] [--junit=<file>]
+//   node test/run.js [--tier=unit,integration,pdf] [--only=jobs,matrix] [--timeout=<seconds>] [--junit=<file>] [--no-skip[=LibreOffice,...]]
+// --no-skip fails a suite that skips a check, except a skip whose line names one of the words given, for an engine the run lacks on purpose.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -35,6 +36,7 @@ const SUITES = [
   { name: 'changelog', file: 'unit/updates/changelog.test.js', tier: 'unit' },
   { name: 'dev-tools', file: 'unit/tools/dev-tools.test.js', tier: 'unit' },
   { name: 'check-public', file: 'unit/tools/check-public.test.js', tier: 'unit' },
+  { name: 'fetch-tools', file: 'unit/tools/fetch-tools.test.js', tier: 'unit' },
   { name: 'paths', file: 'unit/shared/paths.test.js', tier: 'unit' },
   { name: 'fs-process', file: 'unit/shared/fs-process.test.js', tier: 'unit' },
   { name: 'text', file: 'unit/shared/text.test.js', tier: 'unit' },
@@ -120,13 +122,13 @@ function runSuite(suite, limit) {
 
 function tally(out) {
   const checks = [];
-  let skipped = 0;
+  const skips = [];
   for (const line of out.split(/\r?\n/)) {
     const m = /^\s+(ok|FAIL)\s+(.*)$/.exec(line);
     if (m) checks.push({ ok: m[1] === 'ok', name: m[2].trim() });
-    else if (/^\s+skip\b|\bskipped\s*$/.test(line)) skipped++;
+    else if (/^\s+skip\b|\bskipped\s*$/.test(line)) skips.push(line.trim());
   }
-  return { checks, skipped };
+  return { checks, skips };
 }
 
 function junit(results) {
@@ -139,6 +141,7 @@ function junit(results) {
 
 (async () => {
   const only = arg('only')?.split(',');
+  const noSkip = process.argv.includes('--no-skip') ? [] : arg('no-skip')?.split(',');
   const tiers = (arg('tier') || 'unit,integration,pdf').split(',');
   const unknown = (only || []).filter((n) => !SUITES.some((s) => s.name === n));
   if (unknown.length) { console.error(`unknown suite: ${unknown.join(', ')}. Known: ${SUITES.map((s) => s.name).join(', ')}`); process.exit(2); }
@@ -151,7 +154,9 @@ function junit(results) {
     console.log(`${inCI ? `::group::${suite.name}\n` : ''}=== ${suite.name} (${suite.file}, limit ${limit}s)`);
     const t0 = Date.now();
     const { code, timedOut, out } = await runSuite(suite, limit);
-    const { checks, skipped } = tally(out);
+    const { checks, skips } = tally(out);
+    const skipped = skips.length;
+    const refused = noSkip ? skips.filter((line) => !noSkip.some((word) => line.includes(word))) : [];
     const failures = checks.filter((c) => !c.ok).length;
     const network = fs.existsSync(NETWORK_LOG) ? fs.readFileSync(NETWORK_LOG, 'utf8').trim() : '';
     fs.rmSync(NETWORK_LOG, { force: true });
@@ -159,6 +164,7 @@ function junit(results) {
     if (timedOut) problem = `timed out after ${limit}s and was killed`;
     else if (network) problem = `a Python helper tried to reach the network: ${network.split('\n')[0]}`;
     else if (code !== 0 && !failures) problem = `exited with code ${code}`;
+    else if (refused.length) problem = `skipped ${refused.length} with --no-skip: ${refused[0]}`;
     results.push({ ...suite, checks, skipped, failures, problem, ms: Date.now() - t0, passed: !problem && !failures && code === 0 });
     if (inCI) console.log('::endgroup::');
   }

@@ -38,8 +38,8 @@
 
 | Tap | The wheel offers |
 | --- | --- |
-| **Ctrl** | Formats to convert to. The copy is saved next to the original, which is never changed |
-| **Shift** | **Open** for a PDF, **Edit** for a picture |
+| **Ctrl** | Formats to convert to. The copy is saved next to the original, or in the folder you choose under **Save conversions to** in Settings. The original is never changed |
+| **Shift** | Tools: **Open** for a PDF, **Edit** for a picture |
 
 <p align="center">
   <img src="assets/screenshots/wheel.png" alt="The conversion wheel for a PDF" width="250">
@@ -73,7 +73,7 @@ Reading, highlighting and drawing work without any extra download. Changing page
 
 ## The image editor
 
-Drop a picture on **Edit** or choose **Edit in Pomelo** from Explorer. Up to ten pictures open as tabs.
+Drop a picture on **Edit**, choose **Edit in Pomelo** from Explorer, or pick **Edit a picture…** in the tray menu. Up to ten pictures open as tabs.
 
 - **Light and colour** with a histogram, **curves**, a **colour mixer** and **colour grading**.
 - **Effects and detail:** clarity, dehaze, vignette, grain, fade, sharpening and noise reduction.
@@ -88,7 +88,7 @@ Drop a picture on **Edit** or choose **Edit in Pomelo** from Explorer. Up to ten
   <img src="assets/screenshots/editor-presets.webp" alt="The image editor's preset looks" width="820">
 </p>
 
-It opens PNG, JPG, WebP, AVIF, TIFF, BMP, HEIC and SVG, up to 50 megapixels. Details are in the [image editor notes](src/features/image-editor/README.md).
+It opens PNG, JPG, WebP, AVIF, TIFF, BMP, HEIC and SVG, up to 50 megapixels each and 150 megapixels across the open tabs. Details are in the [image editor notes](src/features/image-editor/README.md).
 
 ## Conversions
 
@@ -142,7 +142,9 @@ The wheel offers up to 8 targets per file.
 | Archives | ZIP 7Z TAR GZ (tar.gz or single file) RAR | FOLDER (extract next to the archive), ZIP 7Z TAR GZ (RAR is input only) |
 | Folders | any folder | ZIP 7Z TAR GZ (tar.gz) |
 
-**PDF to Word is always editable.** Every page is rebuilt as the document someone would have typed: real paragraphs with their indents, alignment and line spacing, real bullet and numbered lists, real Word tables (ruled ones, and side-by-side blocks such as columns or a header with an address as borderless tables), shaded boxes, hyperlinks, underline and highlight, fonts, sizes and colours, and the same page size and page count. Only what is a picture in the PDF (photos, logos, charts, shapes, gradients) stays a picture, in line with the text or behind it. Text that sits on a picture (a title over a photo) is a positioned paragraph that you can still retype. **Scanned PDFs** are read with OCR first (RapidOCR, offline) and come out as real text too; every PDF conversion benefits, not only Word. A PDF cannot say how its lines wrapped or which font you have, so a page can break differently when the fonts it uses are not installed on the PC that opens the Word file.
+**PDF to Word is always editable.** Every page is rebuilt as the document someone would have typed: real paragraphs with their indents, alignment and line spacing, real bullet and numbered lists, real Word tables (ruled ones, and side-by-side blocks such as columns or a header with an address as borderless tables), shaded boxes, hyperlinks, underline and highlight, fonts, sizes and colours, and the same page size and page count. Only what is a picture in the PDF (photos, logos, charts, shapes, gradients) stays a picture, in line with the text or behind it. Text that sits on a picture (a title over a photo) is a positioned paragraph that you can still retype. **Scanned PDFs** are read with OCR first (RapidOCR, offline) and come out as real text too; every PDF conversion benefits, not only Word. In Word, a page that is one full-page scan keeps its look as the scan's picture, and the recognised words sit behind it as hidden text: search and copy find them, and Word shows them when hidden text is switched on (File > Options > Display). A PDF cannot say how its lines wrapped or which font you have, so a page can break differently when the fonts it uses are not installed on the PC that opens the Word file.
+
+**Choose DOCX over DOC.** DOC is the older Word format. Pomelo makes it by converting the DOCX again with LibreOffice, and that step loses some of the layout: positioned text boxes, pictures behind text and page breaks can move, so a page may run onto the next one or text may drop out. Pick DOC only for a program that cannot open DOCX.
 
 **PDF to Markdown, HTML, text and EPUB** read the PDF once and agree: all of the text in reading order (columns one after the other, a title and its date on one line), headings, bullet and numbered lists, tables, links, bold and italic, code, and pictures (saved next to the Markdown, embedded in HTML and EPUB). Headers, footers and page numbers that repeat on every page are left out. **PDF to Excel** takes ruled tables as they are drawn, finds the aligned rows of borderless ones, and for a PDF with no table at all gives each page's text lines. **PDF to PowerPoint** puts text boxes at the original places on a picture of everything else, links kept.
 
@@ -178,8 +180,8 @@ npm run setup:pdf                                  # developer setup: PDF to Wor
 | Engine | Licence | Role |
 | --- | --- | --- |
 | Built-in JS: SheetJS, mammoth, marked, turndown, docx, html-to-docx, pdf.js, pdf-lib, sharp, heic-convert, JSZip, word-extractor, pptxgenjs | Apache-2.0 / MIT / BSD / ISC (heic-convert bundles LGPL libheif) | Always on: PDF, DOCX, XLSX/XLS/ODS, CSV/TSV, MD, HTML, TXT, EPUB, images, subtitles |
-| [FFmpeg](https://ffmpeg.org) via `ffmpeg-static` | GPL-3.0-or-later build, separate process | All video and audio, with progress |
-| [7-Zip](https://www.7-zip.org) via `7zip-bin` | LGPL, separate process | ZIP, 7Z and TAR, including accented and CJK file names |
+| [FFmpeg](https://ffmpeg.org) 9.1, gyan.dev essentials build | GPL-3.0-or-later build, separate process | All video and audio, with progress |
+| [7-Zip](https://www.7-zip.org) 26.06, `7za` from 7-Zip Extra | LGPL, separate process | ZIP, 7Z and TAR, including accented and CJK file names |
 | Windows `tar.exe` (libarchive) | BSD | Reading RAR |
 | [LibreOffice](https://www.libreoffice.org) (optional) | MPL-2.0 | DOC/DOCX/RTF/ODT/XLS/XLSX/ODS/PPT/PPTX to PDF and between each other; the fallback for PDF to PPTX and for PDF to DOC/ODT/RTF |
 | [Pandoc](https://pandoc.org) (optional) | GPL-2.0-or-later, separate process | Markdown / HTML / RTF / ODT / DOCX / EPUB |
@@ -207,7 +209,7 @@ Settings shows your version, a **Check for updates** button and a **Check automa
 
 - Only drags that start in File Explorer or on the desktop are detected, and not from windows running as administrator.
 - The PDF window does not retype text that is already in a PDF. Its text boxes use three standard fonts, and no script in a document runs, so calculated form fields keep their old value.
-- The image editor does not open GIFs or animations, or pictures over 50 megapixels. You cannot save your own presets.
+- The image editor does not open GIFs or animations, or pictures over 50 megapixels. A picture that would take the open tabs past 150 megapixels in total is refused until you close one. You cannot save your own presets.
 - OCR reads Latin-script text (English and similar languages) in scans; a scanned page keeps its look in Word as a picture behind the recognised text.
 - Some symbol-font glyphs in a PDF stay as pictures in the Word file.
 - PDF to Word needs the PDF engine; without it a basic rebuild of headings and paragraphs is used.
@@ -226,7 +228,7 @@ npm install
 npm start
 ```
 
-`npm start` first compiles the small input helper (`native/pomelo-input.cs`) with the C# compiler that ships with Windows, so nothing else needs installing. The app lives in the tray; Settings opens on every manual start.
+`npm install` also downloads FFmpeg and 7-Zip into `native/bin` and checks each against its published SHA-256 (`tools/fetch-tools.js`). `npm start` first compiles the small input helper (`native/pomelo-input.cs`) with the C# compiler that ships with Windows, so nothing else needs installing. The app lives in the tray; Settings opens on every manual start.
 
 To build the installer yourself (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
 

@@ -81,7 +81,7 @@ const compare = (python, original, rendered, tag, docx) => compareScript(python,
   const word = flag('--word');
   const engines = convert.detectEngines();
   if (!engines.pdf || (!word && !engines.soffice)) {
-    console.error(`The fidelity harness needs ${word ? 'the PDF engine' : 'LibreOffice and the PDF engine'} (Settings > Advanced > Conversion engines).`);
+    console.error(`The fidelity harness needs ${word ? 'the PDF engine' : 'LibreOffice and the PDF engine'} (Settings > Engines).`);
     process.exit(2);
   }
   if (word && !wordInstalled()) { console.log('skip: Microsoft Word is not installed'); return; }

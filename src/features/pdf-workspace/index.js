@@ -52,6 +52,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
   let queue = Promise.resolve();
   let leaving = false;
   let unsaved = false;
+  let working = 0;                       // changes and saves still running, so an update waits for them
   const hasChanges = () => unsaved || documents.list().some((d) => d.dirty);
 
   const setView = (patch) => setSettings({ pdfView: { ...getSettings().pdfView, ...patch } });
@@ -85,7 +86,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
         shown.push(await documents.open(file));
         setSettings({ pdfRecent: addRecent(getSettings().pdfRecent, path.resolve(file)) });
       } catch (e) {
-        log('cannot open PDF:', path.basename(file), e.code || e.message);
+        log('cannot open PDF:', e.code || e.message);
         refusal ??= { title: "Can't open this file", detail: REASONS[e.code] || 'The file could not be read.' };
       }
     }
@@ -134,7 +135,9 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
   // Tells the page a document's new state (`reload`: its pages must be read again; a result can say it itself), and when a save stopped says
   // why, once, in the corner of the screen and gives the page only the reason.
   async function revised(pending, reload) {
-    const result = await pending;
+    working++;
+    let result;
+    try { result = await pending; } finally { working--; }
     if (!result) return null;
     if (result.info) { win?.webContents.send('pdfws:changed', { ...result.info, reload: result.reload ?? reload }); return result; }
     const why = WHY_NOT_SAVED[result.stop]?.(result);
@@ -321,7 +324,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     isWorkspace: (sender) => !!win && !win.isDestroyed() && win.webContents === sender,
   });
 
-  return { open, openDialog, registerIpc, sweepSessions, unsaved: hasChanges, closeIfSaved, closeAll: documents.closeAll, served: documents.served, getWindow: () => win };
+  return { open, openDialog, registerIpc, sweepSessions, unsaved: hasChanges, busy: () => working > 0, closeIfSaved, closeAll: documents.closeAll, served: documents.served, getWindow: () => win };
 }
 
 module.exports = { createWorkspace };
