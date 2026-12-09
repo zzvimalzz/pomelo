@@ -6,10 +6,7 @@ Every entry starts with a bold headline, then the detail. The release history in
 
 ## [Unreleased]
 
-### Changed
-- **Ready, Install and Retry are the same size in Engines.** The Install and Retry buttons are filled, and all three share a width and height with their labels centred, even when an error message wraps beside them.
-
-## [0.2.0] - 09-12-2026
+## [0.2.0] - 10-12-2026
 
 ### Added
 - **Choose a format with the keyboard.** When the wheel opens from the right-click menu, the arrow keys move between the formats, **Home** and **End** go to the first and the last, and **Enter** or **Space** converts; **Esc** still closes it. The ring is a list box and each format an option, so a screen reader names the one that is lit.
@@ -92,6 +89,7 @@ Every entry starts with a bold headline, then the detail. The release history in
 - **Text from PDFs grows with its font size in Word.** Where a PDF sets its lines closer together than the font's own height, Word kept each line at a fixed height, so making the text larger made the lines overlap. On a page of running text such a line is now a multiple of Word's own line height, so it grows with the text and looks the same as before. Lines in text boxes and in the rows of a table set on a designed page keep a fixed height.
 - **Spacing in Word files made from PDFs is set the way Word sets it.** The empty one-point paragraph that held the gap above or below a table is gone: the gap is the space after the paragraph above or before the paragraph below, so Show All shows no empty paragraphs there. Gaps before paragraphs that differ only by rounding (a quarter point) are made one, and the most common gap is the Body Text style, so changing that style changes the spacing of all of its paragraphs.
 - **Scanned pages are read in about half the time, with nothing extra to download.** OCR uses the recognition model that comes with the OCR package, which reads English as well as the English model that was downloaded during the install and is twice as fast. The install no longer downloads any model.
+- **Ready, Install and Retry are the same size in Engines.** The Install and Retry buttons are filled, and all three share a width and height with their labels centred, even when an error message wraps beside them.
 
 ### Fixed
 - **The PDF engine no longer picks a Python it cannot use.** The installer used a Python 3.9 or 3.10, a 32-bit, ARM64 or free-threaded one when it found one, and pip then failed: ONNX Runtime 1.31 has no build for an older or 32-bit Python, pyclipper (for OCR) none for ARM64, and PyMuPDF none for a free-threaded build. It now takes only a standard x64 Python 3.11 to 3.13 and otherwise adds the x64 Python 3.12 for the current user with winget, as it does on a PC with no Python, and checks that one the same way before using it. When a 32-bit Python 3.12 of the same version was installed with winget, winget treats the x64 one as an upgrade and refuses it; the install then stops and says to install the 64-bit Python 3.12 from python.org.
