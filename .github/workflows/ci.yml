@@ -114,7 +114,7 @@ jobs:
   ui:
     name: Window tests (wheel, toast, settings)
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     needs: check
     steps:
       - uses: actions/checkout@v4
@@ -131,8 +131,13 @@ jobs:
             native/bin/7za.exe
             native/bin/7za.exe.source
           key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - run: npm ci
-      - run: node test/run.js --tier=ui
+      # Without the engine the PDF window skips its page grid, signatures and annotation checks.
+      - run: npx electron . --install-engines=pdf
+      - run: node test/run.js --tier=ui --no-skip=LibreOffice
       - name: Gather the screenshots and the debug log
         if: failure()
         shell: pwsh
