@@ -15,6 +15,7 @@ const out = path.join(__dirname, '..', 'shots');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { expect: check, failed } = require('../support/expect');
 const finish = require('../support/finish');
+const { contrast, SEEN } = require('../support/contrast');
 
 app.whenReady().then(async () => {
   fs.mkdirSync(out, { recursive: true });
@@ -113,6 +114,23 @@ app.whenReady().then(async () => {
   await mouse('click', 330, 205);
   await sleep(100);
   check('in the drag gesture a click does nothing', picked.length === 1 && cancelled.length === 2);
+  win.webContents.send('wheel:open', { info: { name: 'report.docx', ext: 'docx', group: 'doc', count: 1 }, targets: docx, pick: true });
+  await sleep(700);
+  const key = (k) => input(`new KeyboardEvent('keydown', { key: '${k}' })`);
+  for (const k of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowRight']) await key(k);
+  const aria = await win.webContents.executeJavaScript(`(() => { const w = document.getElementById('wheel'), hot = document.querySelector('.seg.hot');
+    return { focused: document.activeElement === w, role: w.getAttribute('role'), options: document.querySelectorAll('.seg[role=option]').length, active: w.getAttribute('aria-activedescendant') === hot?.id,
+      selected: hot?.getAttribute('aria-selected'), name: hot?.getAttribute('aria-label') }; })()`);
+  check('from the right-click menu the arrow keys walk the formats, and the ring tells a screen reader which one', (await lit()) === 1 && aria.focused && aria.role === 'listbox' && aria.options === docx.length && aria.active && aria.selected === 'true' && aria.name.startsWith(docx[2].label), JSON.stringify(aria));
+  await key('Enter');
+  await sleep(100);
+  check('Enter picks the lit format', picked.join() === `${docx[2].id},${docx[2].id}`, picked.join());
+  win.webContents.send('wheel:open', { info: { name: 'report.docx', ext: 'docx', group: 'doc', count: 1 }, targets: docx, pick: true });
+  await sleep(700);
+  await key('End');
+  await key(' ');
+  await sleep(100);
+  check('End lights the last format and Space picks it', picked.at(-1) === docx.at(-1).id, picked.join());
 
   console.log('the Open wheel, the pill and the turn, in both themes');
   const OPEN = [{ id: 'open', label: 'Open', icon: 'book' }];
@@ -151,6 +169,11 @@ app.whenReady().then(async () => {
     await sleep(300);
     check(`${theme}: over the ring the centre says Open, and the ring is lit as one piece`, (await look()).name === 'Open' && (await page(`document.querySelectorAll('.seg.hot').length`)) === 1, (await look()).name);
     await shot(`wheel-open-hover-${theme}.png`);
+    const ink = await page(`(() => { ${SEEN} const css = (sel, prop) => getComputedStyle(document.querySelector(sel))[prop];
+      const disc = seen(css('#center .disc', 'fill'), '${theme === 'dark' ? '#1c1c1e' : '#f6f4f1'}');
+      return { lit: seen(css('.seg.hot path', 'fill')), label: seen(css('.seg.hot .label', 'fill')), disc, name: seen(css('#center .name', 'fill'), \`rgb(\${disc})\`) }; })()`);
+    const inks = [contrast(ink.label, ink.lit), contrast(ink.name, ink.disc)].map((n) => +n.toFixed(2));
+    check(`${theme}: the lit ring's white word and the pink word in the centre reach 4.5:1 (${inks.join(', ')})`, inks.every((n) => n >= 4.5), JSON.stringify(ink));
     await dragover(5, 5);
 
     console.log(`${theme}: turning from one wheel to the other`);
