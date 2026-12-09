@@ -38,7 +38,7 @@
 
 | Tap | The wheel offers |
 | --- | --- |
-| **Ctrl** | Formats to convert to. The copy is saved next to the original, which is never changed |
+| **Ctrl** | Formats to convert to. The copy is saved next to the original, or in the folder you choose under **Save conversions to** in Settings. The original is never changed |
 | **Shift** | Tools: **Open** for a PDF, **Edit** for a picture |
 
 <p align="center">
@@ -88,7 +88,7 @@ Drop a picture on **Edit**, choose **Edit in Pomelo** from Explorer, or pick **E
   <img src="assets/screenshots/editor-presets.webp" alt="The image editor's preset looks" width="820">
 </p>
 
-It opens PNG, JPG, WebP, AVIF, TIFF, BMP, HEIC and SVG, up to 50 megapixels. Details are in the [image editor notes](src/features/image-editor/README.md).
+It opens PNG, JPG, WebP, AVIF, TIFF, BMP, HEIC and SVG, up to 50 megapixels each and 150 megapixels across the open tabs. Details are in the [image editor notes](src/features/image-editor/README.md).
 
 ## Conversions
 
@@ -209,7 +209,7 @@ Settings shows your version, a **Check for updates** button and a **Check automa
 
 - Only drags that start in File Explorer or on the desktop are detected, and not from windows running as administrator.
 - The PDF window does not retype text that is already in a PDF. Its text boxes use three standard fonts, and no script in a document runs, so calculated form fields keep their old value.
-- The image editor does not open GIFs or animations, or pictures over 50 megapixels. You cannot save your own presets.
+- The image editor does not open GIFs or animations, or pictures over 50 megapixels. A picture that would take the open tabs past 150 megapixels in total is refused until you close one. You cannot save your own presets.
 - OCR reads Latin-script text (English and similar languages) in scans; a scanned page keeps its look in Word as a picture behind the recognised text.
 - Some symbol-font glyphs in a PDF stay as pictures in the Word file.
 - PDF to Word needs the PDF engine; without it a basic rebuild of headings and paragraphs is used.
