@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Help page: an animation of the gesture and the questions with their answers. A classic script: it adds window.pomeloHelp.
+// The Help page: an animation of the gesture and the questions with their answers, and the three steps of the gesture that General shows
+// too. A classic script: it adds window.pomeloHelp.
 // The wheel, file icons and window contents are drawn with the same code the real wheel uses; the motion itself is CSS (help.css).
 (() => {
   const { CX, CY, R_OUT, R_IN, svg: el, pt, segmentPath } = window.pomeloWheelShapes;
@@ -10,6 +11,8 @@
   const FILE_BOX = '-26 -50 52 64';       // the box around an icon drawn at (0, 0)
   const TILE_W = 100;
   const GRAB = { x: -10, y: -13 };         // where the pointer holds a file, from the middle of its icon
+
+  const STEPS = ['<b>Drag</b> a file', '<kbd>Ctrl</kbd> to convert<br><kbd>Shift</kbd> to open or edit', '<b>Drop</b> on the wheel'];
 
   const how = (...steps) => `<ol class="how">${steps.map((s) => `<li><span>${s}</span></li>`).join('')}</ol>`;
   const faq = (question, answer, open = false) => `<details class="fold faq" name="faq"${open ? ' open' : ''}><summary><span class="qa q">Q</span><span class="qt">${question}</span><i class="chev" aria-hidden="true"></i></summary>` +
@@ -60,9 +63,7 @@
       </div>
     </div>
     <ol class="tour-steps">
-      <li class="s1"><span class="n">1</span><span><b>Drag</b> a file</span></li>
-      <li class="s2"><span class="n">2</span><span>Tap <kbd>Ctrl</kbd> or <kbd>Shift</kbd></span></li>
-      <li class="s3"><span class="n">3</span><span><b>Drop</b> on the wheel</span></li>
+      ${STEPS.map((step, i) => `<li class="s${i + 1}"><span class="n">${i + 1}</span><span>${step}</span></li>`).join('')}
     </ol>
   </section>`;
 
@@ -156,5 +157,6 @@
     page: () => `${TOUR}<section class="group"><div class="faq-list">${QUESTIONS.join('')}</div></section>` +
       '<div class="more"><button class="btn" data-action="website">More help on the website</button></div>',
     start,
+    steps: STEPS,
   };
 })();

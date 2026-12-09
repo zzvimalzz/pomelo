@@ -32,7 +32,7 @@ const toggle = (key, label) => `<input type="checkbox" class="switch" data-bind=
 const general = () =>
   '<section class="panel"><div class="hero"><img src="logo.png" alt=""><span class="grow"><h3 id="statusTitle"></h3></span>' +
   `${toggle('enabled', 'Enabled')}</div>` +
-  '<div class="steps" aria-label="How it works"><div class="step"><span class="n">1</span><span><b>Drag</b> a file</span></div><div class="step"><span class="n">2</span><span><kbd>Ctrl</kbd> to convert<br><kbd>Shift</kbd> to open or edit</span></div><div class="step"><span class="n">3</span><span><b>Drop</b> on the wheel</span></div></div></section>' +
+  `<div class="steps" aria-label="How it works">${window.pomeloHelp.steps.map((step, i) => `<div class="step"><span class="n">${i + 1}</span><span>${step}</span></div>`).join('')}</div></section>` +
   group([
     row('Start with Windows', '', toggle('openAtLogin', 'Start with Windows')),
     '<div class="row"><span class="info"><b>Save conversions to</b><small id="outputNote" hidden></small></span><span class="dd">' +
