@@ -52,6 +52,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
   let queue = Promise.resolve();
   let leaving = false;
   let unsaved = false;
+  const hasChanges = () => unsaved || documents.list().some((d) => d.dirty);
 
   const setView = (patch) => setSettings({ pdfView: { ...getSettings().pdfView, ...patch } });
   const dock = () => { const side = getSettings().pdfView?.dock; return DOCKS.includes(side) ? side : 'bottom'; };
@@ -99,7 +100,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
       });
       // The page asks about each document with changes before it lets the window go.
       win.on('close', (e) => {
-        if (leaving || !(unsaved || documents.list().some((d) => d.dirty))) return;
+        if (leaving || !hasChanges()) return;
         e.preventDefault();
         win.webContents.send('pdfws:closing');
       });
@@ -313,7 +314,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     isWorkspace: (sender) => !!win && !win.isDestroyed() && win.webContents === sender,
   });
 
-  return { open, openDialog, registerIpc, sweepSessions, closeAll: documents.closeAll, served: documents.served, getWindow: () => win };
+  return { open, openDialog, registerIpc, sweepSessions, unsaved: hasChanges, closeAll: documents.closeAll, served: documents.served, getWindow: () => win };
 }
 
 module.exports = { createWorkspace };

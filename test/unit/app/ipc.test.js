@@ -149,6 +149,6 @@ expect(`every message a page listens for is sent by the main process (${listened
 let shownDownloader = false;
 require(path.join(features, 'updates', 'updates.ipc')).registerUpdatesIpc({ current: '0.0.0', autoCheck: { available: { installable: true } }, isPackaged: true, execPath: '', isSettingsOpen: noop, downloader: { show: () => { shownDownloader = true; }, update: noop, close: noop }, unsaved: () => true, stopForUpdate: noop, exit: noop, ...quiet });
 handlers['updates:install']().then((r) => {
-  expect('an update does not start while there are unsaved changes', r.ok === false && r.message === 'Save the pictures you are editing first' && !shownDownloader, JSON.stringify(r));
+  expect('an update does not start while there are unsaved changes', r.ok === false && r.message === 'Save your open pictures and PDFs first' && !shownDownloader, JSON.stringify(r));
   finish();
 });

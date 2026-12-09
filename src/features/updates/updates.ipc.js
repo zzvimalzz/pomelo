@@ -5,7 +5,7 @@ const { ipcMain, shell } = require('electron');
 const { check, openDownload, downloadRules } = require('./check');
 const { download, launch } = require('./install');
 
-const UNSAVED = 'Save the pictures you are editing first';
+const UNSAVED = 'Save your open pictures and PDFs first';
 
 // deps:
 //   current            the running version
