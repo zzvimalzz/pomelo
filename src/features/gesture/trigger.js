@@ -27,7 +27,7 @@ class Trigger extends EventEmitter {
 
   onInput([type, a, b]) {
     if (type === 'md') {
-      log('mouse down', a, b);
+      log('mouse down');
       this.state = 'pressed';
       this.origin = { x: +a, y: +b };
       this.files = null;
@@ -51,7 +51,7 @@ class Trigger extends EventEmitter {
       this.state = 'wheel';
       this.wheel = wheel;
       this.files.then(({ files, explorer }) => {
-        log('selection:', files, 'explorer=' + explorer);
+        log('selection:', files.length, 'explorer=' + explorer);
         if (this.state !== 'wheel') return;           // released while we were looking
         if (files.length) { this.shown = true; this.emit('open', files, { wheel: this.wheel }); }
         else if (explorer) this.emit('unsupported');   // e.g. a folder: tell the user instead of staying silent

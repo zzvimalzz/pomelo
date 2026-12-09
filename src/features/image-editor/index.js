@@ -63,7 +63,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
       try {
         shown.push(await images.open(file));
       } catch (e) {
-        log('cannot open image:', path.basename(file), e.code || e.message);
+        log('cannot open image:', path.extname(file), e.code || e.message);
         refusal ??= REFUSALS[e.code] || { title: "Can't open this image", detail: REASONS[e.code] || 'The file could not be read.' };
       }
     }

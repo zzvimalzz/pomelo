@@ -85,7 +85,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
         shown.push(await documents.open(file));
         setSettings({ pdfRecent: addRecent(getSettings().pdfRecent, path.resolve(file)) });
       } catch (e) {
-        log('cannot open PDF:', path.basename(file), e.code || e.message);
+        log('cannot open PDF:', e.code || e.message);
         refusal ??= { title: "Can't open this file", detail: REASONS[e.code] || 'The file could not be read.' };
       }
     }

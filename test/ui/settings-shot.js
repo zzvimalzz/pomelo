@@ -9,6 +9,7 @@ const settingsWindow = require('../../src/features/settings/settings.window');
 const { registerSettingsIpc } = require('../../src/features/settings/settings.ipc');
 const { expect: check, failed } = require('../support/expect');
 const finish = require('../support/finish');
+const { contrast, SEEN } = require('../support/contrast');
 
 app.on('window-all-closed', () => {});
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -51,6 +52,7 @@ registerSettingsIpc({
   logPath: () => path.join(out, 'debug.log'),
   describe: (name) => ({ ext: name.split('.').pop(), ...FORMATS[name.split('.').pop()] }),
   history: () => HISTORY,
+  allowed: (sender) => sender === settingsWindow.getWindow()?.webContents,
 });
 const installs = [];
 let installOutcome = { ok: true };
@@ -261,6 +263,13 @@ app.whenReady().then(async () => {
     const lo = r.find((x) => x.name === 'LibreOffice');
     check('a failed install shows the reason and a Retry button', lo.chip === 'Retry' && /winget/.test(lo.role), `${lo.chip} | ${lo.role}`);
     await shot(win, 'settings-engines-failed.png');
+    for (const look of ['light', 'dark']) {
+      nativeTheme.themeSource = look;
+      await sleep(300);
+      const inks = await js(win, `(() => { ${SEEN} return [ink(document.getElementById('ver')), ink([...document.querySelectorAll('small.bad')].find((s) => /winget/.test(s.textContent)))]; })()`);
+      const ratios = inks.map((i) => +contrast(i.text, i.back).toFixed(2));
+      check(`${look}: the version under the sidebar and the reason an install failed reach 4.5:1 (${ratios.join(', ')})`, ratios.every((n) => n >= 4.5), JSON.stringify(inks));
+    }
     installOutcome = { ok: true };
     win.close();
     await sleep(300);

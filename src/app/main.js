@@ -24,6 +24,7 @@ const { createDropFlow } = require('./drop-flow');
 const { createOutputDir, folderName } = require('./output-dir');
 const { installShellMenu, removeShellMenu, convertPathsFromArgv, openPathsFromArgv, editPathsFromArgv, createBatcher } = require('./shell-menu');
 const { stopAll } = require('./shutdown');
+const { anyRunning } = require('#shared/node/process');
 
 const cli = engineSetup.parseCommandLine(process.argv);     // --install-engines / --uninstall-engines: run by the installer, no window, no tray
 if (!cli && !app.requestSingleInstanceLock()) app.exit(0);
@@ -69,6 +70,8 @@ let tray, wheel, jobs, trigger, helper, setup;
 const openSettings = (target) => openSettingsWindow(asset, target);
 const sendToSettings = (channel, payload) => getSettingsWindow()?.webContents.send(channel, payload);
 const downloader = new updates.Downloader({ asset });
+const fromSettings = (sender) => sender === getSettingsWindow()?.webContents;
+const fromUpdates = (sender) => fromSettings(sender) || sender === downloader.win?.webContents;
 const outputDir = createOutputDir({
   getDir: () => settings.get().outputDir,
   notify: (dir) => jobs?.addInfo({ title: "Can't save to the chosen folder", detail: `${folderName(dir)} is not available, so files are saved next to the original instead.` }),
@@ -108,7 +111,7 @@ app.whenReady().then(async () => {
     return;
   }
   settings.set({}); // materialise defaults
-  log(`--- started v${app.getVersion()} build ${log.build.slice(0, 12)}; log at`, log.path());
+  log(`--- started v${app.getVersion()} build ${log.build.slice(0, 12)}`);
   conversion.detectEngines();
 
   helper = new InputHelper();
@@ -120,7 +123,7 @@ app.whenReady().then(async () => {
   jobs = new Jobs({
     formats: conversion.timingFormats,
     timings: new Timings(userDataFile('timings.json')),
-    convert: (src, to, opts) => conversion.convertFile(src, to, { ...opts, outDir: outputDir() }).catch((e) => { log('convert failed:', path.basename(src), e.message); throw e; }),
+    convert: (src, to, opts) => conversion.convertFile(src, to, { ...opts, outDir: outputDir() }).catch((e) => { log('convert failed:', path.extname(src), e.message); throw e; }),
   });
   const toast = new Toast({ onRemove: (id) => jobs.remove(id), onCancel: (id) => jobs.cancel(id), onClick: (id) => jobs.activate(id) });
   toast.create();
@@ -142,10 +145,10 @@ app.whenReady().then(async () => {
   workspace.registerIpc();
   workspace.sweepSessions();
   editor.registerIpc();
-  setup = engineSetup.registerEngineSetupIpc({ installer, getEngines: conversion.getEngines, sendToSettings, log });
+  setup = engineSetup.registerEngineSetupIpc({ installer, getEngines: conversion.getEngines, sendToSettings, allowed: fromSettings, log });
   let justUpdated = updates.updatedStart(process.argv, app.getVersion());      // Settings says so the first time it opens, not every time
   registerSettingsIpc({
-    store: settings,
+    store: settings, allowed: fromSettings,
     getState: () => {
       const updated = justUpdated;
       justUpdated = false;
@@ -159,11 +162,12 @@ app.whenReady().then(async () => {
       return { ext, group: conversion.groupOf(ext), targets: conversion.targetsFor([name]).map((t) => ({ ext: t.ext, label: t.label, sub: t.sub, group: conversion.groupOf(t.ext) })) };
     },
   });
-  registerUninstallIpc({ installer, getWindow: getSettingsWindow, setLoginItem, removeShellMenu: () => removeShellMenu({ exts: conversion.sourceExts }), isPackaged: app.isPackaged, execPath: process.execPath, quit: () => app.quit(), log });
+  registerUninstallIpc({ installer, getWindow: getSettingsWindow, setLoginItem, removeShellMenu: () => removeShellMenu({ exts: conversion.sourceExts }), isPackaged: app.isPackaged, execPath: process.execPath, quit: () => app.quit(), allowed: fromSettings, log });
   updates.registerUpdatesIpc({
     current: app.getVersion(), autoCheck: autoUpdate, onChecked: updateTray, isPackaged: app.isPackaged, execPath: process.execPath,
     sendToSettings, isSettingsOpen: () => !!getSettingsWindow(), downloader, unsaved: () => editor.unsaved() || workspace.unsaved(),
-    closeEditors: async () => (await Promise.all([editor.closeIfSaved(), workspace.closeIfSaved()])).every(Boolean), stopForUpdate: () => stopAll(helper), exit: (code) => app.exit(code), log,
+    busy: () => jobs.active().length > 0 || !!setup.getInstalling() || anyRunning(),
+    closeEditors: async () => (await Promise.all([editor.closeIfSaved(), workspace.closeIfSaved()])).every(Boolean), stopForUpdate: () => stopAll(helper), exit: (code) => app.exit(code), allowed: fromUpdates, log,
   });
 
   applySettings();

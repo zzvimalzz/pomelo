@@ -59,7 +59,7 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
       if (wheel === 'open' && allImages(files)) { showing = 'open'; getWheel().openWheel(info, EDIT_TARGETS, null, EDIT_VIEW); return; }
       const targets = conversion.targetsFor(files);
       if (targets.length) { showing = 'convert'; getWheel().openWheel(info, targets, pick ? files : null, convertView(files, !pick && keysSupported() && (allPdfs(files) || allImages(files)))); return; }
-      log('nothing to offer for', files);
+      log('nothing to offer for', files.map((f) => path.extname(f)));
       getJobs().addInfo(conversion.explainNoTargets(files));
     },
 
@@ -82,7 +82,7 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
     // Every file x target is its own job; jobs run in parallel and the toast shows them as a stack. Resolves with the files that need a
     // password ([{ token, kind, name, ext, group }]), which the wheel asks about; the others are converting already.
     async onDrop(paths, to) {
-      log('drop', to, paths);
+      log('drop', to, paths.length);
       session = null;
       if (to === OPEN_TARGETS[0].id) {
         const pdfs = paths.filter(isPdf);

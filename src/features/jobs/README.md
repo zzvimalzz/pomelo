@@ -10,7 +10,7 @@ An info card can carry an `onClick`: the toast then shows it as a button (a poin
 
 `estimate.js` turns what an engine reports, or the time since the job started, into a progress fraction that never goes backwards, and into "about 40 s left". `Timings` learns how long each kind of conversion takes on this PC (`timings.json`, key `from>to`) and uses that for the estimate; until then `guessMs` gives a first guess.
 
-The toast window (`toast.window.js`) is a transparent, always-on-top window that never takes focus. It grows upward with the number of cards. `toast.ipc.js` has the messages from its page (`ui/`).
+The toast window (`toast.window.js`) is a transparent, always-on-top window that never takes focus. It grows upward with the number of cards. `toast.ipc.js` has the messages from its page (`ui/`) and answers that page only. Clicking a finished card sends `toast:reveal` with the card's id, and `Toast` shows the file it last sent with that id; the page never names a path.
 
 `addConversion(src, to, label, password)` takes the password of a protected file as a Buffer. The job owns it: it is passed to `convert` and overwritten with zeros when the job ends, fails or is cancelled. It is not part of `view()`, the cards or any message.
 
