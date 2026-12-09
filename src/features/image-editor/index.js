@@ -119,7 +119,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     isEditor: (sender) => !!win && !win.isDestroyed() && win.webContents === sender,
   });
 
-  return { open, openDropped, registerIpc, editable: canEdit, unsaved: images.anyDirty, closeIfSaved, closeAll: images.closeAll };
+  return { open, openDropped, registerIpc, editable: canEdit, unsaved: images.anyDirty, busy: images.anySaving, closeIfSaved, closeAll: images.closeAll };
 }
 
 module.exports = { createEditor };

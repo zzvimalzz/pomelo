@@ -166,7 +166,7 @@ app.whenReady().then(async () => {
   updates.registerUpdatesIpc({
     current: app.getVersion(), autoCheck: autoUpdate, onChecked: updateTray, isPackaged: app.isPackaged, execPath: process.execPath,
     sendToSettings, isSettingsOpen: () => !!getSettingsWindow(), downloader, unsaved: () => editor.unsaved() || workspace.unsaved(),
-    busy: () => jobs.active().length > 0 || !!setup.getInstalling() || anyRunning(),
+    busy: () => jobs.active().length > 0 || !!setup.getInstalling() || anyRunning() || editor.busy() || workspace.busy(),
     closeEditors: async () => (await Promise.all([editor.closeIfSaved(), workspace.closeIfSaved()])).every(Boolean), stopForUpdate: () => stopAll(helper), exit: (code) => app.exit(code), allowed: fromUpdates, log,
   });
 

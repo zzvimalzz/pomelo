@@ -54,7 +54,7 @@ function createImages({ readImage, extOf }) {
   const setDirty = (token, dirty) => { get(token).dirty = dirty; };
   const close = (token) => { byToken.delete(get(token).token); };
 
-  return { find, list, open, pixels, pixelsDone, fileOf, setDirty, anyDirty: () => [...byToken.values()].some((i) => i.dirty), get, close, closeAll: () => byToken.clear() };
+  return { find, list, open, pixels, pixelsDone, fileOf, setDirty, anyDirty: () => [...byToken.values()].some((i) => i.dirty), anySaving: () => [...byToken.values()].some((i) => i.saving), get, close, closeAll: () => byToken.clear() };
 }
 
 module.exports = { createImages };

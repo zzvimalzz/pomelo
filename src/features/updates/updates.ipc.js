@@ -7,7 +7,7 @@ const { check, openDownload, downloadRules } = require('./check');
 const { download, launch } = require('./install');
 
 const UNSAVED = 'Save or close files with unsaved changes, then try again';
-const BUSY = 'Wait for conversions and installs to finish, then try again';
+const BUSY = 'Wait for conversions, installs and changes in progress to finish, then try again';
 
 // deps:
 //   current            the running version
@@ -18,7 +18,7 @@ const BUSY = 'Wait for conversions and installs to finish, then try again';
 //   isSettingsOpen()   Settings is open now, so it should be open again after the restart
 //   downloader         the Downloader window (downloader.window.js)
 //   unsaved()          something open would be lost by a restart, which closes no window and so asks nothing
-//   busy()             a conversion, an engine install or another helper program is still working; a restart would stop it
+//   busy()             a conversion, an engine install, a helper program or a change to an open file is still working; a restart would stop it
 //   closeEditors()     close the PDF and picture windows unless one has changes; resolves whether they all closed
 //   stopForUpdate()    stop the helpers and child processes before the installer takes over
 //   exit(code)         quit now; will-quit does not run on exit(), which is why stopForUpdate exists

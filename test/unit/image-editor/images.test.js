@@ -59,6 +59,7 @@ const readImage = async (file, limits) => {
   expect('no picture has changes until the page says so', !images.anyDirty());
   images.setDirty(info.token, true);
   expect('the page can say a picture has changes, and say it has none', images.anyDirty() && (images.setDirty(info.token, false), !images.anyDirty()));
+  expect('a picture being saved counts as work an update must wait for, and stops counting when the save ends', !images.anySaving() && (entry.saving = true, images.anySaving()) && (entry.saving = false, !images.anySaving()));
 
   console.log('closing');
   images.close(info.token);

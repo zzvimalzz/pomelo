@@ -178,7 +178,7 @@ const installWith = (deps) => {
   expect('a change made during the download stops the installer, and no window is closed', r.ok === false && r.message === UNSAVED && steps.join() === 'show', JSON.stringify({ r, steps }));
 
   r = await installWith({ unsaved: () => false, busy: () => true, closeEditors: async () => { steps.push('close'); return true; } });
-  expect('an update does not start while a conversion or an install is working', r.ok === false && r.message === 'Wait for conversions and installs to finish, then try again' && steps.length === 0, JSON.stringify({ r, steps }));
+  expect('an update does not start while a conversion or an install is working', r.ok === false && r.message === 'Wait for conversions, installs and changes in progress to finish, then try again' && steps.length === 0, JSON.stringify({ r, steps }));
 
   let checks = 0;
   r = await installWith({ unsaved: () => false, busy: () => ++checks > 1, closeEditors: async () => { steps.push('close'); return true; } });
