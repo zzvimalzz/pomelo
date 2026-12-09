@@ -50,6 +50,8 @@ const fresh = ({ keepView = false, ...options } = {}) => {
 };
 const forgetSize = () => { settings = { ...settings, pdfView: { ...settings.pdfView, window: null } }; };
 const js = (win, code) => win.webContents.executeJavaScript(code);
+// The window drops these animations when Windows asks for less motion, as the CI runners do.
+const calm = (win) => js(win, `matchMedia('(prefers-reduced-motion: reduce)').matches`);
 const shot = async (win, name) => fs.writeFileSync(path.join(out, name), (await win.webContents.capturePage()).toPNG());
 
 // The ink in an element that differs most from the paper at its top left corner, against that paper, from a capture of the window, so
@@ -2979,7 +2981,7 @@ app.whenReady().then(async () => {
       await sleep(500);
       // Read from the picture of the window: a field that is drawn over a card is not hit by a pointer while the card is open.
       const shared = await js(win, `(() => { const c = document.querySelector('.veil h3').parentElement.getBoundingClientRect(); const points = [];
-        for (const s of document.querySelectorAll('.annotationLayer section')) { const f = s.getBoundingClientRect(); for (let y = Math.max(f.top, c.top) + 3; y < Math.min(f.bottom, c.bottom) - 3; y += 3) for (let x = Math.max(f.left, c.left) + 3; x < Math.min(f.right, c.right) - 3; x += 3) points.push([x, y]); }
+        for (const s of document.querySelectorAll('.annotationLayer section')) { const f = s.getBoundingClientRect(); for (let y = Math.max(f.top, c.top) + 3; y < Math.min(f.bottom, c.bottom) - 3; y += 2) for (let x = Math.max(f.left, c.left) + 3; x < Math.min(f.right, c.right) - 3; x += 2) points.push([x, y]); }
         return { points, width: innerWidth }; })()`);
       const picture = await win.webContents.capturePage();
       const zoom = picture.getSize().width / shared.width;
@@ -4117,7 +4119,7 @@ app.whenReady().then(async () => {
             lifted: [...document.querySelectorAll('.cell.lifted')].map((x) => x.dataset.n).join(), hidden: getComputedStyle(document.querySelector('.cell[data-n="2"]')).display, ghost: !!g, drawn: g ? g.querySelectorAll('canvas').length : 0, ghostFits: !!g && Math.abs(g.getBoundingClientRect().width - other.width) < 8,
             cursor: getComputedStyle(document.querySelector('.pgrid')).cursor, shaken: window.__wiggles, line: !!document.querySelector('.slot') }; })()`);
         check(`${theme}: pulling page 2 over the left half of page 5 takes it out of the grid, opens a dashed Drop here space the size of a page before page 5, and a copy of the page follows the pointer`, moving.hole && moving.before === '5' && moving.text === 'Drop here' && moving.dashed === 'dashed' && moving.fits && moving.lifted === '2' && moving.hidden === 'none' && moving.ghost && moving.drawn === 1 && moving.ghostFits && moving.cursor === 'grabbing' && !moving.line, JSON.stringify(moving));
-        check(`${theme}: the dashed edge of the space is the selection colour, and the pages that made way shook from side to side (${moving.shaken} shakes)`, moving.border === ring && moving.shaken > 0, JSON.stringify([moving.border, ring, moving.shaken]));
+        check(`${theme}: the dashed edge of the space is the selection colour, and the pages that made way shook from side to side (${moving.shaken} shakes)`, moving.border === ring && (moving.shaken > 0) !== (await calm(win)), JSON.stringify([moving.border, ring, moving.shaken]));
         await shot(win, `workspace-grid-moving-${theme}.png`);
         mouse(win, 'mouseUp', await edge(win, 5, 'left'));
         await changed(win, '1,3,4,2,5,6,7,8,9,10,11,12');
@@ -4554,7 +4556,7 @@ app.whenReady().then(async () => {
           await sleep(80);
           const coming = await js(win, `[...document.querySelectorAll('.veil .spart')].map((p) => p.getAnimations().length).join()`);
           s = await strip(win);
-          check(`${theme}: the boxes fade in as the ranges are typed`, coming.split(',').some((n) => Number(n) > 0), coming);
+          check(`${theme}: the boxes fade in as the ranges are typed`, coming.split(',').some((n) => Number(n) > 0) !== (await calm(win)), coming);
           check(`${theme}: as ranges are typed the strip shows a box for each file, in its own colour, over the pages it takes, with its pages written in it`, spans(s, 12, [1, 3], [4, 9], [10, 12]) && s.parts.map((p) => p.text).join('|') === '1-3|4-9|10-12' && new Set(s.parts.map((p) => p.colour)).size === 3 && s.label === '1-3, 4-9, 10-12', JSON.stringify(s));
           check(`${theme}: the pages written in the boxes read at 4.5:1 or better on every colour`, legible(s), JSON.stringify(s.parts));
           await shot(win, `workspace-split-preview-${theme}.png`);
@@ -4715,7 +4717,7 @@ app.whenReady().then(async () => {
           await cardButton(win, CHOOSE);
           await sleep(500);
           const reading = await js(win, `(() => { const rows = [...document.querySelectorAll('.veil .cfile.loading')]; const go = document.querySelector('.veil .primary'); return { rows: rows.length, shown: rows.every((r) => Number(getComputedStyle(r).opacity) > 0.9), pulse: rows.every((r) => [...r.querySelectorAll('.sk')].length === 3 && getComputedStyle(r.querySelector('.sk')).animationName === 'pulse'), busy: document.querySelector('.veil .files').getAttribute('aria-busy'), goOff: go.disabled, chooseOff: document.querySelector('.veil .addfiles').disabled }; })()`);
-          check(`${theme}: while the files chosen are read, a pulsing row stands in for each, and Add to document and the choose button wait`, reading.rows === 2 && reading.shown && reading.pulse && reading.busy === 'true' && reading.goOff && reading.chooseOff, JSON.stringify(reading));
+          check(`${theme}: while the files chosen are read, a pulsing row stands in for each, and Add to document and the choose button wait`, reading.rows === 2 && reading.shown && reading.pulse !== (await calm(win)) && reading.busy === 'true' && reading.goOff && reading.chooseOff, JSON.stringify(reading));
           await shot(win, `workspace-add-files-reading-${theme}.png`);
           await until('the files to be listed', async () => (await veil(win)).files.split('|').length === 3);
           lag = 0;
@@ -5166,7 +5168,7 @@ app.whenReady().then(async () => {
       const stubbornOffer = await until('the offer to repair', () => js(stubborn, `!!document.querySelector('#failure button')`), 15000);
       notices.length = 0;
       await js(stubborn, `document.querySelector('#failure button').click()`);
-      await until('the repair taken back', () => js(stubborn, `[...document.querySelectorAll('.docnote')].some((n) => n.textContent === 'Pomelo could not repair this PDF.')`), 20000);
+      await until('the repair taken back', () => js(stubborn, `!document.getElementById('failure').hidden && [...document.querySelectorAll('.docnote')].some((n) => n.textContent === 'Pomelo could not repair this PDF.')`), 20000);
       const taken = await js(stubborn, `({ failure: !document.getElementById('failure').hidden, save: !document.getElementById('savebtn').hidden, repair: !!document.querySelector('#failure button'), notes: [...document.querySelectorAll('.docnote')].map((n) => n.textContent).join() })`);
       check('a repair after which pdf.js still cannot show the file is taken back, with nothing to save and no second offer', stubbornOffer && taken.failure && !taken.save && !taken.repair && taken.notes === 'Pomelo could not repair this PDF.', JSON.stringify(taken));
       await closeAndWait(stubborn);
