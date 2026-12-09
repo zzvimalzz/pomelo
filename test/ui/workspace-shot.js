@@ -1042,7 +1042,13 @@ app.whenReady().then(async () => {
     await dragTo(...edges.left, true);
     v = await where();
     check('while it is dragged the dock follows the pointer and four places are marked, the nearest in the accent', v.dragging && v.ghosts === 4 && v.on.join() === 'left' && v.left < 120, JSON.stringify(v));
-    check(`held against the left edge it keeps the 16 px it rests at (it went to 0 before), so its corner and shadow are not cut (${v.left} px)`, Math.abs(v.left - 16) < 1, JSON.stringify(v));
+    check(`held against the left edge it follows the pointer past the 16 px it rests at, and the area cuts it off (${v.left} px)`, v.left < 16, JSON.stringify(v));
+    mouse('mouseMove', box.l + 4, edges.left[1]);
+    await sleep(200);
+    v = await where();
+    check('and at the very edge of the area it is partly out of it, the nearest place still marked', v.dragging && v.left < 0 && v.on.join() === 'left', JSON.stringify(v));
+    mouse('mouseMove', ...edges.left);
+    await sleep(100);
     const places = await js(win, `(() => { const s = (side) => { const r = document.querySelector('.snap.' + side).getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }; return { row: [s('bottom'), s('top')], column: [s('left'), s('right')] }; })()`);
     await shot(win, 'workspace-dock-dragging.png');
     mouse('mouseUp', ...edges.left);
@@ -1078,6 +1084,10 @@ app.whenReady().then(async () => {
     await closeMenu();
     await shot(win, 'workspace-dock-right.png');
 
+    await dragTo(box.l + box.w - 120, box.t + box.h - 30);
+    v = await where();
+    check('a column dragged near the bottom edge lands at the bottom even though the pointer is far from the middle of that edge', v.side === 'bottom' && !v.column && v.inside && v.ghosts === 0, JSON.stringify(v));
+
     await dragTo(...edges.top);
     v = await where();
     check('dragged to the top edge it stands at the top middle, as a row', v.side === 'top' && !v.column && Math.abs(v.top - 16) < 2 && Math.abs(v.cx) < 2 && v.inside, JSON.stringify(v));
@@ -1104,6 +1114,14 @@ app.whenReady().then(async () => {
     await sleep(700);
     v = await where();
     check('a click on the grip without a drag changes nothing and sends nothing', v.side === 'bottom' && !v.dragging && v.ghosts === 0 && calls.filter((c) => c.channel === 'pdfws:dock').length === stored, JSON.stringify(v));
+
+    await dragTo(...edges.left, true);
+    await js(win, `window.dispatchEvent(new Event('blur'))`);
+    await sleep(800);
+    v = await where();
+    check('when the window loses focus in the middle of a drag, the dock settles at the nearest place and no place stays marked', v.side === 'left' && !v.dragging && v.ghosts === 0 && v.inside, JSON.stringify(v));
+    mouse('mouseUp', ...edges.left);
+    await dragTo(...edges.bottom);
 
     await js(win, `document.querySelector('.grip').focus()`);
     await press(win, 'Left');

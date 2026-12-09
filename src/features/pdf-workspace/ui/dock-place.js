@@ -5,7 +5,6 @@
   const { el } = window.pomeloUi;
   const SIDES = ['bottom', 'top', 'left', 'right'];
   const KEYS = { ArrowDown: 'bottom', ArrowUp: 'top', ArrowLeft: 'left', ArrowRight: 'right' };
-  const MARGIN = 16;
   const area = () => document.querySelector('.well');
   const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -14,9 +13,11 @@
     return { bottom: box.bottom - e.clientY, top: e.clientY - box.top, left: e.clientX - box.left, right: box.right - e.clientX }[area().dataset.dock];
   }
 
+  // The edge the pointer is closest to, wherever it is along that edge. Measured to the middle of the edges, a pointer near the bottom
+  // corner still belonged to the side the dock came from. A pointer past an edge counts as at it.
   function nearest(x, y, width, height) {
-    const away = { bottom: [x - width / 2, y - height], top: [x - width / 2, y], left: [x, y - height / 2], right: [x - width, y - height / 2] };
-    return SIDES.reduce((best, side) => (Math.hypot(...away[side]) < Math.hypot(...away[best]) ? side : best));
+    const gap = { bottom: height - y, top: y, left: x, right: width - x };
+    return SIDES.reduce((best, side) => (gap[side] < gap[best] ? side : best));
   }
 
   // The dock's size in a row and in a column, so each place marked while dragging is the size of the dock that lands there. Transitions
@@ -75,8 +76,8 @@
       let side = null;
 
       const follow = (move) => {
-        dock.style.left = `${Math.min(Math.max(move.clientX - bounds.left - grabX, MARGIN), bounds.width - box.width - MARGIN)}px`;
-        dock.style.top = `${Math.min(Math.max(move.clientY - bounds.top - grabY, MARGIN), bounds.height - box.height - MARGIN)}px`;
+        dock.style.left = `${move.clientX - bounds.left - grabX}px`;
+        dock.style.top = `${move.clientY - bounds.top - grabY}px`;
         side = nearest(move.clientX - bounds.left, move.clientY - bounds.top, bounds.width, bounds.height);
         for (const [name, spot] of spots) spot.classList.toggle('on', name === side);
       };
@@ -84,12 +85,15 @@
         grip.removeEventListener('pointermove', follow);
         grip.removeEventListener('pointerup', drop);
         grip.removeEventListener('pointercancel', drop);
+        window.removeEventListener('blur', drop);
         for (const [, spot] of spots) spot.remove();
         settleAt(dock, side);
       };
       grip.addEventListener('pointermove', follow);
       grip.addEventListener('pointerup', drop);
       grip.addEventListener('pointercancel', drop);
+      // Alt+Tab or a screenshot tool takes the focus mid-drag and the pointerup never arrives, which left the dock floating and the places marked.
+      window.addEventListener('blur', drop);
       follow(down);
     });
     grip.addEventListener('keydown', (e) => {

@@ -533,7 +533,8 @@ const saveOver = async (win, file) => {
   await js(win, `document.getElementById('savebtn').click()`);
   await until('the saved file or the question about the original', async () => {
     await js(win, `[...document.querySelectorAll('.card .btn')].find((b) => b.textContent === 'Replace')?.click()`);
-    return fs.statSync(file).mtimeMs !== before;
+    // The saved file is missing for an instant while it is swapped into place.
+    try { return fs.statSync(file).mtimeMs !== before; } catch { return false; }
   }, 15000);
   await sleep(500);
 };
