@@ -118,6 +118,23 @@ app.whenReady().then(async () => {
   try { await within(120000, convert.convertFile(f('many.zip'), 'folder')); expect('100 001 files: should not unpack', false); }
   catch (e) { expect('100 001 files: refused with a sentence, and no folder was made', /too many to unpack/.test(e.message) && !fs.existsSync(f('many')), e.message); }
 
+  console.log('an archive whose names climb out of its folder is refused before anything is written');
+  const tarOf = (name, body) => {
+    const head = Buffer.alloc(512);
+    for (const [at, text] of [[0, name], [100, '0000644\0'], [108, '0000000\0'], [116, '0000000\0'], [124, `${body.length.toString(8).padStart(11, '0')}\0`], [136, '00000000000\0'], [148, '        '], [156, '0'], [257, 'ustar\0'], [263, '00']]) head.write(text, at, 'latin1');
+    head.write(`${head.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, '0')}\0 `, 148, 'latin1');
+    return Buffer.concat([head, body, Buffer.alloc(512 - (body.length % 512 || 512)), Buffer.alloc(1024)]);
+  };
+  const climbing = new JSZip();
+  climbing.file('inside.txt', 'fine');
+  climbing.file('../escape.txt', 'not here');
+  fs.writeFileSync(f('climb.zip'), await climbing.generateAsync({ type: 'nodebuffer' }));
+  fs.writeFileSync(f('climb.tar'), tarOf('../escape.txt', Buffer.from('not here')));
+  for (const name of ['climb.zip', 'climb.tar']) {
+    try { await within(60000, convert.convertFile(f(name), 'folder')); expect(`${name}: should not unpack`, false); }
+    catch (e) { expect(`${name}: refused with a sentence, nothing written beside it or inside`, /outside its folder/.test(e.message) && !fs.existsSync(f('escape.txt')) && !fs.existsSync(f('climb')), e.message); }
+  }
+
   console.log('GIF export: whole clip, any source, animation kept');
   {
     const { execFileSync } = require('child_process');

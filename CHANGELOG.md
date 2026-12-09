@@ -89,6 +89,7 @@ Every entry starts with a bold headline, then the detail. The release history in
 
 ### Fixed
 - **Two files with the same name no longer overwrite each other.** Converting `a\report.docx` and `b\report.docx` into one output folder at the same time gave both the same name, and the second replaced the first. A name handed out is now kept until its conversion ends, so the second becomes `report (1).txt`.
+- **An archive cannot write outside its folder.** An archive with a name that climbs out with `..`, starts at a drive or a root, or a link pointing outside, is refused with **This archive has a file that would be written outside its folder, so it was not extracted** before anything is written. The 7-Zip and bsdtar listings are read for this along with the entry count and size.
 - **A huge archive is refused before it fills the disk.** An archive with more than 100,000 entries, or one that would leave less than 1 GB free in the temporary folder once unpacked, is refused with a plain message before anything is written, and a GZIP stream stops at the same limit while it unpacks.
 - **A video playlist cannot go online.** FFmpeg reads local files only, so a playlist or another media file that points at an address fails instead of downloading from it.
 - **An update waits for conversions and engine installs.** Installing an update stopped any conversion or engine install that was still running. It now says to wait, before the download and again before the installer starts.

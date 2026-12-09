@@ -29,8 +29,13 @@ const LISTING_BUFFER = 128 * 1024 ** 2;  // 7-Zip's listing takes 300 to 700 byt
 const room = () => { const s = fs.statfsSync(os.tmpdir()); return s.bavail * s.bsize - SPARE; };
 const TOO_BIG = 'This archive would unpack to more than the free space on this PC';
 
+// A name or a link target that starts at a root or a drive, or climbs with "..", would land outside the folder it is unpacked to.
+const escapes = (name) => /^([\\/]|[a-z]:)/i.test(name) || name.split(/[\\/]/).includes('..');
+const ESCAPES = 'This archive has a file that would be written outside its folder, so it was not extracted';
+
 // A small archive can unpack to millions of files or terabytes, so the listing is checked before anything is written.
-function assertFits(entries, bytes) {
+function assertFits(entries, bytes, outside) {
+  if (outside) throw new Error(ESCAPES);
   if (entries > MAX_ENTRIES) throw new Error(`This archive holds more than ${MAX_ENTRIES.toLocaleString('en-GB')} files, too many to unpack`);
   if (bytes > room()) throw new Error(TOO_BIG);
 }
@@ -38,26 +43,36 @@ function assertFits(entries, bytes) {
 // The listing is counted line by line as it arrives. A listing that outgrows LISTING_BUFFER fails the run, and by then it has
 // counted more entries than may be unpacked, so the refusal says that instead of the program's last line.
 async function assertListingFits(list, count) {
-  try { await list(); } catch (e) { const [entries, bytes] = count(); if (entries <= MAX_ENTRIES && bytes <= room()) throw e; }
+  try { await list(); } catch (e) { const [entries, bytes, outside] = count(); if (!outside && entries <= MAX_ENTRIES && bytes <= room()) throw e; }
   assertFits(...count());
 }
 
-// 7-Zip's technical listing: an archive block, a line of dashes, then one "Path = " block per entry with its "Size = ".
+// 7-Zip's technical listing: an archive block, a line of dashes, then one "Path = " block per entry with its "Size = ", and for a
+// link its "Symbolic Link = " or "Hard Link = ".
 function checkListing(engines, file) {
-  let listed = false, entries = 0, bytes = 0;
+  let listed = false, entries = 0, bytes = 0, outside = false;
   const onLine = (line) => {
     if (/^-{10,}$/.test(line)) listed = true;
-    else if (listed && line.startsWith('Path = ')) entries++;
-    else if (listed && line.startsWith('Size = ')) bytes += Number(line.slice(7)) || 0;
+    if (!listed) return;
+    if (line.startsWith('Path = ')) { entries++; outside ||= escapes(line.slice(7)); }
+    else if (line.startsWith('Size = ')) bytes += Number(line.slice(7)) || 0;
+    else if (/^(Symbolic|Hard) Link = ./.test(line)) outside ||= escapes(line.slice(line.indexOf('=') + 2));
   };
-  return assertListingFits(() => sevenZip(engines, ['l', '-slt', file], { password: currentContext()?.password, onLine, maxBuffer: LISTING_BUFFER }), () => [entries, bytes]);
+  return assertListingFits(() => sevenZip(engines, ['l', '-slt', file], { password: currentContext()?.password, onLine, maxBuffer: LISTING_BUFFER }), () => [entries, bytes, outside]);
 }
 
-// bsdtar's long listing has the size in the fifth column ("-rw-r--r--  0 0  0  1234 Jan  1  2020 name").
+// bsdtar's long listing: the size in the fifth column, then month, day, time or year, and the name, with " -> target" for a link
+// ("-rw-r--r--  0 0  0  1234 Jan  1  2020 name").
 function checkRarListing(file) {
-  let entries = 0, bytes = 0;
-  const onLine = (line) => { entries++; bytes += Number(/^\S+\s+\S+\s+\S+\s+\S+\s+(\d+)\s/.exec(line)?.[1] || 0); };
-  return assertListingFits(() => run(BSDTAR, ['-tvf', file], { timeout: 600000, onLine, maxBuffer: LISTING_BUFFER }), () => [entries, bytes]);
+  let entries = 0, bytes = 0, outside = false;
+  const onLine = (line) => {
+    const m = /^\S+\s+\S+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\d+\s+\S+\s(.*)$/.exec(line);
+    if (!m) return;
+    entries++;
+    bytes += Number(m[1]);
+    outside ||= m[2].split(' -> ').some(escapes);
+  };
+  return assertListingFits(() => run(BSDTAR, ['-tvf', file], { timeout: 600000, onLine, maxBuffer: LISTING_BUFFER }), () => [entries, bytes, outside]);
 }
 
 // A gzip stream has no listing, so it is stopped as soon as it outgrows the free space.
