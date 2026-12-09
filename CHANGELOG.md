@@ -6,6 +6,9 @@ Every entry starts with a bold headline, then the detail. The release history in
 
 ## [Unreleased]
 
+### Changed
+- **Ready, Install and Retry are the same size in Engines.** The Install and Retry buttons are filled, and all three share a width and height with their labels centred, even when an error message wraps beside them.
+
 ## [0.2.0] - 09-12-2026
 
 ### Added
