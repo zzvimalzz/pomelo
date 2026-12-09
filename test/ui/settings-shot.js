@@ -66,6 +66,9 @@ ipcMain.handle('engines:install', async (e, key) => {
 ipcMain.handle('app:uninstall', async () => { uninstalls.push(1); await sleep(200); return uninstallAnswer; });
 ipcMain.handle('updates:check', async () => { checks.push(1); await sleep(250); return nextUpdate; });
 ipcMain.handle('updates:download', (_e, url) => { downloads.push(url); return { ok: true }; });
+const updateInstalls = [];
+let installAnswer = null;
+ipcMain.handle('updates:install', (e) => { updateInstalls.push(1); return installAnswer(e); });
 
 const js = (win, code) => win.webContents.executeJavaScript(code);
 const shot = async (win, name) => fs.writeFileSync(path.join(out, name), (await win.webContents.capturePage()).toPNG());
@@ -96,7 +99,7 @@ app.whenReady().then(async () => {
       if (theme === 'light' && scenario === 'all-ready') {
         check('seven sections in three groups, General is open', ui.nav === SECTIONS.join() && ui.groups === 'Settings,Help,Advanced' && ui.current === 'general' && ui.shown === 1 && ui.title === 'General', JSON.stringify(ui));
         check('the sidebar shows the status and the version, and the logo is real', ui.pill === 'Running' && ui.ver === 'Version 0.1.0' && ui.logo);
-        check('the three steps are on the General page, naming both keys', ui.steps === 'Drag a file|Tap Ctrl or Shift|Drop on the wheel', ui.steps);
+        check('the three steps are on the General page, naming both keys', ui.steps === 'Drag a file|Ctrl to convertShift to open or edit|Drop on the wheel', ui.steps);
       }
       for (const id of SECTIONS) {
         await open(win, id);
@@ -294,6 +297,30 @@ app.whenReady().then(async () => {
         check('available: Download update opens the download link', downloads[0] === update.url);
       }
     }
+    const installable = { state: 'available', current: '0.1.0', latest: '0.2.0', installable: true, url: 'https://github.com/o/r/releases/download/v0.2.0/Pomelo-Setup-x64.exe' };
+    installAnswer = async () => ({ ok: false, message: 'Save or close files with unsaved changes, then try again', fallback: true });
+    await js(win, `update = ${JSON.stringify(installable)}; renderUpdates();`);
+    await click();
+    await sleep(150);
+    const blocked = await ui();
+    check('an update held back by unsaved changes says what to do, with Try again', blocked.btn === 'Try again' && /Save or close files with unsaved changes, then try again/.test(blocked.status), JSON.stringify(blocked));
+    let finishInstall;
+    installAnswer = (e) => {
+      e.sender.send('updates:progress', { phase: 'download', fraction: 0.42, received: 42 * 1048576, total: 100 * 1048576, left: 9 });
+      return new Promise((resolve) => { finishInstall = resolve; });
+    };
+    await click();
+    await sleep(500);
+    const downloading = await ui();
+    check('one press of Try again starts the download again', updateInstalls.length === 2 && downloading.btn === 'Downloading 42%' && downloading.disabled, JSON.stringify(downloading));
+    const fill = await js(win, `(() => { const b = document.querySelector('#page-updates [data-action="update"]'); const s = getComputedStyle(b);
+      return { fill: s.getPropertyValue('--fill'), image: s.backgroundImage, opacity: s.opacity }; })()`);
+    check('the Downloading button fills from the left as the update downloads, at full strength', fill.fill === '42%' && /linear-gradient/.test(fill.image) && fill.opacity === '1', JSON.stringify(fill));
+    await shot(win, 'settings-update-downloading.png');
+    finishInstall({ ok: false, cancelled: true });
+    await sleep(150);
+    const cancelled = await ui();
+    check('a cancelled download goes back to Download update, with no fill', cancelled.btn === 'Download update' && !(await js(win, `!!document.querySelector('#page-updates [data-fill]')`)), JSON.stringify(cancelled));
     await js(win, `update = { state: 'error', message: '<b>x</b>' }; renderUpdates();`);
     check('text from outside is shown as text, never as markup', (await js(win, `document.querySelectorAll('#updateControls b').length`)) === 2);
     win.close();

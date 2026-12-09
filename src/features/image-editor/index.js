@@ -93,6 +93,13 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     notify({ title: 'Images only', detail: 'Drop an image to edit it.' });
   }
 
+  // Closes the window without asking when no picture has changes, and resolves whether the window is gone.
+  function closeIfSaved() {
+    if (!win || win.isDestroyed()) return Promise.resolve(true);
+    if (images.anyDirty()) return Promise.resolve(false);
+    return new Promise((resolve) => { win.once('closed', () => resolve(true)); leaving = true; win.close(); });
+  }
+
   function closeImage(token) {
     images.close(token);
     if (!images.list().length) win?.close();
@@ -112,7 +119,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     isEditor: (sender) => !!win && !win.isDestroyed() && win.webContents === sender,
   });
 
-  return { open, openDropped, registerIpc, editable: canEdit, unsaved: images.anyDirty, closeAll: images.closeAll };
+  return { open, openDropped, registerIpc, editable: canEdit, unsaved: images.anyDirty, closeIfSaved, closeAll: images.closeAll };
 }
 
 module.exports = { createEditor };

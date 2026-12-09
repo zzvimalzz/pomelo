@@ -85,6 +85,8 @@ body { font: 13.5px/1.4 var(--font); -webkit-font-smoothing: antialiased; }
 
 .meter { height: 6px; margin: 10px 0 12px; border-radius: 99px; background: var(--off); overflow: hidden; }
 .meter i { display: block; height: 100%; background: linear-gradient(90deg, var(--ok), color-mix(in srgb, var(--ok) 60%, #fff)); border-radius: 99px; transition: width .4s var(--ease); }
+.btn.filling { min-width: 150px; justify-content: center; font-variant-numeric: tabular-nums; opacity: 1;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ok) 28%, transparent) var(--fill, 0%), transparent 0); }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font-size: 11.5px; font-weight: 600; white-space: nowrap; background: var(--ok-bg); color: var(--ok); border: 0; }
 button.chip { background: none; border: 1px solid var(--accent); color: var(--accent); cursor: pointer; }
 button.chip:hover:not(:disabled) { background: var(--off); }

@@ -162,7 +162,8 @@ app.whenReady().then(async () => {
   registerUninstallIpc({ installer, getWindow: getSettingsWindow, setLoginItem, removeShellMenu: () => removeShellMenu({ exts: conversion.sourceExts }), isPackaged: app.isPackaged, execPath: process.execPath, quit: () => app.quit(), log });
   updates.registerUpdatesIpc({
     current: app.getVersion(), autoCheck: autoUpdate, onChecked: updateTray, isPackaged: app.isPackaged, execPath: process.execPath,
-    sendToSettings, isSettingsOpen: () => !!getSettingsWindow(), downloader, unsaved: () => editor.unsaved() || workspace.unsaved(), stopForUpdate: () => stopAll(helper), exit: (code) => app.exit(code), log,
+    sendToSettings, isSettingsOpen: () => !!getSettingsWindow(), downloader, unsaved: () => editor.unsaved() || workspace.unsaved(),
+    closeEditors: async () => (await Promise.all([editor.closeIfSaved(), workspace.closeIfSaved()])).every(Boolean), stopForUpdate: () => stopAll(helper), exit: (code) => app.exit(code), log,
   });
 
   applySettings();

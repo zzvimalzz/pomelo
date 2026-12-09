@@ -108,6 +108,13 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     }
   }
 
+  // Closes the window without asking when nothing in it has changes, and resolves whether the window is gone.
+  function closeIfSaved() {
+    if (!win || win.isDestroyed()) return Promise.resolve(true);
+    if (hasChanges()) return Promise.resolve(false);
+    return new Promise((resolve) => { win.once('closed', () => resolve(true)); leaving = true; win.close(); });
+  }
+
   async function openDialog() {
     await open(await require('./workspace.window').choosePdf(win && !win.isDestroyed() ? win : null, startFolder(getSettings().pdfRecent)));
   }
@@ -314,7 +321,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     isWorkspace: (sender) => !!win && !win.isDestroyed() && win.webContents === sender,
   });
 
-  return { open, openDialog, registerIpc, sweepSessions, unsaved: hasChanges, closeAll: documents.closeAll, served: documents.served, getWindow: () => win };
+  return { open, openDialog, registerIpc, sweepSessions, unsaved: hasChanges, closeIfSaved, closeAll: documents.closeAll, served: documents.served, getWindow: () => win };
 }
 
 module.exports = { createWorkspace };

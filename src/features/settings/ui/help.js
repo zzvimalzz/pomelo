@@ -21,7 +21,7 @@
     faq('Can I convert several files at once?', '<p><b>Yes.</b> Select the files, then drag and tap <kbd>Ctrl</kbd> as usual.</p>'),
     faq('Where do converted files go?', '<p>Right <b>next to the original</b>, in the same folder. The original is never changed.</p><figure class="fig pair" id="figPair"></figure>' +
       '<p class="note">Or pick one folder under <b>Save conversions to</b> in General.</p><button class="btn" data-action="nav" data-v="general">Open General</button>'),
-    faq('Can I use the right-click menu instead?', how('<b>Right-click</b> a file, then <b>Show more options</b> on Windows 11.', 'Choose <b>Convert with Pomelo</b>, then click a format.') +
+    faq('Can I use the right-click menu instead?', how('<b>Right-click</b> a file, then <b>Show more options</b> on Windows 11.', 'Choose <b>Convert with Pomelo</b> and click a format, <b>Open in Pomelo</b> for a PDF, or <b>Edit in Pomelo</b> for a picture.') +
       `<figure class="fig menus" role="img" aria-label="The Windows 11 right-click menu ends with Show more options. The classic menu it opens has Convert with Pomelo.">
         <div class="menu" aria-hidden="true"><span>Open</span><span>Pin to Quick access</span><hr><span>Copy</span><hr><span class="hot">Show more options</span></div>
         <i class="to" aria-hidden="true"></i>

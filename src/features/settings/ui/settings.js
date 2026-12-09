@@ -32,7 +32,7 @@ const toggle = (key, label) => `<input type="checkbox" class="switch" data-bind=
 const general = () =>
   '<section class="panel"><div class="hero"><img src="logo.png" alt=""><span class="grow"><h3 id="statusTitle"></h3></span>' +
   `${toggle('enabled', 'Enabled')}</div>` +
-  '<div class="steps" aria-label="How it works"><div class="step"><span class="n">1</span><span><b>Drag</b> a file</span></div><div class="step"><span class="n">2</span><span>Tap <kbd>Ctrl</kbd> or <kbd>Shift</kbd></span></div><div class="step"><span class="n">3</span><span><b>Drop</b> on the wheel</span></div></div></section>' +
+  '<div class="steps" aria-label="How it works"><div class="step"><span class="n">1</span><span><b>Drag</b> a file</span></div><div class="step"><span class="n">2</span><span><kbd>Ctrl</kbd> to convert<br><kbd>Shift</kbd> to open or edit</span></div><div class="step"><span class="n">3</span><span><b>Drop</b> on the wheel</span></div></div></section>' +
   group([
     row('Start with Windows', '', toggle('openAtLogin', 'Start with Windows')),
     '<div class="row"><span class="info"><b>Save conversions to</b><small id="outputNote" hidden></small></span><span class="dd">' +
@@ -63,7 +63,7 @@ function engines() {
 function updates() {
   const mb = (n) => `${((n || 0) / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB`;
   const now = esc(state.version || '');
-  let title = `Version ${now}`, label = 'Check for updates', note = '', cls = '', extra = '';
+  let title = `Version ${now}`, label = 'Check for updates', note = '', cls = '', extra = '', fill = null;
   const found = () => { title = `Version ${now}<span class="vnew">&gt;</span>Version ${esc(update.latest)}`; };
   switch (update.state) {
     case 'checking': label = 'Checking…'; extra = ' disabled'; note = 'Looking for a newer version…'; break;
@@ -75,12 +75,13 @@ function updates() {
       label = p.phase === 'install' ? 'Installing…' : `Downloading ${p.fraction ? `${Math.floor(p.fraction * 100)}%` : ''}`.trim();
       extra = ' disabled';
       note = p.phase === 'install' ? 'Pomelo will restart in a moment' : `${mb(p.received)} of ${mb(p.total)}${p.left ? ` · about ${esc(p.left)} s left` : ''}`;
+      fill = p.phase === 'install' ? 100 : Math.floor(Math.min(1, p.fraction || 0) * 100);
       break;
     }
     case 'unconfigured': note = 'Update checks start once Pomelo is released'; break;
     case 'error': label = 'Try again'; note = `${update.retry ? 'The update failed' : 'Update check failed'}. ${esc(update.message)}`; cls = 'bad'; break;
   }
-  const button = `<button class="btn${extra.includes('primary') ? ' primary' : ''}" data-action="update"${extra.includes('disabled') ? ' disabled' : ''}>${label}</button>`;
+  const button = `<button class="btn${extra.includes('primary') ? ' primary' : ''}${fill === null ? '' : ' filling'}" data-action="update"${fill === null ? '' : ` data-fill="${fill}"`}${extra.includes('disabled') ? ' disabled' : ''}>${label}</button>`;
   return group([row(title, note, button, { cls }), row('Check automatically', '', toggle('autoUpdate', 'Check automatically'))]);
 }
 
@@ -169,6 +170,7 @@ function sync() {
   const theme = ['light', 'dark'].includes(settings.theme) ? settings.theme : 'system';
   for (const b of $$('.tc')) b.setAttribute('aria-checked', String(b.dataset.v === theme));
   for (const m of $$('.meter i')) m.style.width = `${m.dataset.w}%`;
+  for (const b of $$('[data-fill]')) b.style.setProperty('--fill', `${b.dataset.fill}%`);
   renderOutput(settings.outputDir);
 }
 
@@ -258,13 +260,13 @@ async function checkNow() {
 }
 
 async function updateClick() {
-  if (update.state === 'available') {                       // the download starts only here, when the user presses the button
-    if (!update.installable) {                              // no checksum to verify against: the browser download instead
-      const r = await api.downloadUpdate(update.url);
+  const found = update.state === 'available' ? update : update.retry;      // the download starts only here, when the user presses the button
+  if (found) {
+    if (!found.installable) {                               // no checksum to verify against: the browser download instead
+      const r = await api.downloadUpdate(found.url);
       if (!r.ok) { update = { state: 'error', message: r.message }; renderUpdates(); }
       return;
     }
-    const found = update;
     update = { ...found, state: 'downloading', progress: { phase: 'download' } };
     renderUpdates();
     const r = await api.installUpdate();                    // on success Pomelo restarts itself, so this rarely returns
@@ -272,7 +274,6 @@ async function updateClick() {
     if (!r.ok) { update = { state: 'error', message: r.message, retry: found }; renderUpdates(); }
     return;
   }
-  if (update.state === 'error' && update.retry) { update = update.retry; renderUpdates(); return; }
   checkNow();
 }
 

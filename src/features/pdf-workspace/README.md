@@ -325,7 +325,7 @@ The window's size, place and maximised state are saved in `pdfView.window` of `s
 
 | File | Role |
 |---|---|
-| `index.js` | `createWorkspace(deps)`: `open(paths)`, `openDialog()`, `registerIpc()`, `sweepSessions()`, `unsaved()` (something would be lost by a restart; an update asks it first), `closeAll()` |
+| `index.js` | `createWorkspace(deps)`: `open(paths)`, `openDialog()`, `registerIpc()`, `sweepSessions()`, `unsaved()` (something would be lost by a restart; an update asks it first), `closeIfSaved()` (closes the window without asking when nothing has changes, and resolves whether it went; an update calls it before the installer runs), `closeAll()` |
 | `revisions.js` | `createRevisions(first)`: the chain of one document's versions with undo, redo, the limits and the handles. No Electron |
 | `recent.js` | `addRecent(list, file)` and `startFolder(list)` for the `pdfRecent` setting. No Electron |
 | `ops.js` | `check(list)`: the operations the page may ask the PDF engine for, with their kinds, and the copy of a list that holds only what each takes; `splitParts(request, total)`: the pages of each file a split makes. No Electron |
