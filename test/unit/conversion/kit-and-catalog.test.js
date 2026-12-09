@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { scaled } = require('../../../src/features/conversion/engine-kit/progress');
 const { timeoutFor, progressReader } = require('../../../src/features/conversion/engine-kit/python');
-const { assertProduced, uniquePath } = require('../../../src/features/conversion/engine-kit/outputs');
+const { assertProduced, uniquePath, removeOutputs, releaseOutputs } = require('../../../src/features/conversion/engine-kit/outputs');
 const { withContext, currentContext, killOnCancel } = require('../../../src/features/conversion/engine-kit/context');
 const { explainNoTargets } = require('../../../src/features/conversion/catalog/explain');
 const { expect } = require('../../support/expect');
@@ -50,6 +50,19 @@ console.log('outputs and the conversion context');
   const chosen = withContext(ctx, () => [uniquePath(dir, 'a', 'pdf'), uniquePath(dir, 'b', 'pdf'), currentContext() === ctx]);
   expect('uniquePath never overwrites and notes each path in the conversion\'s context', chosen[0] === path.join(dir, 'a (1).pdf') && chosen[1] === path.join(dir, 'b.pdf') && chosen[2] && ctx.outputs.length === 2, ctx.outputs.join(' | '));
   expect('outside a conversion there is no context', currentContext() === undefined);
+
+  const first = { outputs: [] };
+  const second = { outputs: [] };
+  const a = withContext(first, () => uniquePath(dir, 'sample', 'mp3'));
+  const b = withContext(second, () => uniquePath(dir, 'Sample', 'mp3'));
+  expect('two conversions running together never get the same name, whatever the case', a === path.join(dir, 'sample.mp3') && b === path.join(dir, 'Sample (1).mp3'), `${a} | ${b}`);
+  fs.writeFileSync(b, 'second');
+  removeOutputs(first.outputs);
+  expect('cleaning up one conversion leaves the other one\'s file alone', fs.existsSync(b) && !fs.existsSync(a));
+  expect('a name a failed conversion gave back can be chosen again', withContext({ outputs: [] }, () => uniquePath(dir, 'sample', 'mp3')) === a);
+  releaseOutputs([a]);
+  releaseOutputs(second.outputs);
+  expect('once let go, a name is free again, and the other conversion\'s file still counts', uniquePath(dir, 'sample', 'mp3') === a && withContext({ outputs: [] }, () => [uniquePath(dir, 'sample', 'mp3'), uniquePath(dir, 'sample', 'mp3')])[1] === path.join(dir, 'sample (2).mp3'));
   expect('killOnCancel outside a conversion listens to nothing', typeof killOnCancel({ pid: 0 }) === 'function');
 }
 
