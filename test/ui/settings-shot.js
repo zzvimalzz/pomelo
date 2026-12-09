@@ -257,19 +257,33 @@ app.whenReady().then(async () => {
     await sleep(700);
     r = await rows();
     check('when done the engine shows Ready, and the install was asked for once', r.find((x) => x.name === 'Pandoc').chip === 'Ready' && installs.join() === 'pandoc', installs.join());
-    installOutcome = { ok: false, message: 'Windows Package Manager (winget) is not available on this PC' };
-    await press('LibreOffice');
+    installOutcome = { ok: false, message: 'Python could not be installed: No available upgrade found. Install the 64-bit (x64) Python 3.12 from python.org, then try again' };
+    await press('PDF engine');
     await sleep(900);
     r = await rows();
-    const lo = r.find((x) => x.name === 'LibreOffice');
-    check('a failed install shows the reason and a Retry button', lo.chip === 'Retry' && /winget/.test(lo.role), `${lo.chip} | ${lo.role}`);
+    const pdf = r.find((x) => x.name === 'PDF engine');
+    check('a failed install shows the reason and a Retry button', pdf.chip === 'Retry' && pdf.role === installOutcome.message, `${pdf.chip} | ${pdf.role}`);
     await shot(win, 'settings-engines-failed.png');
     for (const look of ['light', 'dark']) {
       nativeTheme.themeSource = look;
       await sleep(300);
-      const inks = await js(win, `(() => { ${SEEN} return [ink(document.getElementById('ver')), ink([...document.querySelectorAll('small.bad')].find((s) => /winget/.test(s.textContent)))]; })()`);
+      const inks = await js(win, `(() => { ${SEEN} return [ink(document.getElementById('ver')), ink(document.querySelector('#page-engines small.bad'))]; })()`);
       const ratios = inks.map((i) => +contrast(i.text, i.back).toFixed(2));
       check(`${look}: the version under the sidebar and the reason an install failed reach 4.5:1 (${ratios.join(', ')})`, ratios.every((n) => n >= 4.5), JSON.stringify(inks));
+      const buttons = await js(win, `(() => { ${SEEN}
+        const fill = seen(getComputedStyle(document.body).getPropertyValue('--accent-2'));
+        return [...document.querySelectorAll('#page-engines button.chip')].map((button) => {
+          const range = document.createRange();
+          range.selectNodeContents(button);
+          const label = range.getBoundingClientRect();
+          const frame = button.getBoundingClientRect();
+          return { width: frame.width, offset: label.x + label.width / 2 - frame.x - frame.width / 2, fill, ...ink(button) };
+        });
+      })()`);
+      const sizes = await js(win, `[...document.querySelectorAll('#page-engines .chip')].filter((c) => /^(Ready|Install|Retry)$/.test(c.textContent)).map((c) => { const f = c.getBoundingClientRect(); return [c.textContent, f.width, f.height]; })`);
+      check(`${look}: Ready, Install and Retry are the same size`, new Set(sizes.map((s) => s[0])).size === 3 && sizes.every((s) => s[1] === sizes[0][1] && s[2] === sizes[0][2]), JSON.stringify(sizes));
+      check(`${look}: Install and Retry have equally wide filled buttons, centred labels and readable text`, buttons.length > 1 && buttons.every((b) =>
+        b.width === buttons[0].width && Math.abs(b.offset) < 1 && b.back.join() === b.fill.join() && contrast(b.text, b.back) >= 4.5), JSON.stringify(buttons));
     }
     installOutcome = { ok: true };
     win.close();
