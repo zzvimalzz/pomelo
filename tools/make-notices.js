@@ -4,16 +4,18 @@
 const fs = require('fs');
 const path = require('path');
 const checker = require('license-checker-rseidelsohn');
+const { TOOLS } = require('./fetch-tools');
 
 const root = path.join(__dirname, '..');
 
 // Programs started as separate processes. Versions are the ones the tests were run with.
+const shipped = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
 const PROGRAMS = [
   ['Electron', 'MIT (bundles Chromium and Node.js under their own licences)', 'https://www.electronjs.org', 'the app shell'],
   ['LibreOffice', 'MPL-2.0', 'https://www.libreoffice.org', 'optional, installed separately: Office formats and PDF export'],
   ['Pandoc', 'GPL-2.0-or-later', 'https://pandoc.org', 'optional, installed separately: Markdown, HTML, RTF, ODT, EPUB'],
-  ['FFmpeg (via ffmpeg-static, gyan.dev "essentials" GPL build)', 'GPL-3.0-or-later', 'https://ffmpeg.org', 'video and audio'],
-  ['7-Zip 21.07 (via 7zip-bin, the 7za build without the unRAR code)', 'LGPL-2.1-or-later', 'https://www.7-zip.org', 'zip, 7z and tar archives'],
+  [`FFmpeg ${shipped.FFmpeg.version} (gyan.dev "essentials" GPL build)`, 'GPL-3.0-or-later', 'https://ffmpeg.org', 'video and audio'],
+  [`7-Zip ${shipped['7-Zip'].version} (7za from 7-Zip Extra, without the unRAR code)`, 'LGPL-2.1-or-later, parts BSD-3-Clause', 'https://www.7-zip.org', 'zip, 7z and tar archives'],
   ['bsdtar / libarchive (tar.exe shipped with Windows 10 and 11)', 'BSD-2-Clause', 'https://www.libarchive.org', 'reading RAR archives'],
 ];
 
@@ -33,10 +35,8 @@ const PYTHON = [
   ['cffi', '2.1.1', 'MIT-0'], ['pycparser', '3.12', 'BSD-3-Clause'],
 ];
 
-const ffmpegVersion = /^Version: (\d+\.\d+(?:\.\d+)?)/m.exec(fs.readFileSync(path.join(root, 'node_modules', 'ffmpeg-static', 'ffmpeg.exe.README'), 'utf8'))[1];
-
 // The pinned packages in python/requirements.txt must be listed here at the same version, so the notices cannot drift from what the installer installs.
-const norm = (n) => n.toLowerCase().replace(/[-_.]/g, '');
+const norm = (n) => n.toLowerCase().replace(/[-_. ]/g, '');
 const pins = fs.readFileSync(path.join(root, 'python', 'requirements.txt'), 'utf8').split(/\r?\n/).map((l) => /^([\w.-]+)==([\w.]+)$/.exec(l.trim())).filter(Boolean);
 const drift = pins.filter(([, name, version]) => !PYTHON.some(([n, v]) => norm(n) === norm(name) && v === version));
 if (drift.length) { console.error('python/requirements.txt pins that THIRD_PARTY_NOTICES does not list at that version: ' + drift.map(([, n, v]) => `${n}==${v}`).join(', ')); process.exit(1); }
@@ -64,14 +64,13 @@ checker.init({ start: root, production: true, excludePrivatePackages: true }, (e
     '| --- | --- | --- |',
     ...PROGRAMS.map(([n, l, url, why]) => `| [${n}](${url}) | ${l} | ${why} |`),
     '',
-    'LibreOffice and Pandoc are not distributed with Pomelo; they are detected if you install them. The others are installed through npm or `npm run setup:pdf`.',
+    'LibreOffice and Pandoc are not distributed with Pomelo; they are detected if you install them. FFmpeg and 7-Zip are downloaded by `npm install` (`tools/fetch-tools.js`, which checks each against its published SHA-256).',
     '',
     '## Source code of the programs Pomelo ships',
     '',
     'The installer includes FFmpeg and 7-Zip as separate programs under the GPL and LGPL. Their source code is available from:',
     '',
-    `- FFmpeg ${ffmpegVersion}: <https://ffmpeg.org/releases/ffmpeg-${ffmpegVersion}.tar.xz>. The exact build in the installer is described in \`ffmpeg.exe.README\` next to \`ffmpeg.exe\`, which names the source commit it was built from.`,
-    '- 7-Zip 21.07: <https://sourceforge.net/projects/sevenzip/files/7-Zip/21.07/>',
+    ...TOOLS.map((t) => `- ${t.name} ${t.version}: <${t.source}>. The build in the installer is the one at <${t.url}>.`),
     '',
     'The LGPL libraries in the npm list below (libvips in `@img/sharp-win32-x64`, `libheif-js`) have their source at the repositories linked there. If any of these links stops working, open an issue at <https://github.com/zzvimalzz/pomelo/issues> and the source for the version you have will be provided.',
     '',

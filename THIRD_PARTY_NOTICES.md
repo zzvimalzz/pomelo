@@ -9,18 +9,18 @@ Pomelo is licensed under the [GNU AGPL v3 or later](LICENSE). It builds on the o
 | [Electron](https://www.electronjs.org) | MIT (bundles Chromium and Node.js under their own licences) | the app shell |
 | [LibreOffice](https://www.libreoffice.org) | MPL-2.0 | optional, installed separately: Office formats and PDF export |
 | [Pandoc](https://pandoc.org) | GPL-2.0-or-later | optional, installed separately: Markdown, HTML, RTF, ODT, EPUB |
-| [FFmpeg (via ffmpeg-static, gyan.dev "essentials" GPL build)](https://ffmpeg.org) | GPL-3.0-or-later | video and audio |
-| [7-Zip 21.07 (via 7zip-bin, the 7za build without the unRAR code)](https://www.7-zip.org) | LGPL-2.1-or-later | zip, 7z and tar archives |
+| [FFmpeg 9.1 (gyan.dev "essentials" GPL build)](https://ffmpeg.org) | GPL-3.0-or-later | video and audio |
+| [7-Zip 26.06 (7za from 7-Zip Extra, without the unRAR code)](https://www.7-zip.org) | LGPL-2.1-or-later, parts BSD-3-Clause | zip, 7z and tar archives |
 | [bsdtar / libarchive (tar.exe shipped with Windows 10 and 11)](https://www.libarchive.org) | BSD-2-Clause | reading RAR archives |
 
-LibreOffice and Pandoc are not distributed with Pomelo; they are detected if you install them. The others are installed through npm or `npm run setup:pdf`.
+LibreOffice and Pandoc are not distributed with Pomelo; they are detected if you install them. FFmpeg and 7-Zip are downloaded by `npm install` (`tools/fetch-tools.js`, which checks each against its published SHA-256).
 
 ## Source code of the programs Pomelo ships
 
 The installer includes FFmpeg and 7-Zip as separate programs under the GPL and LGPL. Their source code is available from:
 
-- FFmpeg 6.1.1: <https://ffmpeg.org/releases/ffmpeg-6.1.1.tar.xz>. The exact build in the installer is described in `ffmpeg.exe.README` next to `ffmpeg.exe`, which names the source commit it was built from.
-- 7-Zip 21.07: <https://sourceforge.net/projects/sevenzip/files/7-Zip/21.07/>
+- FFmpeg 9.1: <https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz>. The build in the installer is the one at <https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip>.
+- 7-Zip 26.06: <https://github.com/ip7z/7zip/releases/download/26.06/7z2606-src.7z>. The build in the installer is the one at <https://github.com/ip7z/7zip/releases/download/26.06/7z2606-extra.7z>.
 
 The LGPL libraries in the npm list below (libvips in `@img/sharp-win32-x64`, `libheif-js`) have their source at the repositories linked there. If any of these links stops working, open an issue at <https://github.com/zzvimalzz/pomelo/issues> and the source for the version you have will be provided.
 
@@ -62,13 +62,12 @@ Installed by `npm run setup:pdf`.
 | cffi | 2.1.1 | MIT-0 |
 | pycparser | 3.12 | BSD-3-Clause |
 
-## npm packages (159)
+## npm packages (143)
 
 Everything installed by `npm install --omit=dev`, including transitive dependencies. The full licence text of each package is in its folder under `node_modules` and must travel with any redistributed copy.
 
 | Package | Licence |
 | --- | --- |
-| [@derhuerst/http-basic@8.2.4](https://github.com/derhuerst/http-basic) | MIT |
 | [@img/colour@1.1.0](https://github.com/lovell/colour) | MIT |
 | [@img/sharp-win32-x64@0.35.5](https://github.com/lovell/sharp) | Apache-2.0 AND LGPL-3.0-or-later |
 | [@mixmark-io/domino@2.2.0](https://github.com/mixmark-io/domino) | BSD-2-Clause |
@@ -87,25 +86,18 @@ Everything installed by `npm install --omit=dev`, including transitive dependenc
 | [@pdf-lib/standard-fonts@1.0.0](https://github.com/Hopding/standard-fonts) | MIT |
 | [@pdf-lib/upng@1.0.1](https://github.com/Hopding/upng) | MIT |
 | [@selderee/plugin-htmlparser2@0.12.0](https://github.com/mxxii/selderee) | MIT |
-| [@types/node@10.17.60](https://github.com/DefinitelyTyped/DefinitelyTyped) | MIT |
 | [@types/node@22.20.5](https://github.com/DefinitelyTyped/DefinitelyTyped) | MIT |
 | [@types/node@26.6.6](https://github.com/DefinitelyTyped/DefinitelyTyped) | MIT |
 | [@xmldom/xmldom@0.8.15](https://github.com/xmldom/xmldom) | MIT |
-| [7zip-bin@5.2.0](https://github.com/develar/7zip-bin) | MIT |
-| [agent-base@6.0.2](https://github.com/TooTallNate/node-agent-base) | MIT |
 | [argparse@1.0.10](https://github.com/nodeca/argparse) | MIT |
 | [base64-js@1.5.1](https://github.com/beatgammit/base64-js) | MIT |
 | [browser-split@0.0.1](https://github.com/juliangruber/browser-split) | MIT |
 | [buffer-crc32@0.2.13](https://github.com/brianloveswords/buffer-crc32) | MIT |
-| [buffer-from@1.1.2](https://github.com/LinusU/buffer-from) | MIT |
 | [call-bind-apply-helpers@1.0.2](https://github.com/ljharb/call-bind-apply-helpers) | MIT |
 | [call-bound@1.0.4](https://github.com/ljharb/call-bound) | MIT |
 | [camelize@1.0.1](https://github.com/ljharb/camelize) | MIT |
-| [caseless@0.12.0](https://github.com/mikeal/caseless) | Apache-2.0 |
 | [color-name@1.1.4](https://github.com/colorjs/color-name) | MIT |
-| [concat-stream@2.0.0](https://github.com/maxogden/concat-stream) | MIT |
 | [core-util-is@1.0.3](https://github.com/isaacs/core-util-is) | MIT |
-| [debug@4.4.3](https://github.com/debug-js/debug) | MIT |
 | [deepmerge-ts@8.0.2](https://github.com/RebeccaStevens/deepmerge-ts) | BSD-3-Clause |
 | [detect-libc@2.1.2](https://github.com/lovell/detect-libc) | Apache-2.0 |
 | [dingbat-to-unicode@1.0.2](https://github.com/mwilliamson/dingbat-to-unicode) | BSD-2-Clause |
@@ -126,7 +118,6 @@ Everything installed by `npm install --omit=dev`, including transitive dependenc
 | [entities@2.2.0](https://github.com/fb55/entities) | BSD-2-Clause |
 | [entities@4.5.0](https://github.com/fb55/entities) | BSD-2-Clause |
 | [entities@7.0.1](https://github.com/fb55/entities) | BSD-2-Clause |
-| [env-paths@2.2.1](https://github.com/sindresorhus/env-paths) | MIT |
 | [error@4.4.0](https://github.com/Raynos/error) | MIT |
 | [es-define-property@1.0.1](https://github.com/ljharb/es-define-property) | MIT |
 | [es-errors@1.3.0](https://github.com/ljharb/es-errors) | MIT |
@@ -134,7 +125,6 @@ Everything installed by `npm install --omit=dev`, including transitive dependenc
 | [ev-store@7.0.0](https://github.com/Raynos/ev-store) | MIT |
 | [fd-slicer@1.1.0](https://github.com/andrewrk/node-fd-slicer) | MIT |
 | [fflate@0.8.3](https://github.com/101arrowz/fflate) | MIT |
-| [ffmpeg-static@5.3.0](https://github.com/eugeneware/ffmpeg-static) | GPL-3.0-or-later |
 | [function-bind@1.1.2](https://github.com/Raynos/function-bind) | MIT |
 | [get-intrinsic@1.3.0](https://github.com/ljharb/get-intrinsic) | MIT |
 | [get-proto@1.0.1](https://github.com/ljharb/get-proto) | MIT |
@@ -151,8 +141,6 @@ Everything installed by `npm install --omit=dev`, including transitive dependenc
 | [html-to-vdom@0.7.0](https://github.com/TimBeyer/html-to-vdom) | ISC |
 | [htmlparser2@10.1.0](https://github.com/fb55/htmlparser2) | MIT |
 | [htmlparser2@3.10.1](https://github.com/fb55/htmlparser2) | MIT |
-| [http-response-object@3.0.2](https://github.com/ForbesLindesay/http-response-object) | MIT |
-| [https-proxy-agent@5.0.1](https://github.com/TooTallNate/node-https-proxy-agent) | MIT |
 | https@1.0.0 | ISC |
 | [image-size@2.0.4](https://codeberg.org/image-size/image-size) | MIT |
 | [image-to-base64@2.2.0](https://github.com/renanbastos93/image-to-base64) | MIT |
@@ -175,14 +163,12 @@ Everything installed by `npm install --omit=dev`, including transitive dependenc
 | [mime-db@1.52.0](https://github.com/jshttp/mime-db) | MIT |
 | [mime-types@2.1.35](https://github.com/jshttp/mime-types) | MIT |
 | [min-document@2.19.2](https://github.com/Raynos/min-document) | MIT |
-| [ms@2.1.3](https://github.com/vercel/ms) | MIT |
 | [nanoid@3.3.20](https://github.com/ai/nanoid) | MIT |
 | [nanoid@6.0.2](https://github.com/ai/nanoid) | MIT |
 | [next-tick@0.2.2](https://github.com/medikoo/next-tick) | MIT |
 | [node-fetch@2.7.0](https://github.com/bitinn/node-fetch) | MIT |
 | [option@0.2.4](https://github.com/mwilliamson/node-options) | BSD-2-Clause |
 | [pako@1.0.11](https://github.com/nodeca/pako) | (MIT AND Zlib) |
-| [parse-cache-control@1.0.1](https://github.com/roryf/parse-cache-control) | BSD |
 | [parseley@0.13.1](https://github.com/mxxii/parseley) | MIT |
 | [pdf-lib@1.17.1](https://github.com/Hopding/pdf-lib) | MIT |
 | [pdfjs-dist@6.5.438](https://github.com/mozilla/pdf.js) | Apache-2.0 |
@@ -192,7 +178,6 @@ Everything installed by `npm install --omit=dev`, including transitive dependenc
 | [pptxgenjs@4.0.1](https://github.com/gitbrent/PptxGenJS) | MIT |
 | [process-nextick-args@2.0.1](https://github.com/calvinmetcalf/process-nextick-args) | MIT |
 | [process@0.11.10](https://github.com/shtylman/node-process) | MIT |
-| [progress@2.0.3](https://github.com/visionmedia/node-progress) | MIT |
 | [punycode@1.4.1](https://github.com/bestiejs/punycode.js) | MIT |
 | [readable-stream@2.3.8](https://github.com/nodejs/readable-stream) | MIT |
 | [readable-stream@3.6.2](https://github.com/nodejs/readable-stream) | MIT |
@@ -210,7 +195,6 @@ Everything installed by `npm install --omit=dev`, including transitive dependenc
 | [tslib@1.14.1](https://github.com/Microsoft/tslib) | 0BSD |
 | [turndown-plugin-gfm@1.0.2](https://github.com/domchristie/turndown-plugin-gfm) | MIT |
 | [turndown@7.2.4](https://github.com/mixmark-io/turndown) | MIT |
-| [typedarray@0.0.6](https://github.com/substack/typedarray) | MIT |
 | [underscore@1.13.8](https://github.com/jashkenas/underscore) | MIT |
 | [undici-types@6.21.0](https://github.com/nodejs/undici) | MIT |
 | [undici-types@8.9.0](https://github.com/nodejs/undici) | MIT |
