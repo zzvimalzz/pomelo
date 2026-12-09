@@ -119,7 +119,7 @@ Download **Pomelo-Setup-x64.exe** from the [latest release](https://github.com/z
 2. **Conversion engines.** Optional extras: editable PDF to Word, page editing and comments in the PDF window, reading scanned PDFs (OCR), Office, Markdown and HEIC conversion. They are downloaded during setup with a progress bar. Pomelo works without them, and you can add or remove them later in Settings.
 3. **Shortcuts.** A desktop shortcut and "Start Pomelo with Windows", then **Install**.
 
-The installer is about 164 MB and Pomelo takes about 635 MB once installed. The optional engines add about 420 MB (PDF, OCR and HEIC), 1.1 GB (LibreOffice) and a little for Pandoc.
+The installer is about 168 MB and Pomelo takes about 650 MB once installed. The optional engines add about 420 MB (PDF, OCR and HEIC), 1.1 GB (LibreOffice) and a little for Pandoc.
 
 Every release lists the SHA-256 checksum of the installer. Early releases may not be code-signed yet, in which case Windows SmartScreen can show "Windows protected your PC": check the checksum, then choose **More info > Run anyway**. Uninstall from Windows Settings > Apps, or from Pomelo's own Settings > About. Both remove only what Pomelo installed.
 
