@@ -40,11 +40,11 @@ async function reportUpdate({ argv, current, notify, cleanup, log, engines, ui, 
       log('update: engine', engine.key, r.ok ? 'added' : `failed: ${r.message}`);
       (r.ok ? added : failed).push(engine.label);
     }
-    if (failed.length) ui.update({ phase: 'done', current, latest: current, title: 'Updated, with one thing left', message: `${failed.join(', ')} could not be added. You can add it in Settings, Advanced.` });
+    if (failed.length) ui.update({ phase: 'done', current, latest: current, title: 'Updated, with one thing left', message: `${failed.join(', ')} could not be added. You can add it in Settings, Engines.` });
     else { ui.update({ phase: 'done', current, latest: current, message: `Added ${added.join(' and ')}` }); await sleep(1800); ui.close(); }
   }
 
-  const detail = ['The update is installed.', added.length && `Added ${added.join(' and ')}.`, failed.length && `${failed.join(', ')} could not be added. Open Settings, Advanced to try again.`].filter(Boolean).join(' ');
+  const detail = ['The update is installed.', added.length && `Added ${added.join(' and ')}.`, failed.length && `${failed.join(', ')} could not be added. Open Settings, Engines to try again.`].filter(Boolean).join(' ');
   notify({ title: `Pomelo is now on version ${current}`, detail });
   return true;
 }

@@ -57,7 +57,7 @@ function setup({ argv, current = '0.2.0', missing = [], add = async () => ({ ok:
   console.log('an engine that cannot be added');
   s = setup({ argv: ['--updated=0.2.0'], missing: [python], add: async () => ({ ok: false, message: 'No internet' }) });
   await s.run();
-  expect('the window stays, saying what is left to do', s.t.closed === 0 && s.t.states.at(-1).phase === 'done' && /Updated, with one thing left/.test(s.t.states.at(-1).title) && /Settings, Advanced/.test(s.t.states.at(-1).message), JSON.stringify(s.t.states.at(-1)));
+  expect('the window stays, saying what is left to do', s.t.closed === 0 && s.t.states.at(-1).phase === 'done' && /Updated, with one thing left/.test(s.t.states.at(-1).title) && /Settings, Engines/.test(s.t.states.at(-1).message), JSON.stringify(s.t.states.at(-1)));
   expect('the toast says the update is in and what failed', s.t.toasts[0].title === 'Pomelo is now on version 0.2.0' && /could not be added/.test(s.t.toasts[0].detail));
   expect('the failure is logged', s.t.logs.some((l) => /failed: No internet/.test(l)));
 

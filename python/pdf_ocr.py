@@ -49,7 +49,7 @@ def engine():
         try:
             from rapidocr import RapidOCR
         except Exception:
-            raise OcrUnavailable("This PDF is a scan and needs the OCR component. Install it in Pomelo: Settings, Advanced, Conversion engines, OCR")
+            raise OcrUnavailable("This PDF is a scan and needs the OCR component. Install it in Pomelo: Settings, Engines, OCR")
         _engine = RapidOCR(params={"Global.log_level": "error"})              # the models the package ships: as good on English as its English model, in half the time
     return _engine
 
