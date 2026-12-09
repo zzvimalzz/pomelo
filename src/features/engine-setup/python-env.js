@@ -11,14 +11,15 @@ const { inApp, pyenvPython } = require('#shared/node/paths');
 
 const requirementsFile = () => inApp('python', 'requirements.txt');
 
-// A Python the engine's packages ship wheels for (3.9 to 3.13). A newer one (a pre-release such as 3.15 is what `py -3` can
-// pick) has no ONNX Runtime yet, so it is skipped and Python 3.12 is added instead, for this user only.
+// A Python the engine's packages ship wheels for: 64-bit 3.11 to 3.13, as ONNX Runtime 1.31 needs 3.11 and has no 32-bit build.
+// Any other (older, 32-bit, which prints 0 here, or a pre-release such as 3.15 that `py -3` can pick) is skipped and Python
+// 3.12 is installed for this user only.
 async function findSystemPython(run) {
-  for (const [cmd, args] of [['py', ['-3.12']], ['py', ['-3.13']], ['py', ['-3.11']], ['py', ['-3.10']], ['python', []], ['py', ['-3']]]) {
-    const r = await run(cmd, [...args, '-c', 'import sys; print(sys.version_info[0] * 100 + sys.version_info[1]); print(sys.executable)']);
+  for (const [cmd, args] of [['py', ['-3.12']], ['py', ['-3.13']], ['py', ['-3.11']], ['python', []], ['py', ['-3']]]) {
+    const r = await run(cmd, [...args, '-c', 'import sys; print((sys.version_info[0] * 100 + sys.version_info[1]) * (sys.maxsize > 2**32)); print(sys.executable)']);
     if (r.code !== 0) continue;
     const [version, exe] = r.out.trim().split(/\r?\n/).slice(-2);
-    if (+version >= 309 && +version <= 313 && exe && fs.existsSync(exe.trim())) return exe.trim();   // skips the Microsoft Store stub, which prints nothing useful
+    if (+version >= 311 && +version <= 313 && exe && fs.existsSync(exe.trim())) return exe.trim();   // skips the Microsoft Store stub, which prints nothing useful
   }
   return null;
 }

@@ -155,6 +155,21 @@ function fake(script = () => null) {
     expect('Python is on the manifest so uninstall can remove it again', inst.readManifest().winget.some((x) => x.id === 'Python.Python.3.12'));
     process.env.LOCALAPPDATA = savedLocal;
   }
+  for (const [what, answer] of [['Python 3.10', () => '310'], ['a 32-bit Python 3.12', (code) => (/sys\.maxsize > 2\*\*32/.test(code) ? '0' : '312')]]) {
+    const local = tmp(); process.env.LOCALAPPDATA = local;
+    const root = tmp(); const py = path.join(root, 'sys-python.exe'); touch(py);
+    const f = fake((cmd, args) => {
+      if (cmd === 'winget') { touch(path.join(local, 'Programs', 'Python', 'Python312', 'python.exe')); return null; }
+      const code = args.includes('-c') ? args[args.indexOf('-c') + 1] : '';
+      if (/sys.executable/.test(code)) return { code: 0, out: `${answer(code)}\n${py}\n` };
+      if (args[0] === '-m' && args[1] === 'venv') { touch(path.join(args[2], 'Scripts', 'python.exe')); return null; }
+      return null;
+    });
+    const r = await createInstaller({ root, run: f.run, redetect: () => ({ pdf: 'x', ocr: 'z', heic: 'y' }) }).install('pdf');
+    const venv = f.calls.find((c) => c.includes('venv'));
+    expect(`${what} on the PC, which ONNX Runtime has no build for, is passed over and Python 3.12 is added`, r.ok && f.named('winget').length === 1 && venv && !venv.includes(py), String(venv));
+    process.env.LOCALAPPDATA = savedLocal;
+  }
   {
     const root = tmp(); const py = path.join(root, 'sys-python.exe'); touch(py);
     const f = fake((cmd, args) => {

@@ -169,7 +169,7 @@ Pomelo works out of the box for images, video, audio, archives, subtitles, EPUB,
 ```bash
 winget install TheDocumentFoundation.LibreOffice   # Office formats, high-fidelity PDF export, PDF to editable PPTX
 winget install JohnMacFarlane.Pandoc               # Markdown / HTML / RTF / ODT / EPUB quality
-npm run setup:pdf                                  # developer setup: PDF to Word/Excel/Markdown/slides, OCR and HEIC export in vendor/pyenv (needs Python 3.9+)
+npm run setup:pdf                                  # developer setup: PDF to Word/Excel/Markdown/slides, OCR and HEIC export in vendor/pyenv (needs a 64-bit Python 3.11 to 3.13)
 ```
 
 </details>

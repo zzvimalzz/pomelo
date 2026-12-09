@@ -2,7 +2,7 @@
 
 The PDF, OCR and HEIC work that Python does better than JavaScript. Each helper runs as its own process, started by `src/features/conversion/engines/pdf-python` and `heic-python` through `runHelper` (`engine-kit/python.js`); nothing here is linked into the app.
 
-The packages are in `requirements.txt`. The in-app installer, `npm run setup:pdf` (`tools/setup-pdf-engine.ps1`) and `tools/make-notices.js` all read it. PyMuPDF is pinned: its 2.x releases pull in a 120 MB layout-analysis stack that nothing here uses. The code runs on Python 3.9 to 3.13.
+The packages are in `requirements.txt`. The in-app installer, `npm run setup:pdf` (`tools/setup-pdf-engine.ps1`) and `tools/make-notices.js` all read it. PyMuPDF is pinned: its 2.x releases pull in a 120 MB layout-analysis stack that nothing here uses. The pinned packages need a 64-bit Python 3.11 to 3.13: ONNX Runtime 1.31 has no build for an older or a 32-bit one.
 
 ## Entry points and libraries
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Builds the private Python environment for real in a temp folder and removes it again. Needs Python 3.9 to 3.13 and downloads
+// Builds the private Python environment for real in a temp folder and removes it again. Needs a 64-bit Python 3.11 to 3.13 and downloads
 // about 60 MB, so it runs in the nightly tier only.   node test/run.js --tier=nightly
 const fs = require('fs');
 const path = require('path');
