@@ -36,11 +36,16 @@ async function installPython({ run, root, note, manifest }) {
   if (!py) {
     const runtime = PACKS.python.runtime;
     // On an ARM64 PC winget would pick the ARM64 build, and a Python312 folder already there may be any build, so it is probed too.
-    await wingetInstall(run, { ...runtime, args: ['--scope', 'user', '--architecture', 'x64'] }, note);
+    // A 32-bit Python 3.12 of the same version installed with winget makes it treat the x64 one as an upgrade and refuse it.
+    try {
+      await wingetInstall(run, { ...runtime, args: ['--scope', 'user', '--architecture', 'x64'] }, note);
+    } catch (err) {
+      throw new Error(`${err.message.replace(/\.$/, '')}. Install the 64-bit (x64) Python 3.12 from python.org, then try again`, { cause: err });
+    }
     manifest.record({ winget: runtime });
     const known = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Python', 'Python312', 'python.exe');
     py = (fs.existsSync(known) && await usablePython(run, known, [])) || await findSystemPython(run);
-    if (!py) throw new Error('Python 3.12 (x64) was installed but could not be found. Restart Pomelo and try again');
+    if (!py) throw new Error('Python 3.12 (x64) could not be found after it was installed. Restart Pomelo and try again, or install the 64-bit (x64) Python 3.12 from python.org');
   }
   // An older environment (other package versions) is rebuilt, not patched. It is moved aside, not deleted, and comes back if the new
   // one fails, so a failed rebuild never takes away an engine that worked. A previous copy left by a rebuild that was cut off wins.

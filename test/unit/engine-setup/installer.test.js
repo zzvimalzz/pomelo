@@ -183,8 +183,18 @@ function fake(script = () => null) {
       return null;
     });
     const r = await createInstaller({ root, run: f.run, redetect: () => ({}) }).install('pdf');
-    expect('a Python 3.12 folder that holds another build is probed after winget, not used as it is', !r.ok && /could not be found/.test(r.message) && !f.calls.some((c) => c.includes('venv')), r.message);
+    expect('a Python 3.12 folder that holds another build is probed after winget, not used as it is', !r.ok && /could not be found/.test(r.message) && /python\.org/.test(r.message) && !f.calls.some((c) => c.includes('venv')), r.message);
     process.env.LOCALAPPDATA = savedLocal;
+  }
+  {
+    const root = tmp(); const py = path.join(root, 'sys-python.exe'); touch(py);
+    const f = fake((cmd, args) => {
+      if (cmd === 'winget') return { code: -1978335189, out: 'Found an existing package already installed. Trying to upgrade the installed package...\nNo available upgrade found.' };
+      if (args.includes('-c') && /sys.executable/.test(args[args.indexOf('-c') + 1])) return { code: 0, out: `0\n${py}\n` };
+      return null;
+    });
+    const r = await createInstaller({ root, run: f.run, redetect: () => ({}) }).install('pdf');
+    expect('when winget will not add the x64 Python over a 32-bit one of the same version, the reason says to install it from python.org', !r.ok && /No available upgrade found/.test(r.message) && /Install the 64-bit \(x64\) Python 3\.12 from python\.org/.test(r.message) && !/\.\./.test(r.message), r.message);
   }
   {
     const root = tmp(); const py = path.join(root, 'sys-python.exe'); touch(py);
