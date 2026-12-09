@@ -138,7 +138,8 @@ app.whenReady().then(async () => {
   trigger.start();
 
   tray = createTray({
-    icon: asset('tray.png'), getSettings: () => settings.get(), onOpen: openSettings, onOpenPdf: () => workspace.openDialog().catch((e) => log('PDF window failed:', e.message)), onQuit: () => app.quit(),
+    icon: asset('tray.png'), getSettings: () => settings.get(), onOpen: openSettings, onOpenPdf: () => workspace.openDialog().catch((e) => log('PDF window failed:', e.message)),
+    onEditPicture: () => editor.openDialog().catch((e) => log('image window failed:', e.message)), onQuit: () => app.quit(),
     onChange: (patch) => { settings.set(patch); applySettings(); sendToSettings('settings:changed', settings.get()); },
   });
 

@@ -73,7 +73,7 @@ Reading, highlighting and drawing work without any extra download. Changing page
 
 ## The image editor
 
-Drop a picture on **Edit** or choose **Edit in Pomelo** from Explorer. Up to ten pictures open as tabs.
+Drop a picture on **Edit**, choose **Edit in Pomelo** from Explorer, or pick **Edit a picture…** in the tray menu. Up to ten pictures open as tabs.
 
 - **Light and colour** with a histogram, **curves**, a **colour mixer** and **colour grading**.
 - **Effects and detail:** clarity, dehaze, vignette, grain, fade, sharpening and noise reduction.

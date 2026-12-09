@@ -87,6 +87,10 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     }
   }
 
+  async function openDialog() {
+    await open(await require('./editor.window').choosePictures(win && !win.isDestroyed() ? win : null));
+  }
+
   function openDropped(paths) {
     if (!Array.isArray(paths)) return;
     const pictures = paths.filter((file) => typeof file === 'string' && path.isAbsolute(file) && canEdit(file));
@@ -120,7 +124,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     isEditor: (sender) => !!win && !win.isDestroyed() && win.webContents === sender,
   });
 
-  return { open, openDropped, registerIpc, editable: canEdit, unsaved: images.anyDirty, busy: images.anySaving, closeIfSaved, closeAll: images.closeAll };
+  return { open, openDialog, openDropped, registerIpc, editable: canEdit, unsaved: images.anyDirty, busy: images.anySaving, closeIfSaved, closeAll: images.closeAll };
 }
 
 module.exports = { createEditor };
