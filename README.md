@@ -39,7 +39,7 @@
 | Tap | The wheel offers |
 | --- | --- |
 | **Ctrl** | Formats to convert to. The copy is saved next to the original, which is never changed |
-| **Shift** | **Open** for a PDF, **Edit** for a picture |
+| **Shift** | Tools: **Open** for a PDF, **Edit** for a picture |
 
 <p align="center">
   <img src="assets/screenshots/wheel.png" alt="The conversion wheel for a PDF" width="250">

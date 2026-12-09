@@ -16,7 +16,7 @@ function describeSelection(files, conversion) {
 
 const OPEN_TARGETS = [{ id: 'open', label: 'Open', icon: 'book' }];
 const EDIT_TARGETS = [{ id: 'edit', label: 'Edit', icon: 'pencil' }];
-const EDIT_VIEW = { wheel: 'open', switchable: true, other: 'Edit' };
+const OPEN_VIEW = { wheel: 'open', switchable: true };
 
 // conversion: the conversion feature's public API. getWheel() / getJobs(): the wheel window and the job list, which are created
 // after this. openPdfs(paths): show PDFs in the PDF workspace. openImages(paths): show pictures in the image editor. canEdit(file): the
@@ -43,9 +43,7 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
 
   const allPdfs = (files) => files.every(isPdf);
   const allImages = (files) => files.every(canEdit);
-  // The conversion wheel names the key of the other wheel: Shift is Open for PDFs and Edit for pictures.
   let showing = null;
-  const convertView = (files, switchable) => ({ wheel: 'convert', switchable, ...(allImages(files) && { other: 'Edit' }) });
 
   const flow = {
     // The gesture, or the right-click menu (pick), opened on these files: offer the formats (or, for Shift on PDFs, the Open wheel and, for
@@ -55,10 +53,10 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
       showing = null;
       if (wheel === 'open' && !allPdfs(files) && !allImages(files)) return;
       const info = describeSelection(files, conversion);
-      if (wheel === 'open' && allPdfs(files)) { showing = 'open'; getWheel().openWheel(info, OPEN_TARGETS, null, { wheel: 'open', switchable: true }); return; }
-      if (wheel === 'open' && allImages(files)) { showing = 'open'; getWheel().openWheel(info, EDIT_TARGETS, null, EDIT_VIEW); return; }
+      if (wheel === 'open' && allPdfs(files)) { showing = 'open'; getWheel().openWheel(info, OPEN_TARGETS, null, OPEN_VIEW); return; }
+      if (wheel === 'open' && allImages(files)) { showing = 'open'; getWheel().openWheel(info, EDIT_TARGETS, null, OPEN_VIEW); return; }
       const targets = conversion.targetsFor(files);
-      if (targets.length) { showing = 'convert'; getWheel().openWheel(info, targets, pick ? files : null, convertView(files, !pick && keysSupported() && (allPdfs(files) || allImages(files)))); return; }
+      if (targets.length) { showing = 'convert'; getWheel().openWheel(info, targets, pick ? files : null, { wheel: 'convert', switchable: !pick && keysSupported() && (allPdfs(files) || allImages(files)) }); return; }
       log('nothing to offer for', files.map((f) => path.extname(f)));
       getJobs().addInfo(conversion.explainNoTargets(files));
     },
@@ -68,14 +66,14 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
     // Shift that showed nothing opens the conversion wheel.
     onSwitch(wheel) {
       if (wheel === 'open') {
-        if (allPdfs(selection)) { showing = 'open'; getWheel().switchWheel(OPEN_TARGETS, { wheel: 'open', switchable: true }); }
-        else if (allImages(selection)) { showing = 'open'; getWheel().switchWheel(EDIT_TARGETS, EDIT_VIEW); }
+        if (allPdfs(selection)) { showing = 'open'; getWheel().switchWheel(OPEN_TARGETS, OPEN_VIEW); }
+        else if (allImages(selection)) { showing = 'open'; getWheel().switchWheel(EDIT_TARGETS, OPEN_VIEW); }
         return;
       }
       if (showing === 'convert') return;
       if (showing === null) { flow.onOpen(selection); return; }
       const targets = conversion.targetsFor(selection);
-      if (targets.length) { showing = 'convert'; getWheel().switchWheel(targets, convertView(selection, true)); }
+      if (targets.length) { showing = 'convert'; getWheel().switchWheel(targets, { wheel: 'convert', switchable: true }); }
       else getJobs().addInfo(conversion.explainNoTargets(selection));
     },
 

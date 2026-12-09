@@ -150,7 +150,7 @@ app.whenReady().then(async () => {
     await sleep(900);
     let l = await look();
     const box = await page(`(() => { const r = document.getElementById('pill').getBoundingClientRect(); return [r.top, r.bottom, r.left, r.right, document.getElementById('plate').getBoundingClientRect().top]; })()`);
-    check(`${theme}: the conversion wheel names Shift in a pill that floats at least 20 px above the plate, inside the window`, l.wheel === 'convert' && l.pill === 'Shift Open' && box[0] >= 0 && box[1] - box[0] >= 36 && box[4] - box[1] >= 20 && box[2] >= 100 && box[3] <= 300, `${l.pill} ${box}`);
+    check(`${theme}: the conversion wheel names Shift in a pill that floats at least 20 px above the plate, inside the window`, l.wheel === 'convert' && l.pill === 'Shift Tools' && box[0] >= 0 && box[1] - box[0] >= 36 && box[4] - box[1] >= 20 && box[2] >= 100 && box[3] <= 300, `${l.pill} ${box}`);
     await shot(`wheel-pill-${theme}.png`);
     win.webContents.send('wheel:open', { info: docxInfo, targets: docx });
     await sleep(500);
@@ -188,7 +188,7 @@ app.whenReady().then(async () => {
     await shot(`wheel-turn-${theme}.png`);
     await sleep(800);
     l = await look();
-    check(`${theme}: then there are only the conversion wheel's segments, and the pill names Shift`, l.wheel === 'convert' && l.segs === docx.length && l.spins === docx.length && l.rings === 0 && l.pill === 'Shift Open', JSON.stringify(l));
+    check(`${theme}: then there are only the conversion wheel's segments, and the pill names Shift`, l.wheel === 'convert' && l.segs === docx.length && l.spins === docx.length && l.rings === 0 && l.pill === 'Shift Tools', JSON.stringify(l));
     win.webContents.send('wheel:switch', { targets: OPEN, wheel: 'open' });
     await sleep(900);
     l = await look();
@@ -208,7 +208,7 @@ app.whenReady().then(async () => {
     check(`${theme}: with reduced motion the segments only cross-fade (${kinds.join()})`, kinds.length === 1 && kinds[0] === 'opacity', kinds.join());
     await sleep(500);
     l = await look();
-    check(`${theme}: and the pill changes at once`, l.wheel === 'convert' && l.segs === docx.length && l.pill === 'Shift Open', JSON.stringify(l));
+    check(`${theme}: and the pill changes at once`, l.wheel === 'convert' && l.segs === docx.length && l.pill === 'Shift Tools', JSON.stringify(l));
     await motion('no-preference');
   }
   nativeTheme.themeSource = 'system';

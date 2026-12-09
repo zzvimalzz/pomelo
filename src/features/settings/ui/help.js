@@ -12,14 +12,14 @@
   const TILE_W = 100;
   const GRAB = { x: -10, y: -13 };         // where the pointer holds a file, from the middle of its icon
 
-  const STEPS = ['<b>Drag</b> a file', '<kbd>Ctrl</kbd> to convert<br><kbd>Shift</kbd> to open or edit', '<b>Drop</b> on the wheel'];
+  const STEPS = ['<b>Drag</b> a file', '<kbd>Ctrl</kbd> to convert<br><kbd>Shift</kbd> for tools', '<b>Drop</b> on the wheel'];
 
   const how = (...steps) => `<ol class="how">${steps.map((s) => `<li><span>${s}</span></li>`).join('')}</ol>`;
   const faq = (question, answer, open = false) => `<details class="fold faq" name="faq"${open ? ' open' : ''}><summary><span class="qa q">Q</span><span class="qt">${question}</span><i class="chev" aria-hidden="true"></i></summary>` +
     `<div class="reply"><span class="qa a">A</span><div class="text">${answer}</div></div></details>`;
 
   const QUESTIONS = [
-    faq('How do I convert a file?', how('<b>Drag</b> a file in Explorer or on the desktop. Keep the left mouse button held.', 'Tap <kbd>Ctrl</kbd> to convert, or <kbd>Shift</kbd> to open a PDF or edit a picture.', '<b>Drop</b> the file on the wheel.') +
+    faq('How do I convert a file?', how('<b>Drag</b> a file in Explorer or on the desktop. Keep the left mouse button held.', 'Tap <kbd>Ctrl</kbd> to convert, or <kbd>Shift</kbd> for tools: open a PDF or edit a picture.', '<b>Drop</b> the file on the wheel.') +
       '<p class="note"><kbd>Esc</kbd> closes the wheel.</p>', true),
     faq('Can I convert several files at once?', '<p><b>Yes.</b> Select the files, then drag and tap <kbd>Ctrl</kbd> as usual.</p>'),
     faq('Where do converted files go?', '<p>Right <b>next to the original</b>, in the same folder. The original is never changed.</p><figure class="fig pair" id="figPair"></figure>' +

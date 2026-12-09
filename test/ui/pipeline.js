@@ -86,7 +86,7 @@ app.whenReady().then(async () => {
   send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'shift'); await sleep(1000);
   check('Shift opens the Edit wheel, one ring, and the pill names Ctrl Convert', wheels.join() === 'open' && (await showing()) === 'open 1 1 1' && (await pill()) === 'Ctrl Convert', `${wheels} ${await showing()} ${await pill()}`);
   send('kd', 'ctrl'); await sleep(900);
-  check('Ctrl turns it into the conversion wheel, and the pill names Shift Edit', (await showing()).startsWith('convert ') && (await pill()) === 'Shift Edit', `${await showing()} ${await pill()}`);
+  check('Ctrl turns it into the conversion wheel, and the pill names Shift Tools', (await showing()).startsWith('convert ') && (await pill()) === 'Shift Tools', `${await showing()} ${await pill()}`);
   send('kd', 'shift'); await sleep(900);
   await page(`window.pomelo.drop('edit', [${JSON.stringify(png)}, ${JSON.stringify(file)}])`);
   await sleep(300);

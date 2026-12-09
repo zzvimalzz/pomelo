@@ -101,7 +101,7 @@ app.whenReady().then(async () => {
       if (theme === 'light' && scenario === 'all-ready') {
         check('seven sections in three groups, General is open', ui.nav === SECTIONS.join() && ui.groups === 'Settings,Help,Advanced' && ui.current === 'general' && ui.shown === 1 && ui.title === 'General', JSON.stringify(ui));
         check('the sidebar shows the status and the version, and the logo is real', ui.pill === 'Running' && ui.ver === 'Version 0.1.0' && ui.logo);
-        check('the three steps are on the General page, naming both keys', ui.steps === 'Drag a file|Ctrl to convertShift to open or edit|Drop on the wheel', ui.steps);
+        check('the three steps are on the General page, naming both keys', ui.steps === 'Drag a file|Ctrl to convertShift for tools|Drop on the wheel', ui.steps);
         check('General and the Help animation show the same three steps, from one list', ui.tour === ui.general && ui.general.split('|').length === 3, `${ui.general} / ${ui.tour}`);
       }
       for (const id of SECTIONS) {
