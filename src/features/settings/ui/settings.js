@@ -60,29 +60,59 @@ function engines() {
   return group([`<b>${ready === ENGINES.length ? 'All engines ready' : `${ready} of ${ENGINES.length} engines ready`}</b><div class="meter"><i data-w="${ready / ENGINES.length * 100}"></i></div>`]) + group(ENGINES.map(line));
 }
 
-function updates() {
+// What the update row shows: the version line and its note, and the button's label, state and fill (a percentage, or null).
+function updateLook() {
   const mb = (n) => `${((n || 0) / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB`;
   const now = esc(state.version || '');
-  let title = `Version ${now}`, label = 'Check for updates', note = '', cls = '', extra = '', fill = null;
-  const found = () => { title = `Version ${now}<span class="vnew">&gt;</span>Version ${esc(update.latest)}`; };
+  const look = { title: `Version ${now}`, note: '', cls: '', label: 'Check for updates', primary: false, disabled: false, fill: null, phase: update.state };
+  const found = () => { look.title = `Version ${now}<span class="vnew">&gt;</span>Version ${esc(update.latest)}`; };
   switch (update.state) {
-    case 'checking': label = 'Checking…'; extra = ' disabled'; note = 'Looking for a newer version…'; break;
-    case 'uptodate': label = 'Check again'; note = update.note ? `You're up to date. ${esc(update.note)}.` : "You're up to date"; cls = 'ok'; break;
-    case 'available': found(); label = 'Download update'; extra = ' primary'; note = 'A new version is available'; cls = 'ok'; break;
+    case 'checking': Object.assign(look, { label: 'Checking…', disabled: true, note: 'Looking for a newer version…' }); break;
+    case 'uptodate': Object.assign(look, { label: 'Check again', note: update.note ? `You're up to date. ${esc(update.note)}.` : "You're up to date", cls: 'ok' }); break;
+    case 'available': found(); Object.assign(look, { label: 'Download update', primary: true, note: 'A new version is available', cls: 'ok' }); break;
     case 'downloading': {
       const p = update.progress || {};
+      const installing = p.phase === 'install';
       found();
-      label = p.phase === 'install' ? 'Installing…' : `Downloading ${p.fraction ? `${Math.floor(p.fraction * 100)}%` : ''}`.trim();
-      extra = ' disabled';
-      note = p.phase === 'install' ? 'Pomelo will restart in a moment' : `${mb(p.received)} of ${mb(p.total)}${p.left ? ` · about ${esc(p.left)} s left` : ''}`;
-      fill = p.phase === 'install' ? 100 : Math.floor(Math.min(1, p.fraction || 0) * 100);
+      Object.assign(look, {
+        label: installing ? 'Installing…' : `Downloading ${p.fraction ? `${Math.floor(p.fraction * 100)}%` : ''}`.trim(),
+        disabled: true,
+        note: installing ? 'Pomelo will restart in a moment' : `${mb(p.received)} of ${mb(p.total)}${p.left ? ` · about ${esc(p.left)} s left` : ''}`,
+        fill: installing ? 100 : Math.floor(Math.min(1, p.fraction || 0) * 100),
+        phase: installing ? 'installing' : 'downloading',
+      });
       break;
     }
-    case 'unconfigured': note = 'Update checks start once Pomelo is released'; break;
-    case 'error': label = 'Try again'; note = `${update.retry ? 'The update failed' : 'Update check failed'}. ${esc(update.message)}`; cls = 'bad'; break;
+    case 'unconfigured': look.note = 'Update checks start once Pomelo is released'; break;
+    case 'error': Object.assign(look, { label: 'Try again', note: `${update.retry ? 'The update failed' : 'Update check failed'}. ${esc(update.message)}`, cls: 'bad' }); break;
   }
-  const button = `<button class="btn${extra.includes('primary') ? ' primary' : ''}${fill === null ? '' : ' filling'}" data-action="update"${fill === null ? '' : ` data-fill="${fill}"`}${extra.includes('disabled') ? ' disabled' : ''}>${label}</button>`;
+  return look;
+}
+
+function updates() {
+  const { title, note, cls } = updateLook();
+  const button = '<button class="btn update" data-action="update"><span class="lbl"></span></button>';
   return group([row(title, note, button, { cls }), row('Check automatically', '', toggle('autoUpdate', 'Check automatically'))]);
+}
+
+// The update button is changed in place, never redrawn, so its fill and colours glide from one state to the next. A fill that
+// starts again begins at 0 without sliding back from where the last one ended.
+function paintUpdate() {
+  const button = $('#updateControls [data-action="update"]');
+  if (!button) return;
+  const look = updateLook();
+  const filling = look.fill !== null;
+  if (filling && !button.classList.contains('filling')) { button.style.setProperty('--fill', '0%'); void button.offsetWidth; }
+  button.classList.toggle('primary', look.primary);
+  button.classList.toggle('filling', filling);
+  button.disabled = look.disabled;
+  if (filling) button.style.setProperty('--fill', `${look.fill}%`);
+  const label = button.firstElementChild;
+  if (label.textContent !== look.label) {
+    label.textContent = look.label;
+    if (button.dataset.phase && button.dataset.phase !== look.phase) { label.classList.remove('swap'); void label.offsetWidth; label.classList.add('swap'); }
+  }
+  button.dataset.phase = look.phase;
 }
 
 const diagnostics = () => group([
@@ -128,8 +158,10 @@ function renderPage(id) {
 
 function renderUpdates() {
   if (!state) return;
-  $('#updateControls').innerHTML = updates();
-  sync();
+  const fresh = document.createElement('template');
+  fresh.innerHTML = updates();
+  $('#updateControls .info').replaceWith(fresh.content.querySelector('.info'));
+  paintUpdate();
   applySearch();
 }
 
@@ -170,7 +202,7 @@ function sync() {
   const theme = ['light', 'dark'].includes(settings.theme) ? settings.theme : 'system';
   for (const b of $$('.tc')) b.setAttribute('aria-checked', String(b.dataset.v === theme));
   for (const m of $$('.meter i')) m.style.width = `${m.dataset.w}%`;
-  for (const b of $$('[data-fill]')) b.style.setProperty('--fill', `${b.dataset.fill}%`);
+  paintUpdate();
   renderOutput(settings.outputDir);
 }
 
