@@ -39,7 +39,7 @@ function Run-Setup($exe, $log) {
 function Timed($what, [scriptblock]$step) {
   $watch = [Diagnostics.Stopwatch]::StartNew()
   & $step
-  $took = '{0} took {1:N1} s' -f $what, $watch.Elapsed.TotalSeconds
+  $took = "$what took $([math]::Round($watch.Elapsed.TotalSeconds, 1)) s"
   Write-Host "  $took"
   Write-Host "::notice title=installer::$took"
 }
