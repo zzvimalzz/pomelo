@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Packages the app with its own Electron into dist/Pomelo-win32-x64/Pomelo.exe (what the installer installs).   npm run package
 // No asar archive: the helper programs (ffmpeg, 7-Zip, pomelo-input.exe) are plain files on disk, nothing is unpacked at run time.
+const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 const { packager } = require('@electron/packager');
 const pkg = require('../package.json');
 
@@ -16,7 +18,45 @@ const IGNORE = [
   /^\/native\/bin\/.*\.source$/,
   /^\/assets\/(screenshots|icon\.ico)/,
   /^\/python\/(.*\/)?__pycache__(\/|$)/,
+  /^\/node_modules\/.*\.(map|[cm]?ts)$/,
+  /^\/node_modules\/(.*\/)?(@types|test|tests|__tests__|example|examples|docs|\.github)(\/|$)/,
+  // Builds for browsers and other module loaders. What stays is what require() and the PDF window's URLs resolve to.
+  /^\/node_modules\/(.*\/)?pdf-lib\/(es|dist|src|ts3\.4)(\/|$)/,
+  /^\/node_modules\/docx\/dist\/.*\.(mjs|umd\.cjs|iife\.js)$/,
+  /^\/node_modules\/pptxgenjs\/dist\/pptxgen\.(bundle|es|min)\.js$/,
+  /^\/node_modules\/xlsx\/(bin\/|xlsx\.mjs$|xlsxworker\.js$|dist\/(?!cpexcel\.js$|LICENSE$))/,
+  /^\/node_modules\/underscore\/(amd|cjs|modules|underscore(-esm|-umd)?(-min)?\.js|underscore-node\.mjs)(\/|$)/,
+  /^\/node_modules\/mammoth\/(browser|mammoth\.browser(\.min)?\.js)(\/|$)/,
+  /^\/node_modules\/libheif-js\/(libheif\/libheif\.js|libheif-wasm\/(libheif\.js|libheif\.wasm|libheif-bundle\.mjs))$/,
+  /^\/node_modules\/pdfjs-dist\/(image_decoders|types|webpack\.mjs|legacy\/(image_decoders|web|webpack\.mjs)|build\/(?!pdf(\.worker)?\.min\.mjs$)|legacy\/build\/(?!pdf(\.worker)?\.mjs$))/,
 ];
+
+// Markdown in node_modules is documentation, except where a README is the only copy of a package's licence text.
+function dropDocs(dir) {
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  const hasLicence = entries.some((e) => /^(licen[cs]e|copying)/i.test(e.name));
+  for (const e of entries) {
+    const file = path.join(dir, e.name);
+    if (e.isDirectory()) dropDocs(file);
+    else if (/\.(md|markdown)$/i.test(e.name) && !/^(licen[cs]e|copying|notice|authors)/i.test(e.name) && (hasLicence || !/^readme/i.test(e.name))) fs.rmSync(file);
+  }
+}
+
+// Loads every library from the finished package, so that a file left out above, or moved by a dependency update, fails the build.
+const LOAD_ALL = `
+const path = require('path');
+const load = require('module').createRequire(path.join(process.argv[1], 'package.json'));
+(async () => {
+  for (const name of Object.keys(load('./package.json').dependencies)) if (name !== 'pdfjs-dist') load(name);
+  for (const file of ['pdf.mjs', 'pdf.worker.mjs']) await import(require('url').pathToFileURL(load.resolve('pdfjs-dist/legacy/build/' + file)).href);
+  for (const file of ['build/pdf.min.mjs', 'build/pdf.worker.min.mjs', 'web/pdf_viewer.mjs', 'web/pdf_viewer.css']) load.resolve('pdfjs-dist/' + file);
+})().then(() => process.exit(0), (e) => { console.error(e.message); process.exit(1); });
+`;
+
+function check(dir) {
+  execFileSync(path.join(dir, 'Pomelo.exe'), ['-e', LOAD_ALL, path.join(dir, 'resources', 'app')], { stdio: 'inherit', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+  console.log('every library loads from the package');
+}
 
 packager({
   dir: root,
@@ -31,10 +71,11 @@ packager({
   appVersion: pkg.version,
   appCopyright: 'Copyright (C) 2026 Vimal, AGPL-3.0-or-later',
   ignore: IGNORE,
+  afterPrune: [({ buildPath }) => dropDocs(path.join(buildPath, 'node_modules'))],
   win32metadata: {
     CompanyName: 'Vimal',
     FileDescription: 'Pomelo file converter',
     ProductName: 'Pomelo',
     OriginalFilename: 'Pomelo.exe',
   },
-}).then((dirs) => console.log(`packaged: ${dirs.join(', ')}`)).catch((e) => { console.error(e.message); process.exit(1); });
+}).then(([dir]) => { check(dir); console.log(`packaged: ${dir}`); }).catch((e) => { console.error(e.message); process.exit(1); });
