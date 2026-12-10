@@ -17,6 +17,7 @@ Every entry starts with a bold headline, then the detail. The release history in
 
 ### Fixed
 - **The first picture opens without freezing Pomelo.** The image library is loaded in a worker thread 3 s after start, so Windows has already scanned it when the first picture is opened. On a clean Windows 11 machine the first photo decoded in 0.56 s instead of 4.3 s, and before that up to 41 s during which the whole app, the update check included, did not respond. The debug log also notes any time the main process is blocked for over a second.
+- **An update download that fails straight away no longer shows an error box.** When the server refused the download or redirected it somewhere unexpected, Pomelo could delete the download folder while Windows was still creating the file in it, and that error reached no handler. The file is now created only once the server has answered, and only after it is open does the download go on.
 
 ### Internal
 - **The README sizes match 0.2.0.** The README gives the installer as about 168 MB and the installed app as about 650 MB, as measured from the 0.2.0 build.

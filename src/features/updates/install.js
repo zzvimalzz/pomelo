@@ -24,7 +24,7 @@ async function download({ url, sha256, size = 0, dir = DIR(), name = 'Pomelo-Set
   const final = path.join(dir, name);
   const hash = crypto.createHash('sha256');
   let received = 0;
-  const out = fs.createWriteStream(part);
+  let out = null;
   try {
     // GitHub sends release downloads on to its storage host: follow redirects by hand so every hop is checked before it is requested
     let res, at = url;
@@ -38,6 +38,9 @@ async function download({ url, sha256, size = 0, dir = DIR(), name = 'Pomelo-Set
     }
     if (!res.ok || !res.body) throw new Error(`The download server answered ${res.status}`);
     const total = Number(res.headers.get('content-length')) || size || 0;
+    // Opened only now and waited for: a file still being opened when a failure deletes the folder raises an error nobody listens to.
+    out = fs.createWriteStream(part);
+    await new Promise((resolve, reject) => out.once('open', resolve).once('error', reject));
     for await (const chunk of res.body) {
       hash.update(chunk);
       received += chunk.length;
@@ -50,7 +53,7 @@ async function download({ url, sha256, size = 0, dir = DIR(), name = 'Pomelo-Set
     fs.renameSync(part, final);
     return final;
   } catch (e) {
-    out.destroy();
+    out?.destroy();
     fs.rmSync(dir, { recursive: true, force: true });
     if (e.name === 'AbortError' || signal?.aborted) { const c = new Error('Cancelled'); c.name = 'AbortError'; throw c; }
     throw e;
