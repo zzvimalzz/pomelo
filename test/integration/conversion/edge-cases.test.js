@@ -56,6 +56,45 @@ app.whenReady().then(async () => {
     catch (e) { expect(`${name} -> pdf`, false, e.message); }
   }
 
+  console.log('pictures to PDF show the colours stored in the file, whatever the file type');
+  {
+    const W = 200, H = 100;
+    const px = Buffer.alloc(W * H * 4);
+    for (let i = 0; i < W * H; i++) px.set(i % W < W / 2 ? [255, 138, 31, 255] : [30, 90, 200, 128], i * 4);
+    const rgba = () => sharp(px, { raw: { width: W, height: H, channels: 4 } });
+    const rgb = () => rgba().removeAlpha();
+    const pictures = {
+      'baseline.jpg': rgb().jpeg({ quality: 95 }),
+      'progressive.jpg': rgb().jpeg({ quality: 95, progressive: true }),
+      'grey.jpg': rgb().greyscale().jpeg({ quality: 95 }),
+      'cmyk.jpg': rgb().toColourspace('cmyk').jpeg({ quality: 95 }),
+      'rotated.jpg': rgb().jpeg({ quality: 95 }).withMetadata({ orientation: 6 }),
+      'srgb-profile.jpg': rgb().withIccProfile('srgb').jpeg({ quality: 95 }),
+      'wide-gamut.jpg': rgb().withIccProfile('p3').jpeg({ quality: 95 }),
+      'alpha.png': rgba().png(),
+      'sixteen-bit.png': rgb().toColourspace('rgb16').png(),
+      'first-frame.gif': rgb().gif(),
+      'alpha.webp': rgba().webp({ quality: 95 }),
+    };
+    const colourAt = async (data, info, x) => { const i = (Math.floor(info.height / 2) * info.width + Math.floor(info.width * x)) * info.channels; return [data[i], data[i + 1], data[i + 2]]; };
+    for (const [name, make] of Object.entries(pictures)) {
+      try {
+        await make.toFile(f(name));
+        const [out] = await within(60000, convert.convertFile(f(name), 'pdf'));
+        const shown = await sharp((await pdf.renderPages(out, 'png', 72))[0]).raw().toBuffer({ resolveWithObject: true });
+        const stored = await sharp(f(name)).flatten({ background: '#ffffff' }).toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
+        const off = [];
+        for (const x of [0.25, 0.75]) {
+          const a = await colourAt(shown.data, shown.info, x);
+          const b = await colourAt(stored.data, stored.info, x);
+          off.push(Math.max(...a.map((v, i) => Math.abs(v - b[i]))));
+        }
+        expect(`${name}: both halves show the stored colours`, Math.max(...off) <= 8, `off by ${off.join(' and ')}`);
+        if (name === 'baseline.jpg') expect('a plain JPEG goes into the PDF as it is', fs.statSync(out).size < fs.statSync(f(name)).size + 4000, `${fs.statSync(out).size} bytes for ${fs.statSync(f(name)).size}`);
+      } catch (e) { expect(`${name} -> pdf`, false, e.message); }
+    }
+  }
+
   console.log('remote images must not cause network requests (files never leave the machine)');
   let hits = 0;
   const server = http.createServer((req, res) => { hits++; res.setHeader('content-type', 'image/png'); res.end(png); }).listen(0, '127.0.0.1');
