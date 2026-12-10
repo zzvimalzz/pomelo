@@ -1,24 +1,48 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Python helpers: finding a Python that has the packages an engine needs, and running one of Pomelo's scripts with it.
 const fs = require('fs');
-const { execFileSync } = require('child_process');
+const childProcess = require('child_process');
 const { run } = require('./run');
+const log = require('#shared/node/log');
 const { pyenvPython, scriptPath, vendorRoots } = require('#shared/node/paths');
+const { where } = require('#shared/node/which');
 
+// Every package findPython is asked for must be listed: one run per Python reports them all.
+const MODULES = ['pymupdf', 'docx', 'rapidocr', 'msoffcrypto', 'pillow_heif', 'PIL'];
+
+// find_spec looks for a package without importing it: importing PyMuPDF and onnxruntime cold costs seconds.
+const PROBE = 'import importlib.util as u, json, sys; print(json.dumps({m: u.find_spec(m) is not None for m in sys.argv[1:]}))';
+
+// Pomelo's own environment, then a developer's vendor/pyenv, then a Python on PATH. The Microsoft Store's python.exe in WindowsApps is
+// a placeholder that opens the Store, not a Python.
 function pythons() {
-  const envs = [pyenvPython(), ...vendorRoots().map((v) => pyenvPython(v))];   // the one Pomelo installs, then a developer's vendor/pyenv
-  return [...envs.filter((p) => fs.existsSync(p)), 'python', 'py'];
+  const envs = [pyenvPython(), ...vendorRoots().map((v) => pyenvPython(v))].filter((p) => fs.existsSync(p));
+  const onPath = ['python.exe', 'py.exe'].map(where).filter((p) => p && !/\\WindowsApps\\/i.test(p));
+  return [...envs, ...onPath];
 }
 
-// First Python that can import `modules` (a comma-separated list), or null.
-function findPython(modules) {
-  for (const py of pythons()) {
+const probed = new Map();
+
+function packagesOf(py) {
+  if (!probed.has(py)) {
+    const started = Date.now();
     try {
-      execFileSync(py, ['-W', 'ignore', '-c', `import ${modules}`], { windowsHide: true, timeout: 30000, stdio: 'ignore' });
-      return py;
-    } catch { /* try the next one */ }
+      const out = childProcess.execFileSync(py, ['-W', 'ignore', '-c', PROBE, ...MODULES], { windowsHide: true, timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' });
+      probed.set(py, JSON.parse(out));
+    } catch { probed.set(py, {}); }
+    log('probed a Python in', log.took(started));
   }
-  return null;
+  return probed.get(py);
+}
+
+// The answers are kept until the next detection pass starts, so each Python is run once however many engines ask.
+const forgetPythons = () => probed.clear();
+
+// First Python that has all of `modules` (a comma-separated list of names from MODULES), or null. Whether they import is not checked
+// here: the installer does that, and a conversion that cannot import reports it.
+function findPython(modules) {
+  const wanted = modules.split(',').map((m) => m.trim());
+  return pythons().find((py) => wanted.every((m) => packagesOf(py)[m])) ?? null;
 }
 
 // Turns a script's output into a 0..1 progress figure: the scripts print "POMELO_PROGRESS 0.4" as they go.
@@ -43,4 +67,4 @@ function runHelper(python, script, args, { src, onProgress, timeout, input } = {
   return run(python, ['-W', 'ignore', scriptPath(script), ...args], { timeout: timeout ?? timeoutFor(src), onLine: progressReader(onProgress), env: { PYTHONSAFEPATH: '' }, input });
 }
 
-module.exports = { findPython, runHelper, progressReader, timeoutFor };
+module.exports = { findPython, forgetPythons, runHelper, progressReader, timeoutFor };
