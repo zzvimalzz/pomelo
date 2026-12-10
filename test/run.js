@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The one list of test suites, used by the npm scripts and by CI. Runs them one after another, kills one that hangs, and reports
+// The one list of test suites, used by the npm scripts and by CI. Runs them one after another (a suite marked `alongside` starts at
+// once and runs beside the rest), kills one that hangs, and reports
 // the result: a table, GitHub annotations and a step summary in CI, JUnit XML on request.
-//   node test/run.js [--tier=unit,integration,pdf] [--only=jobs,matrix] [--timeout=<seconds>] [--junit=<file>] [--no-skip[=LibreOffice,...]]
+//   node test/run.js [--tier=unit,integration,pdf] [--only=jobs,matrix] [--except=matrix] [--timeout=<seconds>] [--junit=<file>] [--no-skip[=LibreOffice,...]]
 // --no-skip fails a suite that skips a check, except a skip whose line names one of the words given, for an engine the run lacks on purpose.
 const fs = require('fs');
 const os = require('os');
@@ -69,7 +70,9 @@ const SUITES = [
   { name: 'annot-compat', file: 'integration/pdf-workspace/annot-compat.test.js', tier: 'pdf', timeout: 300 },
   { name: 'render-compare', file: 'integration/pdf-workspace/render-compare.test.js', tier: 'pdf', timeout: 120 },
   { name: 'malformed', file: 'integration/pdf-workspace/malformed.test.js', tier: 'pdf', timeout: 300 },
-  { name: 'pdf-layout', file: 'integration/conversion/pdf-layout.test.js', tier: 'pdf', timeout: 600 },
+  // The longest suite by far (9 to 10 min on a developer PC, 4 to 8 on CI). It needs only Node and Python, no LibreOffice and no window, so it
+  // shares nothing with the others and runs beside them.
+  { name: 'pdf-layout', file: 'integration/conversion/pdf-layout.test.js', tier: 'pdf', timeout: 900, alongside: true },
   { name: 'pdf-formats', file: 'integration/conversion/pdf-formats.test.js', tier: 'pdf', timeout: 300 },
   { name: 'pipeline', file: 'ui/pipeline.js', tier: 'ui', electron: true },
   { name: 'large', file: 'integration/pdf-workspace/large.test.js', tier: 'nightly', timeout: 7200 },
@@ -88,14 +91,14 @@ const SUITES = [
 const DEFAULT_TIMEOUT = 120;
 // Python started by a suite of the pdf tier loads sitecustomize.py from here, which refuses and records any network call.
 const NO_NETWORK = path.join(__dirname, 'support', 'no-network');
-const NETWORK_LOG = path.join(os.tmpdir(), `pomelo-network-${process.pid}.log`);
+const networkLog = (suite) => path.join(os.tmpdir(), `pomelo-network-${process.pid}-${suite.name}.log`);
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const inCI = !!process.env.GITHUB_ACTIONS;
 const escapeData = (s) => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 const escapeXml = (s) => s.replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
 
-function runSuite(suite, limit) {
+function runSuite(suite, limit, quiet) {
   return new Promise((resolve) => {
     // The Electron binary is found through require('electron'), which gives its path under plain Node.
     // ELECTRON_RUN_AS_NODE (set by some editors) would make it behave as Node and break the Electron suites.
@@ -103,14 +106,14 @@ function runSuite(suite, limit) {
     delete env.ELECTRON_RUN_AS_NODE;
     if (suite.tier === 'pdf') {
       env.PYTHONPATH = [NO_NETWORK, env.PYTHONPATH].filter(Boolean).join(path.delimiter);
-      env.POMELO_NETWORK_LOG = NETWORK_LOG;
+      env.POMELO_NETWORK_LOG = networkLog(suite);
     }
     const child = spawn(suite.electron ? require('electron') : process.execPath, [path.join(__dirname, suite.file)], { cwd: root, env });
     let out = '';
     let timedOut = false;
     let done = false;
     const finish = (code) => { if (done) return; done = true; clearTimeout(timer); resolve({ code, timedOut, out }); };
-    const take = (chunk) => { process.stdout.write(chunk); out += chunk; };
+    const take = (chunk) => { if (!quiet) process.stdout.write(chunk); out += chunk; };
     for (const stream of [child.stdout, child.stderr]) { stream.setEncoding('utf8'); stream.on('data', take); }
     child.on('close', finish);
     const timer = setTimeout(() => {
@@ -142,33 +145,54 @@ function junit(results) {
 
 (async () => {
   const only = arg('only')?.split(',');
+  const except = arg('except')?.split(',') || [];
   const noSkip = process.argv.includes('--no-skip') ? [] : arg('no-skip')?.split(',');
   const tiers = (arg('tier') || 'unit,integration,pdf').split(',');
-  const unknown = (only || []).filter((n) => !SUITES.some((s) => s.name === n));
+  const unknown = [...(only || []), ...except].filter((n) => !SUITES.some((s) => s.name === n));
   if (unknown.length) { console.error(`unknown suite: ${unknown.join(', ')}. Known: ${SUITES.map((s) => s.name).join(', ')}`); process.exit(2); }
-  const chosen = SUITES.filter((s) => (only ? only.includes(s.name) : tiers.includes(s.tier)));
+  const chosen = SUITES.filter((s) => (only ? only.includes(s.name) : tiers.includes(s.tier)) && !except.includes(s.name));
   if (!chosen.length) { console.error('no suites selected'); process.exit(2); }
   const results = [];
 
-  for (const suite of chosen) {
-    const limit = Number(arg('timeout')) || suite.timeout || DEFAULT_TIMEOUT;
-    console.log(`${inCI ? `::group::${suite.name}\n` : ''}=== ${suite.name} (${suite.file}, limit ${limit}s)`);
-    const t0 = Date.now();
-    const { code, timedOut, out } = await runSuite(suite, limit);
+  const report = (suite, limit, { code, timedOut, out, ms }) => {
     const { checks, skips } = tally(out);
     const skipped = skips.length;
     const refused = noSkip ? skips.filter((line) => !noSkip.some((word) => line.includes(word))) : [];
     const failures = checks.filter((c) => !c.ok).length;
-    const network = fs.existsSync(NETWORK_LOG) ? fs.readFileSync(NETWORK_LOG, 'utf8').trim() : '';
-    fs.rmSync(NETWORK_LOG, { force: true });
+    const log = networkLog(suite);
+    const network = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim() : '';
+    fs.rmSync(log, { force: true });
     let problem = '';
     if (timedOut) problem = `timed out after ${limit}s and was killed`;
     else if (network) problem = `a Python helper tried to reach the network: ${network.split('\n')[0]}`;
     else if (code !== 0 && !failures) problem = `exited with code ${code}`;
     else if (refused.length) problem = `skipped ${refused.length} with --no-skip: ${refused[0]}`;
-    results.push({ ...suite, checks, skipped, failures, problem, ms: Date.now() - t0, passed: !problem && !failures && code === 0 });
+    results.push({ ...suite, checks, skipped, failures, problem, ms, passed: !problem && !failures && code === 0 });
+  };
+  const start = (suite, limit, quiet) => { const t0 = Date.now(); return runSuite(suite, limit, quiet).then((r) => ({ ...r, ms: Date.now() - t0 })); };
+  const heading = (suite, limit) => console.log(`${inCI ? `::group::${suite.name}\n` : ''}=== ${suite.name} (${suite.file}, limit ${limit}s)`);
+
+  const limitOf = (suite) => Number(arg('timeout')) || suite.timeout || DEFAULT_TIMEOUT;
+  const beside = chosen.length > 1 ? chosen.filter((s) => s.alongside) : [];
+  const alongside = beside.map((suite) => {
+    console.log(`=== ${suite.name} started; it runs alongside the others and its output follows at the end`);
+    return [suite, limitOf(suite), start(suite, limitOf(suite), true)];
+  });
+  for (const suite of chosen.filter((s) => !beside.includes(s))) {
+    const limit = limitOf(suite);
+    heading(suite, limit);
+    report(suite, limit, await start(suite, limit, false));
     if (inCI) console.log('::endgroup::');
   }
+  for (const [suite, limit, running] of alongside) {
+    const result = await running;
+    heading(suite, limit);
+    process.stdout.write(result.out);
+    report(suite, limit, result);
+    if (inCI) console.log('::endgroup::');
+  }
+  const order = (r) => chosen.findIndex((s) => s.name === r.name);
+  results.sort((a, b) => order(a) - order(b));
 
   console.log('\n' + 'suite'.padEnd(19) +'result'.padEnd(9) + 'ok'.padStart(5) + 'FAIL'.padStart(6) + 'skip'.padStart(6) + 'time'.padStart(8));
   for (const r of results) console.log(r.name.padEnd(19) + (r.passed ? 'passed' : 'FAILED').padEnd(9) + String(r.checks.length - r.failures).padStart(5) + String(r.failures).padStart(6) + String(r.skipped).padStart(6) + `${(r.ms / 1000).toFixed(1)}s`.padStart(8));

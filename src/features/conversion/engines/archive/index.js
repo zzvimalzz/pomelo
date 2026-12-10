@@ -107,7 +107,8 @@ async function gzIsTar(src) {
     gunzip.on('data', (d) => { chunks.push(d); size += d.length; if (size >= 512) { gunzip.destroy(); done(); } });
     gunzip.on('error', done);
     gunzip.on('end', done);
-    fs.createReadStream(src, { end: 65535 }).pipe(gunzip);
+    // pipe() does not pass a read error on: a file another program holds would throw in the main process.
+    fs.createReadStream(src, { end: 65535 }).on('error', done).pipe(gunzip);
   });
   return head.length >= 262 && head.toString('latin1', 257, 262) === 'ustar';
 }
