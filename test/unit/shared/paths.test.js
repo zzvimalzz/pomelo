@@ -30,6 +30,7 @@ console.log('paths');
   expect('a path outside an archive is left alone', paths.bundled('C:\\Pomelo\\bin\\x.exe') === 'C:\\Pomelo\\bin\\x.exe');
   expect('the Python of an environment sits in pyenv\\Scripts', paths.pyenvPython('C:\\e') === path.join('C:\\e', 'pyenv', 'Scripts', 'python.exe'));
   expect('the engines folder is under %LOCALAPPDATA%\\Pomelo', paths.enginesRoot().toLowerCase().endsWith(path.join('Pomelo', 'engines').toLowerCase()));
+  expect('a LibreOffice profile URL has no raw space, #, or non-ASCII letter in it', paths.profileUrl(2, 'C:\\Users\\Ann Lee #1\\Ünï') === 'file:///C:/Users/Ann%20Lee%20%231/%C3%9Cn%C3%AF/lo-profile-2', paths.profileUrl(2, 'C:\\Users\\Ann Lee #1\\Ünï'));
   expect('vendor/ in the app folder is searched', paths.vendorRoots().includes(path.join(paths.APP_ROOT, 'vendor')));
 }
 

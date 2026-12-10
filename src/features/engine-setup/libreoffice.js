@@ -5,7 +5,9 @@ const fs = require('fs');
 const path = require('path');
 const { PACKS } = require('./packs');
 const { runWinget } = require('./winget');
-const { removeDirReliably, dirBytes } = require('#shared/node/fs');
+const { removeDirReliably, dirBytes, withTempDir } = require('#shared/node/fs');
+const log = require('#shared/node/log');
+const { profileUrl } = require('#shared/node/paths');
 const { lastMeaningfulLine, parsePercent } = require('#shared/node/process');
 
 const LO_UNPACKED_BYTES = 1.5e9;                       // size of the unpacked MSI, to turn "bytes written so far" into a percentage
@@ -23,6 +25,22 @@ function prune(dir) {
   if (fs.existsSync(runtime)) {
     for (const f of fs.readdirSync(runtime)) if (/\.dll$/i.test(f)) fs.copyFileSync(path.join(runtime, f), path.join(dir, 'program', f));
   }
+}
+
+// The first conversion with a new profile builds the profile and makes Windows scan LibreOffice's files, which takes a minute on a PC
+// that has never run it. Converting a small file here, with the first profile a conversion will use, moves that wait into the install
+// the user is already waiting for. (--terminate_after_init leaves most of it undone.) A failure only costs the user that wait later.
+async function warmUp({ run, root, soffice }) {
+  const started = Date.now();
+  try {
+    await withTempDir(async (work) => {
+      const sample = path.join(work, 'warm-up.txt');
+      fs.writeFileSync(sample, 'Pomelo\n');
+      const r = await run(soffice, [`-env:UserInstallation=${profileUrl(1, root)}`, '--headless', '--norestore', '--convert-to', 'pdf', '--outdir', work, sample], { timeout: 180000 });
+      if (r.code !== 0) log('LibreOffice warm-up ended with code', r.code);
+    });
+  } catch (e) { log('LibreOffice warm-up failed:', e.message); }
+  log('LibreOffice prepared in', log.took(started));
 }
 
 async function installLibreOffice({ run, root, note, manifest }) {
@@ -47,6 +65,8 @@ async function installLibreOffice({ run, root, note, manifest }) {
 
     note('Tidying up…', 0.97);
     prune(target);
+    note('Preparing LibreOffice…', 0.98);
+    await warmUp({ run, root, soffice: path.join(target, 'program', 'soffice.exe') });
     manifest.record({ soffice: true });
   } catch (e) {
     await removeDirReliably(target);                                                    // no half-unpacked copy left behind
