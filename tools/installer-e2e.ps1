@@ -4,6 +4,7 @@
 #   2. the new Setup updates it in place: the running copy is stopped, the files and the version change, settings and the
 #      conversion engines folder are kept
 #   3. the uninstaller removes the program, its settings and the engines folder
+#   4. the last released Pomelo, downloaded from GitHub, updates to the new one and starts
 # Needs Inno Setup 6.3+ (ISCC) and a packaged app (npm run package, then npm run build:installer for the new Setup).
 # It installs and uninstalls Pomelo for real and deletes %APPDATA%\Pomelo and %LOCALAPPDATA%\Pomelo\engines, so it runs only on a
 # CI runner ($env:CI is set) or when -IUnderstand is passed.
@@ -100,6 +101,25 @@ Check 'the program folder is gone' (-not (Test-Path (Join-Path $dir 'Pomelo.exe'
 Check 'its settings are gone' (-not (Test-Path $appData))
 Check 'the conversion engines folder is gone' (-not (Test-Path (Join-Path $engines 'keep-me.txt')))
 Check 'the debug logs were copied to a folder that stays' (@(Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Pomelo\logs') -Recurse -Filter 'debug.log' -ErrorAction SilentlyContinue | Where-Object { (Get-Content $_.FullName -Raw) -match 'a line from the older version' }).Count -ge 1)
+
+Write-Host 'update from the last release'
+$released = Join-Path $work 'Pomelo-Setup-released.exe'
+$repo = (Get-Content (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).pomelo.updateRepo
+$ProgressPreference = 'SilentlyContinue'
+Invoke-WebRequest "https://github.com/$repo/releases/latest/download/Pomelo-Setup-x64.exe" -OutFile $released
+$code = Run-Setup $released (Join-Path $work 'released.log')
+Check 'the released Setup exits with 0' ($code -eq 0) "exit $code"
+$code = Timed 'update from the last release' { Run-Setup $new (Join-Path $work 'over-released.log') }
+Check 'the new Setup exits with 0' ($code -eq 0) "exit $code"
+Check 'the app is the new archive' (Test-Path (Join-Path $dir 'resources\app.asar'))
+Check 'no loose app files are left from the release' (-not (Test-Path (Join-Path $dir 'resources\app')))
+$proc = Start-Process -FilePath (Join-Path $dir 'Pomelo.exe') -ArgumentList '--hidden' -PassThru
+Start-Sleep -Seconds 8
+Check 'the updated Pomelo starts and gets ready' ((Get-Content (Join-Path $appData 'debug.log') -Raw) -match '(?m) ready\r?$')
+$p = Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait -PassThru
+Check 'it uninstalls' ($p.ExitCode -eq 0) "exit $($p.ExitCode)"
+Start-Sleep -Seconds 3
+Check 'no program files are left' (-not (Test-Path (Join-Path $dir 'resources')))
 
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 if ($failed) { Write-Host "`n$failed failed"; exit 1 }
