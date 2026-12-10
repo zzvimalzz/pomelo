@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Packages the app with its own Electron into dist/Pomelo-win32-x64/Pomelo.exe (what the installer installs).   npm run package
-// No asar archive: the helper programs (ffmpeg, 7-Zip, pomelo-input.exe) are plain files on disk, nothing is unpacked at run time.
+// The app is one asar archive, so there are few files to write and scan. What another program or a native library opens by path is
+// unpacked next to it, in resources/app.asar.unpacked.
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -42,6 +43,8 @@ function dropDocs(dir) {
   }
 }
 
+const UNPACKED = ['native/bin/ffmpeg.exe', 'native/bin/7za.exe', 'native/bin/pomelo-input.exe', 'python/helper.py', 'python/requirements.txt', 'node_modules/@napi-rs/canvas-win32-x64-msvc/icudtl.dat'];
+
 // Loads every library from the finished package, so that a file left out above, or moved by a dependency update, fails the build.
 const LOAD_ALL = `
 const path = require('path');
@@ -54,7 +57,9 @@ const load = require('module').createRequire(path.join(process.argv[1], 'package
 `;
 
 function check(dir) {
-  execFileSync(path.join(dir, 'Pomelo.exe'), ['-e', LOAD_ALL, path.join(dir, 'resources', 'app')], { stdio: 'inherit', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+  const missing = UNPACKED.filter((file) => !fs.existsSync(path.join(dir, 'resources', 'app.asar.unpacked', file)));
+  if (missing.length) throw new Error(`not unpacked from the archive: ${missing.join(', ')}`);
+  execFileSync(path.join(dir, 'Pomelo.exe'), ['-e', LOAD_ALL, path.join(dir, 'resources', 'app.asar')], { stdio: 'inherit', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
   console.log('every library loads from the package');
 }
 
@@ -64,7 +69,7 @@ packager({
   name: 'Pomelo',
   platform: 'win32',
   arch: 'x64',
-  asar: false,
+  asar: { unpack: '*.{node,dll,exe,dat}', unpackDir: 'python' },
   prune: true,
   overwrite: true,
   icon: path.join(root, 'assets', 'icon.ico'),

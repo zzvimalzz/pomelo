@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // shared/node/paths.js and which.js: every file Pomelo ships resolves to something that exists when run from source, and the
-// lookups behave. (The packaged build is checked separately: the same paths must exist under resources/app.)
+// lookups behave. (The packaged build is checked separately, by tools/package.js.)
 const fs = require('fs');
 const path = require('path');
 const paths = require('../../../src/shared/node/paths');
