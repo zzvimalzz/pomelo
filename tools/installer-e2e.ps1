@@ -36,6 +36,13 @@ function Run-Setup($exe, $log) {
   $p = Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=', "/DIR=`"$dir`"", "/LOG=`"$log`"") -Wait -PassThru
   return $p.ExitCode
 }
+function Timed($what, [scriptblock]$step) {
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  & $step
+  $took = '{0} took {1:N1} s' -f $what, $watch.Elapsed.TotalSeconds
+  Write-Host "  $took"
+  Write-Host "::notice title=installer::$took"
+}
 function Installed-Version() { try { (Get-ItemProperty $key -ErrorAction Stop).DisplayVersion } catch { $null } }
 
 New-Item -ItemType Directory -Force $work | Out-Null
@@ -49,7 +56,7 @@ if (-not (Test-Path $old)) { throw 'The older Setup could not be built' }
 
 Write-Host 'a clean machine: install'
 Check 'Pomelo is not installed yet' ($null -eq (Installed-Version))
-$code = Run-Setup $old (Join-Path $work 'old.log')
+$code = Timed 'install' { Run-Setup $old (Join-Path $work 'old.log') }
 Check 'the older Setup exits with 0' ($code -eq 0) "exit $code"
 Check 'Pomelo.exe is in the folder that was asked for' (Test-Path (Join-Path $dir 'Pomelo.exe'))
 Check 'Windows lists it, as version 0.0.1' ((Installed-Version) -eq '0.0.1') "$(Installed-Version)"
@@ -68,7 +75,7 @@ Start-Sleep -Seconds 8
 Check 'it started and stayed up' (-not $proc.HasExited)
 
 Write-Host 'update to the new version'
-$code = Run-Setup $new (Join-Path $work 'new.log')
+$code = Timed 'update' { Run-Setup $new (Join-Path $work 'new.log') }
 Check 'the new Setup exits with 0' ($code -eq 0) "exit $code"
 Check "Windows lists it as version $version" ((Installed-Version) -eq $version) "$(Installed-Version)"
 Check 'the program files are the new version' (((Get-Item (Join-Path $dir 'Pomelo.exe')).VersionInfo.FileVersion) -like "$version*") "$((Get-Item (Join-Path $dir 'Pomelo.exe')).VersionInfo.FileVersion)"
@@ -84,7 +91,7 @@ Start-Sleep -Seconds 8
 Check 'it started and stayed up' (-not $proc.HasExited)
 
 Write-Host 'uninstall'
-$p = Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait -PassThru
+$p = Timed 'uninstall' { Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait -PassThru }
 Check 'the uninstaller exits with 0' ($p.ExitCode -eq 0) "exit $($p.ExitCode)"
 Start-Sleep -Seconds 3
 Check 'Pomelo is not running' (-not (Get-Process -Name Pomelo -ErrorAction SilentlyContinue))
