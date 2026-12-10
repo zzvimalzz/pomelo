@@ -3,6 +3,7 @@
 // needs from another is handed in here.
 const fs = require('fs');
 const path = require('path');
+const { Worker } = require('worker_threads');
 const { app, clipboard, nativeTheme, shell } = require('electron');
 const log = require('#shared/node/log');
 const { userDataFile } = require('#shared/electron/user-data');
@@ -191,6 +192,14 @@ app.whenReady().then(async () => {
   }).catch((e) => log('update follow-up failed:', e.message));
   log('ready');
   log('startup took', `${Math.round(process.uptime() * 1000)} ms`, 'from the start of the process');
+  let tick = Date.now();   // a window that opens slowly is usually a main process held up by other work; this logs how long and when
+  setInterval(() => { const late = Date.now() - tick - 500; tick = Date.now(); if (late > 1000) log('main process was blocked for', `${late} ms`); }, 500).unref();
+  // Windows scans the image library the first time it is loaded, which froze the whole app for seconds when the first picture was
+  // opened. A worker takes that wait, so the main process finds the library already scanned.
+  setTimeout(() => {
+    const started = Date.now();
+    try { new Worker(`require(${JSON.stringify(require.resolve('sharp'))})`, { eval: true }).on('error', (e) => log('image library preload failed:', e.message)).on('exit', () => log('image library preloaded in', log.took(started))); } catch (e) { log('image library preload failed:', e.message); }
+  }, 3000).unref();
   // Show the window on every manual launch so there is always a visible way in; login starts stay in the tray. An update that landed
   // opens it on Updates even with --hidden, which versions before this one still pass, so the user sees what changed.
   if ((!process.argv.includes('--hidden') || justUpdated) && !toConvert.length && !toOpen.length && !toEdit.length) {

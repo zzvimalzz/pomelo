@@ -2,12 +2,14 @@
 // Finding an installed program.
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
 const { vendorRoots, enginesRoot } = require('./paths');
 
-// The first match for `name` on PATH, or null.
+// The first match for `name` (a file name with its extension) on PATH, or null. Reads the folders itself: starting where.exe costs
+// seconds on a PC that has not run it yet, and start-up waits for this.
 function where(name) {
-  try { return execFileSync('where', [name], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).toString().split('\n')[0].trim() || null; } catch { return null; }
+  const dirs = (process.env.PATH || '').split(path.delimiter).map((d) => d.replace(/^"|"$/g, '')).filter(Boolean);
+  const dir = dirs.find((d) => fs.existsSync(path.join(d, name)));
+  return dir ? path.join(dir, name) : null;
 }
 
 // Looks in Pomelo's own folders first (vendor/ and the engines folder, which holds the LibreOffice that Pomelo unpacked), then

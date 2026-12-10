@@ -13,6 +13,10 @@ Every entry starts with a bold headline, then the detail. The release history in
 
 ### Changed
 - **An update shows its progress and brings Pomelo back on the Updates page.** The installer's progress window now stays on screen while the new version is copied in, which took over two minutes on a slow laptop with nothing shown, and Pomelo opens Settings on Updates afterwards instead of starting hidden. The installer runs with `/SILENT` in place of `/VERYSILENT`, and `--hidden` is no longer passed after `--updated`.
+- **Pomelo starts faster on a new PC.** LibreOffice, Pandoc and FFmpeg are found by reading the folders on `PATH` directly instead of starting `where.exe`, which took about 3 s on a PC that had never run it; on a clean Windows 11 machine their detection now takes 2 to 4 ms.
+
+### Fixed
+- **The first picture opens without freezing Pomelo.** The image library is loaded in a worker thread 3 s after start, so Windows has already scanned it when the first picture is opened. On a clean Windows 11 machine the first photo decoded in 0.56 s instead of 4.3 s, and before that up to 41 s during which the whole app, the update check included, did not respond. The debug log also notes any time the main process is blocked for over a second.
 
 ### Internal
 - **The README sizes match 0.2.0.** The README gives the installer as about 168 MB and the installed app as about 650 MB, as measured from the 0.2.0 build.
