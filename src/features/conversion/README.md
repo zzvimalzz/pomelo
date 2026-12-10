@@ -18,7 +18,7 @@ Turns one file into another format, next to the original or, when `convertFile` 
 | `index.js` | The public API |
 | `catalog/` | `formats.js`; `explain.js` is the reason shown when the wheel has nothing to offer |
 | `routing/` | `plans.js`, `run-plan.js` |
-| `engine-kit/` | What every engine uses: `context.js` (cancel signal, password, `CancelledError`, `PasswordError`), `lock.js` (protected files), `seven-zip.js` (7-Zip with a password on stdin), `outputs.js` (`uniquePath`, which also keeps a name it gave out from being given again until that conversion ends, so two files of the same name converted into one folder at once do not overwrite each other; `assertProduced`, `removeOutputs`, `releaseOutputs`), `run.js` (cancellable process run), `python.js` (`findPython`, `runHelper`), `progress.js` (`scaled`) |
+| `engine-kit/` | What every engine uses: `context.js` (cancel signal, password, `CancelledError`, `PasswordError`), `lock.js` (protected files), `seven-zip.js` (7-Zip with a password on stdin), `outputs.js` (`uniquePath`, which also keeps a name it gave out from being given again until that conversion ends, so two files of the same name converted into one folder at once do not overwrite each other; `assertProduced`, `removeOutputs`, `releaseOutputs`), `run.js` (cancellable process run), `python.js` (`findPython`, `forgetPythons`, `runHelper`), `progress.js` (`scaled`) |
 | `engines/<name>/` | One folder per engine; `index.js` exports `{ name, supports, run }` and, if it needs something installed, `detect()` |
 | `lib/` | Code that engines share and that is no engine: `html.js`, `print-pdf.js`, `text-blocks.js`, `pptx.js`, `pdfjs.js`, `epub.js`, `mime.js`, `image-input.js` |
 
@@ -26,8 +26,8 @@ Engines and what they do:
 
 | Folder | `name` in logs and snapshots | Handles |
 |---|---|---|
-| `builtin/` | `pure` | Documents, spreadsheets, images and PDFs with no Office and no extra program (`documents.js`, `legacy-doc.js`, `spreadsheets.js`, `images.js`, `pdf.js`). `images.js` also exports `readImage(file, { maxPixels, maxEdge })`, which decodes a still picture to upright sRGB RGBA for the image editor and refuses an animated one (`ANIMATED`) or one over the limits (`TOO_LARGE`) |
-| `libreoffice/` | `libreoffice` | Office formats at full fidelity; `profiles.js` lends private LibreOffice profiles |
+| `builtin/` | `pure` | Documents, spreadsheets, images and PDFs with no Office and no extra program (`documents.js`, `legacy-doc.js`, `spreadsheets.js`, `images.js`, `pdf.js`). `images.js` also exports `readImage(file, { maxPixels, maxEdge })`, which decodes a still picture to upright sRGB RGBA for the image editor and refuses an animated one (`ANIMATED`) or one over the limits (`TOO_LARGE`). A picture becomes a PDF page in `imageToPdf`: a JPEG that is sRGB or grey, has no rotation tag and no other colour profile is embedded as it is, anything else goes in as raw sRGB pixels packed with `zlib.deflate` (plus an `SMask` for transparency), because pdf-lib's own PNG decoder takes seconds on a photo |
+| `libreoffice/` | `libreoffice` | Office formats at full fidelity; `profiles.js` lends private LibreOffice profiles (their folder URL is `profileUrl` in `src/shared/node/paths.js`) |
 | `pandoc/` | `pandoc` | Markup conversions |
 | `pdf-python/` | `pdf-hifi` | PDF to Word, Excel, slides, Markdown, HTML, text and EPUB through PyMuPDF (`to-pptx.js`, `to-xlsx.js`), with OCR for scans |
 | `heic-python/` | `heic` | Writing HEIC through pillow-heif |
@@ -59,5 +59,5 @@ Engines and what they do:
 - An archive with a password and an encrypted file name list is recognised, but its password can only be checked on the archive as a whole.
 - RAR and OpenDocument passwords are not supported. Encrypted .doc, .xls and .ppt files go through msoffcrypto-tool, which opens the RC4 and XOR kinds; .ppt is partial there. They have not been tried against files made by Office itself.
 
-- `detectEngines()` is synchronous and takes about 0.75 s on start-up (Python probes).
+- `detectEngines()` is synchronous. It runs each Python once (about 0.1 s with the PDF engine installed, a few ms with none), asking `importlib.util.find_spec` which packages it has; it does not import them, so a Python whose packages cannot load (a missing Visual C++ runtime) is still reported as having them, and a conversion then fails with the import error. The installer's own check catches that when the engine is installed.
 - `engines.pdf` prefers a Python that also has RapidOCR, so two environments on one PC (an older one without OCR, a newer one with) agree about OCR; `engines.heic` is found separately and can point at another environment.
