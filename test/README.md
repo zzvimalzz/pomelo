@@ -6,7 +6,7 @@ Every suite is a plain script that prints `ok` or `FAIL` for each check and exit
 
 ```bash
 npm test                                      # unit, integration and pdf tiers (about 10 min with all engines)
-npm run test:ui                               # opens real windows; leave the mouse alone (about 65 s)
+npm run test:ui                               # opens real windows; leave the mouse alone (about 30 min)
 node test/run.js --tier=unit                  # about 20 s
 node test/run.js --only=jobs,matrix           # suites by name
 node test/run.js --tier=ui --except=workspace-shot   # a tier without some of its suites
