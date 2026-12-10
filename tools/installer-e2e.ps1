@@ -119,7 +119,8 @@ Check 'the updated Pomelo starts and gets ready' ((Get-Content (Join-Path $appDa
 $p = Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait -PassThru
 Check 'it uninstalls' ($p.ExitCode -eq 0) "exit $($p.ExitCode)"
 Start-Sleep -Seconds 3
-Check 'no program files are left' (-not (Test-Path (Join-Path $dir 'resources')))
+$left = @(Get-ChildItem $dir -Recurse -ErrorAction SilentlyContinue | Select-Object -First 6 -ExpandProperty FullName)
+Check 'no program files are left' ($left.Count -eq 0) ($left -join ', ')
 
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 if ($failed) { Write-Host "`n$failed failed"; exit 1 }
