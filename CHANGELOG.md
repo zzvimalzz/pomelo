@@ -6,6 +6,22 @@ Every entry starts with a bold headline, then the detail. The release history in
 
 ## [Unreleased]
 
+### Added
+- **Long release notes fold behind Read more.** In Settings, under Updates, a release with many changes now shows its first ten and a **Read more…** button, which opens every change for that version in a window you can scroll and close with **Close**, **Esc** or a click outside it. Older, shorter releases show everything as before. The dialog is kept inside each card so the search box still finds a change that is not shown.
+- **Debug logs are kept, even after Pomelo is removed.** A log that reaches 1 MB is renamed (`debug.1.log` up to `debug.4.log`) instead of being emptied, an update never touches the logs, and the Windows uninstaller copies them to `%LOCALAPPDATA%\Pomelo\logs` (one dated folder for each removal) before it deletes the settings folder, so they are still there after a reinstall. Each start line now carries the date.
+- **The debug log says how long things take.** It records the whole start and each engine's detection, how long the Settings, PDF and picture windows took to appear and their pages to load, how long a PDF or a picture took to open, and every conversion with the formats, the file size, the engine that did it and the time, whether it worked, failed or was cancelled. No file names or contents are written.
+
+### Changed
+- **An update shows its progress and brings Pomelo back on the Updates page.** The installer's progress window now stays on screen while the new version is copied in, which took over two minutes on a slow laptop with nothing shown, and Pomelo opens Settings on Updates afterwards instead of starting hidden. The installer runs with `/SILENT` in place of `/VERYSILENT`, and `--hidden` is no longer passed after `--updated`.
+- **Pomelo starts faster on a new PC.** LibreOffice, Pandoc and FFmpeg are found by reading the folders on `PATH` directly instead of starting `where.exe`, which took about 3 s on a PC that had never run it; on a clean Windows 11 machine their detection now takes 2 to 4 ms.
+
+### Fixed
+- **The first picture opens without freezing Pomelo.** The image library is loaded in a worker thread 3 s after start, so Windows has already scanned it when the first picture is opened. On a clean Windows 11 machine the first photo decoded in 0.56 s instead of 4.3 s, and before that up to 41 s during which the whole app, the update check included, did not respond. The debug log also notes any time the main process is blocked for over a second.
+- **An update download that fails straight away no longer shows an error box.** When the server refused the download or redirected it somewhere unexpected, Pomelo could delete the download folder while Windows was still creating the file in it, and that error reached no handler. The file is now created only once the server has answered, and only after it is open does the download go on.
+
+### Internal
+- **The README sizes match 0.2.0.** The README gives the installer as about 168 MB and the installed app as about 650 MB, as measured from the 0.2.0 build.
+
 ## [0.2.0] - 10-12-2026
 
 ### Added

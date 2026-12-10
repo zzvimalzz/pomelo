@@ -38,6 +38,11 @@ const HISTORY = [
     { name: 'Fixed', items: ['A crash'] },
   ] },
   { version: '0.0.9', date: '03-11-2026', sections: [{ name: 'Changed', items: ['Older change'] }] },
+  { version: '0.0.8', date: '02-11-2026', sections: [
+    { name: 'Added', items: Array.from({ length: 8 }, (_, i) => `Added thing ${i + 1}`) },
+    { name: 'Fixed', items: Array.from({ length: 9 }, (_, i) => `Fixed thing ${i + 1} with a longer headline that fills most of a line of the card`) },
+  ] },
+  { version: '0.0.7', date: '01-11-2026', sections: [{ name: 'Changed', items: Array.from({ length: 12 }, (_, i) => `Short release item ${i + 1}`) }] },
 ];
 let current = scenarios['all-ready'];
 let nextUpdate = { state: 'unconfigured', current: '0.1.0' };
@@ -383,15 +388,67 @@ app.whenReady().then(async () => {
       kinds: [...document.querySelectorAll('.release:first-child .kind h3')].map((k) => k.textContent).join(), items: [...document.querySelectorAll('.release:first-child li')].map((li) => li.textContent).join('|'),
       code: document.querySelector('.release:first-child li code')?.textContent, markup: document.querySelectorAll('.release:first-child li b').length, subtext: document.querySelectorAll('.release li span, .release li small, .release li p').length,
       plain: getComputedStyle(document.querySelector('.release:first-child li')).color === getComputedStyle(document.body).color })`);
-    check('newest release first and open, the older one folded, with its date written out', h.heading === 'Release history' && h.cards === '0.1.0:true,0.0.9:false' && h.when === '9 Nov 2026', JSON.stringify(h));
-    check('the installed version is marked, and only that one', h.installed === 'true,false', h.installed);
+    check('newest release first and open, the older one folded, with its date written out', h.heading === 'Release history' && h.cards === '0.1.0:true,0.0.9:false,0.0.8:false,0.0.7:false' && h.when === '9 Nov 2026', JSON.stringify(h));
+    check('the installed version is marked, and only that one', h.installed === 'true,false,false,false', h.installed);
     check('changes are grouped by kind and each is one line, with no subtext', h.kinds === 'Added,Fixed' && h.items === 'A sidebar, with Ctrl+F for search|Markup such as <b>x</b> is shown as text|A crash' && h.subtext === 0, JSON.stringify(h));
     check('code in a headline is drawn, other markup is shown as text', h.code === 'Ctrl+F' && h.markup === 0, JSON.stringify(h));
     check('a headline is full-strength text', h.plain);
     await shot(win, 'settings-updates-history.png');
     await js(win, `document.querySelectorAll('.release')[1].querySelector('summary').click()`);
     await sleep(300);
-    check('opening another release closes the first', (await js(win, `[...document.querySelectorAll('.release')].map((r) => r.open).join()`)) === 'false,true');
+    check('opening another release closes the first', (await js(win, `[...document.querySelectorAll('.release')].map((r) => r.open).join()`)) === 'false,true,false,false');
+    for (const look of ['dark', 'light']) {
+      nativeTheme.themeSource = look;
+      await sleep(300);
+      await js(win, `document.querySelectorAll('.release')[2].open = true`);
+      await sleep(300);
+      const long = await js(win, `(() => { const r = document.querySelectorAll('.release')[2]; const s = r.querySelector('.sheet');
+        return { shown: r.querySelectorAll('.notes li').length, more: r.querySelector('.more')?.textContent, all: s.querySelectorAll('li').length, kinds: [...s.querySelectorAll('h3')].map((h) => h.textContent).join(),
+          whole: [...document.querySelectorAll('.release')].map((x) => x.querySelector('.more') ? 'more' : 'whole:' + x.querySelectorAll('.notes li').length).join(), open: s.open }; })()`);
+      check(`${look}: a release of 17 changes shows 10 and Read more, the dialog holds all 17, and releases of 12 or fewer show whole`, long.shown === 10 && long.more === 'Read more…' && long.all === 17 && long.kinds === 'Added,Fixed' && long.whole === 'whole:3,whole:1,more,whole:12' && !long.open, JSON.stringify(long));
+      await shot(win, `settings-updates-readmore-${look}.png`);
+      const link = await js(win, `(() => { ${SEEN} return ink(document.querySelectorAll('.release')[2].querySelector('.more')); })()`);
+      const linkRatio = +contrast(link.text, link.back).toFixed(2);
+      check(`${look}: Read more reaches 4.5:1 on the card (${linkRatio})`, linkRatio >= 4.5, JSON.stringify(link));
+
+      await js(win, `(() => { const b = document.querySelectorAll('.release')[2].querySelector('.more'); b.focus(); b.click(); })()`);
+      await sleep(500);
+      const sheet = await js(win, `(() => { const s = document.querySelector('.sheet[open]'); const pane = s.querySelector('.sheet-scroll');
+        const box = s.getBoundingClientRect(); const head = s.querySelector('header');
+        return { open: !!s, modal: s.matches(':modal'), title: head.querySelector('.ver').textContent, label: s.getAttribute('aria-label'), focus: document.activeElement.matches('[data-close]'), items: s.querySelectorAll('li').length,
+          scrolls: pane.scrollHeight > pane.clientHeight, bar: pane.offsetWidth - pane.clientWidth,
+          inside: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight }; })()`);
+      check(`${look}: Read more opens a modal dialog for that release, focus on Close, a scroll pane with the shared slim bar`,
+        sheet.open && sheet.modal && sheet.title === '0.0.8' && sheet.label === 'Changes in 0.0.8' && sheet.focus && sheet.items === 17 && sheet.scrolls && sheet.bar === 10 && sheet.inside, JSON.stringify(sheet));
+      await shot(win, `settings-updates-dialog-${look}.png`);
+      await js(win, `document.querySelector('.sheet[open] .sheet-scroll').scrollTop = 1e6`);
+      await sleep(250);
+      const end = await js(win, `(() => { const pane = document.querySelector('.sheet[open] .sheet-scroll'); return { atEnd: Math.abs(pane.scrollHeight - pane.clientHeight - pane.scrollTop) < 2, last: [...pane.querySelectorAll('li')].pop().textContent.slice(0, 12) }; })()`);
+      check(`${look}: scrolled to the end it shows the last change`, end.atEnd && end.last === 'Fixed thing ', JSON.stringify(end));
+      await shot(win, `settings-updates-dialog-end-${look}.png`);
+      const edge = await js(win, `(() => { ${SEEN} const s = document.querySelector('.sheet[open]'); const b = getComputedStyle(s);
+        return { edge: seen(b.borderTopColor, getComputedStyle(s).backgroundColor), card: seen(b.backgroundColor) }; })()`);
+      const ring = +contrast(edge.edge, edge.card).toFixed(2);
+      check(`${look}: the dialog's edge is told from its surface (${ring})`, ring >= 1.3, JSON.stringify(edge));
+
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+      win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+      await sleep(300);
+      const back = await js(win, `({ open: !!document.querySelector('.sheet[open]'), focus: document.activeElement.className })`);
+      check(`${look}: Esc closes it and the focus goes back to Read more`, !back.open && back.focus === 'more', JSON.stringify(back));
+      await js(win, `(() => { const b = document.querySelectorAll('.release')[2].querySelector('.more'); b.focus(); b.click(); })()`);
+      await sleep(400);
+      await js(win, `document.querySelector('.sheet[open] [data-close]').click()`);
+      await sleep(200);
+      check(`${look}: the Close button closes it`, await js(win, `!document.querySelector('.sheet[open]')`));
+      await js(win, `(() => { const b = document.querySelectorAll('.release')[2].querySelector('.more'); b.focus(); b.click(); })()`);
+      await sleep(400);
+      win.webContents.sendInputEvent({ type: 'mouseDown', x: 40, y: 300, button: 'left', clickCount: 1 });
+      win.webContents.sendInputEvent({ type: 'mouseUp', x: 40, y: 300, button: 'left', clickCount: 1 });
+      await sleep(250);
+      check(`${look}: a click outside the dialog closes it`, await js(win, `!document.querySelector('.sheet[open]')`));
+      await js(win, `document.querySelectorAll('.release')[2].open = false`);
+    }
     await js(win, `(() => { const q = document.getElementById('q'); q.value = 'older change'; q.dispatchEvent(new Event('input')); })()`);
     await sleep(100);
     check('search finds a change inside a release', (await visiblePage(win)) === 'updates' && (await js(win, `[...document.querySelectorAll('.release')].filter((r) => !r.hidden).length`)) === 1);

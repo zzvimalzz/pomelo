@@ -15,6 +15,7 @@ const chrome = () => CHROME[nativeTheme.shouldUseDarkColors ? 'dark' : 'light'];
 
 // target: { page, check } opens on a section; check also starts an update check.
 function create(assetPath, target) {
+  const created = Date.now();
   const area = screen.getPrimaryDisplay().workArea;
   win = new BrowserWindow({
     width: Math.min(WIDTH, area.width - 24), height: Math.min(HEIGHT, area.height - 24), useContentSize: true, resizable: false, maximizable: false, minimizable: true, fullscreenable: false,
@@ -29,7 +30,7 @@ function create(assetPath, target) {
   mine.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   mine.webContents.on('will-navigate', (e) => e.preventDefault());
   mine.loadFile(path.join(__dirname, 'ui', 'settings.html'), { query: Object.fromEntries(Object.entries(target || {}).map(([k, v]) => [k, String(v)])) });
-  mine.once('ready-to-show', () => { mine.show(); mine.focus(); log('settings window shown'); });
+  mine.once('ready-to-show', () => { mine.show(); mine.focus(); log('settings window shown after', log.took(created)); });
   mine.on('closed', () => { nativeTheme.off('updated', restyle); if (win === mine) win = null; });
 }
 

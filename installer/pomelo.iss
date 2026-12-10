@@ -2,7 +2,7 @@
 ; Pomelo installer: per-user (no administrator rights), three screens: location, conversion engines, shortcuts.
 ; Build it with:  npm run package  then  npm run build:installer      (needs Inno Setup 6.3 or later)
 ;
-; Silent install:   Pomelo-Setup-x64.exe /VERYSILENT                  app only, no engines (this is how Pomelo updates itself)
+; Silent install:   Pomelo-Setup-x64.exe /VERYSILENT                  app only, no engines
 ;                   Pomelo-Setup-x64.exe /VERYSILENT /ENGINES=pdf,soffice,pandoc
 ;                   add /WAITPID=<id> to wait for that process to exit first (Pomelo passes its own when it updates itself)
 
@@ -399,6 +399,28 @@ end;
 
 // ---- uninstall -----------------------------------------------------------------------------------------------
 
+// The debug logs live in the settings folder, which is deleted below. Copy them to a folder of their own first, one per uninstall, so
+// the history is still there for a later install and a removal never overwrites an earlier one.
+procedure KeepLogs;
+var
+  Found: TFindRec;
+  Source, Target: String;
+begin
+  Source := ExpandConstant('{userappdata}\{#AppName}\');
+  Target := ExpandConstant('{localappdata}\{#AppName}\logs\') + GetDateTimeString('yyyy-mm-dd_hh-nn-ss', '-', #0) + '\';
+  if FindFirst(Source + 'debug*.log', Found) then
+  begin
+    try
+      ForceDirectories(Target);
+      repeat
+        FileCopy(Source + Found.Name, Target + Found.Name, False);
+      until not FindNext(Found);
+    finally
+      FindClose(Found);
+    end;
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   EnginesFolder, Message: String;
@@ -410,6 +432,7 @@ begin
     UninstallProgressForm.StatusLabel.Caption := 'Stopping Pomelo...';
     StopPomelo;
     FailedEngines := RunEngineStep('--uninstall-engines', UninstallProgressForm.StatusLabel, UninstallProgressForm.StatusLabel, UninstallProgressForm.ProgressBar);
+    KeepLogs;
     UninstallProgressForm.StatusLabel.Caption := 'Removing Pomelo...';
   end;
   // Only speak up if something is really still there, and say exactly where.

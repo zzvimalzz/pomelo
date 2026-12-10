@@ -172,13 +172,31 @@ function when(date) {
   return m ? new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : date;
 }
 
-// One folding card per release, newest first and open, with the headline of each change grouped as Added, Changed and so on.
+// One folding card per release, newest first and open, with the headline of each change grouped as Added, Changed and so on. A release
+// of more than PREVIEW changes (a release a line or two over is shown whole) shows the first ones and a Read more button, which opens them
+// all in a dialog inside the card, so the search still finds a change that is not shown.
+const PREVIEW = 10;
 function renderHistory(releases) {
   if (!releases.length) return;
-  const kind = (s) => `<section class="kind"><h3 class="${esc(s.name.toLowerCase())}">${esc(s.name)}</h3><ul>${s.items.map((x) => `<li>${inline(x)}</li>`).join('')}</ul></section>`;
-  const release = (r, i) => `<details class="fold release" name="release"${i === 0 ? ' open' : ''}><summary><span class="ver">${esc(r.version)}</span>` +
-    `${r.version === state.version ? '<span class="chip">Installed</span>' : ''}<span class="when">${esc(when(r.date))}</span><i class="chev" aria-hidden="true"></i></summary><div class="notes">${r.sections.map(kind).join('')}</div></details>`;
+  const notes = (r, room = Infinity) => r.sections.map((s) => {
+    const items = s.items.slice(0, room);
+    room -= items.length;
+    return items.length ? `<section class="kind"><h3 class="${esc(s.name.toLowerCase())}">${esc(s.name)}</h3><ul>${items.map((x) => `<li>${inline(x)}</li>`).join('')}</ul></section>` : '';
+  }).join('');
+  const head = (r) => `<span class="ver">${esc(r.version)}</span>${r.version === state.version ? '<span class="chip">Installed</span>' : ''}<span class="when">${esc(when(r.date))}</span>`;
+  const release = (r, i) => {
+    const long = r.sections.reduce((n, s) => n + s.items.length, 0) > PREVIEW + 2;
+    const sheet = long ? `<dialog class="sheet" aria-label="Changes in ${esc(r.version)}"><header>${head(r)}</header><div class="sheet-scroll slimbar" tabindex="0">${notes(r)}</div>` +
+      '<footer><button class="btn primary" type="button" data-close autofocus>Close</button></footer></dialog>' : '';
+    return `<details class="fold release" name="release"${i === 0 ? ' open' : ''}><summary>${head(r)}<i class="chev" aria-hidden="true"></i></summary>` +
+      `<div class="notes">${notes(r, long ? PREVIEW : Infinity)}${long ? '<button class="more" type="button">Read more…</button>' : ''}</div>${sheet}</details>`;
+  };
   $('#history').innerHTML = `<section class="group"><h2>Release history</h2><div class="stack">${releases.map(release).join('')}</div></section>`;
+  $('#history').onclick = (e) => {
+    const sheet = e.target.closest('.release')?.querySelector('.sheet');
+    if (e.target.closest('.more')) sheet.showModal();
+    else if (e.target === sheet || e.target.closest('[data-close]')) sheet.close();
+  };
   applySearch();
 }
 

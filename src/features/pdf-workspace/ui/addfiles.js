@@ -22,7 +22,7 @@
     title.id = 'dialog-title';
     const head = el('div', 'uhead');
     head.append(badge, title);
-    const list = el('ul', 'files');
+    const list = el('ul', 'files slimbar');
     const choose = el('button', 'addfiles', 'Drop PDFs, pictures or documents, or choose files');
     choose.type = 'button';
     const note = el('p', 'cnote');

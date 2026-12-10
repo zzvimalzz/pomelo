@@ -60,6 +60,7 @@ New-Item -ItemType Directory -Force $appData, $engines | Out-Null
 Set-Content (Join-Path $appData 'settings.json') '{"openAtLogin":false,"key":"alt"}'
 Set-Content (Join-Path $engines 'manifest.json') '{"winget":[],"pyenv":false,"soffice":false}'
 Set-Content (Join-Path $engines 'keep-me.txt') 'an engine file'
+Set-Content (Join-Path $appData 'debug.log') 'a line from the older version'
 
 Write-Host 'the older Pomelo is running'
 $proc = Start-Process -FilePath (Join-Path $dir 'Pomelo.exe') -ArgumentList '--hidden' -PassThru
@@ -75,6 +76,7 @@ Check 'the old copy was stopped (it would hold the files and answer for the new 
 Check 'it went into the same folder (one copy only)' ((Get-ChildItem $work -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'Pomelo.exe') }).Count -eq 1)
 Check 'settings were kept' ((Get-Content (Join-Path $appData 'settings.json') -Raw) -match '"key"\s*:\s*"alt"')
 Check 'the conversion engines folder was kept' (Test-Path (Join-Path $engines 'keep-me.txt'))
+Check 'the debug log was kept' ((Get-Content (Join-Path $appData 'debug.log') -Raw) -match 'a line from the older version')
 
 Write-Host 'the new Pomelo starts'
 $proc = Start-Process -FilePath (Join-Path $dir 'Pomelo.exe') -ArgumentList '--hidden' -PassThru
@@ -90,6 +92,7 @@ Check 'Windows no longer lists it' ($null -eq (Installed-Version))
 Check 'the program folder is gone' (-not (Test-Path (Join-Path $dir 'Pomelo.exe')))
 Check 'its settings are gone' (-not (Test-Path $appData))
 Check 'the conversion engines folder is gone' (-not (Test-Path (Join-Path $engines 'keep-me.txt')))
+Check 'the debug logs were copied to a folder that stays' (@(Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Pomelo\logs') -Recurse -Filter 'debug.log' -ErrorAction SilentlyContinue | Where-Object { (Get-Content $_.FullName -Raw) -match 'a line from the older version' }).Count -ge 1)
 
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 if ($failed) { Write-Host "`n$failed failed"; exit 1 }
