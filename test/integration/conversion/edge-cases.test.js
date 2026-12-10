@@ -168,6 +168,27 @@ app.whenReady().then(async () => {
     expect('a cancelled job shows no card', cjobs.view().cards.length === 0);
   }
 
+  console.log('a file another program holds without sharing fails its job, and does not crash or hang the app');
+  {
+    const { spawn } = require('child_process');
+    const zlib = require('zlib');
+    const held = { 'held.txt.gz': zlib.gzipSync('hello'), 'held.png': png, 'held.txt': 'hello', 'held.csv': 'a,b\n1,2\n' };
+    for (const [name, bytes] of Object.entries(held)) fs.writeFileSync(f(name), bytes);
+    const holder = spawn('powershell', ['-NoProfile', '-Command', `$h = $env:POMELO_HOLD -split '\\|' | ForEach-Object { [IO.File]::Open($_, 'Open', 'Read', 'None') }; Write-Host READY; Start-Sleep 120`],
+      { env: { ...process.env, POMELO_HOLD: Object.keys(held).map(f).join('|') }, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+    await new Promise((resolve) => holder.stdout.on('data', (d) => { if (String(d).includes('READY')) resolve(); }));
+    const crashes = [];
+    const onCrash = (e) => crashes.push(e.message);
+    process.on('uncaughtException', onCrash);
+    for (const [name, to] of [['held.txt.gz', 'folder'], ['held.png', 'jpg'], ['held.txt', 'pdf'], ['held.csv', 'json']]) {
+      const result = await within(30000, convert.convertFile(f(name), to)).then(() => 'converted', (e) => e.message);
+      expect(`${name} -> ${to} is refused with a message`, !/^converted$|still running/.test(result) && crashes.length === 0, `${result} ${crashes.join(' ')}`);
+    }
+    process.off('uncaughtException', onCrash);
+    holder.kill();
+    await new Promise((resolve) => holder.on('exit', resolve));
+  }
+
   console.log(failed() ? `\n${failed()} failed` : '\nall passed');
   sharp.cache(false);   // libvips keeps the clips it read open, and Windows will not delete an open file
   finish();
