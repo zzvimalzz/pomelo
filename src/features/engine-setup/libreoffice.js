@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { PACKS } = require('./packs');
-const { wingetRan } = require('./winget');
+const { runWinget } = require('./winget');
 const { removeDirReliably, dirBytes } = require('#shared/node/fs');
 const { lastMeaningfulLine, parsePercent } = require('#shared/node/process');
 
@@ -33,9 +33,8 @@ async function installLibreOffice({ run, root, note, manifest }) {
   fs.mkdirSync(downloads, { recursive: true });
   try {
     note('Downloading LibreOffice…', 0);
-    const d = await run('winget', ['download', '--id', PACKS.soffice.wingetId, '--exact', '--skip-dependencies', '--download-directory', downloads, '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'],
+    const d = await runWinget(run, ['download', '--id', PACKS.soffice.wingetId, '--exact', '--skip-dependencies', '--download-directory', downloads, '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'],
       { onLine: (l) => note(`LibreOffice: ${l}`.slice(0, 90), 0.25 * (parsePercent(l) ?? 0)) });
-    wingetRan(d);
     if (d.code !== 0) throw new Error(`LibreOffice could not be downloaded: ${lastMeaningfulLine(d.out)}`);
     const msi = fs.readdirSync(downloads).find((f) => /\.msi$/i.test(f));
     if (!msi) throw new Error('LibreOffice could not be downloaded: no installer file was found');

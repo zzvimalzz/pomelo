@@ -105,6 +105,19 @@ function fake(script = () => null) {
     const f = fake((cmd) => (cmd === 'winget' ? { code: -1, out: 'spawn winget ENOENT' } : null));
     const r = await createInstaller({ root, run: f.run, redetect: () => ({}) }).install('pandoc');
     expect('no winget: a plain explanation', !r.ok && /winget/.test(r.message), r.message);
+    expect('it is registered once and winget tried once more before giving up', f.named('powershell.exe').length === 1 && f.named('winget').length === 2 && f.named('powershell.exe')[0].join(' ').includes('Add-AppxPackage -RegisterByFamilyName'), JSON.stringify(f.calls.map((c) => c[0])));
+  }
+  {
+    const root = tmp();
+    let registered = false;
+    const f = fake((cmd) => {
+      if (cmd === 'powershell.exe') registered = true;
+      return cmd === 'winget' && !registered ? { code: -1, out: 'spawn winget ENOENT' } : null;
+    });
+    const r = await createInstaller({ root, run: f.run, redetect: () => ({ pandoc: 'C:/P/pandoc.exe' }) }).install('pandoc');
+    expect('a new account that has not registered winget yet: it is registered and the install goes ahead', r.ok && f.named('winget').length === 2 && f.named('powershell.exe').length === 1, r.message);
+    const again = await createInstaller({ root: tmp(), run: f.run, redetect: () => ({ pandoc: 'C:/P/pandoc.exe' }) }).install('pandoc');
+    expect('and a registered winget is never asked to register again', again.ok && f.named('powershell.exe').length === 1);
   }
   {
     const root = tmp();
