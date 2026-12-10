@@ -18,9 +18,13 @@ Every entry starts with a bold headline, then the detail. The release history in
 ### Fixed
 - **The first picture opens without freezing Pomelo.** The image library is loaded in a worker thread 3 s after start, so Windows has already scanned it when the first picture is opened. On a clean Windows 11 machine the first photo decoded in 0.56 s instead of 4.3 s, and before that up to 41 s during which the whole app, the update check included, did not respond. The debug log also notes any time the main process is blocked for over a second.
 - **An update download that fails straight away no longer shows an error box.** When the server refused the download or redirected it somewhere unexpected, Pomelo could delete the download folder while Windows was still creating the file in it, and that error reached no handler. The file is now created only once the server has answered, and only after it is open does the download go on.
+- **A compressed file that another program has open no longer crashes Pomelo.** Converting a `.gz` file that another program held without sharing, or that was deleted after it was dropped, threw an error in the main process and left the job running; the conversion now fails with a message. The read stream that checks whether a `.gz` holds a tar archive had no error handler. An edge-case check now converts a held `.gz`, `.png`, `.txt` and `.csv`.
 
 ### Internal
 - **The README sizes match 0.2.0.** The README gives the installer as about 168 MB and the installed app as about 650 MB, as measured from the 0.2.0 build.
+- **CI converts with every engine and runs the window tests side by side.** The conversion job installs LibreOffice, Pandoc and the PDF engine and fails on any skip, so every pair in the matrix is converted on CI (it was 188 of 246); the matrix reports missing pairs as skips, and an unreadable PDF output now fails it. The window tests run as three parallel jobs (`--only`, and `--tier=ui --except=…` for the rest, so a new suite is never left out), and the unit job checks `THIRD_PARTY_NOTICES.md` against the dependencies and runs `npm audit` on what ships.
+- **A release is built only from a commit on main that passed CI.** The release workflow checks that `main` contains the tagged commit and that the CI workflow succeeded on it, runs `npm audit`, and has a time limit.
+- **`npm test` runs the PDF layout suite beside the others.** `pdf-layout`, the longest suite, starts first and runs alongside the rest (`alongside` in `test/run.js`); its output is printed when it ends.
 
 ## [0.2.0] - 10-12-2026
 

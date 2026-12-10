@@ -158,7 +158,12 @@ async function validate(out, to, from) {
   if (to === 'pptx') { const zip = await require('jszip').loadAsync(fs.readFileSync(out)); if (!zip.file('ppt/slides/slide1.xml')) throw new Error('no slides'); return; }
   if (to === 'xlsx' && from === 'pdf') { const wb = require('xlsx').readFile(out); if (!wb.SheetNames.length) throw new Error('no sheets'); return; }
   if (['txt', 'md', 'html', 'csv', 'tsv', 'json'].includes(to)) return;   // content spot checks are in the per-source expectations below
-  if (to === 'pdf') { const { pages } = await pdf.extractBlocks(out).catch(() => ({ pages: [[{ text: '' }]] })); return pages.flat().map((b) => b.text).join(' '); }
+  if (to === 'pdf') {
+    if (!(await require('pdf-lib').PDFDocument.load(fs.readFileSync(out))).getPageCount()) throw new Error('no pages');
+    // A PDF made from a picture has no text, which extractBlocks refuses.
+    const { pages } = await pdf.extractBlocks(out).catch(() => ({ pages: [] }));
+    return pages.flat().map((b) => b.text).join(' ');
+  }
   if (to === 'docx') return (await require('mammoth').extractRawText({ path: out })).value;
   if (['png', 'jpg', 'webp', 'avif', 'tiff', 'gif'].includes(to)) { const m = await require('sharp')(out).metadata(); if (!m.width) throw new Error('bad image'); }
   void text;
@@ -222,7 +227,7 @@ app.on('window-all-closed', () => {});   // hidden print windows come and go; do
   }
 
   console.log(`\n${pass} passed, ${fails.length} failed`);
-  if (skipped.size) console.log('not available (missing engine): ' + [...skipped].join(', '));
+  if (skipped.size) console.log('  skip (missing engine): ' + [...skipped].join(', '));
   fails.forEach((f) => console.log('  - ' + f));
   require('sharp').cache(false);   // libvips keeps the images it read open, and Windows will not delete an open file
   finish(fails.length ? 1 : 0);

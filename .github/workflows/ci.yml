@@ -40,13 +40,19 @@ jobs:
           key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
       - run: npm ci
       - run: npm run check
+      - name: Third-party notices match the dependencies and their licences are allowed
+        shell: bash
+        run: node tools/make-notices.js && git diff --exit-code THIRD_PARTY_NOTICES.md
+      - name: No known high-severity vulnerability in what ships
+        if: matrix.node == 24
+        run: npm audit --omit=dev --audit-level=high
       - run: npm run build:helper
       - run: node test/run.js --tier=unit
 
   conversions:
-    name: Conversion tests (built-in engines)
+    name: Conversion tests (every engine)
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     needs: check
     steps:
       - uses: actions/checkout@v4
@@ -54,6 +60,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install LibreOffice and Pandoc
+        run: choco install libreoffice-fresh pandoc --no-progress -y
       - name: Reuse FFmpeg and 7-Zip from an earlier run
         uses: actions/cache@v4
         with:
@@ -64,8 +75,8 @@ jobs:
             native/bin/7za.exe.source
           key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
       - run: npm ci
-      # LibreOffice, Pandoc and the Python PDF engine are not installed here, so tests that need them are skipped.
-      - run: node test/run.js --tier=integration
+      - run: npx electron . --install-engines=pdf
+      - run: node test/run.js --tier=integration --no-skip
 
   pdf-engine:
     name: PDF engine (install it, then convert)
@@ -112,10 +123,22 @@ jobs:
       - run: node test/run.js --tier=pdf --no-skip=LibreOffice
 
   ui:
-    name: Window tests (wheel, toast, settings)
+    name: Window tests (${{ matrix.part }})
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
     needs: check
+    strategy:
+      fail-fast: false
+      # Split by measured time (PDF window about 15 min, editors about 9, the rest about 4): the parts run side by side.
+      # "the rest" names what it leaves out, so a new window suite runs there without a change here.
+      matrix:
+        include:
+          - part: PDF window
+            select: --only=workspace-shot
+          - part: annotations, image editor, offline
+            select: --only=annotation-compat,editor-shot,workspace-offline
+          - part: the rest
+            select: --tier=ui --except=workspace-shot,annotation-compat,editor-shot,workspace-offline
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -137,7 +160,7 @@ jobs:
       - run: npm ci
       # Without the engine the PDF window skips its page grid, signatures and annotation checks.
       - run: npx electron . --install-engines=pdf
-      - run: node test/run.js --tier=ui --no-skip=LibreOffice
+      - run: node test/run.js ${{ matrix.select }} --no-skip=LibreOffice
       - name: Gather the screenshots and the debug log
         if: failure()
         shell: pwsh
@@ -149,7 +172,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: window-tests
+          name: window-tests-${{ strategy.job-index }}
           path: test/shots
           if-no-files-found: ignore
 

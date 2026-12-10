@@ -5,10 +5,11 @@ Every suite is a plain script that prints `ok` or `FAIL` for each check and exit
 ## Running
 
 ```bash
-npm test                                      # unit, integration and pdf tiers (about 5 min with all engines)
+npm test                                      # unit, integration and pdf tiers (about 10 min with all engines)
 npm run test:ui                               # opens real windows; leave the mouse alone (about 65 s)
-node test/run.js --tier=unit                  # about 3 s
+node test/run.js --tier=unit                  # about 20 s
 node test/run.js --only=jobs,matrix           # suites by name
+node test/run.js --tier=ui --except=workspace-shot   # a tier without some of its suites
 node test/run.js --tier=ui --junit=out.xml    # also write a JUnit report
 node test/run.js --timeout=60                 # time limit in seconds for every suite
 node test/run.js --tier=pdf --no-skip=LibreOffice   # a skip fails its suite, unless its line names LibreOffice
@@ -23,7 +24,7 @@ A single suite runs on its own too: `node test/unit/jobs/jobs.test.js`, or `npx 
 | Tier | Runs in | Needs | Suites |
 |---|---|---|---|
 | `unit` | Node | nothing; the input helper must be built (`npm run build:helper`) | `jobs`, `helper`, `engine-cli`, `installer`, `uninstall`, `autoupdate`, `updater`, `updateinstall`, `postupdate`, `ipc`, `output-dir`, `shell-menu`, `routing`, `kit-and-catalog`, `registry`, `tray`, `drop-flow`, `trigger`, `changelog`, `dev-tools`, `check-public`, `fetch-tools`, `paths`, `fs-process`, `text`, `bounds`, `workspace-documents`, `workspace-size` |
-| `integration` | Electron | LibreOffice and Pandoc for their pairs (skipped without) | `app-start` (CI only), `matrix`, `edge-cases` |
+| `integration` | Electron | LibreOffice, Pandoc and the PDF engine for their pairs (skipped without; CI installs all three) | `app-start` (CI only), `matrix`, `edge-cases` |
 | `pdf` | Node | the Python PDF engine, and OCR for the scan check; Python started here cannot reach the network (see Working offline) | `pdf-layout`, `pdf-formats`, `render-compare` |
 | `ui` | Electron | the Windows desktop | `pipeline`, `overlay-shot`, `toast-shot`, `settings-shot`, `workspace-shot`, `workspace-offline`, `downloader-shot` (they also save screenshots to `test/shots/`) |
 | `nightly` | Node, Electron for `workspace-large` | network for `real-python`, which installs Python packages for real; the PDF engine and 8 GB free in the temp folder for `large` and `workspace-large` | `real-python`, `large`, `workspace-large` |
