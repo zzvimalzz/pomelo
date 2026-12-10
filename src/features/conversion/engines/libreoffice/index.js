@@ -6,8 +6,9 @@ const path = require('path');
 const { OFFICE } = require('../../catalog/formats');
 const { uniquePath } = require('../../engine-kit/outputs');
 const { run } = require('../../engine-kit/run');
-const { acquireProfile, releaseProfile, profileUrl } = require('./profiles');
+const { acquireProfile, releaseProfile } = require('./profiles');
 const { withTempDir } = require('#shared/node/fs');
+const { profileUrl } = require('#shared/node/paths');
 const { findExe } = require('#shared/node/which');
 
 const SO_TO = { doc: ['pdf', 'docx', 'doc', 'rtf', 'odt'], sheet: ['xlsx', 'xls', 'ods', 'pdf'], slide: ['pptx', 'ppt', 'pdf'] };

@@ -2,6 +2,7 @@
 // The engines, and the map of what is installed on this PC. Each engine that needs a program or a Python environment finds
 // it with its own detect(), which answers with the keys it is responsible for.
 const log = require('#shared/node/log');
+const { forgetPythons } = require('../engine-kit/python');
 const libreoffice = require('./libreoffice');
 const pandoc = require('./pandoc');
 const pdfPython = require('./pdf-python');
@@ -18,6 +19,7 @@ const DETECTED = [libreoffice, pandoc, pdfPython, heicPython, ffmpeg, archive];
 let engines = {};                                  // until detectEngines() has run, every key reads as not found
 
 function detectEngines(list = DETECTED) {
+  forgetPythons();
   engines = Object.assign({}, ...list.map((e) => {
     const started = Date.now();
     const found = e.detect();

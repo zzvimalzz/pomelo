@@ -4,8 +4,10 @@
 const fs = require('fs');
 const path = require('path');
 const { PACKS } = require('./packs');
-const { wingetRan } = require('./winget');
-const { removeDirReliably, dirBytes } = require('#shared/node/fs');
+const { runWinget } = require('./winget');
+const { removeDirReliably, dirBytes, withTempDir } = require('#shared/node/fs');
+const log = require('#shared/node/log');
+const { profileUrl } = require('#shared/node/paths');
 const { lastMeaningfulLine, parsePercent } = require('#shared/node/process');
 
 const LO_UNPACKED_BYTES = 1.5e9;                       // size of the unpacked MSI, to turn "bytes written so far" into a percentage
@@ -25,6 +27,22 @@ function prune(dir) {
   }
 }
 
+// The first conversion with a new profile builds the profile and makes Windows scan LibreOffice's files, which takes a minute on a PC
+// that has never run it. Converting a small file here, with the first profile a conversion will use, moves that wait into the install
+// the user is already waiting for. (--terminate_after_init leaves most of it undone.) A failure only costs the user that wait later.
+async function warmUp({ run, root, soffice }) {
+  const started = Date.now();
+  try {
+    await withTempDir(async (work) => {
+      const sample = path.join(work, 'warm-up.txt');
+      fs.writeFileSync(sample, 'Pomelo\n');
+      const r = await run(soffice, [`-env:UserInstallation=${profileUrl(1, root)}`, '--headless', '--norestore', '--convert-to', 'pdf', '--outdir', work, sample], { timeout: 180000 });
+      if (r.code !== 0) log('LibreOffice warm-up ended with code', r.code);
+    });
+  } catch (e) { log('LibreOffice warm-up failed:', e.message); }
+  log('LibreOffice prepared in', log.took(started));
+}
+
 async function installLibreOffice({ run, root, note, manifest }) {
   const target = path.join(root, 'libreoffice');
   const downloads = path.join(root, 'downloads');
@@ -33,9 +51,8 @@ async function installLibreOffice({ run, root, note, manifest }) {
   fs.mkdirSync(downloads, { recursive: true });
   try {
     note('Downloading LibreOffice…', 0);
-    const d = await run('winget', ['download', '--id', PACKS.soffice.wingetId, '--exact', '--skip-dependencies', '--download-directory', downloads, '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'],
+    const d = await runWinget(run, ['download', '--id', PACKS.soffice.wingetId, '--exact', '--skip-dependencies', '--download-directory', downloads, '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'],
       { onLine: (l) => note(`LibreOffice: ${l}`.slice(0, 90), 0.25 * (parsePercent(l) ?? 0)) });
-    wingetRan(d);
     if (d.code !== 0) throw new Error(`LibreOffice could not be downloaded: ${lastMeaningfulLine(d.out)}`);
     const msi = fs.readdirSync(downloads).find((f) => /\.msi$/i.test(f));
     if (!msi) throw new Error('LibreOffice could not be downloaded: no installer file was found');
@@ -48,6 +65,8 @@ async function installLibreOffice({ run, root, note, manifest }) {
 
     note('Tidying up…', 0.97);
     prune(target);
+    note('Preparing LibreOffice…', 0.98);
+    await warmUp({ run, root, soffice: path.join(target, 'program', 'soffice.exe') });
     manifest.record({ soffice: true });
   } catch (e) {
     await removeDirReliably(target);                                                    // no half-unpacked copy left behind

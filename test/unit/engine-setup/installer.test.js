@@ -77,8 +77,21 @@ function fake(script = () => null) {
     expect('keeps soffice, English spelling and the rest of the extensions', ['program/soffice.exe', 'share/extensions/dict-en/a.dic', 'share/extensions/nlpsolver/a'].every((p) => fs.existsSync(path.join(target, p))));
     expect('copies the C++ runtime next to soffice.exe', fs.existsSync(path.join(target, 'program', 'vcruntime140.dll')));
     expect('removes the downloaded installer', !fs.existsSync(path.join(root, 'downloads')));
+    const warm = f.calls.find((c) => /soffice\.exe$/.test(c[0]));
+    expect('warms LibreOffice up with a small conversion in the first private profile, after it is tidied', !!warm && f.calls.indexOf(warm) > f.calls.indexOf(msi) && warm[0] === path.join(target, 'program', 'soffice.exe') && warm.some((a) => /^-env:UserInstallation=file:\/\/\/.*lo-profile-1$/.test(a)) && warm.includes('--headless') && warm.includes('--convert-to'), warm && warm.join(' '));
     expect('is on the manifest, so uninstall removes the folder', inst.readManifest().soffice === true && inst.readManifest().winget.length === 0);
     expect('progress only moves forward and ends below 1 (done is reported by the caller)', seen.filter((x) => x !== undefined).every((x, i, a) => i === 0 || x >= a[i - 1]) && seen.some((x) => x >= 0.97));
+  }
+  {
+    const root = tmp();
+    const f = fake((cmd, args) => {
+      if (cmd === 'winget') touch(path.join(args[args.indexOf('--download-directory') + 1], 'LibreOffice.msi'));
+      if (cmd === 'msiexec.exe') touch(path.join(args.find((a) => a.startsWith('TARGETDIR=')).slice(11, -1), 'program', 'soffice.exe'));
+      return /soffice\.exe$/.test(cmd) ? { code: 1, out: 'crashed' } : null;
+    });
+    const inst = createInstaller({ root, run: f.run, redetect: () => ({ soffice: 'x' }) });
+    const r = await inst.install('soffice');
+    expect('a warm-up that fails does not fail the install', r.ok && inst.readManifest().soffice === true && fs.existsSync(path.join(root, 'libreoffice', 'program', 'soffice.exe')), r.message);
   }
   {
     const root = tmp();
@@ -105,6 +118,19 @@ function fake(script = () => null) {
     const f = fake((cmd) => (cmd === 'winget' ? { code: -1, out: 'spawn winget ENOENT' } : null));
     const r = await createInstaller({ root, run: f.run, redetect: () => ({}) }).install('pandoc');
     expect('no winget: a plain explanation', !r.ok && /winget/.test(r.message), r.message);
+    expect('it is registered once and winget tried once more before giving up', f.named('powershell.exe').length === 1 && f.named('winget').length === 2 && f.named('powershell.exe')[0].join(' ').includes('Add-AppxPackage -RegisterByFamilyName'), JSON.stringify(f.calls.map((c) => c[0])));
+  }
+  {
+    const root = tmp();
+    let registered = false;
+    const f = fake((cmd) => {
+      if (cmd === 'powershell.exe') registered = true;
+      return cmd === 'winget' && !registered ? { code: -1, out: 'spawn winget ENOENT' } : null;
+    });
+    const r = await createInstaller({ root, run: f.run, redetect: () => ({ pandoc: 'C:/P/pandoc.exe' }) }).install('pandoc');
+    expect('a new account that has not registered winget yet: it is registered and the install goes ahead', r.ok && f.named('winget').length === 2 && f.named('powershell.exe').length === 1, r.message);
+    const again = await createInstaller({ root: tmp(), run: f.run, redetect: () => ({ pandoc: 'C:/P/pandoc.exe' }) }).install('pandoc');
+    expect('and a registered winget is never asked to register again', again.ok && f.named('powershell.exe').length === 1);
   }
   {
     const root = tmp();

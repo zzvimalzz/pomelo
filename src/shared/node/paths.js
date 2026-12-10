@@ -4,6 +4,7 @@
 // removes exactly that).
 const os = require('os');
 const path = require('path');
+const { pathToFileURL } = require('url');
 
 const APP_ROOT = path.join(__dirname, '..', '..', '..');
 
@@ -19,4 +20,8 @@ const vendorRoots = () => [path.join(APP_ROOT, 'vendor'), process.resourcesPath 
 const enginesRoot = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Pomelo', 'engines');
 const pyenvPython = (root = enginesRoot()) => path.join(root, 'pyenv', 'Scripts', 'python.exe');
 
-module.exports = { APP_ROOT, bundled, inApp, scriptPath, vendorRoots, enginesRoot, pyenvPython };
+// The private LibreOffice profile in slot 1 to 3, as the file URL that soffice's -env:UserInstallation takes. LibreOffice crashes on a
+// URL with a raw space in it, which a Windows user name can have.
+const profileUrl = (slot, root = enginesRoot()) => pathToFileURL(path.join(root, `lo-profile-${slot}`)).href;
+
+module.exports = { APP_ROOT, bundled, inApp, scriptPath, vendorRoots, enginesRoot, pyenvPython, profileUrl };

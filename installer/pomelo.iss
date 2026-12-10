@@ -4,6 +4,7 @@
 ;
 ; Silent install:   Pomelo-Setup-x64.exe /VERYSILENT                  app only, no engines
 ;                   Pomelo-Setup-x64.exe /VERYSILENT /ENGINES=pdf,soffice,pandoc
+;                   the exit code is 1 when an engine could not be installed (Pomelo itself is installed), otherwise 0
 ;                   add /WAITPID=<id> to wait for that process to exit first (Pomelo passes its own when it updates itself)
 
 #ifndef AppVersion
@@ -395,6 +396,12 @@ begin
   if (CurPageID = wpFinished) and (FailedEngines <> '') then
     WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 +
       'These conversion engines could not be installed: ' + FailedEngines + '. You can add them later in Pomelo, Settings, Engines.';
+end;
+
+// A silent run has no finish page to name the failed engines on, so the exit code says that there were some.
+function GetCustomSetupExitCode: Integer;
+begin
+  if FailedEngines <> '' then Result := 1 else Result := 0;
 end;
 
 // ---- uninstall -----------------------------------------------------------------------------------------------

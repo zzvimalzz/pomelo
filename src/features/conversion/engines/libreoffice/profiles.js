@@ -3,9 +3,6 @@
 // settings first). Pomelo keeps a few profiles of its own (never the user's) and lends one to each conversion: the first use of a
 // profile is slow, the rest take a few seconds. A profile can only serve one LibreOffice at a time, so concurrent conversions
 // each take a free one.
-const path = require('path');
-const { enginesRoot } = require('#shared/node/paths');
-
 const PROFILES = 3;
 const busy = new Set();
 const waiting = [];
@@ -20,6 +17,4 @@ function releaseProfile(i) {
   if (next) next(i); else busy.delete(i);
 }
 
-const profileUrl = (i) => 'file:///' + path.join(enginesRoot(), `lo-profile-${i}`).split(path.sep).join('/');
-
-module.exports = { acquireProfile, releaseProfile, profileUrl };
+module.exports = { acquireProfile, releaseProfile };
