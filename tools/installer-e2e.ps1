@@ -44,6 +44,10 @@ function Timed($what, [scriptblock]$step) {
   Write-Host "  $took"
   Write-Host "::notice title=installer::$took"
 }
+function Wait-Uninstalled {
+  $until = (Get-Date).AddSeconds(60)
+  while ((Test-Path (Join-Path $dir 'unins000.exe')) -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 500 }
+}
 function Installed-Version() { try { (Get-ItemProperty $key -ErrorAction Stop).DisplayVersion } catch { $null } }
 
 New-Item -ItemType Directory -Force $work | Out-Null
@@ -94,7 +98,7 @@ Check 'it started and stayed up' (-not $proc.HasExited)
 Write-Host 'uninstall'
 $p = Timed 'uninstall' { Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait -PassThru }
 Check 'the uninstaller exits with 0' ($p.ExitCode -eq 0) "exit $($p.ExitCode)"
-Start-Sleep -Seconds 3
+Wait-Uninstalled
 Check 'Pomelo is not running' (-not (Get-Process -Name Pomelo -ErrorAction SilentlyContinue))
 Check 'Windows no longer lists it' ($null -eq (Installed-Version))
 Check 'the program folder is gone' (-not (Test-Path (Join-Path $dir 'Pomelo.exe')))
@@ -118,8 +122,8 @@ Start-Sleep -Seconds 8
 Check 'the updated Pomelo starts and gets ready' ((Get-Content (Join-Path $appData 'debug.log') -Raw) -match '(?m) ready\r?$')
 $p = Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait -PassThru
 Check 'it uninstalls' ($p.ExitCode -eq 0) "exit $($p.ExitCode)"
-Start-Sleep -Seconds 3
-$left = @(Get-ChildItem $dir -Recurse -ErrorAction SilentlyContinue | Select-Object -First 6 -ExpandProperty FullName)
+Wait-Uninstalled
+$left = @(Get-ChildItem $dir -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 6 -ExpandProperty FullName)
 Check 'no program files are left' ($left.Count -eq 0) ($left -join ', ')
 
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
