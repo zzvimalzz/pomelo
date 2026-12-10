@@ -111,8 +111,10 @@ app.whenReady().then(async () => {
     return;
   }
   settings.set({}); // materialise defaults
-  log(`--- started v${app.getVersion()} build ${log.build.slice(0, 12)}`);
+  log(`--- started v${app.getVersion()} build ${log.build.slice(0, 12)} on ${new Date().toISOString().slice(0, 10)}`);
+  const detectStart = Date.now();
   conversion.detectEngines();
+  log('engines detected in', log.took(detectStart));
 
   helper = new InputHelper();
   helper.start();
@@ -166,7 +168,7 @@ app.whenReady().then(async () => {
   registerUninstallIpc({ installer, getWindow: getSettingsWindow, setLoginItem, removeShellMenu: () => removeShellMenu({ exts: conversion.sourceExts }), isPackaged: app.isPackaged, execPath: process.execPath, quit: () => app.quit(), allowed: fromSettings, log });
   updates.registerUpdatesIpc({
     current: app.getVersion(), autoCheck: autoUpdate, onChecked: updateTray, isPackaged: app.isPackaged, execPath: process.execPath,
-    sendToSettings, isSettingsOpen: () => !!getSettingsWindow(), downloader, unsaved: () => editor.unsaved() || workspace.unsaved(),
+    sendToSettings, downloader, unsaved: () => editor.unsaved() || workspace.unsaved(),
     busy: () => jobs.active().length > 0 || !!setup.getInstalling() || anyRunning() || editor.busy() || workspace.busy(),
     closeEditors: async () => (await Promise.all([editor.closeIfSaved(), workspace.closeIfSaved()])).every(Boolean), stopForUpdate: () => stopAll(helper), exit: (code) => app.exit(code), allowed: fromUpdates, log,
   });
@@ -188,9 +190,11 @@ app.whenReady().then(async () => {
     engines: { missing: () => installer.pending(conversion.getEngines()), add: setup.run },
   }).catch((e) => log('update follow-up failed:', e.message));
   log('ready');
-  // Show the window on every manual launch so there is always a visible way in; login starts stay in the tray.
-  if (!process.argv.includes('--hidden') && !toConvert.length && !toOpen.length && !toEdit.length) {
-    openSettings(firstRun ? { page: 'help' } : undefined);
+  log('startup took', `${Math.round(process.uptime() * 1000)} ms`, 'from the start of the process');
+  // Show the window on every manual launch so there is always a visible way in; login starts stay in the tray. An update that landed
+  // opens it on Updates even with --hidden, which versions before this one still pass, so the user sees what changed.
+  if ((!process.argv.includes('--hidden') || justUpdated) && !toConvert.length && !toOpen.length && !toEdit.length) {
+    openSettings(firstRun ? { page: 'help' } : justUpdated ? { page: 'updates' } : undefined);
   }
 });
 

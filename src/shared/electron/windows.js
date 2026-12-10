@@ -3,6 +3,7 @@
 const os = require('os');
 const { BrowserWindow, nativeTheme, screen, session } = require('electron');
 const { startBounds, MIN } = require('../core/bounds');
+const log = require('../node/log');
 
 const WINDOWS_11 = 22621;
 
@@ -43,8 +44,9 @@ const overlay = (solid) => ({ color: solid ? chrome().color : '#00000000', symbo
 // asset(name): path of a file shipped in assets/. solid: draw an opaque window (by default only before Windows 11, which is the first to
 // have acrylic). saved: the stored place of the window.
 // onBounds({ x, y, width, height, maximised, savedAt }): called, after a pause, whenever the user moved or resized it.
-// partition: the session's name. preload: the page's preload script. page: the HTML file to load.
-function createAppWindow({ asset, solid = Number(os.release().split('.')[2]) < WINDOWS_11, saved, onBounds, partition, preload, page }) {
+// partition: the session's name. preload: the page's preload script. page: the HTML file to load. name: what the debug log calls it.
+function createAppWindow({ asset, solid = Number(os.release().split('.')[2]) < WINDOWS_11, saved, onBounds, partition, preload, page, name }) {
+  const created = Date.now();
   const primary = screen.getPrimaryDisplay();
   const areas = [primary, ...screen.getAllDisplays().filter((d) => d.id !== primary.id)].map((d) => d.workArea);
   const start = startBounds(saved, areas);
@@ -73,7 +75,8 @@ function createAppWindow({ asset, solid = Number(os.release().split('.')[2]) < W
   win.on('closed', () => { clearTimeout(timer); nativeTheme.off('updated', restyle); });
 
   win.loadFile(page, solid ? { query: { solid: '1' } } : undefined);
-  win.once('ready-to-show', () => { win.show(); win.focus(); });
+  win.once('ready-to-show', () => { win.show(); win.focus(); log(`${name} window shown after`, log.took(created)); });
+  win.webContents.once('did-finish-load', () => log(`${name} page loaded after`, log.took(created)));
   return win;
 }
 

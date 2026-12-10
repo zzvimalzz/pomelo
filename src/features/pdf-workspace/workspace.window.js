@@ -9,7 +9,7 @@ const { createAppWindow } = require('#shared/electron/windows');
 // onBounds({ x, y, width, height, maximised, savedAt }): called, after a pause, whenever the user moved or resized it.
 function create({ asset, solid, saved, onBounds }) {
   const win = createAppWindow({
-    asset, solid, saved, onBounds, partition: 'pomelo-workspace',
+    asset, solid, saved, onBounds, partition: 'pomelo-workspace', name: 'PDF',
     preload: path.join(__dirname, 'ui', 'preload.js'), page: path.join(__dirname, 'ui', 'workspace.html'),
   });
   for (const [event, on] of [['enter-full-screen', true], ['leave-full-screen', false]]) win.on(event, () => win.webContents.send('pdfws:focus-changed', on));

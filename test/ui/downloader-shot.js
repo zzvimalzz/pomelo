@@ -20,7 +20,7 @@ app.whenReady().then(async () => {
   fs.mkdirSync(out, { recursive: true });
   const downloader = new Downloader({ asset });
   // The real message handlers (ready, cancel, minimise, close) on top of the real window.
-  registerUpdatesIpc({ current: '0.1.4', autoCheck: { available: null }, onChecked() {}, isPackaged: false, execPath: '', sendToSettings() {}, isSettingsOpen: () => false, downloader, stopForUpdate() {}, exit() {}, allowed: (sender) => sender === downloader.win?.webContents, log() {} });
+  registerUpdatesIpc({ current: '0.1.4', autoCheck: { available: null }, onChecked() {}, isPackaged: false, execPath: '', sendToSettings() {}, downloader, stopForUpdate() {}, exit() {}, allowed: (sender) => sender === downloader.win?.webContents, log() {} });
 
   const js = (code) => downloader.win.webContents.executeJavaScript(code);
   const shot = async (name) => fs.writeFileSync(path.join(out, name), (await downloader.win.webContents.capturePage()).toPNG());

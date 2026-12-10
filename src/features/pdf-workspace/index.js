@@ -11,6 +11,7 @@ const { createSignatures } = require('./signatures');
 const { addRecent, startFolder } = require('./recent');
 const { cleanView } = require('./view');
 const { capitalize } = require('#shared/core/text');
+const { took } = require('#shared/node/log');
 const { registerWorkspaceIpc } = require('./workspace.ipc');
 
 const WINDOWS_11 = 22621;
@@ -83,7 +84,10 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
       if (known) { shown.push(known); continue; }
       if (documents.list().length >= MAX_TABS) { refusal = { title: 'Too many PDFs open', detail: 'Close one to open another.' }; break; }
       try {
-        shown.push(await documents.open(file));
+        const started = Date.now();
+        const doc = await documents.open(file);
+        log('PDF read in', took(started), `${(doc.size / 1048576).toFixed(1)} MB`);
+        shown.push(doc);
         setSettings({ pdfRecent: addRecent(getSettings().pdfRecent, path.resolve(file)) });
       } catch (e) {
         log('cannot open PDF:', e.code || e.message);

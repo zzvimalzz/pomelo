@@ -2,6 +2,7 @@
 // The image editor: a window that shows pictures, one tab for each. The rest of the app uses only this file. The window code is loaded
 // the first time a picture is opened, so a Pomelo that never opens one pays nothing for it.
 const path = require('path');
+const { took } = require('#shared/node/log');
 const { createImages } = require('./images');
 const { MAX_TABS, PIECE, editable } = require('./limits');
 const { cleanView } = require('./view');
@@ -62,7 +63,10 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
       if (known) { shown.push(known); continue; }
       if (images.list().length >= MAX_TABS) { refusal = { title: 'Too many images open', detail: 'Close one to open another.' }; break; }
       try {
-        shown.push(await images.open(file));
+        const started = Date.now();
+        const image = await images.open(file);
+        log('image decoded in', took(started), `${image.width}x${image.height}`, image.ext);
+        shown.push(image);
       } catch (e) {
         log('cannot open image:', path.extname(file), e.code || e.message);
         refusal ??= REFUSALS[e.code] || { title: "Can't open this image", detail: REASONS[e.code] || 'The file could not be read.' };

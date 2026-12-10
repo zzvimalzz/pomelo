@@ -61,7 +61,7 @@ require(path.join(features, 'image-editor', 'editor.ipc')).registerEditorIpc({
   setView: (patch) => imaged.push(['view', patch]), setFullScreen: (on) => imaged.push(['full-screen', on]), closeWindow: () => imaged.push(['close-window']), isEditor: (sender) => sender === 'the editor page',
 });
 require(path.join(features, 'engine-setup', 'engine-setup.ipc')).registerEngineSetupIpc({ installer: {}, getEngines: noop, allowed: fromSettings, ...quiet });
-require(path.join(features, 'updates', 'updates.ipc')).registerUpdatesIpc({ current: '0.0.0', autoCheck: {}, onChecked: noop, isPackaged: false, execPath: '', isSettingsOpen: noop, downloader: {}, stopForUpdate: noop, exit: noop, allowed: fromSettings, ...quiet });
+require(path.join(features, 'updates', 'updates.ipc')).registerUpdatesIpc({ current: '0.0.0', autoCheck: {}, onChecked: noop, isPackaged: false, execPath: '', downloader: {}, stopForUpdate: noop, exit: noop, allowed: fromSettings, ...quiet });
 require(path.join(features, 'uninstall', 'uninstall.ipc')).registerUninstallIpc({ installer: {}, getWindow: noop, setLoginItem: noop, isPackaged: false, execPath: '', quit: noop, allowed: fromSettings, log: noop });
 Module._load = realLoad;
 
@@ -165,7 +165,7 @@ expect(`every message a page listens for is sent by the main process (${listened
 const UNSAVED = 'Save or close files with unsaved changes, then try again';
 const installWith = (deps) => {
   steps.length = 0;
-  require(path.join(features, 'updates', 'updates.ipc')).registerUpdatesIpc({ current: '0.0.0', autoCheck: { available: { installable: true } }, isPackaged: true, execPath: '', isSettingsOpen: noop,
+  require(path.join(features, 'updates', 'updates.ipc')).registerUpdatesIpc({ current: '0.0.0', autoCheck: { available: { installable: true } }, isPackaged: true, execPath: '',
     downloader: { show: () => steps.push('show'), update: noop, close: noop }, stopForUpdate: () => steps.push('stop'), exit: noop, busy: () => false, allowed: fromSettings, ...quiet, ...deps });
   return handlers['updates:install']({ sender: 'the settings page' });
 };

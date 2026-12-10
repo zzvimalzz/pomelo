@@ -15,7 +15,6 @@ const BUSY = 'Wait for conversions, installs and changes in progress to finish, 
 //   onChecked()        the update state changed (the tray tooltip follows it)
 //   isPackaged, execPath   where the running Pomelo is, so the installer can start it again
 //   sendToSettings(channel, payload)   send to the Settings window if it is open
-//   isSettingsOpen()   Settings is open now, so it should be open again after the restart
 //   downloader         the Downloader window (downloader.window.js)
 //   unsaved()          something open would be lost by a restart, which closes no window and so asks nothing
 //   busy()             a conversion, an engine install, a helper program or a change to an open file is still working; a restart would stop it
@@ -24,7 +23,7 @@ const BUSY = 'Wait for conversions, installs and changes in progress to finish, 
 //   exit(code)         quit now; will-quit does not run on exit(), which is why stopForUpdate exists
 //   allowed(sender)    the message came from the Settings or the Downloader window
 //   log(...)
-function registerUpdatesIpc({ current, autoCheck, onChecked, isPackaged, execPath, sendToSettings, isSettingsOpen, downloader, unsaved, busy, closeEditors, stopForUpdate, exit, allowed, log }) {
+function registerUpdatesIpc({ current, autoCheck, onChecked, isPackaged, execPath, sendToSettings, downloader, unsaved, busy, closeEditors, stopForUpdate, exit, allowed, log }) {
   const ipcMain = fromWindow(allowed);
   ipcMain.handle('updates:check', async () => {
     const result = await check({ current });
@@ -75,7 +74,7 @@ function registerUpdatesIpc({ current, autoCheck, onChecked, isPackaged, execPat
       if (unsaved() || !(await closeEditors())) throw new Error(UNSAVED);
       tell({ phase: 'install' });
       log('update: installing', found.latest);
-      launch(file, execPath, { version: found.latest, reopen: isSettingsOpen() });
+      launch(file, execPath, { version: found.latest });
       setTimeout(() => exit(0), 1500);         // long enough to read "Installing", and out of the installer's way
       stopForUpdate();
       return { ok: true };

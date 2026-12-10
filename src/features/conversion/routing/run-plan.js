@@ -10,6 +10,7 @@ const { scaled } = require('../engine-kit/progress');
 const { getEngines } = require('../engines/registry');
 const { plansFor } = require('./plans');
 const { withTempDir, withTempFile } = require('#shared/node/fs');
+const log = require('#shared/node/log');
 
 // onProgress(fraction 0..1) is forwarded by engines that can report it (video/audio); for a two-step chain it is split in half.
 async function runPlan(plan, src, dir, base, onProgress) {
@@ -32,9 +33,13 @@ async function convertFile(src, to, { onProgress, signal, outDir, password } = {
   const base = baseOf(src);
   const plans = plansFor(from, to);
   if (!plans.length) throw new Error(`No converter available for .${from} to ${labelOf(to)}`);
-  if (from !== 'folder' && fs.statSync(src).size === 0) throw new Error('This file is empty');
+  const size = from === 'folder' ? 0 : fs.statSync(src).size;
+  if (from !== 'folder' && size === 0) throw new Error('This file is empty');
   if (signal?.aborted) throw new CancelledError();
 
+  const started = Date.now();
+  const what = `${from} to ${to}, ${(size / 1048576).toFixed(1)} MB`;
+  let used = '';
   const ctx = { signal, outputs: [], password };
   const attempt = async (file) => {
     let firstErr;                                                                         // the best engine's reason: the fallbacks' are usually less to the point
@@ -43,6 +48,7 @@ async function convertFile(src, to, { onProgress, signal, outDir, password } = {
       try {
         const outs = await runPlan(plan, file, dir, base, onProgress);
         if (signal?.aborted) { removeOutputs(ctx.outputs); throw new CancelledError(); }   // an engine that cannot be interrupted finished anyway
+        used = plan.map((s) => s.engine.name).join('+');
         return outs;
       } catch (e) {
         if (e instanceof CancelledError || signal?.aborted) { removeOutputs(ctx.outputs); throw new CancelledError(); }
@@ -54,9 +60,14 @@ async function convertFile(src, to, { onProgress, signal, outDir, password } = {
     throw firstErr;
   };
   try {
-    return await withContext(ctx, () => (password && unlocksToCopy(from)
+    const outs = await withContext(ctx, () => (password && unlocksToCopy(from)
       ? withTempFile(from, async (copy) => { await unlock(src, password, copy, getEngines()); return attempt(copy); })
       : attempt(src)));
+    log('converted', what, 'with', used, 'in', log.took(started));
+    return outs;
+  } catch (e) {
+    log(e instanceof CancelledError ? 'cancelled' : 'failed', 'converting', what, 'after', log.took(started));
+    throw e;
   } finally {
     releaseOutputs(ctx.outputs);
   }
