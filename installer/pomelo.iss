@@ -443,6 +443,7 @@ begin
     UninstallProgressForm.StatusLabel.Caption := 'Stopping Pomelo...';
     StopPomelo;
     FailedEngines := RunEngineStep('--uninstall-engines', UninstallProgressForm.StatusLabel, UninstallProgressForm.StatusLabel, UninstallProgressForm.ProgressBar);
+    StopPomelo;      // that Pomelo is still exiting when it reports it is done, and the files it holds would not be deleted
     KeepLogs;
     UninstallProgressForm.StatusLabel.Caption := 'Removing Pomelo...';
   end;
