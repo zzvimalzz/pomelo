@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The optional engines Pomelo can install, as three packs. The one place for their names, keys, weights and winget ids.
+// The optional engines Pomelo can install, as three packs. The one place for their names, keys, weights and where they come from.
 // An engine key (pdf, ocr, heic, soffice, pandoc) names the engine the user asked for; the pack is what gets installed.
 // The Python packages are in python/requirements.txt.
 
@@ -8,7 +8,14 @@ const PACKS = {
   python: {
     label: 'PDF, OCR and HEIC components', busy: 'the PDF, OCR and HEIC engine', weight: 220, keys: ['pdf', 'pdf2docx', 'ocr', 'heic', 'unlock'],
     check: 'pymupdf, docx, pillow_heif, rapidocr, msoffcrypto',                       // what must import once the packages are installed
-    runtime: { id: 'Python.Python.3.12', name: 'Python' },               // added with winget only if the PC has no suitable Python
+    // The archive .github/workflows/engine-pack.yml published. requirementsSha256 is that of the python/requirements.txt it was
+    // built from, so a change to the packages needs a new archive, published and pinned here.
+    pack: {
+      url: 'https://github.com/zzvimalzz/pomelo/releases/download/pdf-engine-1/pomelo-pdf-engine-x64.zip',
+      sha256: '0000000000000000000000000000000000000000000000000000000000000000',
+      size: 163106367,
+      requirementsSha256: 'd74fedecf186e223e715fbdfa3cdeaecf545dd807b8c094858946201e3c2214d',
+    },
   },
   // The official MSI is fetched with `winget download` and unpacked into Pomelo's own folder: nothing is installed.
   soffice: { label: 'LibreOffice', busy: 'LibreOffice', weight: 450, keys: ['soffice'], wingetId: 'TheDocumentFoundation.LibreOffice' },

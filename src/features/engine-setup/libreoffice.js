@@ -43,24 +43,21 @@ async function warmUp({ run, root, soffice }) {
   log('LibreOffice prepared in', log.took(started));
 }
 
-async function installLibreOffice({ run, root, note, manifest }) {
+async function installLibreOffice({ run, root, work, note, manifest }) {
   const target = path.join(root, 'libreoffice');
-  const downloads = path.join(root, 'downloads');
   await removeDirReliably(target);
-  await removeDirReliably(downloads);
-  fs.mkdirSync(downloads, { recursive: true });
   try {
     note('Downloading LibreOffice…', 0);
-    const d = await runWinget(run, ['download', '--id', PACKS.soffice.wingetId, '--exact', '--skip-dependencies', '--download-directory', downloads, '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'],
+    const d = await runWinget(run, ['download', '--id', PACKS.soffice.wingetId, '--exact', '--skip-dependencies', '--download-directory', work, '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'],
       { onLine: (l) => note(`LibreOffice: ${l}`.slice(0, 90), 0.25 * (parsePercent(l) ?? 0)) });
     if (d.code !== 0) throw new Error(`LibreOffice could not be downloaded: ${lastMeaningfulLine(d.out)}`);
-    const msi = fs.readdirSync(downloads).find((f) => /\.msi$/i.test(f));
+    const msi = fs.readdirSync(work).find((f) => /\.msi$/i.test(f));
     if (!msi) throw new Error('LibreOffice could not be downloaded: no installer file was found');
 
     note('Unpacking LibreOffice. This takes a few minutes…', 0.25);
     const timer = setInterval(() => note('Unpacking LibreOffice. This takes a few minutes…', 0.25 + 0.7 * Math.min(1, dirBytes(target) / LO_UNPACKED_BYTES)), 2000);
     let u;
-    try { u = await run('msiexec.exe', ['/a', `"${path.join(downloads, msi)}"`, '/qn', `TARGETDIR="${target}"`], { verbatim: true }); } finally { clearInterval(timer); }
+    try { u = await run('msiexec.exe', ['/a', `"${path.join(work, msi)}"`, '/qn', `TARGETDIR="${target}"`], { verbatim: true }); } finally { clearInterval(timer); }
     if (u.code !== 0) throw new Error(`LibreOffice could not be unpacked (Windows Installer code ${u.code})`);
 
     note('Tidying up…', 0.97);
@@ -71,7 +68,7 @@ async function installLibreOffice({ run, root, note, manifest }) {
   } catch (e) {
     await removeDirReliably(target);                                                    // no half-unpacked copy left behind
     throw e;
-  } finally { await removeDirReliably(downloads); }
+  }
 }
 
 module.exports = { installLibreOffice };

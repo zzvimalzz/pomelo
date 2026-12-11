@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Engine installer and uninstaller logic with a fake command runner (nothing is installed).   node test/unit/engine-setup/installer.test.js
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { createInstaller } = require('../../../src/features/engine-setup/installer');
+const { PACKS } = require('../../../src/features/engine-setup/packs');
 
 const { expect, failed } = require('../../support/expect');
 const finish = require('../../support/finish');
@@ -13,13 +15,11 @@ const touch = (p) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.wr
 // A runner that records every call. `script(cmd, args)` may return { code, out } to override the default success.
 function fake(script = () => null) {
   const calls = [];
-  const run = async (cmd, args) => { calls.push([cmd, ...args]); return script(cmd, args) || { code: 0, out: '' }; };
+  const run = async (cmd, args, options) => { calls.push([cmd, ...args]); return script(cmd, args, options) || { code: 0, out: '' }; };
   return { run, calls, named: (cmd) => calls.filter((c) => c[0] === cmd) };
 }
 
 (async () => {
-  const savedLocal = process.env.LOCALAPPDATA;
-
   console.log('winget engines');
   {
     const root = tmp(); const f = fake();
@@ -147,109 +147,76 @@ function fake(script = () => null) {
   expect('unknown engine is refused', !(await createInstaller({ root: tmp(), run: fake().run }).install('rm -rf')).ok);
 
   console.log('python pack (PDF engine + OCR + HEIC)');
+  const archive = PACKS.python.pack;
+  // Plays the downloader: records what it was asked for and leaves a file where the archive would be.
+  const downloads = (asked = []) => async (request) => {
+    asked.push(request);
+    fs.mkdirSync(request.dir, { recursive: true });
+    request.onProgress({ received: request.size / 2, total: request.size, fraction: 0.5 });
+    touch(path.join(request.dir, request.name));
+  };
+  // A runner that plays tar and Python: tar "unpacks" what the pack holds, venv makes the environment's python.exe.
+  const python = (script = () => null, requirements = archive.requirementsSha256) => fake((cmd, args, options) => {
+    if (/tar\.exe$/i.test(cmd)) {
+      const out = path.join(options.cwd, args[args.indexOf('-C') + 1]);
+      for (const f of ['python/python.exe', 'wheels/a.whl', 'requirements.txt']) touch(path.join(out, f));
+      fs.writeFileSync(path.join(out, 'pack.json'), JSON.stringify({ requirements_sha256: requirements }));
+    }
+    if (args[1] === 'venv') touch(path.join(args[2], 'Scripts', 'python.exe'));
+    return script(cmd, args);
+  });
+  const everything = () => ({ pdf: 'x', ocr: 'z', heic: 'y' });
   {
-    const root = tmp(); const py = path.join(root, 'sys-python.exe'); touch(py);
-    const f = fake((cmd, args) => {
-      if (args.includes('-c') && /sys.executable/.test(args[args.indexOf('-c') + 1])) return { code: 0, out: `312\n${py}\n` };
-      if (args[0] === '-m' && args[1] === 'venv') { touch(path.join(args[2], 'Scripts', 'python.exe')); return null; }
-      return null;
-    });
-    const inst = createInstaller({ root, run: f.run, redetect: () => ({ pdf: 'x', ocr: 'z', heic: 'y' }) });
-    const r = await inst.install('pdf');
-    const pip = f.calls.find((c) => c.includes('pip'));
-    expect('uses the Python already on the PC (no winget)', r.ok && f.named('winget').length === 0);
-    const file = pip && pip[pip.indexOf('-r') + 1];
-    const pins = file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')) : [];
-    expect('pip installs python/requirements.txt', pip && pip.includes('-r') && path.basename(file) === 'requirements.txt' && path.basename(path.dirname(file)) === 'python', String(pip));
+    const file = path.join(__dirname, '..', '..', '..', 'python', 'requirements.txt');
+    const text = fs.readFileSync(file);
+    expect('the pinned pack was built from the python/requirements.txt that ships (changing a package needs a new pack)', crypto.createHash('sha256').update(text).digest('hex') === archive.requirementsSha256);
+    const pins = text.toString().split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
     expect('which pins PyMuPDF (so its 2.x layout stack is not pulled in), python-docx, OCR and HEIC', pins.includes('pymupdf==1.28.2') && pins.some((a) => /^python-docx==/.test(a)) && pins.some((a) => /^pillow-heif==/.test(a)) && pins.some((a) => /^onnxruntime==/.test(a)) && pins.some((a) => /^rapidocr==/.test(a)) && !pins.some((a) => /pdf2docx|pymupdf4llm/.test(a)), pins.join(' '));
-    expect('environment lives under the engines folder and is on the manifest', inst.readManifest().pyenv === true && fs.existsSync(path.join(root, 'pyenv', 'Scripts', 'python.exe')));
-    expect('Python itself was not recorded (the user already had it)', inst.readManifest().winget.length === 0);
   }
   {
-    const local = tmp(); process.env.LOCALAPPDATA = local;
-    const root = tmp(); let installed = false;
-    const f = fake((cmd, args) => {
-      if (cmd === 'winget') { installed = true; touch(path.join(local, 'Programs', 'Python', 'Python312', 'python.exe')); return null; }
-      if (args.includes('-c') && /sys.executable/.test(args[args.indexOf('-c') + 1])) return installed ? { code: 0, out: `312\n${cmd}\n` } : { code: 9009, out: 'Python was not found' };
-      if (args[0] === '-m' && args[1] === 'venv') { touch(path.join(args[2], 'Scripts', 'python.exe')); return null; }
-      return null;
-    });
-    const inst = createInstaller({ root, run: f.run, redetect: () => ({ pdf: 'x', ocr: 'z', heic: 'y' }) });
-    const r = await inst.install('heic');
-    const w = f.named('winget')[0];
-    expect('no Python: adds the x64 build for the current user only, then carries on', r.ok && w && w.includes('Python.Python.3.12') && w.includes('--scope') && w.includes('user') && w.join(' ').includes('--architecture x64'), String(w));
-    expect('Python is on the manifest so uninstall can remove it again', inst.readManifest().winget.some((x) => x.id === 'Python.Python.3.12'));
-    process.env.LOCALAPPDATA = savedLocal;
-  }
-  const standard = (code) => /get_platform\(\) == 'win-amd64'/.test(code) && /Py_GIL_DISABLED/.test(code);
-  for (const [what, answer] of [['Python 3.10', () => '310'], ['a 32-bit, ARM64 or free-threaded Python 3.12', (code) => (standard(code) ? '0' : '312')]]) {
-    const local = tmp(); process.env.LOCALAPPDATA = local;
-    const root = tmp(); const py = path.join(root, 'sys-python.exe'); touch(py);
-    const added = path.join(local, 'Programs', 'Python', 'Python312', 'python.exe');
-    const f = fake((cmd, args) => {
-      if (cmd === 'winget') { touch(added); return null; }
-      const code = args.includes('-c') ? args[args.indexOf('-c') + 1] : '';
-      if (/sys.executable/.test(code)) return { code: 0, out: cmd === added ? `312\n${added}\n` : `${answer(code)}\n${py}\n` };
-      if (args[0] === '-m' && args[1] === 'venv') { touch(path.join(args[2], 'Scripts', 'python.exe')); return null; }
-      return null;
-    });
-    const r = await createInstaller({ root, run: f.run, redetect: () => ({ pdf: 'x', ocr: 'z', heic: 'y' }) }).install('pdf');
-    const venv = f.calls.find((c) => c.includes('venv'));
-    expect(`${what} on the PC, which the engine's packages have no build for, is passed over and Python 3.12 is added`, r.ok && f.named('winget').length === 1 && venv && venv[0] === added, String(venv));
-    process.env.LOCALAPPDATA = savedLocal;
+    const root = tmp(); const asked = []; const f = python(); const texts = []; const fractions = [];
+    const inst = createInstaller({ root, run: f.run, download: downloads(asked), redetect: everything });
+    const r = await inst.install('pdf', (text, fraction) => { texts.push(text); fractions.push(fraction); });
+    const env = path.join(root, 'pyenv');
+    const [tar, venv, pip, check] = f.calls;
+    expect('downloads the pinned pack, to be checked against its size and SHA-256', r.ok && asked.length === 1 && asked[0].url === archive.url && asked[0].sha256 === archive.sha256 && asked[0].size === archive.size, r.message);
+    expect('only from GitHub and its storage hosts', asked[0].allowed(archive.url) && asked[0].allowed('https://release-assets.githubusercontent.com/x') && !asked[0].allowed('https://example.com/x') && !asked[0].allowed('http://github.com/x'));
+    expect('needs no Python and no winget: it runs only Windows\' tar and the Python it unpacked', f.calls.length === 4 && /System32\\tar\.exe$/i.test(tar[0]) && [venv, pip, check].every((c) => c[0].startsWith(env)), f.calls.map((c) => c[0]).join(', '));
+    expect('builds the environment from the Python in the pack', venv[0] === path.join(env, 'python', 'python.exe') && venv.slice(1).join(' ') === `-m venv ${env}`, venv.join(' '));
+    expect('installs the packages from the pack alone, nothing from the internet', pip[0] === path.join(env, 'Scripts', 'python.exe') && pip.includes('--no-index') && /unpacked[\\/]wheels$/.test(pip[pip.indexOf('--find-links') + 1]) && /unpacked[\\/]requirements\.txt$/.test(pip[pip.indexOf('-r') + 1]), pip.join(' '));
+    expect('and checks that they import', check.at(-1) === `import ${PACKS.python.check}`);
+    expect('environment lives under the engines folder, is on the manifest, and the download is gone', inst.readManifest().pyenv === true && inst.readManifest().winget.length === 0 && fs.existsSync(path.join(env, 'python', 'python.exe')) && fs.existsSync(path.join(env, 'Scripts', 'python.exe')) && !fs.existsSync(path.join(root, 'downloads')));
+    expect('the progress text says how much has arrived', texts.some((t) => /^Downloading the PDF components: \d+ of \d+ MB/.test(t)), texts.join(' | '));
+    expect('progress only moves forward and ends below 1', fractions.every((x, i, a) => i === 0 || x >= a[i - 1]) && fractions.at(-1) < 1, JSON.stringify(fractions));
   }
   {
-    const local = tmp(); process.env.LOCALAPPDATA = local;
+    const root = tmp(); const working = path.join(root, 'pyenv', 'working.txt'); touch(working);
+    const f = python(undefined, 'f'.repeat(64));
+    const r = await createInstaller({ root, run: f.run, download: downloads() }).install('pdf');
+    expect('a pack built for other packages is refused, and the engine that was there stays', !r.ok && r.message === 'The PDF components download does not match this version of Pomelo' && fs.existsSync(working) && f.calls.length === 1 && !fs.existsSync(path.join(root, 'downloads')), r.message);
+  }
+  {
+    const root = tmp(); const f = python();
+    const r1 = await createInstaller({ root, run: f.run, download: async () => { throw new TypeError('fetch failed'); } }).install('pdf');
+    expect('no connection: said in words, nothing built', !r1.ok && r1.message === 'Could not download the PDF components: check your internet connection and try again' && f.calls.length === 0 && !fs.existsSync(path.join(root, 'pyenv')), r1.message);
+    const r2 = await createInstaller({ root, run: f.run, download: async () => { throw new Error('The download does not match its checksum, so it was not installed'); } }).install('pdf');
+    expect('a download that fails its checksum is not unpacked', !r2.ok && /does not match its checksum/.test(r2.message) && f.calls.length === 0, r2.message);
+    const broken = python((cmd) => (/tar\.exe$/i.test(cmd) ? { code: 1, out: 'tar.exe: Damaged tar archive' } : null));
+    const r3 = await createInstaller({ root, run: broken.run, download: downloads() }).install('pdf');
+    expect('an archive that will not unpack: the reason, and nothing left behind', !r3.ok && /Could not unpack the PDF components: tar\.exe: Damaged/.test(r3.message) && !fs.existsSync(path.join(root, 'pyenv')) && !fs.existsSync(path.join(root, 'downloads')), r3.message);
+  }
+  const noWheel = (cmd, args) => (args.includes('pip') ? { code: 1, out: 'ERROR: No matching distribution found for pymupdf' } : null);
+  {
     const root = tmp();
-    const added = path.join(local, 'Programs', 'Python', 'Python312', 'python.exe');
-    const f = fake((cmd, args) => {
-      if (cmd === 'winget') { touch(added); return null; }
-      const code = args.includes('-c') ? args[args.indexOf('-c') + 1] : '';
-      if (/sys.executable/.test(code)) return cmd === added ? { code: 0, out: `${standard(code) ? 0 : 312}\n${added}\n` } : { code: 9009, out: 'Python was not found' };
-      return null;
-    });
-    const r = await createInstaller({ root, run: f.run, redetect: () => ({}) }).install('pdf');
-    expect('a Python 3.12 folder that holds another build is probed after winget, not used as it is', !r.ok && /could not be found/.test(r.message) && /python\.org/.test(r.message) && !f.calls.some((c) => c.includes('venv')), r.message);
-    process.env.LOCALAPPDATA = savedLocal;
-  }
-  {
-    const root = tmp(); const py = path.join(root, 'sys-python.exe'); touch(py);
-    const f = fake((cmd, args) => {
-      if (cmd === 'winget') return { code: -1978335189, out: 'Found an existing package already installed. Trying to upgrade the installed package...\nNo available upgrade found.' };
-      if (args.includes('-c') && /sys.executable/.test(args[args.indexOf('-c') + 1])) return { code: 0, out: `0\n${py}\n` };
-      return null;
-    });
-    const r = await createInstaller({ root, run: f.run, redetect: () => ({}) }).install('pdf');
-    expect('when winget will not add the x64 Python over a 32-bit one of the same version, the reason says to install it from python.org', !r.ok && /No available upgrade found/.test(r.message) && /Install the 64-bit \(x64\) Python 3\.12 from python\.org/.test(r.message) && !/\.\./.test(r.message), r.message);
-  }
-  {
-    const root = tmp(); const py = path.join(root, 'sys-python.exe'); touch(py);
-    const f = fake((cmd, args) => {
-      if (args.includes('-c') && /sys.executable/.test(args[args.indexOf('-c') + 1])) return { code: 0, out: `311\n${py}\n` };
-      if (args[0] === '-m' && args[1] === 'venv') { touch(path.join(args[2], 'Scripts', 'python.exe')); return null; }
-      if (args.includes('pip')) return { code: 1, out: 'ERROR: No matching distribution found for pymupdf' };
-      return null;
-    });
-    const r = await createInstaller({ root, run: f.run, redetect: () => ({}) }).install('pdf');
+    const r = await createInstaller({ root, run: python(noWheel).run, download: downloads() }).install('pdf');
     expect('pip failure: reason shown, half-built environment removed', !r.ok && /No matching distribution/.test(r.message) && !fs.existsSync(path.join(root, 'pyenv')), r.message);
   }
   {
-    const root = tmp(); const py = path.join(root, 'sys-python.exe'); touch(py);
+    const root = tmp();
     const working = path.join(root, 'pyenv', 'working.txt'); touch(working);
-    const f = fake((cmd, args) => {
-      if (args.includes('-c') && /sys.executable/.test(args[args.indexOf('-c') + 1])) return { code: 0, out: `312\n${py}\n` };
-      if (args[0] === '-m' && args[1] === 'venv') { touch(path.join(args[2], 'Scripts', 'python.exe')); return null; }
-      if (args.includes('pip')) return { code: 1, out: 'ERROR: No matching distribution found for pymupdf' };
-      return null;
-    });
-    const r = await createInstaller({ root, run: f.run, redetect: () => ({}) }).install('pdf');
+    const r = await createInstaller({ root, run: python(noWheel).run, download: downloads() }).install('pdf');
     expect('a rebuild that fails puts the environment that worked back, untouched', !r.ok && fs.existsSync(working) && !fs.existsSync(path.join(root, 'pyenv', 'Scripts')) && !fs.existsSync(path.join(root, 'pyenv.previous')), r.message);
-    const ok = fake((cmd, args) => {
-      if (args.includes('-c') && /sys.executable/.test(args[args.indexOf('-c') + 1])) return { code: 0, out: `312\n${py}\n` };
-      if (args[0] === '-m' && args[1] === 'venv') { touch(path.join(args[2], 'Scripts', 'python.exe')); return null; }
-      return null;
-    });
-    const again = await createInstaller({ root, run: ok.run, redetect: () => ({ pdf: 'x', ocr: 'z', heic: 'y' }) }).install('pdf');
+    const again = await createInstaller({ root, run: python().run, download: downloads(), redetect: everything }).install('pdf');
     expect('a rebuild that works replaces it and leaves no copy behind', again.ok && !fs.existsSync(working) && fs.existsSync(path.join(root, 'pyenv', 'Scripts', 'python.exe')) && !fs.existsSync(path.join(root, 'pyenv.previous')), again.message);
   }
   {

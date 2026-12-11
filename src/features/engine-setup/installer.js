@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // One-click install of the optional engines, and removal of exactly what Pomelo installed.
 //
-//   PDF engine + OCR + HEIC     a private Python environment (python-env.js). Python itself is added with winget only if the
-//                               PC has none. The OCR models come with the OCR package.
+//   PDF engine + OCR + HEIC     a private Python environment built from the pack Pomelo publishes (python-env.js), which
+//                               carries its own Python and the OCR models
 //   LibreOffice                 its official MSI, fetched with winget and unpacked into Pomelo's own folder (libreoffice.js)
 //   Pandoc                      installed with winget
 //
@@ -16,6 +16,8 @@ const { installPython } = require('./python-env');
 const { installLibreOffice } = require('./libreoffice');
 const { wingetInstall } = require('./winget');
 const { removeDirReliably, sleep } = require('#shared/node/fs');
+const { download: verifiedDownload } = require('#shared/node/download');
+const log = require('#shared/node/log');
 const { runStatus } = require('#shared/node/process');
 const { enginesRoot } = require('#shared/node/paths');
 
@@ -30,7 +32,7 @@ async function removeEmptyPomeloDir(dir) {
 }
 
 // deps are replaceable so the logic can be tested without installing anything.
-function createInstaller({ root = enginesRoot(), run = runStatus, redetect = () => ({}) } = {}) {
+function createInstaller({ root = enginesRoot(), run = runStatus, redetect = () => ({}), download = verifiedDownload } = {}) {
   const manifest = createManifest(root);
   let busy = null;
 
@@ -40,18 +42,27 @@ function createInstaller({ root = enginesRoot(), run = runStatus, redetect = () 
     if (!packId) return { ok: false, message: 'Unknown engine' };
     if (busy) return { ok: false, message: `Still installing ${busy}. Wait for it to finish` };
     busy = PACKS[packId].busy;
+    const started = Date.now();
+    const work = path.join(root, 'downloads', packId);
     try {
-      const deps = { run, root, note, manifest };
+      await removeDirReliably(work);
+      fs.mkdirSync(work, { recursive: true });
+      const deps = { run, root, work, note, manifest, download };
       if (packId === 'python') await installPython(deps);
       else if (packId === 'soffice') await installLibreOffice(deps);
       else { await wingetInstall(run, PACKS[packId].winget, note); manifest.record({ winget: PACKS[packId].winget }); }
       const engines = redetect();
       const found = { pdf: engines.pdf, pdf2docx: engines.pdf, ocr: engines.ocr, heic: engines.heic, unlock: engines.unlock, soffice: engines.soffice, pandoc: engines.pandoc }[key];
       if (!found) throw new Error('The install finished but Pomelo still cannot find it. Restart Pomelo and check again');
+      log('installed', PACKS[packId].label, 'in', log.took(started));
       return { ok: true, engines };
     } catch (e) {
       return { ok: false, message: e.message };
-    } finally { busy = null; }
+    } finally {
+      await removeDirReliably(work);
+      try { fs.rmdirSync(path.dirname(work)); } catch { /* another download is in there */ }
+      busy = null;
+    }
   }
 
   // Remove everything Pomelo installed (and only that). Resolves { removed: [names], failed: [names] }.
