@@ -58,7 +58,25 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     return turn;
   }
 
+  function createWindow() {
+    asked = Date.now();
+    win = require('./editor.window').create({
+      asset, solid, saved: getSettings().imageView?.window,
+      onBounds: (bounds) => setSettings({ imageView: { ...getSettings().imageView, window: bounds } }),
+    });
+    // The page asks about each picture with changes before it lets the window go.
+    win.on('close', (e) => {
+      if (leaving || !images.anyDirty()) return;
+      e.preventDefault();
+      win.webContents.send('imged:closing');
+    });
+    win.on('closed', () => { win = null; leaving = false; images.closeAll(); });
+    return win;
+  }
+
   async function add(paths) {
+    // A new window comes up before its pictures are read, which can take seconds on a slow PC.
+    const made = paths.length && (!win || win.isDestroyed()) ? createWindow() : null;
     const shown = [];
     let refusal = null;
     for (const file of paths) {
@@ -76,23 +94,15 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
       }
     }
     if (refusal) notify(refusal);
-    if (win && !win.isDestroyed()) {
+    if (made) {
+      // Closed while its pictures were being read: they go with it.
+      if (made.isDestroyed()) for (const { token } of shown) images.close(token);
+      else if (shown.length) made.webContents.send('imged:opened', shown);
+      else if (!images.list().length) made.destroy();
+    } else if (win && !win.isDestroyed()) {
       if (shown.length) win.webContents.send('imged:opened', shown);
       focus();
-    } else if (shown.length) {
-      asked = Date.now();
-      win = require('./editor.window').create({
-        asset, solid, saved: getSettings().imageView?.window,
-        onBounds: (bounds) => setSettings({ imageView: { ...getSettings().imageView, window: bounds } }),
-      });
-      // The page asks about each picture with changes before it lets the window go.
-      win.on('close', (e) => {
-        if (leaving || !images.anyDirty()) return;
-        e.preventDefault();
-        win.webContents.send('imged:closing');
-      });
-      win.on('closed', () => { win = null; leaving = false; images.closeAll(); });
-    }
+    } else if (shown.length) createWindow();
   }
 
   async function openDialog() {

@@ -99,6 +99,7 @@
   async function activate(tab) {
     settleEdits();
     active = tab;
+    $('inner').inert = false;
     if (cropping) crop.begin();
     savedNote.classList.remove('on');
     refresh();
@@ -357,6 +358,9 @@
   });
 
   view.setPanel(state.view.panel !== false, { remember: false, still: true });
+  // A new window comes up before its first picture has been read, so there may be none yet, and the panel has nothing to change.
+  $('inner').inert = !state.images.length;
+  refresh();
   open(state.images);
   api.onOpened(open);
 })();

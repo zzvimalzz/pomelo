@@ -23,13 +23,13 @@ const root = tmpDir('editor');
 
 let settings = { imageView: { window: null } };
 const notices = [];
-const channels = ['state', 'pixels', 'pixels-done', 'close', 'drop', 'show', 'view', 'full-screen', 'save', 'dirty', 'close-window'].map((c) => `imged:${c}`);
+const channels = ['state', 'pixels', 'pixels-done', 'close', 'drop', 'show', 'view', 'full-screen', 'save', 'dirty', 'close-window', 'timings'].map((c) => `imged:${c}`);
 
 // One editor per scenario: the IPC handlers belong to one at a time.
-const fresh = (chooseSavePath = async () => null) => {
+const fresh = (chooseSavePath = async () => null, read = readImage) => {
   for (const channel of channels) ipcMain.removeHandler(channel);
   notices.length = 0;
-  const editor = createEditor({ asset, getSettings: () => settings, setSettings: (patch) => { settings = { ...settings, ...patch }; }, notify: (m) => notices.push(m), log: () => {}, readImage, writeImage, uniquePath, qualities: QUALITY, showInFolder: () => {}, extOf, solid: true, chooseSavePath });
+  const editor = createEditor({ asset, getSettings: () => settings, setSettings: (patch) => { settings = { ...settings, ...patch }; }, notify: (m) => notices.push(m), log: () => {}, readImage: read, writeImage, uniquePath, qualities: QUALITY, showInFolder: () => {}, extOf, solid: true, chooseSavePath });
   editor.registerIpc();
   return editor;
 };
@@ -173,6 +173,33 @@ app.whenReady().then(async () => {
   check('a picture over the edge limit is refused', notices.at(-1)?.title === 'This image is too large to edit', JSON.stringify(notices.at(-1)));
   await editor.open([path.join(root, 'gone.png')]);
   check('a file that is not there is refused', notices.at(-1)?.title === "Can't open this image" && notices.at(-1)?.detail === 'The file is no longer there.', JSON.stringify(notices.at(-1)));
+  await closeAll(editor);
+
+  console.log('the window comes up before its picture is read');
+  const slow = () => { let go; const held = new Promise((resolve) => { go = resolve; }); return { go, read: async (...args) => { await held; return readImage(...args); } }; };
+  let reading = slow();
+  editor = fresh(undefined, reading.read);
+  let opening = editor.open([files.square]);
+  await sleep(1500);
+  win = windowOf();
+  check('a window is there while the picture is still being read, with no tab and a panel that cannot be used', !!win && (await tabNames(win)) === '' && (await js(win, `document.getElementById('inner').inert && document.getElementById('undo').disabled`)) === true);
+  reading.go();
+  await opening;
+  check('the picture then appears in it, and the panel can be used', await firstShown(win) && (await js(win, `document.getElementById('imgname').textContent + document.getElementById('inner').inert`)) === 'square.pngfalse');
+  await closeAll(editor);
+  editor = fresh();
+  await editor.open([files.moving]);
+  await sleep(300);
+  check('a picture that is refused leaves no window behind', !windowOf() && notices.at(-1)?.title === "Can't edit an animated image", JSON.stringify(notices));
+  reading = slow();
+  editor = fresh(undefined, reading.read);
+  opening = editor.open([files.square]);
+  await sleep(1500);
+  windowOf().destroy();
+  reading.go();
+  await opening;
+  await sleep(300);
+  check('a window closed while its picture is read does not come back', !windowOf());
   await closeAll(editor);
 
   console.log('ten tabs at most');
