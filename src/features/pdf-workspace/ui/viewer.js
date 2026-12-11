@@ -10,8 +10,8 @@
   const LAYOUTS = { continuous: 0, spread: 1 };
   const root = new URL('../../../../node_modules/pdfjs-dist/', location.href).href;
 
-  const loading = import(`${root}build/pdf.mjs`).then(async (lib) => {
-    lib.GlobalWorkerOptions.workerSrc = `${root}build/pdf.worker.mjs`;
+  const loading = import(`${root}build/pdf.min.mjs`).then(async (lib) => {
+    lib.GlobalWorkerOptions.workerSrc = `${root}build/pdf.worker.min.mjs`;
     return { lib, viewerLib: await import(`${root}web/pdf_viewer.mjs`) };
   });
 

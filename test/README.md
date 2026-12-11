@@ -86,4 +86,4 @@ npx electron test/ui/workspace-offline.js
 
 - Some editors set `ELECTRON_RUN_AS_NODE=1`, which makes Electron behave as Node. `run.js` removes it for the Electron suites; do it yourself when starting one by hand.
 - `overlay-shot` switches off Chromium's window-occlusion check; without it a window covered by another app cannot be captured.
-- `tools/installer-e2e.ps1` installs and uninstalls Pomelo for real. It runs only on a CI runner, or with `-IUnderstand`.
+- `tools/installer-e2e.ps1` installs and uninstalls Pomelo for real, prints how long install, update and uninstall take, and downloads the latest release to update it to the new build. It runs only on a CI runner, or with `-IUnderstand`.

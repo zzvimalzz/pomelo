@@ -51,6 +51,10 @@ SolidCompression=yes
 [Files]
 Source: "..\dist\Pomelo-win32-x64\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 
+[InstallDelete]
+; Versions up to 0.2.0 kept the app as thousands of loose files here. app.asar replaces them, so an update removes the folder.
+Type: filesandordirs; Name: "{app}\resources\app"
+
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"
 Name: "autostart"; Description: "Start Pomelo when Windows starts"
@@ -439,6 +443,7 @@ begin
     UninstallProgressForm.StatusLabel.Caption := 'Stopping Pomelo...';
     StopPomelo;
     FailedEngines := RunEngineStep('--uninstall-engines', UninstallProgressForm.StatusLabel, UninstallProgressForm.StatusLabel, UninstallProgressForm.ProgressBar);
+    StopPomelo;      // that Pomelo is still exiting when it reports it is done, and the files it holds would not be deleted
     KeepLogs;
     UninstallProgressForm.StatusLabel.Caption := 'Removing Pomelo...';
   end;
