@@ -26,7 +26,7 @@ Engines and what they do:
 
 | Folder | `name` in logs and snapshots | Handles |
 |---|---|---|
-| `builtin/` | `pure` | Documents, spreadsheets, images and PDFs with no Office and no extra program (`documents.js`, `legacy-doc.js`, `spreadsheets.js`, `images.js`, `pdf.js`). `images.js` also exports `readImage(file, { maxPixels, maxEdge })`, which decodes a still picture to upright sRGB RGBA for the image editor and refuses an animated one (`ANIMATED`) or one over the limits (`TOO_LARGE`). A picture becomes a PDF page in `imageToPdf`: a JPEG that is sRGB or grey, has no rotation tag and no other colour profile is embedded as it is, anything else goes in as raw sRGB pixels packed with `zlib.deflate` (plus an `SMask` for transparency), because pdf-lib's own PNG decoder takes seconds on a photo |
+| `builtin/` | `pure` | Documents, spreadsheets, images and PDFs with no Office and no extra program (`documents.js`, `legacy-doc.js`, `spreadsheets.js`, `images.js`, `pdf.js`). A BMP is read with `@napi-rs/canvas`, because libvips has no BMP reader. `images.js` also exports `readImage(file, { maxPixels, maxEdge })`, which decodes a still picture to upright sRGB RGBA for the image editor and refuses an animated one (`ANIMATED`) or one over the limits (`TOO_LARGE`). A picture becomes a PDF page in `imageToPdf`: a JPEG that is sRGB or grey, has no rotation tag and no other colour profile is embedded as it is, anything else goes in as raw sRGB pixels packed with `zlib.deflate` (plus an `SMask` for transparency), because pdf-lib's own PNG decoder takes seconds on a photo |
 | `libreoffice/` | `libreoffice` | Office formats at full fidelity; `profiles.js` lends private LibreOffice profiles (their folder URL is `profileUrl` in `src/shared/node/paths.js`) |
 | `pandoc/` | `pandoc` | Markup conversions |
 | `pdf-python/` | `pdf-hifi` | PDF to Word, Excel, slides, Markdown, HTML, text and EPUB through PyMuPDF (`to-pptx.js`, `to-xlsx.js`), with OCR for scans |
@@ -38,7 +38,7 @@ Engines and what they do:
 ## Rules
 
 - Code in `engines/<x>/` imports only `engine-kit`, `lib`, `catalog` and `shared`, never another engine. `lib/` never imports `engines/` or `routing/`. `npm run check` fails on a break (`tools/check-boundaries.js`).
-- `electron` is required only inside a function, and only in the adapters `lib/print-pdf.js` and `engines/builtin/images.js`. `test/integration/conversion/pdf-layout.test.js` and `pdf-formats.test.js` load this code under plain Node.
+- `electron` is required only inside a function, and only in the adapter `lib/print-pdf.js`. `test/integration/conversion/pdf-layout.test.js` and `pdf-formats.test.js` load this code under plain Node.
 - Heavy libraries (`sharp`, `docx`, `xlsx`, `pptxgenjs` and so on) are required inside the function that uses them, so start-up stays fast.
 - The engine `name` strings and the engines-map keys appear in `routing.snapshot.json`, in logs and in the settings window. Changing one is a visible change.
 

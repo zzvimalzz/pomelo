@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Built-in converters for images (sharp): PNG, JPG, WebP, AVIF, TIFF, BMP, GIF, SVG and HEIC to each other and to PDF.
-// BMP is read through Electron's nativeImage, which is why this file may require electron.
 const fs = require('fs');
 const zlib = require('zlib');
 const { promisify } = require('util');
@@ -10,13 +9,20 @@ const { sharpFrom } = require('../../lib/image-input');
 
 const deflate = promisify(zlib.deflate);
 
+// libvips has no BMP reader; the canvas library has one. A small file can claim any size, so the size is checked before the canvas
+// is made, against the most pixels sharp takes.
+async function bmpToPng(src) {
+  const { loadImage, createCanvas } = require('@napi-rs/canvas');
+  const picture = await loadImage(fs.readFileSync(src)).catch(() => null);
+  if (!picture || picture.width * picture.height > 0x3FFF * 0x3FFF) throw new Error('Could not read this BMP');
+  const canvas = createCanvas(picture.width, picture.height);
+  canvas.getContext('2d').drawImage(picture, 0, 0);
+  return canvas.encode('png');
+}
+
 async function sharpInput(src, from, animated = false) {
   const sharp = require('sharp');
-  if (from === 'bmp') {   // libvips has no BMP reader; Chromium does
-    const img = require('electron').nativeImage.createFromPath(src);
-    if (img.isEmpty()) throw new Error('Could not read this BMP');
-    return sharp(img.toPNG());
-  }
+  if (from === 'bmp') return sharp(await bmpToPng(src));
   if (from === 'heic') {  // WASM libheif decoder
     const png = await require('heic-convert')({ buffer: fs.readFileSync(src), format: 'PNG' });
     return sharp(Buffer.from(png));

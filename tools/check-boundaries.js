@@ -15,7 +15,7 @@ const files = walk(src);
 const rel = (f) => path.relative(src, f).split(path.sep).join('/');
 
 // Adapters: the rest of features/ and shared/core|node is logic and never imports Electron.
-const isAdapter = (r) => /\.(window|ipc)\.js$/.test(r) || /\/ui\//.test(r) || r === 'features/conversion/lib/print-pdf.js' || r === 'features/conversion/engines/builtin/images.js';
+const isAdapter = (r) => /\.(window|ipc)\.js$/.test(r) || /\/ui\//.test(r) || r === 'features/conversion/lib/print-pdf.js';
 
 // Every require('x'), with whether it sits at the top of the file (starts in column 0) or inside a function.
 function importsOf(file) {
