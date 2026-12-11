@@ -12,8 +12,8 @@ const PACKS = {
     // built from, so a change to the packages needs a new archive, published and pinned here.
     pack: {
       url: 'https://github.com/zzvimalzz/pomelo/releases/download/pdf-engine-1/pomelo-pdf-engine-x64.zip',
-      sha256: '0000000000000000000000000000000000000000000000000000000000000000',
-      size: 163106367,
+      sha256: 'ca95ba40122c0a8ddf79821ac2f68d0c751613efca29106eb715a331287577ac',
+      size: 163108323,
       requirementsSha256: 'd74fedecf186e223e715fbdfa3cdeaecf545dd807b8c094858946201e3c2214d',
     },
   },
