@@ -927,6 +927,12 @@ if kind == "rtl":                                   # an Arabic paragraph of two
     page.insert_htmlbox(pymupdf.Rect(300, 120, 540, 260), '<p dir="rtl">%s</p>' % arabic, css=css, archive=fonts)
     page.insert_htmlbox(pymupdf.Rect(300, 280, 540, 460), '<p dir="rtl">%s</p>' % hebrew, css=css, archive=fonts)
     doc.save(sys.argv[1]); sys.exit()
+if kind == "rtlshort":                              # one short Arabic line that ends a little before the right edge of the text
+    page = doc.new_page(width=595, height=842)
+    for i in range(3):
+        page.insert_text((72, 90 + i * 14), "A sentence of running text that reaches across the whole width of the column on the page.", fontname="helv", fontsize=11)
+    page.insert_htmlbox(pymupdf.Rect(300, 160, 480, 200), '<p dir="rtl">\\u0645\\u0631\\u062d\\u0628\\u0627</p>', css="@font-face{font-family:AR;src:url(arial.ttf)} body{font-family:AR;font-size:13pt}", archive=pymupdf.Archive("C:/Windows/Fonts"))
+    doc.save(sys.argv[1]); sys.exit()
 if kind == "fields":                                # two rows of check boxes with labels, a text area and a list box with borders, all form widgets (with an extra argument: Letter paper, larger boxes, labels at the left, nothing ticked, empty bordered fields)
     other = len(sys.argv) > 3
     page = doc.new_page(width=612 if other else 595, height=792 if other else 842)
@@ -1032,13 +1038,14 @@ if kind == "figures":                               # a column of figures of the
     for i, t in enumerate(("1,198,420", "1,079,115", "496,302.0", "431,066.5")):
         page.insert_text((60, 150 + i * 18), t, fontname="helv", fontsize=14 if paper else 10, color=(0, 0, 0) if paper else (1, 1, 1))
     doc.save(sys.argv[1]); sys.exit()
-if kind == "tight":                                 # running text set tighter than the font's own line height, on paper or (with an extra argument) on a coloured page
+if kind == "tight":                                 # running text set tighter than the font's own line height, on paper or (extra argument design) on a coloured page or (cjk) in Chinese
     page = doc.new_page(width=595, height=842)
-    design = len(sys.argv) > 3
+    design, chinese = sys.argv[3:] == ["design"], sys.argv[3:] == ["cjk"]
     if design:
         page.draw_rect(pymupdf.Rect(0, 0, 595, 842), color=None, fill=(0.1, 0.2, 0.45))
     for i in range(6):
-        page.insert_text((60, 100 + i * 11), "Tightly set line number %d of a paragraph that runs on." % (i + 1), fontname="helv", fontsize=12, color=(1, 1, 1) if design else (0, 0, 0))
+        text = "\\u8fd9\\u662f\\u7b2c %d \\u884c\\uff0c\\u6392\\u5f97\\u5f88\\u7d27\\u7684\\u4e00\\u6bb5\\u6587\\u5b57\\u8fd8\\u5728\\u7ee7\\u7eed" if chinese else "Tightly set line number %d of a paragraph that runs on."
+        page.insert_text((60, 100 + i * (13 if chinese else 11)), text % (i + 1), fontname="china-s" if chinese else "helv", fontsize=12, color=(1, 1, 1) if design else (0, 0, 0))
     doc.save(sys.argv[1]); sys.exit()
 if kind == "writtenorder":                          # a coloured page with two columns whose rows line up, written down the left column and then down the right one
     page = doc.new_page(width=595, height=842)
@@ -2142,6 +2149,11 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
   d = await read(docx);
   expect('the same lines in a text box on a designed page keep an exact height', /<wps:txbx>/.test(d.xml) && /w:lineRule="exact"/.test(tightPara(d.xml)), tightPara(d.xml).slice(0, 300));
   fs.rmSync(docx);
+  [docx] = await convert.convertFile(draw('tight-cjk', 'tight', 'cjk'), 'docx');
+  d = await read(docx);
+  expect('Chinese lines keep an exact height, since Word sets them in a font whose line height is not known and a multiple of it would move the page down',
+    d.text.includes('\u884c') && /w:lineRule="exact"/.test(d.xml) && !/w:lineRule="auto"\/>(?:(?!<\/w:p>).)*\u884c/s.test(d.xml), (d.xml.match(/<w:spacing [^>]*>/g) || []).join(' ').slice(0, 300));
+  fs.rmSync(docx);
 
   console.log('a column of figures');
   for (const [name, extra] of [['figures', ''], ['figures-paper', 'paper']]) {
@@ -2190,6 +2202,7 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
   const inBoxes = [...d.xml.matchAll(/<w:txbxContent>(.*?)<\/w:txbxContent>/gs)].map((m) => m[1]).join('');
   expect('a ruled table and a table drawn with no rules are two Word tables placed on the sheet, one above the other',
     tbls.length === 2 && tbls.every((t) => /<w:tblpPr [^>]*w:vertAnchor="page"[^>]*w:tblpY="\d+"/.test(t) && /<w:tblOverlap w:val="overlap"\/>/.test(t)), `${tbls.length} tables`);
+  expect('they have no side padding, which Word and LibreOffice would add to their position differently', tbls.every((t) => /<w:tblCellMar>(?:(?!<\/w:tblCellMar>).)*<w:left w:w="0"/s.test(t)), tbls.map((t) => (t.match(/<w:tblCellMar>.*?<\/w:tblCellMar>/s) || [''])[0]).join(' '));
   const tableStyle = async (zip, tbl) => {
     const id = (tbl.match(/<w:tblStyle w:val="(\w+)"/) || [])[1];
     return ((await zip.file('word/styles.xml').async('string')).match(new RegExp(`<w:style [^>]*w:styleId="${id}".*?</w:style>`, 's')) || [''])[0];
@@ -2602,6 +2615,13 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     expect(`${name}: so are the words of the Hebrew paragraph${extra ? ', with a Latin word and a number inside the line and a Hebrew word after them' : ''}`, inOrder(hebrew, extra ? ['שלום', 'לבדיקה', 'PDF', '123', 'בסוף'] : ['שלום', 'פסקה', 'לבדיקה']), hebrew.replace(/<[^>]+>/g, '').slice(0, 120));
     fs.rmSync(docx);
   }
+
+  [docx] = await convert.convertFile(draw('rtlshort', 'rtlshort'), 'docx');
+  d = await read(docx);
+  const short = (d.xml.match(/<w:p[ >].*?<\/w:p>/gs) || []).find((p) => p.includes('<w:bidi/>')) || '';
+  const farSide = Number((/<w:ind [^>]*w:right="(\d+)"/.exec(short) || [])[1] || 0);
+  expect('a short right-to-left line near the right edge is held there, with the rest of the width free, so Word cannot break it inside a word', short.includes('<w:bidi/>') && farSide < 400, (short.match(/<w:pPr>.*?<\/w:pPr>/s) || [''])[0]);
+  fs.rmSync(docx);
 
   console.log('form fields');
   const outlined = (xml) => (xml.match(/prst="rect"><a:avLst\/><\/a:prstGeom><a:noFill\/><a:ln w=/g) || []).length;
@@ -3234,6 +3254,10 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     expect(`${name}: the photo is kept whole, no line of it is written over it`,
       !/Water supply|first line of the note|Contact the office/.test(textOf(shown(d.xml))) && (await pixelsIn(d, [55, 175, 330, 200])).low < 90, JSON.stringify(await pixelsIn(d, [55, 175, 330, 200])));
     expect(`${name}: all of its text layer is there as hidden text`, ['Watersupplyreview', 'Thefirstlineofthenote', 'Asecondlinefollows', 'Contacttheoffice'].every((t) => hiddenOf(d.xml).includes(t)), hiddenOf(d.xml).slice(0, 120));
+    // LibreOffice joins a paragraph whose mark is hidden to the next one, and drops the drawings of a paragraph that holds only hidden text
+    const paragraphs = d.xml.replace(/<w:txbxContent>.*?<\/w:txbxContent>/gs, '').match(/<w:p[ >].*?<\/w:p>/gs);
+    expect(`${name}: no picture is anchored in or right after hidden text, so LibreOffice shows it too`,
+      paragraphs.some((p) => p.includes('<wp:anchor')) && paragraphs.every((p, i) => !p.includes('<wp:anchor') || (!p.includes('<w:vanish/>') && !(paragraphs[i - 1] || '').includes('<w:vanish/></w:rPr></w:pPr>'))), paragraphs.map((p) => p.slice(0, 80)).join(' | '));
     fs.rmSync(docx);
   }
   [docx] = await convert.convertFile(draw('scan-photo-flat', 'scan-photo', '0.97:0'), 'docx');
