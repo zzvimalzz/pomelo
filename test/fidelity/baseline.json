@@ -1,15 +1,15 @@
 {
-  "generatedFrom": "270a794",
-  "note": "PDF to Word score per sample, 0 to 1, from node test/fidelity/run.js (the DOCX printed back with LibreOffice and compared with the PDF). Made with LibreOffice, Pandoc and OCR present.",
+  "generatedFrom": "88fb31c",
+  "note": "PDF to Word score per sample, 0 to 1, from node test/fidelity/run.js (the DOCX printed back with LibreOffice and compared with the PDF). Made with LibreOffice, Pandoc and OCR present. form and slides: tables on designed pages are Word tables, whose text LibreOffice lists in another order than the PDF, with every word in its place. report and multilingual: LibreOffice sets some lines a few points from where the PDF has them. Printed by Word, form, slides and multilingual score higher than before these differences and report within half a point.",
   "scores": {
-    "brochure": 0.8527,
-    "form": 0.9707,
-    "invoice": 0.7975,
-    "letter": 0.9756,
-    "manual": 0.8858,
-    "multilingual": 0.9632,
-    "paper": 0.8454,
-    "report": 0.9072,
-    "slides": 0.9897
+    "brochure": 0.9892,
+    "form": 0.9297,
+    "invoice": 0.9813,
+    "letter": 0.9804,
+    "manual": 0.8948,
+    "multilingual": 0.9468,
+    "paper": 0.9074,
+    "report": 0.8771,
+    "slides": 0.971
   }
 }

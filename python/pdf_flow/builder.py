@@ -348,6 +348,9 @@ class Builder:
                 jc = "center"
             elif x1 - lines[0].x1 <= max(2.5, 0.012 * w) and (lines[0].left - L) > 0.12 * w:
                 jc = "right"
+        rtl = not marker and mostly_rtl(lines)
+        if rtl and n == 1 and jc == "left" and x1 - right_edge < ref - L:
+            jc = "right"                      # held at its farther end, the indent leaves the line no room to spare and Word breaks it inside a word
         if (first.leader or any(s.get("pic") for s in first.spans) and any(s["text"] == "\t" for s in first.spans)) and n == 1:
             jc = "left"
         # which line ends are the text wrapping (it may reflow) and which are the author's own line breaks
@@ -379,7 +382,6 @@ class Builder:
         if jc != "center" or self.depth or self.placed:       # a centred paragraph in the flow may reach past the margins by its slack on both sides, which keeps its centre
             ind_left = max(0.0, ind_left)
             ind_right = max(0.0, ind_right)
-        rtl = not marker and mostly_rtl(lines)
         jc_word = jc
         if rtl:
             jc_word = {"left": "right", "right": "left"}.get(jc, jc)          # in a right-to-left paragraph Word's left is the start of the line, which is the right
@@ -585,17 +587,19 @@ class Builder:
     def line_rule(self, lines, pitch, size):
         """(rule, line) for a paragraph. Lines are "at least" the PDF's pitch where the font's own height in Word is no taller, so they grow with the text when it is edited
         and Word still sets them at the PDF's pitch; they are exact where the PDF sets them tighter than the font (a title, a drop cap), where sizes are mixed, where the font
-        is not known and where the text is not Latin, which Word sets in a fallback font of its own height. Those exact lines are a multiple of Word's own line height
-        instead when the paragraph is not placed (a text box, a row of a placed table), so they follow a change of font size."""
+        is not known and where the text is not Latin, which Word sets in a fallback font of its own height. Those exact lines, if their text is Latin, are a multiple of Word's
+        own line height instead when the paragraph is not placed (a text box, a row of a placed table), so they follow a change of font size; a multiple of a fallback
+        font's height, which is not known, would move every line below."""
         if pitch >= 1.32 * size or any(s.get("pic") for l in lines for s in l.spans):
             return "atLeast", tw(pitch)
         spans = [s for l in lines for s in l.spans if s["text"].strip()]
         heights = [self.meter.height(s) for s in spans]
         sizes = [s["size"] for s in spans]
         known = bool(spans) and None not in heights
-        if known and max(sizes) <= 1.08 * min(sizes) and all(latin(s["text"]) for s in spans) and pitch >= 1.003 * max(h * z for h, z in zip(heights, sizes)):
+        plain = all(latin(s["text"]) for s in spans)
+        if known and plain and max(sizes) <= 1.08 * min(sizes) and pitch >= 1.003 * max(h * z for h, z in zip(heights, sizes)):
             return "atLeast", tw(pitch)
-        if not self.placed:
+        if plain and not self.placed:
             natural = max(h * z for h, z in zip(heights, sizes)) if known else 1.2 * size
             return "auto", round(240 * pitch / natural)
         return "exact", tw(pitch)
@@ -651,9 +655,11 @@ class Builder:
         return max(sum(max(0, tracking(s.get("whole") or s, False, self.meter)) * len(s["text"]) for s in l.spans) for l in lines) / TW
 
     def hidden(self, lines):
-        """Text the PDF does not show, as paragraphs of hidden text whose marks are hidden too, so they take no room until Word is asked to show hidden text."""
-        return "".join('<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:vanish/></w:rPr></w:pPr>'
-                       f'{runs_xml(self.P, l.spans, False, self.doc.part, self.meter)}</w:p>' for l in sorted(lines, key=lambda l: l.seq))
+        """Text the PDF does not show, as paragraphs of hidden text whose marks are hidden too, so they take no room until Word is asked to show hidden text.
+        The last mark is not hidden: LibreOffice joins a paragraph with a hidden mark to the next one, and then hides the drawings anchored there as well."""
+        lines = sorted(lines, key=lambda l: l.seq)
+        return "".join(f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>{"" if l is lines[-1] else "<w:rPr><w:vanish/></w:rPr>"}</w:pPr>'
+                       f'{runs_xml(self.P, l.spans, False, self.doc.part, self.meter)}</w:p>' for l in lines)
 
     def text_boxes(self, lines, tables=()):
         """The text of a design page: every paragraph a text box anchored to the sheet at its PDF position, still real text. -> (the tables, each after the text boxes that
@@ -1207,6 +1213,8 @@ class Builder:
         ncol, nrow = len(xs) - 1, len(ys) - 1
         look = table_look(t)
         rule, pad, head, stripes, first = look
+        if placed:
+            pad = 0                 # Word reads the position of a placed table as its edge and LibreOffice as where its text starts: only without padding are the two the same
         hr = 1 if head else 0
         grid = [[None] * ncol for _ in range(nrow)]
         for c in t.cells:

@@ -668,7 +668,6 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
     if notes and not scan and "<w:cols" in xml:
         del lists.notes[first_note:]                                   # Word lays a footnote out badly under columns: the page is written again with its notes as text
         return convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt, n_pages, log, furniture, safe, turn, given, notes_ok=False)
-    xml += B.hidden(P.hidden_lines)
     furn = tuple("".join(ONE_POINT % B.picture_xml(Img(r, b"", "png", floating=True), floating=True, name="Logo", rid=f"\x02{xref}", pid=furniture.pictures[xref][1]) for band, r, xref in logos if band == k)
                  + "".join(B.frames([l], 1.2 * l.size if any(sp.get("field") for sp in l.spans) else 0.0) for l in taken[k]) for k in ("header", "footer"))
     if os.environ.get("POMELO_DEBUG"):
@@ -702,6 +701,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
         cell = re.search(r"<w:tc><w:tcPr>(.*?)</w:tcPr><w:p><w:pPr>.*?</w:pPr>", xml)
         if cell and cell.start() == xml.index("<w:tc>") and "<w:shd" not in cell.group(1):
             xml, floats = xml[:cell.end()] + floats.replace('layoutInCell="1"', 'layoutInCell="0"') + xml[cell.end():], ""
+    xml += B.hidden(P.hidden_lines)          # after the pictures are anchored: a paragraph of hidden text would hide them in LibreOffice
     margins = (top_margin, max(0.0, P.w - x1 - B.slack), bottom_margin, x0)
     if turned:
         xml = B.turned_page(xml, margins)
