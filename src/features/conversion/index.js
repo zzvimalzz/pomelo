@@ -63,7 +63,6 @@ async function countPages(file) {
   return (await PDFDocument.load(await fs.promises.readFile(file), { ignoreEncryption: true, updateMetadata: false })).getPageCount();
 }
 
-// The script the app starts as the conversion process.
 const workerFile = require.resolve('./worker');
 
 // What the jobs feature needs to time a conversion (it does not import this feature): the format of a file, and the groups of

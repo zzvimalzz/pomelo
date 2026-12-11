@@ -16,7 +16,6 @@ const port = process.parentPort;
 const isPath = (value) => typeof value === 'string' && path.isAbsolute(value);
 const isBytes = (value) => value instanceof Uint8Array;
 
-// What the app may ask for, and what each request's arguments must look like.
 const REQUESTS = {
   convertFile: ([src, to, { outDir, password }]) => isPath(src) && typeof to === 'string' && (!outDir || isPath(outDir)) && (!password || isBytes(password)),
   readImage: ([src]) => isPath(src),
