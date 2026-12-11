@@ -58,7 +58,10 @@ function fake(script = () => null) {
     const r = await createInstaller({ root: tmp(), run: pandoc().run, download: downloads(), redetect: () => ({ pandoc: null }) }).install('pandoc');
     expect('install "succeeded" but the engine is still not found -> error, not a fake Ready', !r.ok && /still cannot find/.test(r.message), r.message);
   }
-  expect('unknown engine is refused', !(await createInstaller({ root: tmp(), run: fake().run }).install('rm -rf')).ok);
+  for (const name of ['rm -rf', 'constructor', '__proto__']) {
+    const r = await createInstaller({ root: tmp(), run: fake().run }).install(name);
+    expect(`unknown engine "${name}" is refused`, !r.ok && r.message === 'Unknown engine', r.message);
+  }
 
   console.log('LibreOffice: unpacked into Pomelo\'s own folder, never installed');
   {

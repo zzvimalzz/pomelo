@@ -31,8 +31,8 @@ const PACKS = {
   },
 };
 
-// engine key -> pack id
-const PACK = Object.fromEntries(Object.entries(PACKS).flatMap(([id, p]) => p.keys.map((k) => [k, id])));
+// engine key -> pack id. No prototype, so a key from a page such as "constructor" finds nothing.
+const PACK = { __proto__: null, ...Object.fromEntries(Object.entries(PACKS).flatMap(([id, p]) => p.keys.map((k) => [k, id]))) };
 
 const installingText = (names) => `Installing ${new Intl.ListFormat('en-GB').format(names)}`;
 
