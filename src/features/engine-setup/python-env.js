@@ -16,7 +16,7 @@ const requirementsSha256 = () => crypto.createHash('sha256').update(fs.readFileS
 
 async function installPython(deps) {
   const { run, root, note, manifest } = deps;
-  const unpacked = await fetchZip(deps, PACKS.python.pack, 'the PDF components', 0.5);
+  const unpacked = await fetchZip(deps, PACKS.python.pack, PACKS.python.short, 0.5);
   const info = JSON.parse(fs.readFileSync(path.join(unpacked, 'pack.json'), 'utf8'));
   if (info.requirements_sha256 !== requirementsSha256()) throw new Error('The PDF components download does not match this version of Pomelo');
 

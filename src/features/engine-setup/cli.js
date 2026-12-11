@@ -2,14 +2,14 @@
 // Headless switches for the Windows installer and uninstaller. Pomelo.exe runs them itself, so the installer reuses the
 // code behind the Settings Install buttons instead of having a second implementation. No window is shown.
 //
-//   Pomelo.exe --install-engines=pdf,soffice,pandoc        installs the named engines one after another
+//   Pomelo.exe --install-engines=pdf,soffice,pandoc        installs the named engines, all at the same time
 //   Pomelo.exe --uninstall-engines                         removes what Pomelo installed, switches off "Start with Windows" and removes the right-click menu entries
 //   --progress-file=<path>                                 optional: where to keep progress for the wizard (see fileProgress)
 //
 // Engine names are the keys in packs.js (pdf, ocr and heic come from the same install).
 // Exit code 0: everything worked. 1: something failed (the message is printed and logged).
 const fs = require('fs');
-const { PACKS, PACK } = require('./packs');
+const { PACKS, PACK, installingText } = require('./packs');
 
 const ascii = (s) => String(s).replace(/[^\x20-\x7e]/g, '').replace(/\s+/g, ' ').trim().slice(0, 70);
 
@@ -52,25 +52,28 @@ async function run(cmd, { installer, setLoginItem, removeShellMenu = async () =>
 
   const queue = [];                                    // adding PDF also adds HEIC, so a second one from the same install is skipped
   for (const key of cmd.keys) if (!PACK[key] || !queue.some((k) => PACK[k] === PACK[key])) queue.push(key);
-  const weight = (key) => PACKS[PACK[key]]?.weight || 100;     // roughly how long each takes, so the bar moves evenly
-  const total = queue.reduce((sum, key) => sum + weight(key), 0);
-
-  const failed = [];
-  let before = 0;
-  for (const [i, key] of queue.entries()) {
-    const label = PACKS[PACK[key]]?.label || key;
-    let within = 0;
-    const title = `Installing ${label} (${i + 1} of ${queue.length})`;
-    const report = (detail) => progress({ fraction: (before + weight(key) * Math.min(within, 0.99)) / total, text: title, detail });
-    report('');
-    const r = await installer.install(key, (text, fraction) => {
-      if (fraction !== undefined) within = fraction;
+  const jobs = queue.map((key) => {
+    const pack = PACKS[PACK[key]];
+    return { key, label: pack?.label || key, name: pack?.short || key, weight: pack?.weight || 1, fraction: 0, running: true, ok: false };
+  });
+  const total = jobs.reduce((sum, job) => sum + job.weight, 0);
+  const report = (detail) => progress({
+    fraction: jobs.reduce((sum, job) => sum + job.weight * job.fraction, 0) / total,
+    text: installingText(jobs.filter((job) => job.running).map((job) => job.name)),
+    detail,
+  });
+  if (jobs.length) report('');
+  await Promise.all(jobs.map(async (job) => {
+    const r = await installer.install(job.key, (text, fraction) => {
+      if (fraction !== undefined) job.fraction = Math.min(fraction, 0.99);
       say(text);
       report(ascii(text));
     });
-    if (!r.ok) { failed.push(label); say(`${key}: ${r.message}`); }
-    before += weight(key);
-  }
+    Object.assign(job, { running: false, fraction: 1, ok: r.ok });
+    if (!r.ok) say(`${job.key}: ${r.message}`);
+    if (jobs.some((other) => other.running)) report('');
+  }));
+  const failed = jobs.filter((job) => !job.ok).map((job) => job.label);
   progress({ fraction: 1, text: 'Done', done: true, failed });
   return failed.length ? 1 : 0;
 }

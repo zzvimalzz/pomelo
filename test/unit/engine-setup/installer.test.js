@@ -218,14 +218,26 @@ function fake(script = () => null) {
     const again = await createInstaller({ root, run: python().run, download: downloads(), redetect: everything }).install('pdf');
     expect('a rebuild that works replaces it and leaves no copy behind', again.ok && !fs.existsSync(working) && fs.existsSync(path.join(root, 'pyenv', 'Scripts', 'python.exe')) && !fs.existsSync(path.join(root, 'pyenv.previous')), again.message);
   }
+  console.log('two installs at once');
   {
     const root = tmp(); let release;
     const gate = new Promise((r) => { release = r; });
-    const inst = createInstaller({ root, run: async () => { await gate; return { code: 0, out: '' }; }, redetect: () => ({ pandoc: 'p', soffice: 's' }) });
+    // LibreOffice waits in its download while Pandoc runs through.
+    const unpack = pandoc();
+    const run = async (cmd, args, options) => {
+      if (cmd === 'winget') { await gate; return { code: 1, out: 'offline' }; }
+      return unpack.run(cmd, args, options);
+    };
+    const inst = createInstaller({ root, run, download: downloads(), redetect: () => ({ pandoc: 'p' }) });
     const first = inst.install('soffice');
-    const second = await inst.install('pandoc');
-    expect('a second Install while one is running is refused politely', !second.ok && /Still installing/.test(second.message), second.message);
-    release(); await first;
+    const second = await inst.install('soffice');
+    expect('a second Install of the same engine while one is running is refused politely', !second.ok && second.message === 'Still installing LibreOffice. Wait for it to finish', second.message);
+    const other = await inst.install('pandoc');
+    expect('another engine installs at the same time', other.ok && fs.existsSync(path.join(root, 'pandoc', 'pandoc.exe')), other.message);
+    expect('and leaves the first one\'s download folder alone', fs.existsSync(path.join(root, 'downloads', 'soffice')));
+    release();
+    const r = await first;
+    expect('one failing does not undo the other', !r.ok && fs.existsSync(path.join(root, 'pandoc', 'pandoc.exe')) && !fs.existsSync(path.join(root, 'downloads')), r.message);
   }
 
   console.log('an update that adds an engine to the PDF pack');

@@ -43,14 +43,14 @@ async function installPandoc(deps) {
 // deps are replaceable so the logic can be tested without installing anything.
 function createInstaller({ root = enginesRoot(), run = runStatus, redetect = () => ({}), download = verifiedDownload } = {}) {
   const manifest = createManifest(root);
-  let busy = null;
+  const busy = new Set();                               // ids of the packs being installed
 
   // Install what `key` (pdf | ocr | heic | unlock | soffice | pandoc) needs. Resolves { ok, message, engines }.
   async function install(key, note = () => {}) {
     const packId = PACK[key];
     if (!packId) return { ok: false, message: 'Unknown engine' };
-    if (busy) return { ok: false, message: `Still installing ${busy}. Wait for it to finish` };
-    busy = PACKS[packId].busy;
+    if (busy.has(packId)) return { ok: false, message: `Still installing ${PACKS[packId].busy}. Wait for it to finish` };
+    busy.add(packId);
     const started = Date.now();
     const work = path.join(root, 'downloads', packId);
     try {
@@ -70,7 +70,7 @@ function createInstaller({ root = enginesRoot(), run = runStatus, redetect = () 
     } finally {
       await removeDirReliably(work);
       try { fs.rmdirSync(path.dirname(work)); } catch { /* another download is in there */ }
-      busy = null;
+      busy.delete(packId);
     }
   }
 

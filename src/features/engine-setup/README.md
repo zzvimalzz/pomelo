@@ -4,9 +4,9 @@ Installs and removes the optional engines: the PDF, OCR and HEIC components, Lib
 
 ## How it works
 
-`packs.js` is the one table of what can be installed: three packs (`python`, `soffice`, `pandoc`) with their label, the engine keys they provide (`pdf`, `pdf2docx`, `ocr`, `heic`, `unlock` all come from `python`), a weight for the installer's progress bar, and where each comes from (an archive's URL and checksum, or a winget id). `PACK` maps an engine key to its pack.
+`packs.js` is the one table of what can be installed: three packs (`python`, `soffice`, `pandoc`) with their label, the engine keys they provide (`pdf`, `pdf2docx`, `ocr`, `heic`, `unlock` all come from `python`), a weight (roughly the seconds an install takes) for the installer's progress bar, and where each comes from (an archive's URL and checksum, or a winget id). `PACK` maps an engine key to its pack.
 
-`installer.js` (`createInstaller`) installs a pack and records what it added in `manifest.json` (`manifest.js`), so uninstalling removes exactly that and never anything the user installed themselves. It does one install at a time. Each install has its own folder under `downloads` in the engines folder, removed when it ends.
+`installer.js` (`createInstaller`) installs a pack and records what it added in `manifest.json` (`manifest.js`), so uninstalling removes exactly that and never anything the user installed themselves. Different packs install at the same time; a second install of the same pack is refused. Each has its own folder under `downloads` in the engines folder, removed when it ends.
 
 Archives are fetched by `fetch-zip.js`: the shared downloader (`#shared/node/download`, GitHub hosts only, size and SHA-256 checked) and then Windows' own `tar.exe`, run from inside the folder with relative names because it cannot open a path with characters outside the system code page.
 
@@ -18,7 +18,7 @@ LibreOffice is the one download still made with winget. Every winget call goes t
 
 `installer.pending(engines)` is for an update that adds an engine to a pack that is already there: when Pomelo built the PDF environment and the engines map finds PDF but not OCR, it names the missing engine so the app can install it (the install rebuilds the whole pack). An environment that is not Pomelo's, or is not there at all, gives nothing.
 
-`cli.js` is the headless side: `--install-engines=pdf,soffice,pandoc` installs one pack after another, `--uninstall-engines` removes everything, including the right-click menu entries, `--progress-file=` keeps a small file the installer's wizard polls. The Windows installer exits with 1 when an engine it was asked to install (`/ENGINES=`) failed, and with 0 otherwise (`GetCustomSetupExitCode` in `installer/pomelo.iss`). `engine-setup.ipc.js` handles the Install button, keeps track of an install in progress, and offers the same install as `run(key, onNote)` to the app.
+`cli.js` is the headless side: `--install-engines=pdf,soffice,pandoc` installs the packs at the same time, with one bar over all of them that names those still working, `--uninstall-engines` removes everything, including the right-click menu entries, `--progress-file=` keeps a small file the installer's wizard polls. The Windows installer exits with 1 when an engine it was asked to install (`/ENGINES=`) failed, and with 0 otherwise (`GetCustomSetupExitCode` in `installer/pomelo.iss`). `engine-setup.ipc.js` handles the Install button, keeps track of the installs in progress, and offers the same install as `run(key, onNote)` to the app.
 
 ## The PDF engine pack
 
