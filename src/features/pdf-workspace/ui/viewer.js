@@ -12,7 +12,9 @@
 
   const loading = import(`${root}build/pdf.min.mjs`).then(async (lib) => {
     lib.GlobalWorkerOptions.workerSrc = `${root}build/pdf.worker.min.mjs`;
-    return { lib, viewerLib: await import(`${root}web/pdf_viewer.mjs`) };
+    const viewerLib = await import(`${root}web/pdf_viewer.mjs`);
+    performance.mark('pdf.js');
+    return { lib, viewerLib };
   });
 
   // pdf.js answers one request with exactly one onDataRange call, and a request can be the whole file, which the main process
@@ -176,7 +178,11 @@
       const seen = [...container.querySelectorAll('.page')].filter((p) => { const r = p.getBoundingClientRect(); return r.bottom > area.top && r.top < area.bottom; });
       if (seen.length && seen.every((p) => p.dataset.loaded === 'true')) { clearTimeout(thawing); thawing = setTimeout(thaw, 150); }
     });
-    eventBus.on('scalechanging', ({ scale, presetValue }) => { if (!restoring) remember({ zoom: PRESETS.includes(presetValue) ? presetValue : Math.round(scale * 1000) / 1000 }); });
+    eventBus.on('pagerendered', () => {
+      performance.mark('first page');
+      window.workspaceApi.timings(window.pomeloUi.times());
+    }, { once: true });
+    eventBus.on('scalechanging',({ scale, presetValue }) => { if (!restoring) remember({ zoom: PRESETS.includes(presetValue) ? presetValue : Math.round(scale * 1000) / 1000 }); });
     eventBus.on('spreadmodechanged', ({ mode }) => { if (!restoring) remember({ layout: Object.keys(LAYOUTS)[mode] }); });
     // A fit keeps fitting as the window changes size; a zoom the user chose stays as it is. Fitting once the size has settled draws
     // the pages once at the end of a panel's slide instead of on every frame of it.

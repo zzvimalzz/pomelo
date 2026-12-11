@@ -11,7 +11,7 @@ const { createSignatures } = require('./signatures');
 const { addRecent, startFolder } = require('./recent');
 const { cleanView } = require('./view');
 const { capitalize } = require('#shared/core/text');
-const { took } = require('#shared/node/log');
+const { took, pageTimes } = require('#shared/node/log');
 const { registerWorkspaceIpc } = require('./workspace.ipc');
 
 const WINDOWS_11 = 22621;
@@ -20,6 +20,7 @@ const MAX_COPIED = 100000;
 const MAX_TABS = 10;
 const MAX_INSERTED = 50;
 const COUNTED_BYTES = 50 * 1048576;
+const OPENING_STEPS = ['page', 'scripts', 'pdf.js', 'document', 'thumbnails', 'first page'];
 
 const WHY_NOT_SAVED = {
   locked: ({ name }) => `${name} is open in another program. Close it there, or save a copy.`,
@@ -50,6 +51,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
   const documents = createDocuments({ runPdfTool, checkPassword, makePdf, log });
   const signatures = createSignatures(signaturesFile);
   let win = null;
+  let asked = 0;
   let queue = Promise.resolve();
   let leaving = false;
   let unsaved = false;
@@ -99,6 +101,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
       if (shown.length) win.webContents.send('pdfws:opened', shown);
       focus();
     } else if (shown.length) {
+      asked = Date.now();
       win = require('./workspace.window').create({
         asset, solid, saved: getSettings().pdfView?.window,
         onBounds: (bounds) => setView({ window: bounds }),
@@ -324,7 +327,8 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     openLink,
     copyLink,
     copyLinks,
-    isWorkspace: (sender) => !!win && !win.isDestroyed() && win.webContents === sender,
+    timings: (times) => log('PDF window:', pageTimes(times, OPENING_STEPS, asked)),
+    isWorkspace:(sender) => !!win && !win.isDestroyed() && win.webContents === sender,
   });
 
   return { open, openDialog, registerIpc, sweepSessions, unsaved: hasChanges, busy: () => working > 0, closeIfSaved, closeAll: documents.closeAll, served: documents.served, getWindow: () => win };

@@ -16,8 +16,9 @@ const { ipcMain } = require('electron');
 // signatures(): the signatures kept, as { signatures: [{ id, name, png, kind, text, face }], default }. saveSignature(record): keep one, or replace the one with that
 // id. forgetSignature(id), orderSignatures(ids), defaultSignature(id): let one go, put them in another order, make one the default. Each answers the new state, or { error } with the sentence when it is refused.
 // setUnsaved(on): the page holds changes that are not a revision yet (marks and field values), so closing the window must ask first. closeWindow(): close the window now that the page has dealt with unsaved changes. setDock(side): keep the dock's place. setView(patch): keep the valid fields of the view (view.js). checkLink(url): the address a link may open, or null. openLink(url): open it. copyLink(url): put
-// it on the clipboard. copyLinks(urls): put the ones that may be opened on it, one to a line, and answer how many. isWorkspace(sender): is this the workspace window's page.
-function registerWorkspaceIpc({ documents, state, closeDocument, openDropped, putRevision, apply, properties, chooseSources, dropSources, unlockSource, extract, split, splitPlan, details, rename, showInFolder, engine, installEngine, undo, redo, save, saveAs, convertTargets, convert, reload, closeWindow, setUnsaved, setFocus, setDock, setView, signatures, saveSignature, forgetSignature, orderSignatures, defaultSignature, checkLink, openLink, copyLink, copyLinks, isWorkspace }) {
+// it on the clipboard. copyLinks(urls): put the ones that may be opened on it, one to a line, and answer how many. timings(times): log when the page
+// reached each step of opening. isWorkspace(sender): is this the workspace window's page.
+function registerWorkspaceIpc({ timings, documents, state, closeDocument, openDropped, putRevision, apply, properties, chooseSources, dropSources, unlockSource, extract, split, splitPlan, details, rename, showInFolder, engine, installEngine, undo, redo, save, saveAs, convertTargets, convert, reload, closeWindow, setUnsaved, setFocus, setDock, setView, signatures, saveSignature, forgetSignature, orderSignatures, defaultSignature, checkLink, openLink, copyLink, copyLinks, isWorkspace }) {
   const guard = (e) => { if (!isWorkspace(e.sender)) throw new Error('not the workspace window'); };
   // The store refuses with a sentence a person can read, which the page shows as it is.
   const sentence = (run) => { try { return run(); } catch (e) { return { error: e.message }; } };
@@ -61,6 +62,7 @@ function registerWorkspaceIpc({ documents, state, closeDocument, openDropped, pu
   ipcMain.handle('pdfws:open-link', (e, url) => { guard(e); openLink(url); });
   ipcMain.handle('pdfws:copy-link', (e, url) => { guard(e); copyLink(url); });
   ipcMain.handle('pdfws:copy-links', (e, urls) => { guard(e); return copyLinks(urls); });
+  ipcMain.handle('pdfws:timings', (e, times) => { guard(e); timings(times); });
 }
 
 module.exports = { registerWorkspaceIpc };

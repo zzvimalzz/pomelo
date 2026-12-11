@@ -31,6 +31,7 @@ function create(assetPath, target) {
   mine.webContents.on('will-navigate', (e) => e.preventDefault());
   mine.loadFile(path.join(__dirname, 'ui', 'settings.html'), { query: Object.fromEntries(Object.entries(target || {}).map(([k, v]) => [k, String(v)])) });
   mine.once('ready-to-show', () => { mine.show(); mine.focus(); log('settings window shown after', log.took(created)); });
+  mine.webContents.once('did-finish-load', () => log('settings page loaded after', log.took(created)));
   mine.on('closed', () => { nativeTheme.off('updated', restyle); if (win === mine) win = null; });
 }
 

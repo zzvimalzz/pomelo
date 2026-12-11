@@ -36,4 +36,7 @@ log.setFile = (f) => { file = f; try { fs.mkdirSync(path.dirname(f), { recursive
 log.path = () => file;
 log.build = BUILD;
 log.took = (since) => `${Date.now() - since} ms`;
+// The times a page sends, { name: ms since 1970 }, as times after `since`. Only the names asked for are written, so a page cannot put
+// text of its own in the log.
+log.pageTimes = (times, names, since) => names.filter((name) => Number.isFinite(times?.[name])).map((name) => `${name} ${Math.round(times[name] - since)} ms`).join(', ');
 module.exports = log;

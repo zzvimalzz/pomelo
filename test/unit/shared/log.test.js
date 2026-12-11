@@ -18,6 +18,9 @@ log('first', { a: 1 });
 expect('a line is time-stamped and objects are written as JSON', /^\d\d:\d\d:\d\d\.\d{3} first \{"a":1\}\n$/.test(fs.readFileSync(file, 'utf8')));
 expect('the path is the one given', log.path() === file);
 expect('took reads as milliseconds', /^\d+ ms$/.test(log.took(Date.now() - 5)));
+const sent = { page: 1100.4, scripts: 1250, 'first page': 'soon', extra: 'C:\\private.pdf' };
+expect('the times a page sends are written after the start, only for the steps asked for and only numbers', log.pageTimes(sent, ['page', 'scripts', 'pdf.js', 'first page'], 1000) === 'page 100 ms, scripts 250 ms', log.pageTimes(sent, ['page', 'scripts', 'pdf.js', 'first page'], 1000));
+expect('and nothing at all is written for something that is not a list of times', log.pageTimes(null, ['page'], 0) === '' && log.pageTimes('text', ['page'], 0) === '');
 
 console.log('a full file is kept, not wiped');
 fs.writeFileSync(file, 'x'.repeat(1000001));

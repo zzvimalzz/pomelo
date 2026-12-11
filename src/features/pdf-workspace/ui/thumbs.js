@@ -47,6 +47,7 @@
     async function pump() {
       if (running) return;
       running = true;
+      performance.mark('thumbnails');
       while (waiting.size) {
         const [n, paint] = waiting.entries().next().value;
         waiting.delete(n);

@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('workspaceApi', {
   convert: (token, to) => ipcRenderer.invoke('pdfws:convert', token, to),
   reload: (token) => ipcRenderer.invoke('pdfws:reload', token),
   closeWindow: () => ipcRenderer.invoke('pdfws:close-window'),
+  timings: (times) => ipcRenderer.invoke('pdfws:timings', times),
   setUnsaved: (on) => ipcRenderer.invoke('pdfws:unsaved', on),
   setDock: (side) => ipcRenderer.invoke('pdfws:dock', side),
   setView: (patch) => ipcRenderer.invoke('pdfws:view', patch),
