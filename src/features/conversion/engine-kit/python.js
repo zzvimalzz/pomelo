@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Python helpers: finding a Python that has the packages an engine needs, and running one of Pomelo's scripts with it.
 const fs = require('fs');
+const path = require('path');
 const childProcess = require('child_process');
 const { run } = require('./run');
 const log = require('#shared/node/log');
 const { pyenvPython, scriptPath, vendorRoots } = require('#shared/node/paths');
 const { where } = require('#shared/node/which');
 
-// Every package findPython is asked for must be listed: one run per Python reports them all.
+// Every package findPython is asked for must be listed: one look at a Python reports them all.
 const MODULES = ['pymupdf', 'docx', 'rapidocr', 'msoffcrypto', 'pillow_heif', 'PIL'];
 
 // find_spec looks for a package without importing it: importing PyMuPDF and onnxruntime cold costs seconds.
@@ -21,21 +22,37 @@ function pythons() {
   return [...envs, ...onPath];
 }
 
+// A virtual environment's packages can be read from its folder, which saves starting its Python: a third of Pomelo's start-up.
+// null when `py` is not in an environment that keeps to its own packages.
+function packagesInEnv(py) {
+  const env = path.dirname(path.dirname(py));
+  let config;
+  try { config = fs.readFileSync(path.join(env, 'pyvenv.cfg'), 'utf8'); } catch { return null; }
+  const base = /^home\s*=\s*(.+?)\s*$/m.exec(config)?.[1];
+  if (!base || !/^include-system-site-packages\s*=\s*false\s*$/m.test(config)) return null;
+  if (!fs.existsSync(path.join(base, 'python.exe'))) return {};        // the Python it was made from was removed, so it cannot start
+  return Object.fromEntries(MODULES.map((m) => [m, fs.existsSync(path.join(env, 'Lib', 'site-packages', m))]));
+}
+
+function askPython(py) {
+  const started = Date.now();
+  try {
+    return JSON.parse(childProcess.execFileSync(py, ['-W', 'ignore', '-c', PROBE, ...MODULES], { windowsHide: true, timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' }));
+  } catch {
+    return {};
+  } finally {
+    log('probed a Python in', log.took(started));
+  }
+}
+
 const probed = new Map();
 
 function packagesOf(py) {
-  if (!probed.has(py)) {
-    const started = Date.now();
-    try {
-      const out = childProcess.execFileSync(py, ['-W', 'ignore', '-c', PROBE, ...MODULES], { windowsHide: true, timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' });
-      probed.set(py, JSON.parse(out));
-    } catch { probed.set(py, {}); }
-    log('probed a Python in', log.took(started));
-  }
+  if (!probed.has(py)) probed.set(py, packagesInEnv(py) ?? askPython(py));
   return probed.get(py);
 }
 
-// The answers are kept until the next detection pass starts, so each Python is run once however many engines ask.
+// The answers are kept until the next detection pass starts, so each Python is looked at once however many engines ask.
 const forgetPythons = () => probed.clear();
 
 // First Python that has all of `modules` (a comma-separated list of names from MODULES), or null. Whether they import is not checked

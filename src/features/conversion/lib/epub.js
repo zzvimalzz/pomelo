@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // EPUB reading and writing without external tools (JSZip). Pandoc is preferred when installed; this is the fallback.
 const path = require('path');
-const JSZip = require('jszip');
 const { escapeHtml: esc } = require('#shared/core/text');
 const { mimeOf } = require('./mime');
 
@@ -11,7 +10,7 @@ const bodyOf = (html) => { const m = /<body[^>]*>([\s\S]*)<\/body>/i.exec(html);
 // ---- read ---------------------------------------------------------------------------------------
 // -> { title, body }: the book's chapters in reading order as one HTML body, images inlined as data: URIs.
 async function read(file) {
-  const zip = await JSZip.loadAsync(require('fs').readFileSync(file));
+  const zip = await require('jszip').loadAsync(require('fs').readFileSync(file));
   const container = await zip.file('META-INF/container.xml')?.async('string');
   if (!container) throw new Error('Not a valid EPUB (no container.xml)');
   const opfPath = attr(/<rootfile\b[^>]*>/i.exec(container)?.[0] || '', 'full-path');
@@ -85,6 +84,7 @@ async function write(html, { title, author = 'Unknown' }, out) {
     title: (/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(inner)?.[1] || (i === 0 ? title : `Part ${i + 1}`)).replace(/<[^>]+>/g, '').trim() || title,
   }));
 
+  const JSZip = require('jszip');
   const zip = new JSZip();
   zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
   zip.file('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
