@@ -127,7 +127,9 @@ app.whenReady().then(async () => {
 
   console.log('light theme');
   nativeTheme.themeSource = 'light';
+  downloader.update({ ...base, phase: 'download', fraction: 0 });
   downloader.show();
+  check('a window made after the download has started cannot be closed either', downloader.win.isClosable() === false);
   await sleep(1500);
   await feed({ ...base, phase: 'download', received: 20 * MB, total: 180 * MB, fraction: 20 / 180, left: 80 });
   await shot('downloader-6-light.png');
