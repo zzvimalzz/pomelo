@@ -4,6 +4,8 @@
 const fs = require('fs');
 const path = require('path');
 const childProcess = require('child_process');
+require('../../../src/features/conversion');
+const loadedWithTheFeature = Object.keys(require.cache);
 const { detectEngines, getEngines } = require('../../../src/features/conversion/engines/registry');
 const { findPython, forgetPythons } = require('../../../src/features/conversion/engine-kit/python');
 const { expect } = require('../../support/expect');
@@ -12,6 +14,10 @@ const tmp = require('../../support/tmp');
 
 const KEYS = ['soffice', 'pandoc', 'pdf', 'ocr', 'unlock', 'heic', 'ffmpeg', 'sevenZip'];
 const CASES = { all: [], none: KEYS, ...Object.fromEntries(KEYS.map((k) => [`without-${k}`, [k]])) };
+
+console.log('loading the feature');
+const HEAVY = /node_modules[\\/](pdf-lib|docx|xlsx|mammoth|jszip|pdfjs-dist|sharp|@napi-rs|heic-convert|pptxgenjs)[\\/]/;
+expect('loads no heavy library until a conversion needs one', !loadedWithTheFeature.some((f) => HEAVY.test(f)), loadedWithTheFeature.filter((f) => HEAVY.test(f))[0]);
 
 console.log('the engines map under 10 cases');
 for (const [name, missing] of Object.entries(CASES)) {
@@ -39,6 +45,9 @@ console.log('finding a Python');
     return JSON.stringify(Object.fromEntries(args.slice(args.indexOf('-c') + 2).map((m) => [m, has[py].includes(m)])));
   };
   const saved = { PATH: process.env.PATH, LOCALAPPDATA: process.env.LOCALAPPDATA };
+  const exists = fs.existsSync;
+  const vendor = path.join(__dirname, '..', '..', '..', 'vendor');
+  fs.existsSync = (p) => !String(p).startsWith(vendor) && exists(p);      // a developer's own environment would be found too
   process.env.PATH = [path.dirname(store), path.join(root, 'bin')].join(path.delimiter);
   process.env.LOCALAPPDATA = path.join(root, 'local');
   try {
@@ -58,14 +67,36 @@ console.log('finding a Python');
     findPython('pymupdf, docx');
     expect('a new detection pass asks again', ran.includes(own), ran.join());
 
+    const base = path.dirname(touch('base', 'python.exe'));
+    const packages = path.join(root, 'local', 'Pomelo', 'engines', 'pyenv', 'Lib', 'site-packages');
+    for (const name of ['pymupdf', 'docx']) fs.mkdirSync(path.join(packages, name), { recursive: true });
+    const config = (system) => fs.writeFileSync(path.join(root, 'local', 'Pomelo', 'engines', 'pyenv', 'pyvenv.cfg'), `home = ${base}\r\ninclude-system-site-packages = ${system}\r\nversion = 3.12.10\r\n`);
+    config(false);
+    forgetPythons();
+    ran.length = 0;
+    expect('an environment\'s packages are read from its folder', findPython('pymupdf, docx') === own && findPython('rapidocr') !== own);
+    expect('without starting its Python', !ran.includes(own), ran.join());
+
+    config(true);
+    forgetPythons();
+    ran.length = 0;
+    expect('one that also uses the system\'s packages is asked instead', findPython('rapidocr') === own && ran.includes(own), ran.join());
+
+    config(false);
+    fs.rmSync(path.join(base, 'python.exe'));
+    forgetPythons();
+    ran.length = 0;
+    expect('one whose Python was removed offers nothing', findPython('pymupdf, docx') !== own && !ran.includes(own), ran.join());
+
     process.env.PATH = path.dirname(store);
     fs.rmSync(path.join(root, 'local'), { recursive: true });
     detectEngines([]);
     ran.length = 0;
     expect('with no Python anywhere nothing is found', findPython('pymupdf, docx') === null && findPython('pillow_heif, PIL') === null);
-    expect('and nothing but a developer\'s vendor folder is run', ran.every((p) => !p.startsWith(root)), ran.join());
+    expect('and nothing is run', ran.length === 0, ran.join());
   } finally {
     childProcess.execFileSync = real;
+    fs.existsSync = exists;
     Object.assign(process.env, saved);
   }
 }

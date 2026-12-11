@@ -9,6 +9,9 @@ const log = require('#shared/node/log');
 const { userDataFile } = require('#shared/electron/user-data');
 
 log.setFile(userDataFile('debug.log'));             // first, so everything below can log
+const parts = [`before main.js ${Math.round(process.uptime() * 1000)} ms`];
+let partStart = Date.now();
+const timed = (part) => { parts.push(`${part} ${log.took(partStart)}`); partStart = Date.now(); };
 
 const { APP_ROOT } = require('#shared/node/paths');
 const conversion = require('../features/conversion');
@@ -26,6 +29,7 @@ const { createOutputDir, folderName } = require('./output-dir');
 const { installShellMenu, removeShellMenu, convertPathsFromArgv, openPathsFromArgv, editPathsFromArgv, createBatcher } = require('./shell-menu');
 const { stopAll } = require('./shutdown');
 const { anyRunning } = require('#shared/node/process');
+timed('modules loaded in');
 
 const cli = engineSetup.parseCommandLine(process.argv);     // --install-engines / --uninstall-engines: run by the installer, no window, no tray
 if (!cli && !app.requestSingleInstanceLock()) app.exit(0);
@@ -104,7 +108,10 @@ function applySettings() {
   tray?.refreshMenu();
 }
 
+timed('features created in');
+
 app.whenReady().then(async () => {
+  timed('Electron ready after');
   if (cli) {
     const say = (line) => { console.log(line); log('cli:', line); };
     const code = await engineSetup.runCommandLine(cli, { installer, setLoginItem, removeShellMenu: () => removeShellMenu({ exts: conversion.sourceExts }), say, progress: engineSetup.fileProgress(cli.progressFile) });
@@ -116,9 +123,11 @@ app.whenReady().then(async () => {
   const detectStart = Date.now();
   conversion.detectEngines();
   log('engines detected in', log.took(detectStart));
+  timed('engines');
 
   helper = new InputHelper();
   helper.start();
+  timed('input helper');
 
   flow = createDropFlow({ conversion, getWheel: () => wheel, getJobs: () => jobs, openPdfs: showPdf, openImages: showImages, canEdit: editor.editable, keysSupported: () => helper.keysSupported, log });
   wheel = new WheelWindow({ onDrop: flow.onDrop, onUnlock: flow.onUnlock, onUnlockEnd: flow.onUnlockEnd, onExpire: flow.onExpire, icon: asset('icon.png') });
@@ -131,6 +140,7 @@ app.whenReady().then(async () => {
   const toast = new Toast({ onRemove: (id) => jobs.remove(id), onCancel: (id) => jobs.cancel(id), onClick: (id) => jobs.activate(id) });
   toast.create();
   jobs.on('change', (view) => toast.update(view));
+  timed('wheel and toast windows');
 
   trigger = new Trigger(helper);
   trigger.on('open', (files, { wheel: kind }) => flow.onOpen(files, false, kind).catch((e) => log('wheel failed to open:', e.message)));
@@ -145,6 +155,7 @@ app.whenReady().then(async () => {
     onEditPicture: () => editor.openDialog().catch((e) => log('image window failed:', e.message)), onQuit: () => app.quit(),
     onChange: (patch) => { settings.set(patch); applySettings(); sendToSettings('settings:changed', settings.get()); },
   });
+  timed('tray');
 
   workspace.registerIpc();
   workspace.sweepSessions();
@@ -174,8 +185,11 @@ app.whenReady().then(async () => {
     closeEditors: async () => (await Promise.all([editor.closeIfSaved(), workspace.closeIfSaved()])).every(Boolean), stopForUpdate: () => stopAll(helper), exit: (code) => app.exit(code), allowed: fromUpdates, log,
   });
 
+  timed('IPC');
+
   applySettings();
   autoUpdate.apply();
+  timed('settings applied');
   installShellMenu({ exe: process.execPath, launch: app.isPackaged ? [] : [app.getAppPath()], version: app.getVersion(), exts: conversion.sourceExts, editExts: conversion.sourceExts.filter((ext) => editor.editable(`x.${ext}`)) })
     .then((written) => { if (written) log('right-click menu entries written'); })
     .catch((e) => log('right-click menu not written:', e.message));
@@ -190,8 +204,10 @@ app.whenReady().then(async () => {
     argv: process.argv, current: app.getVersion(), notify: (m) => jobs.addInfo(m), cleanup: updates.cleanup, log, ui: downloader,
     engines: { missing: () => installer.pending(conversion.getEngines()), add: setup.run },
   }).catch((e) => log('update follow-up failed:', e.message));
+  timed('right-click menu and the rest');
   log('ready');
   log('startup took', `${Math.round(process.uptime() * 1000)} ms`, 'from the start of the process');
+  log('start-up parts:', parts.join(', '));
   let tick = Date.now();   // a window that opens slowly is usually a main process held up by other work; this logs how long and when
   setInterval(() => { const late = Date.now() - tick - 500; tick = Date.now(); if (late > 1000) log('main process was blocked for', `${late} ms`); }, 500).unref();
   // Windows scans the image library the first time it is loaded, which froze the whole app for seconds when the first picture was

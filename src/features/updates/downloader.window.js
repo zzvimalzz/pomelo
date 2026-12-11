@@ -5,6 +5,7 @@
 const path = require('path');
 const { BrowserWindow, nativeTheme } = require('electron');
 const { lockNavigation } = require('#shared/electron/windows');
+const log = require('#shared/node/log');
 
 const WORKING = ['download', 'install', 'engines'];
 
@@ -24,6 +25,7 @@ class Downloader {
       if (inactive) this.win.showInactive(); else { this.win.show(); this.win.focus(); }
       return;
     }
+    const started = Date.now();
     this.win = new BrowserWindow({
       width: 420, height: 224, useContentSize: true, resizable: false, maximizable: false, minimizable: true, fullscreenable: false,
       title: 'Pomelo Downloader', icon: this.asset('icon.png'), autoHideMenuBar: true, show: false,
@@ -34,8 +36,12 @@ class Downloader {
     win.setMenu(null);
     lockNavigation(win);
     win.loadFile(path.join(__dirname, 'ui', 'downloader.html'));
-    win.once('ready-to-show', () => { if (inactive) win.showInactive(); else { win.show(); win.focus(); } });
+    win.once('ready-to-show', () => {
+      log('update: window shown after', log.took(started));
+      if (inactive) win.showInactive(); else { win.show(); win.focus(); }
+    });
     win.on('closed', () => { this.win = null; this.loaded = false; });
+    if (this.state) this.update(this.state);      // work that started before the window did: no closing it, and the taskbar shows it
   }
 
   // state = { phase: 'download' | 'install' | 'engines' | 'done' | 'error', current, latest, fraction?, received?, total?, left?,

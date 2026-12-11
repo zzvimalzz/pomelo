@@ -53,11 +53,10 @@ function registerUpdatesIpc({ current, autoCheck, onChecked, isPackaged, execPat
       downloader.update(state);
       if (progress.phase === 'download' || progress.phase === 'install') sendToSettings('updates:progress', state);
     };
-    downloader.show();
     tell({ phase: 'download', fraction: 0 });
     try {
       log('update: downloading', found.latest);
-      const file = await download({
+      const downloading = download({
         url: found.url, sha256: found.sha256, size: found.size, rules: downloadRules(), signal: running.signal,
         onProgress: ({ received, total, fraction }) => {
           const now = Date.now();
@@ -68,6 +67,8 @@ function registerUpdatesIpc({ current, autoCheck, onChecked, isPackaged, execPat
           tell({ phase: 'download', received, total, fraction, left });
         },
       });
+      downloader.show();              // last, because making a window can take seconds on a slow PC
+      const file = await downloading;
       // unsaved() looks at both editors before either window closes, so a PDF window is not closed for an update that a picture
       // then holds back. The installer starts only once both windows are gone, so nothing can be edited while Pomelo hands over.
       if (busy()) throw new Error(BUSY);

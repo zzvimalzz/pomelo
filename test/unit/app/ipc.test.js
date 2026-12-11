@@ -20,7 +20,7 @@ const fakeElectron = {
 };
 const realLoad = Module._load;
 const steps = [];
-const fakeInstall = { download: async () => 'Pomelo-Setup-x64.exe', launch: () => steps.push('launch') };
+const fakeInstall = { download: async () => { steps.push('download'); return 'Pomelo-Setup-x64.exe'; }, launch: () => steps.push('launch') };
 Module._load = (request, parent, ...rest) => {
   if (request === 'electron') return fakeElectron;
   if (request === './install' && parent?.filename.endsWith('updates.ipc.js')) return fakeInstall;
@@ -175,20 +175,21 @@ const installWith = (deps) => {
 
   let asked = 0;
   r = await installWith({ unsaved: () => ++asked > 1, closeEditors: async () => { steps.push('close'); return true; } });
-  expect('a change made during the download stops the installer, and no window is closed', r.ok === false && r.message === UNSAVED && steps.join() === 'show', JSON.stringify({ r, steps }));
+  expect('a change made during the download stops the installer, and no window is closed', r.ok === false && r.message === UNSAVED && steps.join() === 'download,show', JSON.stringify({ r, steps }));
 
   r = await installWith({ unsaved: () => false, busy: () => true, closeEditors: async () => { steps.push('close'); return true; } });
   expect('an update does not start while a conversion or an install is working', r.ok === false && r.message === 'Wait for conversions, installs and changes in progress to finish, then try again' && steps.length === 0, JSON.stringify({ r, steps }));
 
   let checks = 0;
   r = await installWith({ unsaved: () => false, busy: () => ++checks > 1, closeEditors: async () => { steps.push('close'); return true; } });
-  expect('work started during the download stops the installer, and no window is closed', r.ok === false && /Wait for conversions/.test(r.message) && steps.join() === 'show', JSON.stringify({ r, steps }));
+  expect('work started during the download stops the installer, and no window is closed', r.ok === false && /Wait for conversions/.test(r.message) && steps.join() === 'download,show', JSON.stringify({ r, steps }));
 
   r = await installWith({ unsaved: () => false, closeEditors: async () => { steps.push('close'); return false; } });
   expect('a window that would not close stops the installer', r.ok === false && r.message === UNSAVED && !steps.includes('launch'), JSON.stringify({ r, steps }));
 
-  r = await installWith({ unsaved: () => false, closeEditors: async () => { await new Promise((done) => setTimeout(done, 20)); steps.push('close'); return true; } });
-  expect('the PDF and picture windows are closed before the installer starts', r.ok === true && steps.join() === 'show,close,launch,stop', JSON.stringify({ r, steps }));
+  r = await installWith({ unsaved: () => false, sendToSettings: (_channel, state) => { if (state.fraction === 0) steps.push('told'); }, closeEditors: async () => { await new Promise((done) => setTimeout(done, 20)); steps.push('close'); return true; } });
+  expect('Settings is told and the download starts before the Downloader window is made', steps.join().startsWith('told,download,show'), steps.join());
+  expect('the PDF and picture windows are closed before the installer starts', r.ok === true && steps.join() === 'told,download,show,close,launch,stop', JSON.stringify({ r, steps }));
 
   const started = {};
   const sent = [];
