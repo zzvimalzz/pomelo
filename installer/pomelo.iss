@@ -206,9 +206,9 @@ begin
     'Optional extras for higher-quality conversions',
     'Pomelo works without these, and once installed everything runs offline. They are downloaded now, so you need an internet connection. You can add or remove them later in Settings.',
     False, False);
-  EnginePage.Add('PDF to Word and more, scanned PDFs (OCR) and HEIC export (about 320 MB)');
-  EnginePage.Add('LibreOffice, for Office formats (about 350 MB download, about 1 GB on disk)');
-  EnginePage.Add('Pandoc, for Markdown, HTML, RTF and ODT (about 40 MB)');
+  EnginePage.Add('PDF to Word and more, scanned PDFs (OCR) and HEIC export (about 160 MB download, about 450 MB on disk)');
+  EnginePage.Add('LibreOffice, for Office formats (about 350 MB download, about 600 MB on disk)');
+  EnginePage.Add('Pandoc, for Markdown, HTML, RTF and ODT (about 40 MB download, about 250 MB on disk)');
   EnginePage.Values[0] := True;
   EnginePage.Values[1] := True;
   EnginePage.Values[2] := True;
