@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Installs the PDF engine (PyMuPDF, python-docx, RapidOCR) and HEIC export into vendor\pyenv. Needs a standard x64 Python 3.11 to 3.13 on PATH.
+# Installs the PDF engine (PyMuPDF, python-docx, RapidOCR) and HEIC export from PyPI into vendor\pyenv. Needs a standard x64 Python 3.11 to 3.13 on PATH.
 #   npm run setup:pdf
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
