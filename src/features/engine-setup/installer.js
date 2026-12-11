@@ -4,7 +4,7 @@
 //   PDF engine + OCR + HEIC     a private Python environment built from the pack Pomelo publishes (python-env.js), which
 //                               carries its own Python and the OCR models
 //   LibreOffice                 its official MSI, fetched with winget and unpacked into Pomelo's own folder (libreoffice.js)
-//   Pandoc                      installed with winget
+//   Pandoc                      its official release archive, unpacked into Pomelo's own folder
 //
 // Everything Pomelo adds is written to manifest.json, so uninstalling never touches software the user installed themselves.
 // Progress is reported as note(text, fraction): fraction (0..1, optional) is how far along this engine is.
@@ -14,8 +14,8 @@ const { PACKS, PACK } = require('./packs');
 const { createManifest } = require('./manifest');
 const { installPython } = require('./python-env');
 const { installLibreOffice } = require('./libreoffice');
-const { wingetInstall } = require('./winget');
-const { removeDirReliably, sleep } = require('#shared/node/fs');
+const { fetchZip } = require('./fetch-zip');
+const { removeDirReliably, renameReliably, sleep } = require('#shared/node/fs');
 const { download: verifiedDownload } = require('#shared/node/download');
 const log = require('#shared/node/log');
 const { runStatus } = require('#shared/node/process');
@@ -29,6 +29,15 @@ async function removeEmptyPomeloDir(dir) {
     try { fs.rmdirSync(dir); return; } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTEMPTY') return; }
     await sleep(500);
   }
+}
+
+// The release archive holds one folder with pandoc.exe and its licences: that folder becomes root/pandoc.
+async function installPandoc(deps) {
+  const { zip } = PACKS.pandoc;
+  const unpacked = await fetchZip(deps, zip, 'Pandoc', 0.9);
+  const target = path.join(deps.root, 'pandoc');
+  await removeDirReliably(target);
+  await renameReliably(path.join(unpacked, `pandoc-${zip.version}`), target);
 }
 
 // deps are replaceable so the logic can be tested without installing anything.
@@ -50,7 +59,7 @@ function createInstaller({ root = enginesRoot(), run = runStatus, redetect = () 
       const deps = { run, root, work, note, manifest, download };
       if (packId === 'python') await installPython(deps);
       else if (packId === 'soffice') await installLibreOffice(deps);
-      else { await wingetInstall(run, PACKS[packId].winget, note); manifest.record({ winget: PACKS[packId].winget }); }
+      else await installPandoc(deps);
       const engines = redetect();
       const found = { pdf: engines.pdf, pdf2docx: engines.pdf, ocr: engines.ocr, heic: engines.heic, unlock: engines.unlock, soffice: engines.soffice, pandoc: engines.pandoc }[key];
       if (!found) throw new Error('The install finished but Pomelo still cannot find it. Restart Pomelo and check again');
@@ -75,6 +84,7 @@ function createInstaller({ root = enginesRoot(), run = runStatus, redetect = () 
     const folders = [];                                                                // [pack id, folder]
     if (m.pyenv || fs.existsSync(path.join(root, 'pyenv'))) folders.push(['python', 'pyenv']);
     if (m.soffice || fs.existsSync(path.join(root, 'libreoffice'))) folders.push(['soffice', 'libreoffice']);
+    if (fs.existsSync(path.join(root, 'pandoc'))) folders.push(['pandoc', 'pandoc']);
     const steps = folders.length + m.winget.length;
     let done = 0;
     for (const [id, dir] of folders) {
@@ -107,7 +117,8 @@ function createInstaller({ root = enginesRoot(), run = runStatus, redetect = () 
   // The names of what Pomelo installed, for the uninstall confirmation.
   function installed() {
     const m = manifest.read();
-    return [...(m.pyenv ? [PACKS.python.label] : []), ...(m.soffice ? [PACKS.soffice.label] : []), ...m.winget.map((w) => w.name)];
+    const pandoc = fs.existsSync(path.join(root, 'pandoc'));
+    return [...(m.pyenv ? [PACKS.python.label] : []), ...(m.soffice ? [PACKS.soffice.label] : []), ...(pandoc ? [PACKS.pandoc.label] : []), ...m.winget.map((w) => w.name)];
   }
 
   return { install, uninstall, installed, pending, readManifest: manifest.read };

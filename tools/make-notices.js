@@ -13,7 +13,7 @@ const shipped = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
 const PROGRAMS = [
   ['Electron', 'MIT (bundles Chromium and Node.js under their own licences)', 'https://www.electronjs.org', 'the app shell'],
   ['LibreOffice', 'MPL-2.0', 'https://www.libreoffice.org', 'optional, installed separately: Office formats and PDF export'],
-  ['Pandoc', 'GPL-2.0-or-later', 'https://pandoc.org', 'optional, installed separately: Markdown, HTML, RTF, ODT, EPUB'],
+  ['Pandoc', 'GPL-2.0-or-later', 'https://pandoc.org', 'optional, downloaded from its own release: Markdown, HTML, RTF, ODT, EPUB'],
   [`FFmpeg ${shipped.FFmpeg.version} (gyan.dev "essentials" GPL build)`, 'GPL-3.0-or-later', 'https://ffmpeg.org', 'video and audio'],
   [`7-Zip ${shipped['7-Zip'].version} (7za from 7-Zip Extra, without the unRAR code)`, 'LGPL-2.1-or-later, parts BSD-3-Clause', 'https://www.7-zip.org', 'zip, 7z and tar archives'],
   ['bsdtar / libarchive (tar.exe shipped with Windows 10 and 11)', 'BSD-2-Clause', 'https://www.libarchive.org', 'reading RAR archives'],

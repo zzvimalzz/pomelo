@@ -19,7 +19,16 @@ const PACKS = {
   },
   // The official MSI is fetched with `winget download` and unpacked into Pomelo's own folder: nothing is installed.
   soffice: { label: 'LibreOffice', busy: 'LibreOffice', weight: 450, keys: ['soffice'], wingetId: 'TheDocumentFoundation.LibreOffice' },
-  pandoc: { label: 'Pandoc', busy: 'Pandoc', weight: 40, keys: ['pandoc'], winget: { id: 'JohnMacFarlane.Pandoc', name: 'Pandoc' } },
+  // The official release archive, unpacked into Pomelo's own folder.
+  pandoc: {
+    label: 'Pandoc', busy: 'Pandoc', weight: 40, keys: ['pandoc'],
+    zip: {
+      version: '3.14',
+      url: 'https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-windows-x86_64.zip',
+      sha256: '0144b96e8c7b023fd382ec5ef5bdc475e873f1019d6fa72502492df2c9a94a3b',
+      size: 43614099,
+    },
+  },
 };
 
 // engine key -> pack id

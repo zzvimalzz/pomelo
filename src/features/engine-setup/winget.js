@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Windows Package Manager (winget) calls.
 const log = require('#shared/node/log');
-const { lastMeaningfulLine, parsePercent } = require('#shared/node/process');
-
-const FLAGS = ['--exact', '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'];
 
 // A new Windows account has winget installed but not yet registered for it: the first call finds no program. Registering takes seconds.
 const REGISTER = ['-NoProfile', '-NonInteractive', '-Command', 'Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe'];
@@ -22,11 +19,4 @@ async function runWinget(run, args, options) {
   return r;
 }
 
-// entry = { id, name, args? }. Throws with a reason when it did not install.
-async function wingetInstall(run, entry, note) {
-  note(`Installing ${entry.name}…`);
-  const r = await runWinget(run, ['install', '--id', entry.id, ...FLAGS, ...(entry.args || [])], { onLine: (l) => note(`${entry.name}: ${l}`.slice(0, 90), parsePercent(l)) });
-  if (r.code !== 0) throw new Error(`${entry.name} could not be installed: ${lastMeaningfulLine(r.out)}`);
-}
-
-module.exports = { wingetInstall, runWinget };
+module.exports = { runWinget };

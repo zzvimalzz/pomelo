@@ -12,6 +12,14 @@ const { dir: tmpDir } = require('../../support/tmp');
 const tmp = () => tmpDir('inst');
 const touch = (p) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, ''); };
 
+// Plays the downloader: records what it was asked for and leaves a file where the archive would be.
+const downloads = (asked = []) => async (request) => {
+  asked.push(request);
+  fs.mkdirSync(request.dir, { recursive: true });
+  request.onProgress({ received: request.size / 2, total: request.size, fraction: 0.5 });
+  touch(path.join(request.dir, request.name));
+};
+
 // A runner that records every call. `script(cmd, args)` may return { code, out } to override the default success.
 function fake(script = () => null) {
   const calls = [];
@@ -20,27 +28,39 @@ function fake(script = () => null) {
 }
 
 (async () => {
-  console.log('winget engines');
+  console.log('Pandoc: its release archive, unpacked into Pomelo\'s own folder');
+  // A runner that plays tar: it "unpacks" the one folder the Pandoc archive holds.
+  const pandoc = () => fake((cmd, args, options) => {
+    if (/tar\.exe$/i.test(cmd)) for (const f of ['pandoc.exe', 'COPYRIGHT.txt']) touch(path.join(options.cwd, args[args.indexOf('-C') + 1], `pandoc-${PACKS.pandoc.zip.version}`, f));
+    return null;
+  });
   {
-    const root = tmp(); const f = fake();
-    const inst = createInstaller({ root, run: f.run, redetect: () => ({ pandoc: 'C:/P/pandoc.exe' }) });
-    const notes = [];
-    const r = await inst.install('pandoc', (n) => notes.push(n));
-    const call = f.named('winget')[0];
-    expect('installs Pandoc by its exact winget id, silently', r.ok && call.includes('JohnMacFarlane.Pandoc') && call.includes('--silent') && call.includes('--exact'), call.join(' '));
-    expect('accepts the package agreements so nothing waits for a keypress', call.includes('--accept-package-agreements') && call.includes('--disable-interactivity'));
-    expect('progress text is reported', notes.some((n) => /Pandoc/.test(n)));
-    expect('what Pomelo installed is written to the manifest', inst.readManifest().winget.map((w) => w.id).join() === 'JohnMacFarlane.Pandoc');
-    expect('the same install can be repeated afterwards (no stuck lock)', (await inst.install('pandoc')).ok);
+    const root = tmp(); const asked = []; const f = pandoc(); const texts = [];
+    const inst = createInstaller({ root, run: f.run, download: downloads(asked), redetect: () => ({ pandoc: path.join(root, 'pandoc', 'pandoc.exe') }) });
+    const r = await inst.install('pandoc', (text) => texts.push(text));
+    const { zip } = PACKS.pandoc;
+    expect('downloads the pinned release, to be checked against its size and SHA-256', r.ok && asked.length === 1 && asked[0].url === zip.url && asked[0].sha256 === zip.sha256 && asked[0].size === zip.size, r.message);
+    expect('needs no winget and runs no installer: only Windows\' tar', f.calls.length === 1 && /tar\.exe$/i.test(f.calls[0][0]), f.calls.map((c) => c[0]).join(', '));
+    expect('puts pandoc.exe and its licence in Pomelo\'s own folder and keeps no download', ['pandoc.exe', 'COPYRIGHT.txt'].every((p) => fs.existsSync(path.join(root, 'pandoc', p))) && !fs.existsSync(path.join(root, 'downloads')));
+    expect('progress text is reported', texts.some((t) => /^Downloading Pandoc/.test(t)), texts.join(' | '));
+    expect('is named in the uninstall confirmation', inst.installed().join() === 'Pandoc');
+    expect('the same install can be repeated afterwards', (await inst.install('pandoc')).ok);
+    const u = await inst.uninstall();
+    expect('uninstall removes the folder, without winget', u.removed.join() === 'Pandoc' && !fs.existsSync(root) && f.named('winget').length === 0, JSON.stringify(u));
   }
   {
     const root = tmp();
-    const f = fake((cmd) => (cmd === 'winget' ? { code: 0, out: '' } : null));
-    const seen = [];
-    const run = async (cmd, args, opts) => { if (opts?.onLine && cmd === 'winget') opts.onLine('  ██████▒▒▒▒ 45%'); return f.run(cmd, args); };
-    await createInstaller({ root, run, redetect: () => ({ pandoc: 'p' }) }).install('pandoc', (text, fraction) => seen.push(fraction));
-    expect('winget\'s percentage becomes the progress fraction', seen.includes(0.45), JSON.stringify(seen));
+    const inst = createInstaller({ root, run: pandoc().run, download: async () => { throw new Error('The download does not match its checksum, so it was not installed'); } });
+    const r = await inst.install('pandoc');
+    expect('a failed download reports the reason and installs nothing', !r.ok && /^Could not download Pandoc: The download does not match/.test(r.message) && !fs.existsSync(path.join(root, 'pandoc')) && inst.installed().length === 0, r.message);
   }
+  {
+    const r = await createInstaller({ root: tmp(), run: pandoc().run, download: downloads(), redetect: () => ({ pandoc: null }) }).install('pandoc');
+    expect('install "succeeded" but the engine is still not found -> error, not a fake Ready', !r.ok && /still cannot find/.test(r.message), r.message);
+  }
+  expect('unknown engine is refused', !(await createInstaller({ root: tmp(), run: fake().run }).install('rm -rf')).ok);
+
+  console.log('LibreOffice: unpacked into Pomelo\'s own folder, never installed');
   {
     const root = tmp();
     const seen = [];
@@ -48,11 +68,9 @@ function fake(script = () => null) {
       if (cmd === 'winget') { opts.onLine('  ██████▒▒▒▒▒▒  90 MB / 360 MB'); touch(path.join(args[args.indexOf('--download-directory') + 1], 'LibreOffice.msi')); }
       return { code: 0, out: '' };
     };
-    await createInstaller({ root, run, redetect: () => ({ soffice: 'x' }) }).install('soffice', (text, fraction) => seen.push(fraction)).catch(() => {});
+    await createInstaller({ root, run, redetect: () => ({ soffice: 'x' }) }).install('soffice', (text, fraction) => seen.push(fraction));
     expect('a download shown as "90 MB / 360 MB" moves the bar (a quarter of the download share)', seen.some((f) => Math.abs(f - 0.0625) < 1e-9), JSON.stringify(seen));
   }
-
-  console.log('LibreOffice: unpacked into Pomelo\'s own folder, never installed');
   {
     const root = tmp();
     // The fake plays winget (puts an MSI in the download folder) and msiexec (writes what an unpacked LibreOffice contains).
@@ -114,47 +132,28 @@ function fake(script = () => null) {
     expect('no installer file after the download -> error', !r3.ok && /no installer file/.test(r3.message), r3.message);
   }
   {
-    const root = tmp();
     const f = fake((cmd) => (cmd === 'winget' ? { code: -1, out: 'spawn winget ENOENT' } : null));
-    const r = await createInstaller({ root, run: f.run, redetect: () => ({}) }).install('pandoc');
-    expect('no winget: a plain explanation', !r.ok && /winget/.test(r.message), r.message);
-    expect('it is registered once and winget tried once more before giving up', f.named('powershell.exe').length === 1 && f.named('winget').length === 2 && f.named('powershell.exe')[0].join(' ').includes('Add-AppxPackage -RegisterByFamilyName'), JSON.stringify(f.calls.map((c) => c[0])));
+    await createInstaller({ root: tmp(), run: f.run }).install('soffice');
+    expect('winget is registered once and tried once more before giving up', f.named('powershell.exe').length === 1 && f.named('winget').length === 2 && f.named('powershell.exe')[0].join(' ').includes('Add-AppxPackage -RegisterByFamilyName'), JSON.stringify(f.calls.map((c) => c[0])));
   }
   {
-    const root = tmp();
     let registered = false;
-    const f = fake((cmd) => {
+    const f = fake((cmd, args) => {
       if (cmd === 'powershell.exe') registered = true;
-      return cmd === 'winget' && !registered ? { code: -1, out: 'spawn winget ENOENT' } : null;
+      if (cmd === 'winget' && !registered) return { code: -1, out: 'spawn winget ENOENT' };
+      if (cmd === 'winget') touch(path.join(args[args.indexOf('--download-directory') + 1], 'LibreOffice.msi'));
+      if (cmd === 'msiexec.exe') touch(path.join(args.find((a) => a.startsWith('TARGETDIR=')).slice(11, -1), 'program', 'soffice.exe'));
+      return null;
     });
-    const r = await createInstaller({ root, run: f.run, redetect: () => ({ pandoc: 'C:/P/pandoc.exe' }) }).install('pandoc');
+    const install = () => createInstaller({ root: tmp(), run: f.run, redetect: () => ({ soffice: 'x' }) }).install('soffice');
+    const r = await install();
     expect('a new account that has not registered winget yet: it is registered and the install goes ahead', r.ok && f.named('winget').length === 2 && f.named('powershell.exe').length === 1, r.message);
-    const again = await createInstaller({ root: tmp(), run: f.run, redetect: () => ({ pandoc: 'C:/P/pandoc.exe' }) }).install('pandoc');
-    expect('and a registered winget is never asked to register again', again.ok && f.named('powershell.exe').length === 1);
+    const again = await install();
+    expect('and a registered winget is never asked to register again', again.ok && f.named('powershell.exe').length === 1, again.message);
   }
-  {
-    const root = tmp();
-    const f = fake(() => ({ code: 1, out: 'Downloading\nInstaller hash does not match' }));
-    const inst = createInstaller({ root, run: f.run, redetect: () => ({}) });
-    const r = await inst.install('pandoc');
-    expect('a failed install reports the reason and records nothing', !r.ok && /hash does not match/.test(r.message) && inst.readManifest().winget.length === 0, r.message);
-  }
-  {
-    const root = tmp();
-    const r = await createInstaller({ root, run: fake().run, redetect: () => ({ pandoc: null }) }).install('pandoc');
-    expect('install "succeeded" but the engine is still not found -> error, not a fake Ready', !r.ok && /still cannot find/.test(r.message), r.message);
-  }
-  expect('unknown engine is refused', !(await createInstaller({ root: tmp(), run: fake().run }).install('rm -rf')).ok);
 
   console.log('python pack (PDF engine + OCR + HEIC)');
   const archive = PACKS.python.pack;
-  // Plays the downloader: records what it was asked for and leaves a file where the archive would be.
-  const downloads = (asked = []) => async (request) => {
-    asked.push(request);
-    fs.mkdirSync(request.dir, { recursive: true });
-    request.onProgress({ received: request.size / 2, total: request.size, fraction: 0.5 });
-    touch(path.join(request.dir, request.name));
-  };
   // A runner that plays tar and Python: tar "unpacks" what the pack holds, venv makes the environment's python.exe.
   const python = (script = () => null, requirements = archive.requirementsSha256) => fake((cmd, args, options) => {
     if (/tar\.exe$/i.test(cmd)) {
@@ -223,8 +222,8 @@ function fake(script = () => null) {
     const root = tmp(); let release;
     const gate = new Promise((r) => { release = r; });
     const inst = createInstaller({ root, run: async () => { await gate; return { code: 0, out: '' }; }, redetect: () => ({ pandoc: 'p', soffice: 's' }) });
-    const first = inst.install('pandoc');
-    const second = await inst.install('soffice');
+    const first = inst.install('soffice');
+    const second = await inst.install('pandoc');
     expect('a second Install while one is running is refused politely', !second.ok && /Still installing/.test(second.message), second.message);
     release(); await first;
   }

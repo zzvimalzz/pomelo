@@ -8,7 +8,7 @@ Pomelo is licensed under the [GNU AGPL v3 or later](LICENSE). It builds on the o
 | --- | --- | --- |
 | [Electron](https://www.electronjs.org) | MIT (bundles Chromium and Node.js under their own licences) | the app shell |
 | [LibreOffice](https://www.libreoffice.org) | MPL-2.0 | optional, installed separately: Office formats and PDF export |
-| [Pandoc](https://pandoc.org) | GPL-2.0-or-later | optional, installed separately: Markdown, HTML, RTF, ODT, EPUB |
+| [Pandoc](https://pandoc.org) | GPL-2.0-or-later | optional, downloaded from its own release: Markdown, HTML, RTF, ODT, EPUB |
 | [FFmpeg 9.1 (gyan.dev "essentials" GPL build)](https://ffmpeg.org) | GPL-3.0-or-later | video and audio |
 | [7-Zip 26.06 (7za from 7-Zip Extra, without the unRAR code)](https://www.7-zip.org) | LGPL-2.1-or-later, parts BSD-3-Clause | zip, 7z and tar archives |
 | [bsdtar / libarchive (tar.exe shipped with Windows 10 and 11)](https://www.libarchive.org) | BSD-2-Clause | reading RAR archives |
