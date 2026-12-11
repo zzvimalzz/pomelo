@@ -6,59 +6,16 @@
 // Safety: https only, only from GitHub (or the configured feed's own host), and the file is thrown away unless its SHA-256
 // (published with the release) and its size match. A release without a published checksum is not installed from here: the
 // browser download is offered instead.
-const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { allowedUrl } = require('./url-policy');
+const { download: verifiedDownload } = require('#shared/node/download');
 
 const DIR = () => path.join(os.tmpdir(), 'pomelo-update');
 
-// Resolves with the path of the verified installer. onProgress({ received, total, fraction }).
-async function download({ url, sha256, size = 0, dir = DIR(), name = 'Pomelo-Setup-x64.exe', onProgress, signal, fetchImpl = fetch, rules }) {
-  if (!allowedUrl(url, rules)) throw new Error('Refusing to download from an unexpected address');
-  if (!/^[0-9a-f]{64}$/i.test(sha256 || '')) throw new Error('This release has no checksum to verify the download against');
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(dir, { recursive: true });
-  const part = path.join(dir, `${name}.part`);
-  const final = path.join(dir, name);
-  const hash = crypto.createHash('sha256');
-  let received = 0;
-  let out = null;
-  try {
-    // GitHub sends release downloads on to its storage host: follow redirects by hand so every hop is checked before it is requested
-    let res, at = url;
-    for (let hops = 0; ; hops++) {
-      res = await fetchImpl(at, { signal, redirect: 'manual', headers: { 'User-Agent': 'Pomelo-updater' } });
-      if (res.status < 300 || res.status >= 400) break;
-      const next = res.headers.get('location') && new URL(res.headers.get('location'), at).href;
-      if (!next || !allowedUrl(next, rules)) throw new Error('The download was redirected to an unexpected address');
-      if (hops >= 5) throw new Error('The download was redirected too many times');
-      at = next;
-    }
-    if (!res.ok || !res.body) throw new Error(`The download server answered ${res.status}`);
-    const total = Number(res.headers.get('content-length')) || size || 0;
-    // Opened only now and waited for: a file still being opened when a failure deletes the folder raises an error nobody listens to.
-    out = fs.createWriteStream(part);
-    await new Promise((resolve, reject) => out.once('open', resolve).once('error', reject));
-    for await (const chunk of res.body) {
-      hash.update(chunk);
-      received += chunk.length;
-      if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
-      onProgress?.({ received, total, fraction: total ? Math.min(1, received / total) : 0 });
-    }
-    await new Promise((resolve, reject) => { out.end((e) => (e ? reject(e) : resolve())); });
-    if (size && received !== size) throw new Error('The download is incomplete. Check your internet connection and try again');
-    if (hash.digest('hex').toLowerCase() !== sha256.toLowerCase()) throw new Error('The download does not match its checksum, so it was not installed');
-    fs.renameSync(part, final);
-    return final;
-  } catch (e) {
-    out?.destroy();
-    fs.rmSync(dir, { recursive: true, force: true });
-    if (e.name === 'AbortError' || signal?.aborted) { const c = new Error('Cancelled'); c.name = 'AbortError'; throw c; }
-    throw e;
-  }
-}
+// Resolves with the path of the verified installer. `rules` are the ones of url-policy.js.
+const download = ({ rules, dir = DIR(), name = 'Pomelo-Setup-x64.exe', ...options }) => verifiedDownload({ ...options, dir, name, allowed: (url) => allowedUrl(url, rules) });
 
 // The command line that runs the installer to completion and then starts Pomelo again:
 //   start /wait "" "setup.exe" /SILENT ...   then   start "" "Pomelo.exe" --updated=<version>

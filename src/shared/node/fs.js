@@ -84,6 +84,15 @@ async function removeDirReliably(dir) {
   return false;
 }
 
+// Windows refuses to move a folder while anything inside it is open, and the virus scanner opens files that have just been
+// written, so a move straight after unpacking is tried again for a few seconds.
+async function renameReliably(from, to) {
+  for (let attempt = 0; ; attempt++) {
+    try { return fs.renameSync(from, to); } catch (e) { if (attempt === 20 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e; }
+    await sleep(500);
+  }
+}
+
 // Which file a path is now, as far as Windows can say: the NTFS file index, the size and the time of the last change.
 async function fileIdentity(file) {
   const st = await fs.promises.stat(file, { bigint: true });
@@ -140,4 +149,4 @@ async function replaceFile(src, target, expected, complete = PDF_END) {
   }
 }
 
-module.exports = { sleep, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, dirBytes, removeDirReliably, fileIdentity, sameFile, replaceFile };
+module.exports = { sleep, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, dirBytes, removeDirReliably, renameReliably, fileIdentity, sameFile, replaceFile };

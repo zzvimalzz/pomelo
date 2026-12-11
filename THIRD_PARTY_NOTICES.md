@@ -8,7 +8,7 @@ Pomelo is licensed under the [GNU AGPL v3 or later](LICENSE). It builds on the o
 | --- | --- | --- |
 | [Electron](https://www.electronjs.org) | MIT (bundles Chromium and Node.js under their own licences) | the app shell |
 | [LibreOffice](https://www.libreoffice.org) | MPL-2.0 | optional, installed separately: Office formats and PDF export |
-| [Pandoc](https://pandoc.org) | GPL-2.0-or-later | optional, installed separately: Markdown, HTML, RTF, ODT, EPUB |
+| [Pandoc](https://pandoc.org) | GPL-2.0-or-later | optional, downloaded from its own release: Markdown, HTML, RTF, ODT, EPUB |
 | [FFmpeg 9.1 (gyan.dev "essentials" GPL build)](https://ffmpeg.org) | GPL-3.0-or-later | video and audio |
 | [7-Zip 26.06 (7za from 7-Zip Extra, without the unRAR code)](https://www.7-zip.org) | LGPL-2.1-or-later, parts BSD-3-Clause | zip, 7z and tar archives |
 | [bsdtar / libarchive (tar.exe shipped with Windows 10 and 11)](https://www.libarchive.org) | BSD-2-Clause | reading RAR archives |
@@ -24,43 +24,55 @@ The installer includes FFmpeg and 7-Zip as separate programs under the GPL and L
 
 The LGPL libraries in the npm list below (libvips in `@img/sharp-win32-x64`, `libheif-js`) have their source at the repositories linked there. If any of these links stops working, open an issue at <https://github.com/zzvimalzz/pomelo/issues> and the source for the version you have will be provided.
 
-## Python packages (optional PDF and HEIC engines)
+## The PDF engine pack (optional PDF, OCR and HEIC engines)
 
-Installed by `npm run setup:pdf`.
+Pomelo's Install button downloads one archive, published with the releases at <https://github.com/zzvimalzz/pomelo/releases>. It holds Python 3.12 for Windows from python.org ([PSF licence](https://docs.python.org/3.12/license.html)), the Microsoft Visual C++ runtime files that Python and the packages need (redistributable under the [Microsoft Visual Studio licence terms](https://visualstudio.microsoft.com/license-terms/)) and the packages below. The licence texts are in its `LICENSES` folder. `npm run setup:pdf` installs the same packages from PyPI.
 
 | Package | Version | Licence |
 | --- | --- | --- |
 | PyMuPDF | 1.28.2 | AGPL-3.0-or-later or Artifex commercial |
 | python-docx | 1.2.0 | MIT |
-| lxml | 6.1.3 | BSD-3-Clause |
+| lxml | 6.2.1 | BSD-3-Clause (the wheel includes libxml2 and libxslt, MIT, and libiconv, LGPL-2.1) |
 | RapidOCR | 3.10.0 | Apache-2.0 (its PP-OCR models, PaddleOCR / RapidAI: Apache-2.0) |
 | ONNX Runtime | 1.31.1 | MIT |
-| opencv-python-headless | 5.0.0.93 | Apache-2.0 |
-| NumPy | 2.5.4 | BSD-3-Clause and others |
-| Shapely | 2.2.0 | BSD-3-Clause |
+| opencv-python-headless | 5.1.0.95 | Apache-2.0 (the wheel includes FFmpeg, LGPL-2.1-or-later) |
+| NumPy | 2.5.5 | BSD-3-Clause and others (the wheel includes OpenBLAS, BSD-3-Clause, and the GCC runtime, GPL-3.0 with the GCC exception) |
+| Shapely | 2.2.0 | BSD-3-Clause (the wheel includes GEOS, LGPL-2.1) |
 | pyclipper | 1.4.0 | MIT |
-| PyYAML | 6.0.3 | MIT |
+| PyYAML | 6.0.4 | MIT |
 | OmegaConf | 2.4.0 | BSD-3-Clause |
 | colorlog | 6.12.0 | MIT |
 | tqdm | 4.70.1 | MPL-2.0 AND MIT |
 | requests | 2.34.2 | Apache-2.0 |
 | urllib3 | 2.8.0 | MIT |
-| idna | 3.20 | BSD-3-Clause |
-| charset-normalizer | 3.5.2 | MIT |
-| certifi | 2026.10.23 | MPL-2.0 |
+| idna | 3.22 | BSD-3-Clause |
+| charset-normalizer | 3.5.3 | MIT |
+| certifi | 2026.11.20 | MPL-2.0 |
 | flatbuffers | 25.12.19 | Apache-2.0 |
-| protobuf | 7.36.2 | BSD-3-Clause |
-| packaging | 26.3 | Apache-2.0 OR BSD-2-Clause |
+| protobuf | 7.37.0 | BSD-3-Clause |
+| packaging | 26.4 | Apache-2.0 OR BSD-2-Clause |
 | six | 1.17.0 | MIT |
 | colorama | 0.4.6 | BSD-3-Clause |
-| pillow-heif | 1.8.1 | BSD-3-Clause (wheels bundle libheif LGPL-3.0, libde265 LGPL-3.0 and the x265 encoder GPL-2.0-or-later) |
+| pillow-heif | 1.8.1 | BSD-3-Clause (the wheel includes libheif LGPL-3.0, libde265 LGPL-3.0, the x265 encoder GPL-2.0-or-later and the GCC runtime, GPL-3.0 with the GCC exception) |
 | Pillow | 13.0.0 | MIT-CMU |
 | typing_extensions | 4.16.0 | PSF-2.0 |
 | msoffcrypto-tool | 6.1.0 | MIT |
-| cryptography | 50.0.2 | Apache-2.0 OR BSD-3-Clause |
+| cryptography | 51.0.1 | Apache-2.0 OR BSD-3-Clause |
 | olefile | 0.47 | BSD-2-Clause |
 | cffi | 2.1.1 | MIT-0 |
 | pycparser | 3.12 | BSD-3-Clause |
+
+Source code of the GPL and LGPL parts:
+
+- PyMuPDF 1.28.2: <https://pypi.org/project/PyMuPDF/1.28.2/#files>
+- MuPDF 1.28.2 (inside PyMuPDF): <https://github.com/ArtifexSoftware/mupdf/tree/1.28.2>
+- libheif 1.23.6: <https://github.com/strukturag/libheif/tree/v1.23.6>
+- libde265 1.1.3: <https://github.com/strukturag/libde265/tree/v1.1.3>
+- x265 4.3: <https://github.com/Multicorewareinc/x265/tree/4.3>
+- GEOS 3.14.1: <https://github.com/libgeos/geos/tree/3.14.1>
+- FFmpeg as built for OpenCV 5.1.0: <https://github.com/opencv/opencv_3rdparty> and <https://ffmpeg.org/download.html>
+- libiconv (inside lxml): <https://ftp.gnu.org/gnu/libiconv/>
+- GCC runtime libraries (inside NumPy and pillow-heif): <https://gcc.gnu.org/releases.html>
 
 ## npm packages (143)
 

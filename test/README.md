@@ -26,7 +26,7 @@ A single suite runs on its own too: `node test/unit/jobs/jobs.test.js`, or `npx 
 | `integration` | Electron | LibreOffice and Pandoc for their pairs (skipped without) | `app-start` (CI only), `matrix`, `edge-cases` |
 | `pdf` | Node | the Python PDF engine, and OCR for the scan check; Python started here cannot reach the network (see Working offline) | `pdf-layout`, `pdf-formats`, `render-compare` |
 | `ui` | Electron | the Windows desktop | `pipeline`, `overlay-shot`, `toast-shot`, `settings-shot`, `workspace-shot`, `workspace-offline`, `downloader-shot` (they also save screenshots to `test/shots/`) |
-| `nightly` | Node, Electron for `workspace-large` | network for `real-python`, which installs Python packages for real; the PDF engine and 8 GB free in the temp folder for `large` and `workspace-large` | `real-python`, `large`, `workspace-large` |
+| `nightly` | Node, Electron for `workspace-large` | network for `real-python`, which downloads the PDF engine pack and installs it for real; the PDF engine and 8 GB free in the temp folder for `large` and `workspace-large` | `real-python`, `large`, `workspace-large` |
 
 The files sit in `unit/<feature>/`, `integration/<area>/` and `ui/`, next to the feature they test by name.
 

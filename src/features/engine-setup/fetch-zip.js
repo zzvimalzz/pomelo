@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Gets one of the pinned zip files of packs.js: download it from GitHub, check its size and SHA-256, unpack it with Windows' tar.
+const fs = require('fs');
+const path = require('path');
+const { githubUrl } = require('#shared/node/download');
+const log = require('#shared/node/log');
+const { lastMeaningfulLine } = require('#shared/node/process');
+
+const TAR = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+const mb = (bytes) => Math.round(bytes / 1048576);
+const duration = (seconds) => (seconds > 90 ? `${Math.round(seconds / 60)} min` : `${seconds} s`);
+
+// zip = { url, sha256, size }. work is an empty folder for this install. `what` names the download in the progress text and
+// `share` is how much of the install's progress bar it covers. Resolves with the folder the zip was unpacked into.
+async function fetchZip({ run, download, note, work }, zip, what, share) {
+  const started = Date.now();
+  let shown = 0;
+  note(`Downloading ${what}…`, 0);
+  const onProgress = ({ received, total, fraction }) => {
+    const now = Date.now();
+    if (now - shown < 500 && fraction < 1) return;
+    shown = now;
+    const left = fraction > 0.02 ? Math.round(((now - started) / 1000) * (1 - fraction) / fraction) : null;
+    note(`Downloading ${what}: ${mb(received)} of ${mb(total)} MB${left ? `, ${duration(left)} left` : ''}`, share * fraction);
+  };
+  const dir = path.join(work, 'zip');
+  const name = 'download.zip';
+  try {
+    await download({ ...zip, dir, name, allowed: githubUrl, onProgress });
+  } catch (e) {
+    const reason = ['fetch failed', 'terminated'].includes(e.message) ? 'check your internet connection and try again' : e.message;
+    throw new Error(`Could not download ${what}: ${reason}`, { cause: e });
+  }
+  log(`downloaded ${what}, ${mb(zip.size)} MB, in`, log.took(started));
+
+  const unpacking = Date.now();
+  const unpacked = path.join(work, 'unpacked');
+  fs.mkdirSync(unpacked);
+  note(`Unpacking ${what}…`, share);
+  // tar.exe cannot open a path with characters outside the system's code page, which a user name can have, so it gets relative ones.
+  const r = await run(TAR, ['-xf', path.join('zip', name), '-C', 'unpacked'], { cwd: work });
+  if (r.code !== 0) throw new Error(`Could not unpack ${what}: ${lastMeaningfulLine(r.out)}`);
+  log(`unpacked ${what} in`, log.took(unpacking));
+  return unpacked;
+}
+
+module.exports = { fetchZip };

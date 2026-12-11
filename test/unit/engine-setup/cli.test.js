@@ -54,7 +54,7 @@ const fake = (failing = [], removalFails = []) => {
     };
     await run({ action: 'install', keys: ['pdf', 'pandoc'] }, { installer, setLoginItem: () => {}, say: () => {}, progress: write });
     const field = (text, name) => (new RegExp(`^${name}=(.*)$`, 'm').exec(text) || [])[1];
-    expect('shows which engine is being installed, out of how many', field(seen[0], 'text') === 'Installing PDF, OCR and HEIC components (1 of 2)', field(seen[0], 'text'));
+    expect('names the engines being installed', field(seen[0], 'text') === 'Installing the PDF components and Pandoc', field(seen[0], 'text'));
     expect('the bar is a fraction of the weighted total, between 0 and 1000', +field(seen[0], 'permille') > 0 && +field(seen[0], 'permille') < 1000, field(seen[0], 'permille'));
     expect('the detail line is plain ASCII (no block characters)', /^[\x20-\x7e]*$/.test(field(seen[0], 'detail')) && /45%/.test(field(seen[0], 'detail')), field(seen[0], 'detail'));
     expect('the bar moves on as engines complete', +field(seen[1], 'permille') > +field(seen[0], 'permille'));
@@ -63,6 +63,26 @@ const fake = (failing = [], removalFails = []) => {
     expect('no half-written temp file is left', !fs.existsSync(`${file}.tmp`));
     fs.rmSync(file, { force: true });
     expect('no progress file given: no file, no error', typeof fileProgress(null) === 'function' && fileProgress(null)({ fraction: 0, text: '' }) === undefined);
+  }
+
+  {
+    const started = {};
+    const seen = [];
+    const installer = { install: (key, note) => new Promise((resolve) => { started[key] = { note, resolve }; }) };
+    const done = run({ action: 'install', keys: ['pdf', 'soffice', 'pandoc'] }, { installer, setLoginItem: () => {}, say: () => {}, progress: (p) => seen.push(p) });
+    expect('every engine is started at once', Object.keys(started).join() === 'pdf,soffice,pandoc', Object.keys(started).join());
+    expect('and all are named', seen.at(-1).text === 'Installing the PDF components, LibreOffice and Pandoc', seen.at(-1).text);
+    started.soffice.note('Unpacking…', 0.5);
+    const half = seen.at(-1).fraction;
+    started.pandoc.resolve({ ok: false, message: 'boom' });
+    await new Promise(setImmediate);
+    expect('a finished one is no longer named', seen.at(-1).text === 'Installing the PDF components and LibreOffice', seen.at(-1).text);
+    started.pdf.note('Checking…', 0.9);
+    started.soffice.resolve({ ok: true });
+    started.pdf.resolve({ ok: true });
+    const code = await done;
+    expect('each moves the bar by its share, and it never goes back', half > 0.3 && half < 0.5 && seen.every((p, i) => i === 0 || p.fraction >= seen[i - 1].fraction), JSON.stringify(seen.map((p) => p.fraction)));
+    expect('one failing lets the others finish, and is the one named at the end', code === 1 && seen.at(-1).done && seen.at(-1).failed.join() === 'Pandoc', JSON.stringify(seen.at(-1)));
   }
 
   console.log('uninstalling');

@@ -76,6 +76,13 @@ console.log('which text becomes editable text on a PowerPoint slide');
   const layout = r.code === 0 ? JSON.parse(fs.readFileSync(path.join(outDir, 'layout.json'), 'utf8')) : null;
   const texts = layout ? layout.pages.flatMap((p) => p.texts.flatMap((t) => t.runs.map((x) => x.text))).join('').replace(/\u00a0/g, ' ') : ''; // an embedded Arial maps its space to U+00A0
   expect('text with curly quotes and a dash is written as editable text, not left in the picture', texts.includes('\u201cQuoted text\u201d') && texts.includes('\u2014'), texts || `${r.code} ${lastLine(r)}`);
+
+  const ruled = make('ruled.pdf', 'p = d.new_page()\np.insert_text((72, 100), "Only words on this page", fontsize=14)\np = d.new_page()\np.insert_text((72, 100), "Words over a faint rule", fontsize=14)\np.draw_line((72, 300), (300, 300), color=(0.99, 0.99, 0.99), width=0.5)');
+  const ruledDir = out('ruled-layout');
+  fs.mkdirSync(ruledDir, { recursive: true });
+  const read = run(py, 'pdf_to_layout.py', [ruled, ruledDir]);
+  const backgrounds = read.code === 0 ? JSON.parse(fs.readFileSync(path.join(ruledDir, 'layout.json'), 'utf8')).pages.map((p) => p.background) : [];
+  expect('a page of words alone gets no background picture; the faintest line on it does', backgrounds.length === 2 && backgrounds[0] === null && /^page2\.(png|jpg)$/.test(backgrounds[1]), JSON.stringify(backgrounds) + lastLine(read));
 }
 
 console.log('the PDF editing helpers');

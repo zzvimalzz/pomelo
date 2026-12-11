@@ -189,5 +189,23 @@ const installWith = (deps) => {
 
   r = await installWith({ unsaved: () => false, closeEditors: async () => { await new Promise((done) => setTimeout(done, 20)); steps.push('close'); return true; } });
   expect('the PDF and picture windows are closed before the installer starts', r.ok === true && steps.join() === 'show,close,launch,stop', JSON.stringify({ r, steps }));
+
+  const started = {};
+  const sent = [];
+  const setup = require(path.join(features, 'engine-setup', 'engine-setup.ipc')).registerEngineSetupIpc({
+    installer: { install: (key, note) => new Promise((resolve) => { started[key] = { note, resolve }; }) },
+    getEngines: noop, allowed: fromSettings, log: noop, sendToSettings: (_channel, installing) => sent.push(installing),
+  });
+  const pdf = setup.run('pdf');
+  const pandoc = setup.run('pandoc');
+  started.pdf.note('Checking the components…');
+  const both = setup.getInstalling();
+  expect('two engines install at once, and Settings is told which', both.keys.includes('ocr') && both.keys.includes('pandoc') && both.note === 'Installing the PDF components and Pandoc…', JSON.stringify(both));
+  started.pandoc.resolve({ ok: true });
+  await pandoc;
+  expect('when one is done, Settings shows the other\'s own progress again', sent.at(-1).note === 'Checking the components…' && !sent.at(-1).keys.includes('pandoc'), JSON.stringify(sent.at(-1)));
+  started.pdf.resolve({ ok: true });
+  await pdf;
+  expect('and nothing is left installing', setup.getInstalling() === null);
   finish();
 })();

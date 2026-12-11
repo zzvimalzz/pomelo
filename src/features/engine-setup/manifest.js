@@ -14,7 +14,6 @@ function createManifest(root) {
   const write = (m) => { fs.mkdirSync(root, { recursive: true }); fs.writeFileSync(file, JSON.stringify(m, null, 2)); };
   const record = (patch) => {
     const m = read();
-    if (patch.winget && !m.winget.some((w) => w.id === patch.winget.id)) m.winget.push(patch.winget);
     if (patch.pyenv) m.pyenv = true;
     if (patch.soffice) m.soffice = true;
     write(m);

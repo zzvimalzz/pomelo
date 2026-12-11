@@ -66,7 +66,7 @@ def links_of(page):
 
 def background(work_page, dpi=BG_DPI):
     pix = work_page.get_pixmap(dpi=dpi, alpha=False)
-    if pix.is_unicolor and pix.samples[:3] == b"\xff\xff\xff":
+    if not pix.samples.strip(b"\xff"):   # all white; pix.is_unicolor reads one pixel at a time in Python, seconds a page
         return None
     png = pix.tobytes("png")
     jpg = pix.tobytes("jpeg", jpg_quality=88)

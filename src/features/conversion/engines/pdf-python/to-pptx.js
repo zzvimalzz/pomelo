@@ -8,12 +8,16 @@ const { scaled } = require('../../engine-kit/progress');
 const { mimeOf } = require('../../lib/mime');
 const { newDeck } = require('../../lib/pptx');
 const { withTempDir } = require('#shared/node/fs');
+const log = require('#shared/node/log');
 
 // Slides that look like the pages: each page's pictures, shapes and backgrounds as one picture behind the text, and the
 // text as real text boxes at the same places, fonts, sizes and colours, links included.
 async function pdfToPptx({ src, dir, base, engines, onProgress }) {
   return withTempDir(async (tmp) => {
+    const reading = Date.now();
     await runHelper(engines.pdf, 'pdf_to_layout.py', [src, tmp], { src, onProgress: scaled(onProgress, 0, 0.9) });
+    log('pdf to pptx: read the pages in', log.took(reading));
+    const building = Date.now();
     const layout = JSON.parse(fs.readFileSync(path.join(tmp, 'layout.json'), 'utf8'));
     const pages = layout.pages;
     if (!pages.length) throw new Error('This PDF has no pages');
@@ -39,6 +43,7 @@ async function pdfToPptx({ src, dir, base, engines, onProgress }) {
     });
     const out = uniquePath(dir, base, 'pptx');
     await pptx.writeFile({ fileName: out });
+    log('pdf to pptx: built', pages.length, 'slides in', log.took(building));
     return [out];
   });
 }

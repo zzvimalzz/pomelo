@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Engine installer and uninstaller logic with a fake command runner (nothing is installed).   node test/unit/engine-setup/installer.test.js
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { createInstaller } = require('../../../src/features/engine-setup/installer');
+const { PACKS } = require('../../../src/features/engine-setup/packs');
 
 const { expect, failed } = require('../../support/expect');
 const finish = require('../../support/finish');
@@ -10,37 +12,58 @@ const { dir: tmpDir } = require('../../support/tmp');
 const tmp = () => tmpDir('inst');
 const touch = (p) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, ''); };
 
+// Plays the downloader: records what it was asked for and leaves a file where the archive would be.
+const downloads = (asked = []) => async (request) => {
+  asked.push(request);
+  fs.mkdirSync(request.dir, { recursive: true });
+  request.onProgress({ received: request.size / 2, total: request.size, fraction: 0.5 });
+  touch(path.join(request.dir, request.name));
+};
+
 // A runner that records every call. `script(cmd, args)` may return { code, out } to override the default success.
 function fake(script = () => null) {
   const calls = [];
-  const run = async (cmd, args) => { calls.push([cmd, ...args]); return script(cmd, args) || { code: 0, out: '' }; };
+  const run = async (cmd, args, options) => { calls.push([cmd, ...args]); return script(cmd, args, options) || { code: 0, out: '' }; };
   return { run, calls, named: (cmd) => calls.filter((c) => c[0] === cmd) };
 }
 
 (async () => {
-  const savedLocal = process.env.LOCALAPPDATA;
-
-  console.log('winget engines');
+  console.log('Pandoc: its release archive, unpacked into Pomelo\'s own folder');
+  // A runner that plays tar: it "unpacks" the one folder the Pandoc archive holds.
+  const pandoc = () => fake((cmd, args, options) => {
+    if (/tar\.exe$/i.test(cmd)) for (const f of ['pandoc.exe', 'COPYRIGHT.txt']) touch(path.join(options.cwd, args[args.indexOf('-C') + 1], `pandoc-${PACKS.pandoc.zip.version}`, f));
+    return null;
+  });
   {
-    const root = tmp(); const f = fake();
-    const inst = createInstaller({ root, run: f.run, redetect: () => ({ pandoc: 'C:/P/pandoc.exe' }) });
-    const notes = [];
-    const r = await inst.install('pandoc', (n) => notes.push(n));
-    const call = f.named('winget')[0];
-    expect('installs Pandoc by its exact winget id, silently', r.ok && call.includes('JohnMacFarlane.Pandoc') && call.includes('--silent') && call.includes('--exact'), call.join(' '));
-    expect('accepts the package agreements so nothing waits for a keypress', call.includes('--accept-package-agreements') && call.includes('--disable-interactivity'));
-    expect('progress text is reported', notes.some((n) => /Pandoc/.test(n)));
-    expect('what Pomelo installed is written to the manifest', inst.readManifest().winget.map((w) => w.id).join() === 'JohnMacFarlane.Pandoc');
-    expect('the same install can be repeated afterwards (no stuck lock)', (await inst.install('pandoc')).ok);
+    const root = tmp(); const asked = []; const f = pandoc(); const texts = [];
+    const inst = createInstaller({ root, run: f.run, download: downloads(asked), redetect: () => ({ pandoc: path.join(root, 'pandoc', 'pandoc.exe') }) });
+    const r = await inst.install('pandoc', (text) => texts.push(text));
+    const { zip } = PACKS.pandoc;
+    expect('downloads the pinned release, to be checked against its size and SHA-256', r.ok && asked.length === 1 && asked[0].url === zip.url && asked[0].sha256 === zip.sha256 && asked[0].size === zip.size, r.message);
+    expect('needs no winget and runs no installer: only Windows\' tar', f.calls.length === 1 && /tar\.exe$/i.test(f.calls[0][0]), f.calls.map((c) => c[0]).join(', '));
+    expect('puts pandoc.exe and its licence in Pomelo\'s own folder and keeps no download', ['pandoc.exe', 'COPYRIGHT.txt'].every((p) => fs.existsSync(path.join(root, 'pandoc', p))) && !fs.existsSync(path.join(root, 'downloads')));
+    expect('progress text is reported', texts.some((t) => /^Downloading Pandoc/.test(t)), texts.join(' | '));
+    expect('is named in the uninstall confirmation', inst.installed().join() === 'Pandoc');
+    expect('the same install can be repeated afterwards', (await inst.install('pandoc')).ok);
+    const u = await inst.uninstall();
+    expect('uninstall removes the folder, without winget', u.removed.join() === 'Pandoc' && !fs.existsSync(root) && f.named('winget').length === 0, JSON.stringify(u));
   }
   {
     const root = tmp();
-    const f = fake((cmd) => (cmd === 'winget' ? { code: 0, out: '' } : null));
-    const seen = [];
-    const run = async (cmd, args, opts) => { if (opts?.onLine && cmd === 'winget') opts.onLine('  ██████▒▒▒▒ 45%'); return f.run(cmd, args); };
-    await createInstaller({ root, run, redetect: () => ({ pandoc: 'p' }) }).install('pandoc', (text, fraction) => seen.push(fraction));
-    expect('winget\'s percentage becomes the progress fraction', seen.includes(0.45), JSON.stringify(seen));
+    const inst = createInstaller({ root, run: pandoc().run, download: async () => { throw new Error('The download does not match its checksum, so it was not installed'); } });
+    const r = await inst.install('pandoc');
+    expect('a failed download reports the reason and installs nothing', !r.ok && /^Could not download Pandoc: The download does not match/.test(r.message) && !fs.existsSync(path.join(root, 'pandoc')) && inst.installed().length === 0, r.message);
   }
+  {
+    const r = await createInstaller({ root: tmp(), run: pandoc().run, download: downloads(), redetect: () => ({ pandoc: null }) }).install('pandoc');
+    expect('install "succeeded" but the engine is still not found -> error, not a fake Ready', !r.ok && /still cannot find/.test(r.message), r.message);
+  }
+  for (const name of ['rm -rf', 'constructor', '__proto__']) {
+    const r = await createInstaller({ root: tmp(), run: fake().run }).install(name);
+    expect(`unknown engine "${name}" is refused`, !r.ok && r.message === 'Unknown engine', r.message);
+  }
+
+  console.log('LibreOffice: unpacked into Pomelo\'s own folder, never installed');
   {
     const root = tmp();
     const seen = [];
@@ -48,19 +71,21 @@ function fake(script = () => null) {
       if (cmd === 'winget') { opts.onLine('  ██████▒▒▒▒▒▒  90 MB / 360 MB'); touch(path.join(args[args.indexOf('--download-directory') + 1], 'LibreOffice.msi')); }
       return { code: 0, out: '' };
     };
-    await createInstaller({ root, run, redetect: () => ({ soffice: 'x' }) }).install('soffice', (text, fraction) => seen.push(fraction)).catch(() => {});
+    await createInstaller({ root, run, redetect: () => ({ soffice: 'x' }) }).install('soffice', (text, fraction) => seen.push(fraction));
     expect('a download shown as "90 MB / 360 MB" moves the bar (a quarter of the download share)', seen.some((f) => Math.abs(f - 0.0625) < 1e-9), JSON.stringify(seen));
   }
-
-  console.log('LibreOffice: unpacked into Pomelo\'s own folder, never installed');
   {
     const root = tmp();
     // The fake plays winget (puts an MSI in the download folder) and msiexec (writes what an unpacked LibreOffice contains).
+    const unused = ['help/index.html', 'readmes/README_en-US', 'LibreOffice.msi', 'share/extensions/dict-de/a.dic', 'program/resource/de/a.mo', 'program/resource/pt_BR/a.mo',
+      'share/registry/Langpack-de.xcd', 'share/registry/res/registry_de.xcd', 'share/registry/res/fcfg_langpack_zh-CN.xcd', 'share/config/images_colibre.zip', 'share/gallery/a', 'share/autotext/a', 'share/basic/a', 'share/wizards/a', 'share/template/common/presnt/a.otp', 'program/wizards/a', 'program/python.exe', 'program/python313.dll', 'program/python-core-3.13.17/a'];
+    const needed = ['program/soffice.exe', 'program/pyuno.pyd', 'program/resource/common/a', 'program/resource/en_GB/a.mo', 'share/extensions/dict-en/a.dic', 'share/extensions/nlpsolver/a', 'share/registry/main.xcd', 'share/registry/Langpack-en-US.xcd',
+      'share/registry/res/registry_en-GB.xcd', 'share/registry/res/fcfg_langpack_en-US.xcd', 'share/config/soffice.cfg/a', 'share/template/common/internal/html.oth', 'share/template/common/l10n/ja_ott_normal.ott', 'share/fonts/a.ttf'];
     const f = fake((cmd, args) => {
       if (cmd === 'winget') touch(path.join(args[args.indexOf('--download-directory') + 1], 'LibreOffice.msi'));
       if (cmd === 'msiexec.exe') {
         const target = args.find((a) => a.startsWith('TARGETDIR=')).slice(11, -1);
-        for (const p of ['program/soffice.exe', 'help/index.html', 'readmes/README_en-US', 'LibreOffice.msi', 'share/extensions/dict-en/a.dic', 'share/extensions/dict-de/a.dic', 'share/extensions/nlpsolver/a', 'System64/vcruntime140.dll']) touch(path.join(target, p));
+        for (const p of [...unused, ...needed, 'System64/vcruntime140.dll']) touch(path.join(target, p));
       }
       return null;
     });
@@ -73,8 +98,9 @@ function fake(script = () => null) {
     expect('downloads the official package with winget, hash-checked by winget, without its dependencies', r.ok && dl[1] === 'download' && dl.includes('TheDocumentFoundation.LibreOffice') && dl.includes('--skip-dependencies'), dl.join(' '));
     expect('never runs the installer: no "winget install", no administrator permission', f.named('winget').every((c) => c[1] === 'download'));
     expect('unpacks the MSI with an administrative image into Pomelo\'s folder (path quoted for spaces)', msi[1] === '/a' && msi[3] === '/qn' && msi[4] === `TARGETDIR="${target}"` && /^".*LibreOffice\.msi"$/.test(msi[2]), msi.join(' '));
-    expect('drops help, readmes, the copied MSI and the other languages\' spelling dictionaries', !['help', 'readmes', 'LibreOffice.msi', 'share/extensions/dict-de'].some((p) => fs.existsSync(path.join(target, p))));
-    expect('keeps soffice, English spelling and the rest of the extensions', ['program/soffice.exe', 'share/extensions/dict-en/a.dic', 'share/extensions/nlpsolver/a'].every((p) => fs.existsSync(path.join(target, p))));
+    const there = (p) => fs.existsSync(path.join(target, p));
+    expect('drops what a conversion never uses: help, other languages, icons, clip art, templates, macros and its Python', !unused.some(there), unused.filter(there).join());
+    expect('keeps soffice, English, the fonts and the templates HTML and CJK pages are opened with', needed.every(there), needed.filter((p) => !there(p)).join());
     expect('copies the C++ runtime next to soffice.exe', fs.existsSync(path.join(target, 'program', 'vcruntime140.dll')));
     expect('removes the downloaded installer', !fs.existsSync(path.join(root, 'downloads')));
     const warm = f.calls.find((c) => /soffice\.exe$/.test(c[0]));
@@ -114,152 +140,112 @@ function fake(script = () => null) {
     expect('no installer file after the download -> error', !r3.ok && /no installer file/.test(r3.message), r3.message);
   }
   {
-    const root = tmp();
     const f = fake((cmd) => (cmd === 'winget' ? { code: -1, out: 'spawn winget ENOENT' } : null));
-    const r = await createInstaller({ root, run: f.run, redetect: () => ({}) }).install('pandoc');
-    expect('no winget: a plain explanation', !r.ok && /winget/.test(r.message), r.message);
-    expect('it is registered once and winget tried once more before giving up', f.named('powershell.exe').length === 1 && f.named('winget').length === 2 && f.named('powershell.exe')[0].join(' ').includes('Add-AppxPackage -RegisterByFamilyName'), JSON.stringify(f.calls.map((c) => c[0])));
+    await createInstaller({ root: tmp(), run: f.run }).install('soffice');
+    expect('winget is registered once and tried once more before giving up', f.named('powershell.exe').length === 1 && f.named('winget').length === 2 && f.named('powershell.exe')[0].join(' ').includes('Add-AppxPackage -RegisterByFamilyName'), JSON.stringify(f.calls.map((c) => c[0])));
   }
   {
-    const root = tmp();
     let registered = false;
-    const f = fake((cmd) => {
+    const f = fake((cmd, args) => {
       if (cmd === 'powershell.exe') registered = true;
-      return cmd === 'winget' && !registered ? { code: -1, out: 'spawn winget ENOENT' } : null;
+      if (cmd === 'winget' && !registered) return { code: -1, out: 'spawn winget ENOENT' };
+      if (cmd === 'winget') touch(path.join(args[args.indexOf('--download-directory') + 1], 'LibreOffice.msi'));
+      if (cmd === 'msiexec.exe') touch(path.join(args.find((a) => a.startsWith('TARGETDIR=')).slice(11, -1), 'program', 'soffice.exe'));
+      return null;
     });
-    const r = await createInstaller({ root, run: f.run, redetect: () => ({ pandoc: 'C:/P/pandoc.exe' }) }).install('pandoc');
+    const install = () => createInstaller({ root: tmp(), run: f.run, redetect: () => ({ soffice: 'x' }) }).install('soffice');
+    const r = await install();
     expect('a new account that has not registered winget yet: it is registered and the install goes ahead', r.ok && f.named('winget').length === 2 && f.named('powershell.exe').length === 1, r.message);
-    const again = await createInstaller({ root: tmp(), run: f.run, redetect: () => ({ pandoc: 'C:/P/pandoc.exe' }) }).install('pandoc');
-    expect('and a registered winget is never asked to register again', again.ok && f.named('powershell.exe').length === 1);
+    const again = await install();
+    expect('and a registered winget is never asked to register again', again.ok && f.named('powershell.exe').length === 1, again.message);
   }
-  {
-    const root = tmp();
-    const f = fake(() => ({ code: 1, out: 'Downloading\nInstaller hash does not match' }));
-    const inst = createInstaller({ root, run: f.run, redetect: () => ({}) });
-    const r = await inst.install('pandoc');
-    expect('a failed install reports the reason and records nothing', !r.ok && /hash does not match/.test(r.message) && inst.readManifest().winget.length === 0, r.message);
-  }
-  {
-    const root = tmp();
-    const r = await createInstaller({ root, run: fake().run, redetect: () => ({ pandoc: null }) }).install('pandoc');
-    expect('install "succeeded" but the engine is still not found -> error, not a fake Ready', !r.ok && /still cannot find/.test(r.message), r.message);
-  }
-  expect('unknown engine is refused', !(await createInstaller({ root: tmp(), run: fake().run }).install('rm -rf')).ok);
 
   console.log('python pack (PDF engine + OCR + HEIC)');
+  const archive = PACKS.python.pack;
+  // A runner that plays tar and Python: tar "unpacks" what the pack holds, venv makes the environment's python.exe.
+  const python = (script = () => null, requirements = archive.requirementsSha256) => fake((cmd, args, options) => {
+    if (/tar\.exe$/i.test(cmd)) {
+      const out = path.join(options.cwd, args[args.indexOf('-C') + 1]);
+      for (const f of ['python/python.exe', 'wheels/a.whl', 'requirements.txt']) touch(path.join(out, f));
+      fs.writeFileSync(path.join(out, 'pack.json'), JSON.stringify({ requirements_sha256: requirements }));
+    }
+    if (args[1] === 'venv') touch(path.join(args[2], 'Scripts', 'python.exe'));
+    return script(cmd, args);
+  });
+  const everything = () => ({ pdf: 'x', ocr: 'z', heic: 'y' });
   {
-    const root = tmp(); const py = path.join(root, 'sys-python.exe'); touch(py);
-    const f = fake((cmd, args) => {
-      if (args.includes('-c') && /sys.executable/.test(args[args.indexOf('-c') + 1])) return { code: 0, out: `312\n${py}\n` };
-      if (args[0] === '-m' && args[1] === 'venv') { touch(path.join(args[2], 'Scripts', 'python.exe')); return null; }
-      return null;
-    });
-    const inst = createInstaller({ root, run: f.run, redetect: () => ({ pdf: 'x', ocr: 'z', heic: 'y' }) });
-    const r = await inst.install('pdf');
-    const pip = f.calls.find((c) => c.includes('pip'));
-    expect('uses the Python already on the PC (no winget)', r.ok && f.named('winget').length === 0);
-    const file = pip && pip[pip.indexOf('-r') + 1];
-    const pins = file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')) : [];
-    expect('pip installs python/requirements.txt', pip && pip.includes('-r') && path.basename(file) === 'requirements.txt' && path.basename(path.dirname(file)) === 'python', String(pip));
+    const file = path.join(__dirname, '..', '..', '..', 'python', 'requirements.txt');
+    const text = fs.readFileSync(file);
+    expect('the pinned pack was built from the python/requirements.txt that ships (changing a package needs a new pack)', crypto.createHash('sha256').update(text).digest('hex') === archive.requirementsSha256);
+    const pins = text.toString().split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
     expect('which pins PyMuPDF (so its 2.x layout stack is not pulled in), python-docx, OCR and HEIC', pins.includes('pymupdf==1.28.2') && pins.some((a) => /^python-docx==/.test(a)) && pins.some((a) => /^pillow-heif==/.test(a)) && pins.some((a) => /^onnxruntime==/.test(a)) && pins.some((a) => /^rapidocr==/.test(a)) && !pins.some((a) => /pdf2docx|pymupdf4llm/.test(a)), pins.join(' '));
-    expect('environment lives under the engines folder and is on the manifest', inst.readManifest().pyenv === true && fs.existsSync(path.join(root, 'pyenv', 'Scripts', 'python.exe')));
-    expect('Python itself was not recorded (the user already had it)', inst.readManifest().winget.length === 0);
   }
   {
-    const local = tmp(); process.env.LOCALAPPDATA = local;
-    const root = tmp(); let installed = false;
-    const f = fake((cmd, args) => {
-      if (cmd === 'winget') { installed = true; touch(path.join(local, 'Programs', 'Python', 'Python312', 'python.exe')); return null; }
-      if (args.includes('-c') && /sys.executable/.test(args[args.indexOf('-c') + 1])) return installed ? { code: 0, out: `312\n${cmd}\n` } : { code: 9009, out: 'Python was not found' };
-      if (args[0] === '-m' && args[1] === 'venv') { touch(path.join(args[2], 'Scripts', 'python.exe')); return null; }
-      return null;
-    });
-    const inst = createInstaller({ root, run: f.run, redetect: () => ({ pdf: 'x', ocr: 'z', heic: 'y' }) });
-    const r = await inst.install('heic');
-    const w = f.named('winget')[0];
-    expect('no Python: adds the x64 build for the current user only, then carries on', r.ok && w && w.includes('Python.Python.3.12') && w.includes('--scope') && w.includes('user') && w.join(' ').includes('--architecture x64'), String(w));
-    expect('Python is on the manifest so uninstall can remove it again', inst.readManifest().winget.some((x) => x.id === 'Python.Python.3.12'));
-    process.env.LOCALAPPDATA = savedLocal;
-  }
-  const standard = (code) => /get_platform\(\) == 'win-amd64'/.test(code) && /Py_GIL_DISABLED/.test(code);
-  for (const [what, answer] of [['Python 3.10', () => '310'], ['a 32-bit, ARM64 or free-threaded Python 3.12', (code) => (standard(code) ? '0' : '312')]]) {
-    const local = tmp(); process.env.LOCALAPPDATA = local;
-    const root = tmp(); const py = path.join(root, 'sys-python.exe'); touch(py);
-    const added = path.join(local, 'Programs', 'Python', 'Python312', 'python.exe');
-    const f = fake((cmd, args) => {
-      if (cmd === 'winget') { touch(added); return null; }
-      const code = args.includes('-c') ? args[args.indexOf('-c') + 1] : '';
-      if (/sys.executable/.test(code)) return { code: 0, out: cmd === added ? `312\n${added}\n` : `${answer(code)}\n${py}\n` };
-      if (args[0] === '-m' && args[1] === 'venv') { touch(path.join(args[2], 'Scripts', 'python.exe')); return null; }
-      return null;
-    });
-    const r = await createInstaller({ root, run: f.run, redetect: () => ({ pdf: 'x', ocr: 'z', heic: 'y' }) }).install('pdf');
-    const venv = f.calls.find((c) => c.includes('venv'));
-    expect(`${what} on the PC, which the engine's packages have no build for, is passed over and Python 3.12 is added`, r.ok && f.named('winget').length === 1 && venv && venv[0] === added, String(venv));
-    process.env.LOCALAPPDATA = savedLocal;
+    const root = tmp(); const asked = []; const f = python(); const texts = []; const fractions = [];
+    const inst = createInstaller({ root, run: f.run, download: downloads(asked), redetect: everything });
+    const r = await inst.install('pdf', (text, fraction) => { texts.push(text); fractions.push(fraction); });
+    const env = path.join(root, 'pyenv');
+    const [tar, venv, pip, check] = f.calls;
+    expect('downloads the pinned pack, to be checked against its size and SHA-256', r.ok && asked.length === 1 && asked[0].url === archive.url && asked[0].sha256 === archive.sha256 && asked[0].size === archive.size, r.message);
+    expect('only from GitHub and its storage hosts', asked[0].allowed(archive.url) && asked[0].allowed('https://release-assets.githubusercontent.com/x') && !asked[0].allowed('https://example.com/x') && !asked[0].allowed('http://github.com/x'));
+    expect('needs no Python and no winget: it runs only Windows\' tar and the Python it unpacked', f.calls.length === 4 && /System32\\tar\.exe$/i.test(tar[0]) && [venv, pip, check].every((c) => c[0].startsWith(env)), f.calls.map((c) => c[0]).join(', '));
+    expect('builds the environment from the Python in the pack', venv[0] === path.join(env, 'python', 'python.exe') && venv.slice(1).join(' ') === `-m venv ${env}`, venv.join(' '));
+    expect('installs the packages from the pack alone, nothing from the internet', pip[0] === path.join(env, 'Scripts', 'python.exe') && pip.includes('--no-index') && /unpacked[\\/]wheels$/.test(pip[pip.indexOf('--find-links') + 1]) && /unpacked[\\/]requirements\.txt$/.test(pip[pip.indexOf('-r') + 1]), pip.join(' '));
+    expect('and checks that they import', check.at(-1) === `import ${PACKS.python.check}`);
+    expect('environment lives under the engines folder, is on the manifest, and the download is gone', inst.readManifest().pyenv === true && inst.readManifest().winget.length === 0 && fs.existsSync(path.join(env, 'python', 'python.exe')) && fs.existsSync(path.join(env, 'Scripts', 'python.exe')) && !fs.existsSync(path.join(root, 'downloads')));
+    expect('the progress text says how much has arrived', texts.some((t) => /^Downloading the PDF components: \d+ of \d+ MB/.test(t)), texts.join(' | '));
+    expect('progress only moves forward and ends below 1', fractions.every((x, i, a) => i === 0 || x >= a[i - 1]) && fractions.at(-1) < 1, JSON.stringify(fractions));
   }
   {
-    const local = tmp(); process.env.LOCALAPPDATA = local;
+    const root = tmp(); const working = path.join(root, 'pyenv', 'working.txt'); touch(working);
+    const f = python(undefined, 'f'.repeat(64));
+    const r = await createInstaller({ root, run: f.run, download: downloads() }).install('pdf');
+    expect('a pack built for other packages is refused, and the engine that was there stays', !r.ok && r.message === 'The PDF components download does not match this version of Pomelo' && fs.existsSync(working) && f.calls.length === 1 && !fs.existsSync(path.join(root, 'downloads')), r.message);
+  }
+  {
+    const root = tmp(); const f = python();
+    const r1 = await createInstaller({ root, run: f.run, download: async () => { throw new TypeError('fetch failed'); } }).install('pdf');
+    expect('no connection: said in words, nothing built', !r1.ok && r1.message === 'Could not download the PDF components: check your internet connection and try again' && f.calls.length === 0 && !fs.existsSync(path.join(root, 'pyenv')), r1.message);
+    const r2 = await createInstaller({ root, run: f.run, download: async () => { throw new Error('The download does not match its checksum, so it was not installed'); } }).install('pdf');
+    expect('a download that fails its checksum is not unpacked', !r2.ok && /does not match its checksum/.test(r2.message) && f.calls.length === 0, r2.message);
+    const broken = python((cmd) => (/tar\.exe$/i.test(cmd) ? { code: 1, out: 'tar.exe: Damaged tar archive' } : null));
+    const r3 = await createInstaller({ root, run: broken.run, download: downloads() }).install('pdf');
+    expect('an archive that will not unpack: the reason, and nothing left behind', !r3.ok && /Could not unpack the PDF components: tar\.exe: Damaged/.test(r3.message) && !fs.existsSync(path.join(root, 'pyenv')) && !fs.existsSync(path.join(root, 'downloads')), r3.message);
+  }
+  const noWheel = (cmd, args) => (args.includes('pip') ? { code: 1, out: 'ERROR: No matching distribution found for pymupdf' } : null);
+  {
     const root = tmp();
-    const added = path.join(local, 'Programs', 'Python', 'Python312', 'python.exe');
-    const f = fake((cmd, args) => {
-      if (cmd === 'winget') { touch(added); return null; }
-      const code = args.includes('-c') ? args[args.indexOf('-c') + 1] : '';
-      if (/sys.executable/.test(code)) return cmd === added ? { code: 0, out: `${standard(code) ? 0 : 312}\n${added}\n` } : { code: 9009, out: 'Python was not found' };
-      return null;
-    });
-    const r = await createInstaller({ root, run: f.run, redetect: () => ({}) }).install('pdf');
-    expect('a Python 3.12 folder that holds another build is probed after winget, not used as it is', !r.ok && /could not be found/.test(r.message) && /python\.org/.test(r.message) && !f.calls.some((c) => c.includes('venv')), r.message);
-    process.env.LOCALAPPDATA = savedLocal;
-  }
-  {
-    const root = tmp(); const py = path.join(root, 'sys-python.exe'); touch(py);
-    const f = fake((cmd, args) => {
-      if (cmd === 'winget') return { code: -1978335189, out: 'Found an existing package already installed. Trying to upgrade the installed package...\nNo available upgrade found.' };
-      if (args.includes('-c') && /sys.executable/.test(args[args.indexOf('-c') + 1])) return { code: 0, out: `0\n${py}\n` };
-      return null;
-    });
-    const r = await createInstaller({ root, run: f.run, redetect: () => ({}) }).install('pdf');
-    expect('when winget will not add the x64 Python over a 32-bit one of the same version, the reason says to install it from python.org', !r.ok && /No available upgrade found/.test(r.message) && /Install the 64-bit \(x64\) Python 3\.12 from python\.org/.test(r.message) && !/\.\./.test(r.message), r.message);
-  }
-  {
-    const root = tmp(); const py = path.join(root, 'sys-python.exe'); touch(py);
-    const f = fake((cmd, args) => {
-      if (args.includes('-c') && /sys.executable/.test(args[args.indexOf('-c') + 1])) return { code: 0, out: `311\n${py}\n` };
-      if (args[0] === '-m' && args[1] === 'venv') { touch(path.join(args[2], 'Scripts', 'python.exe')); return null; }
-      if (args.includes('pip')) return { code: 1, out: 'ERROR: No matching distribution found for pymupdf' };
-      return null;
-    });
-    const r = await createInstaller({ root, run: f.run, redetect: () => ({}) }).install('pdf');
+    const r = await createInstaller({ root, run: python(noWheel).run, download: downloads() }).install('pdf');
     expect('pip failure: reason shown, half-built environment removed', !r.ok && /No matching distribution/.test(r.message) && !fs.existsSync(path.join(root, 'pyenv')), r.message);
   }
   {
-    const root = tmp(); const py = path.join(root, 'sys-python.exe'); touch(py);
+    const root = tmp();
     const working = path.join(root, 'pyenv', 'working.txt'); touch(working);
-    const f = fake((cmd, args) => {
-      if (args.includes('-c') && /sys.executable/.test(args[args.indexOf('-c') + 1])) return { code: 0, out: `312\n${py}\n` };
-      if (args[0] === '-m' && args[1] === 'venv') { touch(path.join(args[2], 'Scripts', 'python.exe')); return null; }
-      if (args.includes('pip')) return { code: 1, out: 'ERROR: No matching distribution found for pymupdf' };
-      return null;
-    });
-    const r = await createInstaller({ root, run: f.run, redetect: () => ({}) }).install('pdf');
+    const r = await createInstaller({ root, run: python(noWheel).run, download: downloads() }).install('pdf');
     expect('a rebuild that fails puts the environment that worked back, untouched', !r.ok && fs.existsSync(working) && !fs.existsSync(path.join(root, 'pyenv', 'Scripts')) && !fs.existsSync(path.join(root, 'pyenv.previous')), r.message);
-    const ok = fake((cmd, args) => {
-      if (args.includes('-c') && /sys.executable/.test(args[args.indexOf('-c') + 1])) return { code: 0, out: `312\n${py}\n` };
-      if (args[0] === '-m' && args[1] === 'venv') { touch(path.join(args[2], 'Scripts', 'python.exe')); return null; }
-      return null;
-    });
-    const again = await createInstaller({ root, run: ok.run, redetect: () => ({ pdf: 'x', ocr: 'z', heic: 'y' }) }).install('pdf');
+    const again = await createInstaller({ root, run: python().run, download: downloads(), redetect: everything }).install('pdf');
     expect('a rebuild that works replaces it and leaves no copy behind', again.ok && !fs.existsSync(working) && fs.existsSync(path.join(root, 'pyenv', 'Scripts', 'python.exe')) && !fs.existsSync(path.join(root, 'pyenv.previous')), again.message);
   }
+  console.log('two installs at once');
   {
     const root = tmp(); let release;
     const gate = new Promise((r) => { release = r; });
-    const inst = createInstaller({ root, run: async () => { await gate; return { code: 0, out: '' }; }, redetect: () => ({ pandoc: 'p', soffice: 's' }) });
-    const first = inst.install('pandoc');
+    // LibreOffice waits in its download while Pandoc runs through.
+    const unpack = pandoc();
+    const run = async (cmd, args, options) => {
+      if (cmd === 'winget') { await gate; return { code: 1, out: 'offline' }; }
+      return unpack.run(cmd, args, options);
+    };
+    const inst = createInstaller({ root, run, download: downloads(), redetect: () => ({ pandoc: 'p' }) });
+    const first = inst.install('soffice');
     const second = await inst.install('soffice');
-    expect('a second Install while one is running is refused politely', !second.ok && /Still installing/.test(second.message), second.message);
-    release(); await first;
+    expect('a second Install of the same engine while one is running is refused politely', !second.ok && second.message === 'Still installing LibreOffice. Wait for it to finish', second.message);
+    const other = await inst.install('pandoc');
+    expect('another engine installs at the same time', other.ok && fs.existsSync(path.join(root, 'pandoc', 'pandoc.exe')), other.message);
+    expect('and leaves the first one\'s download folder alone', fs.existsSync(path.join(root, 'downloads', 'soffice')));
+    release();
+    const r = await first;
+    expect('one failing does not undo the other', !r.ok && fs.existsSync(path.join(root, 'pandoc', 'pandoc.exe')) && !fs.existsSync(path.join(root, 'downloads')), r.message);
   }
 
   console.log('an update that adds an engine to the PDF pack');
