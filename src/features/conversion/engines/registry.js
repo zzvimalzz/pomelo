@@ -30,5 +30,7 @@ function detectEngines(list = DETECTED) {
 }
 
 const getEngines = () => engines;
+// For the conversion process, which does not look for engines itself: it is told what the app found.
+const useEngines = (found) => { engines = found; };
 
-module.exports = { detectEngines, getEngines, libreoffice, pandoc, pdfPython, heicPython, ffmpeg, archive, subtitle, builtin };
+module.exports = { detectEngines, getEngines, useEngines, libreoffice, pandoc, pdfPython, heicPython, ffmpeg, archive, subtitle, builtin };

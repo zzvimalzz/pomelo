@@ -12,6 +12,7 @@ const LIMIT = 1000000;
 const FILES = 5;
 
 let file = null;
+let forward = null;     // set in a second process, which hands its lines to the first: two processes renaming one full file would lose some
 
 function rotate() {
   const { dir, name, ext } = path.parse(file);
@@ -22,12 +23,15 @@ function rotate() {
 }
 
 function log(...parts) {
-  if (!file) return;
+  if (!file && !forward) return;
   try {
+    const line = parts.map((p) => (typeof p === 'string' ? p : JSON.stringify(p))).join(' ');
+    if (forward) return forward(line);
     if (fs.existsSync(file) && fs.statSync(file).size > LIMIT) rotate();
-    fs.appendFileSync(file, `${new Date().toISOString().slice(11, 23)} ${parts.map((p) => (typeof p === 'string' ? p : JSON.stringify(p))).join(' ')}\n`);
+    fs.appendFileSync(file, `${new Date().toISOString().slice(11, 23)} ${line}\n`);
   } catch { /* logging must never break the app */ }
 }
+log.forwardTo = (send) => { forward = send; };
 log.setFile = (f) => { file = f; try { fs.mkdirSync(path.dirname(f), { recursive: true }); } catch { /* the first write will say */ } };
 log.path = () => file;
 log.build = BUILD;

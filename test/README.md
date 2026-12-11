@@ -23,7 +23,7 @@ A single suite runs on its own too: `node test/unit/jobs/jobs.test.js`, or `npx 
 | Tier | Runs in | Needs | Suites |
 |---|---|---|---|
 | `unit` | Node | nothing; the input helper must be built (`npm run build:helper`) | `jobs`, `helper`, `engine-cli`, `installer`, `uninstall`, `autoupdate`, `updater`, `updateinstall`, `postupdate`, `ipc`, `output-dir`, `shell-menu`, `routing`, `kit-and-catalog`, `registry`, `tray`, `drop-flow`, `trigger`, `changelog`, `dev-tools`, `check-public`, `fetch-tools`, `paths`, `fs-process`, `text`, `bounds`, `workspace-documents`, `workspace-size` |
-| `integration` | Electron | LibreOffice and Pandoc for their pairs (skipped without) | `app-start` (CI only), `matrix`, `edge-cases` |
+| `integration` | Electron | LibreOffice and Pandoc for their pairs (skipped without) | `app-start` (CI only), `matrix`, `edge-cases`, `conversion-process` |
 | `pdf` | Node | the Python PDF engine, and OCR for the scan check; Python started here cannot reach the network (see Working offline) | `pdf-layout`, `pdf-formats`, `render-compare` |
 | `ui` | Electron | the Windows desktop | `pipeline`, `overlay-shot`, `toast-shot`, `settings-shot`, `workspace-shot`, `workspace-offline`, `downloader-shot` (they also save screenshots to `test/shots/`) |
 | `nightly` | Node, Electron for `workspace-large` | network for `real-python`, which downloads the PDF engine pack and installs it for real; the PDF engine and 8 GB free in the temp folder for `large` and `workspace-large` | `real-python`, `large`, `workspace-large` |

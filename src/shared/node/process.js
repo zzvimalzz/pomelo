@@ -16,10 +16,13 @@ const anyRunning = () => children.size > 0;
 // Kill a helper and everything it started (soffice.exe starts soffice.bin).
 const killTree = (child) => execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
 
+// The same, finished by the time it returns, for the moment before Pomelo itself ends.
+function killTreeNow(pid) {
+  try { execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch { /* already gone */ }
+}
+
 function killAll() {
-  for (const child of children) {
-    try { execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }); } catch { /* already gone */ }
-  }
+  for (const child of children) killTreeNow(child.pid);
   children.clear();
 }
 
@@ -97,4 +100,4 @@ function runStatus(cmd, args, { onLine, timeout = 45 * 60 * 1000, verbatim = fal
   });
 }
 
-module.exports = { track, anyRunning, killAll, killOnAbort, lastMeaningfulLine, parsePercent, runCapture, runStatus };
+module.exports = { track, anyRunning, killTreeNow, killAll, killOnAbort, lastMeaningfulLine, parsePercent, runCapture, runStatus };

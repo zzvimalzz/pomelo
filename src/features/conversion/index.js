@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // File conversion: which formats Pomelo knows, which engines are installed, how a (from, to) pair is routed, and running it.
-// The rest of the app uses only this file.
+// The rest of the app uses only this file. Converting and anything else that decodes a file runs in the conversion process
+// (worker.js); the app calls the same names through src/app/converter.js.
+const fs = require('fs');
 const { targetsForFiles, extOf, groupOf, labelOf, extsInGroup, OFFICE, TARGET_ORDER, ALIASES } = require('./catalog/formats');
 const { explainNoTargets } = require('./catalog/explain');
 const { detectEngines, getEngines } = require('./engines/registry');
@@ -10,6 +12,7 @@ const lock = require('./engine-kit/lock');
 const { uniquePath } = require('./engine-kit/outputs');
 const { withContext } = require('./engine-kit/context');
 const { runHelper } = require('./engine-kit/python');
+const { htmlToPdf } = require('./lib/print-pdf');
 const images = require('./engines/builtin/images');
 const { withTempFile } = require('#shared/node/fs');
 
@@ -54,8 +57,17 @@ async function writeImage(rgba, out, to, options) {
   });
 }
 
+// How many pages a PDF has, which pdf-lib can tell without the PDF engine. For the PDF window's list of files to insert.
+async function countPages(file) {
+  const { PDFDocument } = require('pdf-lib');
+  return (await PDFDocument.load(await fs.promises.readFile(file), { ignoreEncryption: true, updateMetadata: false })).getPageCount();
+}
+
+// The script the app starts as the conversion process.
+const workerFile = require.resolve('./worker');
+
 // What the jobs feature needs to time a conversion (it does not import this feature): the format of a file, and the groups of
 // extensions that start slowly (LibreOffice) or are pictures.
 const timingFormats = { extOf, kinds: { office: new Set(Object.values(OFFICE).flat()), picture: new Set(extsInGroup('image')) } };
 
-module.exports = { uniquePath, runPdfTool, readImage, writeImage, QUALITY, detectEngines, getEngines, targetsFor, canConvert, asPdf, pdfSourceExts, convertFile, probeLocked, checkPassword, plansFor, explainNoTargets, extOf, groupOf, labelOf, timingFormats, sourceExts };
+module.exports = { workerFile, htmlToPdf, countPages, uniquePath, runPdfTool, readImage, writeImage, QUALITY, detectEngines, getEngines, targetsFor, canConvert, asPdf, pdfSourceExts, convertFile, probeLocked, checkPassword, plansFor, explainNoTargets, extOf, groupOf, labelOf, timingFormats, sourceExts };
