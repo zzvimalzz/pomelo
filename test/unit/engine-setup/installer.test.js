@@ -74,11 +74,15 @@ function fake(script = () => null) {
   {
     const root = tmp();
     // The fake plays winget (puts an MSI in the download folder) and msiexec (writes what an unpacked LibreOffice contains).
+    const unused = ['help/index.html', 'readmes/README_en-US', 'LibreOffice.msi', 'share/extensions/dict-de/a.dic', 'program/resource/de/a.mo', 'program/resource/pt_BR/a.mo',
+      'share/registry/Langpack-de.xcd', 'share/registry/res/registry_de.xcd', 'share/registry/res/fcfg_langpack_zh-CN.xcd', 'share/config/images_colibre.zip', 'share/gallery/a', 'share/autotext/a', 'share/basic/a', 'share/wizards/a', 'share/template/common/presnt/a.otp', 'program/wizards/a', 'program/python.exe', 'program/python313.dll', 'program/python-core-3.13.17/a'];
+    const needed = ['program/soffice.exe', 'program/pyuno.pyd', 'program/resource/common/a', 'program/resource/en_GB/a.mo', 'share/extensions/dict-en/a.dic', 'share/extensions/nlpsolver/a', 'share/registry/main.xcd', 'share/registry/Langpack-en-US.xcd',
+      'share/registry/res/registry_en-GB.xcd', 'share/registry/res/fcfg_langpack_en-US.xcd', 'share/config/soffice.cfg/a', 'share/template/common/internal/html.oth', 'share/template/common/l10n/ja_ott_normal.ott', 'share/fonts/a.ttf'];
     const f = fake((cmd, args) => {
       if (cmd === 'winget') touch(path.join(args[args.indexOf('--download-directory') + 1], 'LibreOffice.msi'));
       if (cmd === 'msiexec.exe') {
         const target = args.find((a) => a.startsWith('TARGETDIR=')).slice(11, -1);
-        for (const p of ['program/soffice.exe', 'help/index.html', 'readmes/README_en-US', 'LibreOffice.msi', 'share/extensions/dict-en/a.dic', 'share/extensions/dict-de/a.dic', 'share/extensions/nlpsolver/a', 'System64/vcruntime140.dll']) touch(path.join(target, p));
+        for (const p of [...unused, ...needed, 'System64/vcruntime140.dll']) touch(path.join(target, p));
       }
       return null;
     });
@@ -91,8 +95,9 @@ function fake(script = () => null) {
     expect('downloads the official package with winget, hash-checked by winget, without its dependencies', r.ok && dl[1] === 'download' && dl.includes('TheDocumentFoundation.LibreOffice') && dl.includes('--skip-dependencies'), dl.join(' '));
     expect('never runs the installer: no "winget install", no administrator permission', f.named('winget').every((c) => c[1] === 'download'));
     expect('unpacks the MSI with an administrative image into Pomelo\'s folder (path quoted for spaces)', msi[1] === '/a' && msi[3] === '/qn' && msi[4] === `TARGETDIR="${target}"` && /^".*LibreOffice\.msi"$/.test(msi[2]), msi.join(' '));
-    expect('drops help, readmes, the copied MSI and the other languages\' spelling dictionaries', !['help', 'readmes', 'LibreOffice.msi', 'share/extensions/dict-de'].some((p) => fs.existsSync(path.join(target, p))));
-    expect('keeps soffice, English spelling and the rest of the extensions', ['program/soffice.exe', 'share/extensions/dict-en/a.dic', 'share/extensions/nlpsolver/a'].every((p) => fs.existsSync(path.join(target, p))));
+    const there = (p) => fs.existsSync(path.join(target, p));
+    expect('drops what a conversion never uses: help, other languages, icons, clip art, templates, macros and its Python', !unused.some(there), unused.filter(there).join());
+    expect('keeps soffice, English, the fonts and the templates HTML and CJK pages are opened with', needed.every(there), needed.filter((p) => !there(p)).join());
     expect('copies the C++ runtime next to soffice.exe', fs.existsSync(path.join(target, 'program', 'vcruntime140.dll')));
     expect('removes the downloaded installer', !fs.existsSync(path.join(root, 'downloads')));
     const warm = f.calls.find((c) => /soffice\.exe$/.test(c[0]));

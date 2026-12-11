@@ -12,14 +12,27 @@ const { lastMeaningfulLine, parsePercent } = require('#shared/node/process');
 
 const LO_UNPACKED_BYTES = 1.5e9;                       // size of the unpacked MSI, to turn "bytes written so far" into a percentage
 
-// The unpacked MSI carries things a conversion never uses: help, every spelling dictionary but English, and the
-// installer itself. The Visual C++ runtime that LibreOffice ships is copied next to soffice.exe so it starts on a PC without it.
+// What a conversion never uses, as [folder, names in it]: the installer itself, help, the user interface in other languages and
+// its icons, spelling dictionaries other than English, clip art, document templates, macros and LibreOffice's own Python.
+// Of the templates, "internal" (the one HTML files are opened with) and "l10n" (Japanese and Chinese page defaults) stay.
+const UNUSED = [
+  ['.', /\.msi$|^(help|readmes)$/i],
+  ['program', /^(wizards|python.*)$/i],
+  ['program/resource', /^(?!common$|en_)/],
+  ['share', /^(autotext|basic|gallery|wizards)$/],
+  ['share/template/common', /^(?!internal$|l10n$)/],
+  ['share/config', /^images_.*\.zip$/],
+  ['share/extensions', /^dict-(?!en$)/],
+  ['share/registry', /^Langpack-(?!en-)/],
+  ['share/registry/res', /^(registry|fcfg_langpack)_(?!en-)/],
+];
+
+// The Visual C++ runtime that LibreOffice ships is copied next to soffice.exe so it starts on a PC without it.
 function prune(dir) {
-  for (const d of ['help', 'readmes']) fs.rmSync(path.join(dir, d), { recursive: true, force: true });
-  for (const f of fs.readdirSync(dir)) if (/\.msi$/i.test(f)) fs.rmSync(path.join(dir, f), { force: true });
-  const extensions = path.join(dir, 'share', 'extensions');
-  if (fs.existsSync(extensions)) {
-    for (const d of fs.readdirSync(extensions)) if (/^dict-/.test(d) && d !== 'dict-en') fs.rmSync(path.join(extensions, d), { recursive: true, force: true });
+  for (const [folder, names] of UNUSED) {
+    const full = path.join(dir, folder);
+    if (!fs.existsSync(full)) continue;
+    for (const name of fs.readdirSync(full)) if (names.test(name)) fs.rmSync(path.join(full, name), { recursive: true, force: true });
   }
   const runtime = path.join(dir, 'System64');
   if (fs.existsSync(runtime)) {
