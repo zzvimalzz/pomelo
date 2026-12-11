@@ -3,7 +3,7 @@
 // drawn, how long a page takes after a jump, waiting for a state and pressing a key. Runs under Electron.
 const path = require('path');
 const { createWorkspace } = require('../../src/features/pdf-workspace');
-const { uniquePath, runPdfTool, probeLocked, checkPassword, asPdf, pdfSourceExts, convertFile } = require('../../src/features/conversion');
+const { uniquePath, runPdfTool, probeLocked, checkPassword, countPages, asPdf, pdfSourceExts, convertFile } = require('../../src/features/conversion');
 const { APP_ROOT } = require('../../src/shared/node/paths');
 const { sleep } = require('../../src/shared/node/fs');
 
@@ -13,7 +13,7 @@ function makeWorkspace(temp, options = {}) {
   let settings = { pdfView: {} };
   const workspace = createWorkspace({
     hasPdfEngine: () => true, asset: (n) => path.join(APP_ROOT, 'assets', n), getSettings: () => settings, setSettings: (patch) => { settings = { ...settings, ...patch }; },
-    notify: () => {}, log: () => {}, openExternal: async () => {}, copyText: () => {}, uniquePath, runPdfTool, probeLocked, checkPassword, asPdf, pdfSourceExts,
+    notify: () => {}, log: () => {}, openExternal: async () => {}, copyText: () => {}, uniquePath, runPdfTool, probeLocked, checkPassword, countPages, asPdf, pdfSourceExts,
     makePdf: (src, outDir, signal) => convertFile(src, 'pdf', { outDir, signal }), showInFolder: () => {}, targetsFor: () => [], explainNoTargets: () => '', convert: () => {},
     signaturesFile: path.join(temp, 'signatures.json'), ...options,
   });

@@ -4,7 +4,7 @@ Runs conversions in parallel and shows them in the toast in the bottom-right cor
 
 ## How it works
 
-`Jobs` (`jobs.js`) takes a `convert(src, to, { onProgress, signal, password })` function and queues one job per file and target, three at a time. Each job has an `AbortController`; the X on a card, or on the summary, aborts it. `view()` turns the state into the cards the toast draws; the app sends it to the window on every `change` event. A finished card says where its file went (`savedTo`): **Saved next to the original** when the output sits in its source's folder, **Saved in <folder>** when it went to the output folder chosen in Settings, and **Saved** for a batch split between both.
+`Jobs` (`jobs.js`) takes a `convert(src, to, { onProgress, signal, password })` function and queues one job per file and target, three at a time. The app hands in one that runs in the conversion process. Each job has an `AbortController`; the X on a card, or on the summary, aborts it. `view()` turns the state into the cards the toast draws; the app sends it to the window on every `change` event. A finished card says where its file went (`savedTo`): **Saved next to the original** when the output sits in its source's folder, **Saved in <folder>** when it went to the output folder chosen in Settings, and **Saved** for a batch split between both.
 
 An info card can carry an `onClick`: the toast then shows it as a button (a pointer, a longer stay) and a click calls `Jobs.activate(id)`. The app uses it for "Update your Pomelo to v...", which opens Settings.
 

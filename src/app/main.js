@@ -3,8 +3,7 @@
 // needs from another is handed in here.
 const fs = require('fs');
 const path = require('path');
-const { Worker } = require('worker_threads');
-const { app, clipboard, nativeTheme, shell } = require('electron');
+const { app, clipboard, nativeTheme, shell, utilityProcess } = require('electron');
 const log = require('#shared/node/log');
 const { userDataFile } = require('#shared/electron/user-data');
 
@@ -25,6 +24,7 @@ const { createWorkspace } = require('../features/pdf-workspace');
 const { createEditor } = require('../features/image-editor');
 const { createTray } = require('./tray');
 const { createDropFlow } = require('./drop-flow');
+const { createConverter } = require('./converter');
 const { createOutputDir, folderName } = require('./output-dir');
 const { installShellMenu, removeShellMenu, convertPathsFromArgv, openPathsFromArgv, editPathsFromArgv, createBatcher } = require('./shell-menu');
 const { stopAll } = require('./shutdown');
@@ -53,20 +53,25 @@ const asset = (n) => path.join(APP_ROOT, 'assets', n);
 const settingsFile = userDataFile('settings.json');
 const firstRun = !fs.existsSync(settingsFile);         // checked before the store writes the file: only a new install opens on the Help page
 const settings = createStore(settingsFile);
+// Conversions run in a process of their own, started by the first one, so the wheel and the toast never wait for them.
+const converter = createConverter({
+  fork: () => utilityProcess.fork(conversion.workerFile, [], { serviceName: 'Pomelo conversions' }),
+  getEngines: conversion.getEngines, print: conversion.htmlToPdf, log,
+});
 const workspace = createWorkspace({
   asset, getSettings: () => settings.get(), setSettings: (patch) => settings.set(patch), notify: (message) => jobs?.addInfo(message), log,
   openExternal: (url) => shell.openExternal(url), copyText: (text) => clipboard.writeText(text), uniquePath: conversion.uniquePath,
   runPdfTool: conversion.runPdfTool, showInFolder: (file) => shell.showItemInFolder(file),
   hasPdfEngine: () => !!conversion.getEngines().pdf, installEngine: (key, onNote) => setup.run(key, onNote),
-  probeLocked: conversion.probeLocked, checkPassword: conversion.checkPassword,
-  asPdf: conversion.asPdf, pdfSourceExts: conversion.pdfSourceExts, makePdf: (src, outDir, signal) => conversion.convertFile(src, 'pdf', { outDir, signal }),
+  probeLocked: converter.probeLocked, checkPassword: converter.checkPassword, countPages: converter.countPages,
+  asPdf: conversion.asPdf, pdfSourceExts: conversion.pdfSourceExts, makePdf: (src, outDir, signal) => converter.convertFile(src, 'pdf', { outDir, signal }),
   targetsFor: (file) => conversion.targetsFor([file]).map((t) => ({ ...t, group: conversion.groupOf(t.ext) })), explainNoTargets: conversion.explainNoTargets,
   convert: (file, to) => jobs.addConversion(file, to, conversion.labelOf(to)), signaturesFile: userDataFile('signatures.json'),
 });
 const showPdf = (paths) => workspace.open(paths).catch((e) => log('PDF window failed:', e.message));
 const editor = createEditor({
   asset, getSettings: () => settings.get(), setSettings: (patch) => settings.set(patch), notify: (message) => jobs?.addInfo(message), log,
-  readImage: conversion.readImage, writeImage: conversion.writeImage, uniquePath: conversion.uniquePath, qualities: conversion.QUALITY, showInFolder: (file) => shell.showItemInFolder(file), extOf: conversion.extOf,
+  readImage: converter.readImage, writeImage: converter.writeImage, uniquePath: conversion.uniquePath, qualities: conversion.QUALITY, showInFolder: (file) => shell.showItemInFolder(file), extOf: conversion.extOf,
 });
 const showImages = (paths) => editor.open(paths).catch((e) => log('image window failed:', e.message));
 const installer = engineSetup.createInstaller({ redetect: () => conversion.detectEngines() });
@@ -129,13 +134,13 @@ app.whenReady().then(async () => {
   helper.start();
   timed('input helper');
 
-  flow = createDropFlow({ conversion, getWheel: () => wheel, getJobs: () => jobs, openPdfs: showPdf, openImages: showImages, canEdit: editor.editable, keysSupported: () => helper.keysSupported, log });
+  flow = createDropFlow({ conversion: { ...conversion, probeLocked: converter.probeLocked, checkPassword: converter.checkPassword }, getWheel: () => wheel, getJobs: () => jobs, openPdfs: showPdf, openImages: showImages, canEdit: editor.editable, keysSupported: () => helper.keysSupported, log });
   wheel = new WheelWindow({ onDrop: flow.onDrop, onUnlock: flow.onUnlock, onUnlockEnd: flow.onUnlockEnd, onExpire: flow.onExpire, icon: asset('icon.png') });
   wheel.create();
   jobs = new Jobs({
     formats: conversion.timingFormats,
     timings: new Timings(userDataFile('timings.json')),
-    convert: (src, to, opts) => conversion.convertFile(src, to, { ...opts, outDir: outputDir() }).catch((e) => { log('convert failed:', path.extname(src), e.message); throw e; }),
+    convert: (src, to, opts) => converter.convertFile(src, to, { ...opts, outDir: outputDir() }).catch((e) => { log('convert failed:', path.extname(src), e.message); throw e; }),
   });
   const toast = new Toast({ onRemove: (id) => jobs.remove(id), onCancel: (id) => jobs.cancel(id), onClick: (id) => jobs.activate(id) });
   toast.create();
@@ -181,8 +186,8 @@ app.whenReady().then(async () => {
   updates.registerUpdatesIpc({
     current: app.getVersion(), autoCheck: autoUpdate, onChecked: updateTray, isPackaged: app.isPackaged, execPath: process.execPath,
     sendToSettings, downloader, unsaved: () => editor.unsaved() || workspace.unsaved(),
-    busy: () => jobs.active().length > 0 || !!setup.getInstalling() || anyRunning() || editor.busy() || workspace.busy(),
-    closeEditors: async () => (await Promise.all([editor.closeIfSaved(), workspace.closeIfSaved()])).every(Boolean), stopForUpdate: () => stopAll(helper), exit: (code) => app.exit(code), allowed: fromUpdates, log,
+    busy: () => jobs.active().length > 0 || !!setup.getInstalling() || anyRunning() || converter.busy() || editor.busy() || workspace.busy(),
+    closeEditors: async () => (await Promise.all([editor.closeIfSaved(), workspace.closeIfSaved()])).every(Boolean), stopForUpdate: () => stopAll(helper, converter), exit: (code) => app.exit(code), allowed: fromUpdates, log,
   });
 
   timed('IPC');
@@ -210,12 +215,6 @@ app.whenReady().then(async () => {
   log('start-up parts:', parts.join(', '));
   let tick = Date.now();   // a window that opens slowly is usually a main process held up by other work; this logs how long and when
   setInterval(() => { const late = Date.now() - tick - 500; tick = Date.now(); if (late > 1000) log('main process was blocked for', `${late} ms`); }, 500).unref();
-  // Windows scans the image library the first time it is loaded, which froze the whole app for seconds when the first picture was
-  // opened. A worker takes that wait, so the main process finds the library already scanned.
-  setTimeout(() => {
-    const started = Date.now();
-    try { new Worker(`require(${JSON.stringify(require.resolve('sharp'))})`, { eval: true }).on('error', (e) => log('image library preload failed:', e.message)).on('exit', () => log('image library preloaded in', log.took(started))); } catch (e) { log('image library preload failed:', e.message); }
-  }, 3000).unref();
   // Show the window on every manual launch so there is always a visible way in; login starts stay in the tray. An update that landed
   // opens it on Updates even with --hidden, which versions before this one still pass, so the user sees what changed.
   if ((!process.argv.includes('--hidden') || justUpdated) && !toConvert.length && !toOpen.length && !toEdit.length) {
@@ -223,4 +222,4 @@ app.whenReady().then(async () => {
   }
 });
 
-app.on('will-quit', () => { stopAll(helper); workspace.closeAll(); editor.closeAll(); });
+app.on('will-quit', () => { stopAll(helper, converter); workspace.closeAll(); editor.closeAll(); });

@@ -61,6 +61,7 @@ const SUITES = [
   { name: 'app-start', file: 'integration/app/start.test.js', tier: 'integration', timeout: 120 },
   { name: 'matrix', file: 'integration/conversion/matrix.test.js', tier: 'integration', electron: true, timeout: 600 },
   { name: 'edge-cases', file: 'integration/conversion/edge-cases.test.js', tier: 'integration', electron: true, timeout: 300 },
+  { name: 'conversion-process', file: 'integration/conversion/process.test.js', tier: 'integration', electron: true, timeout: 120 },
   { name: 'protected', file: 'integration/conversion/protected.test.js', tier: 'pdf', timeout: 300 },
   { name: 'python-cli', file: 'integration/python/cli-contract.test.js', tier: 'pdf' },
   { name: 'edit-helper', file: 'integration/pdf-workspace/edit-helper.test.js', tier: 'pdf', timeout: 300 },

@@ -41,12 +41,12 @@ const REASONS = {
 // copyText(text): put text on the clipboard. uniquePath(dir, base, ext): a path that does not exist yet. runPdfTool(script, args, { src, signal, secrets }): run a
 // PDF editing helper with the PDF engine. showInFolder(file): show a file in Explorer. hasPdfEngine(): is the PDF engine installed. installEngine(key, onNote):
 // install an engine as the Engines page does, calling onNote(note, fraction) as it goes, and resolve { ok, message }. probeLocked(file): does a PDF need a
-// password to open. checkPassword(file, password): does this Buffer open it. asPdf(ext): { group, route } for a format, route being 'ready'
+// password to open. checkPassword(file, password): does this Buffer open it. countPages(file): how many pages a PDF has. asPdf(ext): { group, route } for a format, route being 'ready'
 // when a file of it can be made into a PDF now, 'soffice' once LibreOffice is installed, or null. pdfSourceExts(): the extensions asPdf
 // takes. makePdf(file, folder, signal): make a PDF of it in that folder and resolve [its path]. targetsFor(file): the formats the wheel offers
 // for a file, as [{ id, label, sub }]. explainNoTargets(files): the notice for a file with none. convert(file, to): start converting it, as a drop
 // on the wheel does. signaturesFile: the file in the user-data folder where the signatures a person keeps are stored. solid: draw an opaque window; by default only before Windows 11.
-function createWorkspace({ asset, getSettings, setSettings, notify, log, openExternal, copyText, uniquePath, runPdfTool, showInFolder, hasPdfEngine, installEngine, probeLocked, checkPassword, asPdf, pdfSourceExts, makePdf, targetsFor, explainNoTargets, convert, signaturesFile, solid = Number(os.release().split('.')[2]) < WINDOWS_11 }) {
+function createWorkspace({ asset, getSettings, setSettings, notify, log, openExternal, copyText, uniquePath, runPdfTool, showInFolder, hasPdfEngine, installEngine, probeLocked, checkPassword, countPages, asPdf, pdfSourceExts, makePdf, targetsFor, explainNoTargets, convert, signaturesFile, solid = Number(os.release().split('.')[2]) < WINDOWS_11 }) {
   const documents = createDocuments({ runPdfTool, checkPassword, makePdf, log });
   const signatures = createSignatures(signaturesFile);
   let win = null;
@@ -208,12 +208,11 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     return { ok, message };
   }
 
-  // pdf-lib reads the page count without the PDF engine. Past this size it would keep the user waiting, so the count is left out.
+  // Past this size counting would keep the user waiting, so the count is left out.
   async function pageCount(file) {
     try {
       if ((await fs.promises.stat(file)).size > COUNTED_BYTES) return null;
-      const { PDFDocument } = require('pdf-lib');
-      return (await PDFDocument.load(await fs.promises.readFile(file), { ignoreEncryption: true, updateMetadata: false })).getPageCount();
+      return await countPages(file);
     } catch {
       return null;
     }

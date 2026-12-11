@@ -13,11 +13,12 @@ The entry point and the wiring. `main.js` (package.json `"main"`) creates every 
 | File | Role |
 |---|---|
 | `main.js` | Start-up order, command line, the connections between features |
+| `converter.js` | The app's side of the conversion process (`conversion/worker.js`): `createConverter` starts it on the first request, sends each one and settles it with the answer, prints the pages it asks for and writes its log lines. It forwards a cancel, fails what was running when the process dies, and starts a new one for the next request. `busy()` says whether anything is in it, which holds back an update; `stop()` ends it with the programs it started |
 | `drop-flow.js` | From the gesture to the jobs: `onOpen(files, pick, wheel)` offers the conversion wheel (or, for Shift on PDFs, the Open wheel, and on pictures, the Edit wheel) or explains why there is none; `onSwitch(wheel)` turns the wheel on show into the other one; `onDrop(paths, to)` makes one job per file, opens the PDFs among the files when `to` is `open`, or the pictures among them in the image editor when `to` is `edit`. `describeSelection` builds what the wheel shows in its centre |
 | `shell-menu.js` | The right-click entries "Convert with Pomelo", for `.pdf` files only "Open in Pomelo" (`--open=%1`), and for pictures the image editor opens "Edit in Pomelo" (`--edit=%1`): writes and removes their registry keys (current user only), reads the `--convert` path Explorer passes, and gathers one selection's starts into a batch. `openPathsFromArgv` and `editPathsFromArgv` read the `--open` and `--edit` paths |
 | `output-dir.js` | `createOutputDir`: the folder from Settings while it still works, otherwise next to the original; tells the user once when it stops working |
 | `tray.js` | Tray icon (grey while paused), tooltip and menu: status, Enabled, Start with Windows, Open a PDF…, Edit a picture…, Settings, How Pomelo works, Check for updates, Quit |
-| `shutdown.js` | `stopAll(helper)`: stops the input helper and every converter process, at quit and before an update |
+| `shutdown.js` | `stopAll(helper, converter)`: stops the input helper, the conversion process and every converter program, at quit and before an update |
 
 ## Contracts
 

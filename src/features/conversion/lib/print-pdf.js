@@ -15,7 +15,12 @@ function offlineSession() {
   return printSession;
 }
 
+// The conversion process has no windows: it hands each page to the main process, where htmlToPdf prints it.
+let elsewhere = null;
+const printWith = (print) => { elsewhere = print; };
+
 async function htmlToPdf(html, out, { landscape = false } = {}) {
+  if (elsewhere) return elsewhere(html, out, { landscape });
   const { BrowserWindow } = require('electron');
   await withTempFile('html', async (file) => {
     fs.writeFileSync(file, html, 'utf8');
@@ -33,4 +38,4 @@ async function htmlToPdf(html, out, { landscape = false } = {}) {
   });
 }
 
-module.exports = { htmlToPdf };
+module.exports = { htmlToPdf, printWith };

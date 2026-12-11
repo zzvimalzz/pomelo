@@ -12,7 +12,7 @@ const path = require('path');
 const { PDFDocument, PDFName, PDFNumber, PDFRawStream, StandardFonts, beginMarkedContent, endMarkedContent, degrees } = require('pdf-lib');
 const { createWorkspace } = require('../../src/features/pdf-workspace');
 const { NO_ENGINE_SAVE_LIMIT } = require('../../src/features/pdf-workspace/documents');
-const { uniquePath, runPdfTool, detectEngines, probeLocked, checkPassword, asPdf, pdfSourceExts, convertFile, targetsFor, explainNoTargets } = require('../../src/features/conversion');
+const { uniquePath, runPdfTool, detectEngines, probeLocked, checkPassword, countPages, asPdf, pdfSourceExts, convertFile, targetsFor, explainNoTargets } = require('../../src/features/conversion');
 const { expect: check, failed } = require('../support/expect');
 const finish = require('../support/finish');
 const { dir: tmpDir } = require('../support/tmp');
@@ -35,7 +35,7 @@ function fresh(engine) {
   for (const channel of CHANNELS) ipcMain.removeHandler(channel);
   const workspace = createWorkspace({
     hasPdfEngine: () => engine, asset, getSettings: () => ({ pdfView: { window: null } }), setSettings: () => {}, notify: (m) => notices.push(m), log: () => {},
-    openExternal: () => Promise.resolve(), copyText: () => {}, uniquePath, runPdfTool, probeLocked, checkPassword, asPdf, pdfSourceExts,
+    openExternal: () => Promise.resolve(), copyText: () => {}, uniquePath, runPdfTool, probeLocked, checkPassword, countPages, asPdf, pdfSourceExts,
     makePdf: (src, outDir, signal) => convertFile(src, 'pdf', { outDir, signal }), showInFolder: () => {}, targetsFor: (file) => targetsFor([file]), explainNoTargets, convert: () => {},
     signaturesFile: path.join(root, 'signatures.json'),
   });

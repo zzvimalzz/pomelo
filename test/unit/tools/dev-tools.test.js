@@ -70,8 +70,8 @@ console.log('check-boundaries');
     'src/features/conversion/engines/ffmpeg/index.js': "const other = require('../pandoc/index');\nconst mime = require('../../lib/mime');",
     'src/features/conversion/engines/pandoc/index.js': '',
     'src/features/conversion/lib/mime.js': '',
-    'src/features/conversion/lib/print-pdf.js': "const { BrowserWindow } = require('electron');",
-    'src/features/conversion/engines/builtin/images.js':"function f() {\n  const { nativeImage } = require('electron');\n}",
+    'src/features/conversion/lib/print-pdf.js': "function f() {\n  const { BrowserWindow } = require('electron');\n}",
+    'src/features/conversion/lib/any.window.js': "const { BrowserWindow } = require('electron');",
     'src/app/main.js': "const a = require('../features/jobs/jobs');\nconst b = require('../features/gesture/index');",
     'src/features/gesture/index.js': '',
     'src/features/gesture/ui/preload.js': "const path = require('path');",
@@ -84,7 +84,7 @@ console.log('check-boundaries');
   expect('one feature importing another is flagged', about('features/jobs/index.js', 'features'));
   expect('a logic file requiring electron is flagged', about('features/jobs/jobs.js', 'logic'));
   expect('an engine importing another engine is flagged, importing lib is not', about('features/conversion/engines/ffmpeg/index.js', 'conversion') && lines.filter((l) => l.startsWith('features/conversion/engines/ffmpeg')).length === 1);
-  expect('in conversion, a top-level electron require is flagged and a lazy one is not', about('features/conversion/lib/print-pdf.js', 'electron-lazy') && !lines.some((l) => l.startsWith('features/conversion/engines/builtin/images.js')));
+  expect('in conversion, a top-level electron require is flagged and a lazy one is not', about('features/conversion/lib/any.window.js', 'electron-lazy') && !lines.some((l) => l.startsWith('features/conversion/lib/print-pdf.js')));
   expect('app/ reaching past a feature index is flagged, using the index is not', about('app/main.js', 'app') && lines.filter((l) => l.startsWith('app/main.js')).length === 1);
   expect('a preload requiring anything but electron is flagged', about('features/gesture/ui/preload.js', 'preload') && !lines.some((l) => l.startsWith('features/jobs/ui/preload.js')));
   expect('a #shared import is resolved, so it is checked like a relative one', about('shared/core/by-alias.js', 'shared'));
