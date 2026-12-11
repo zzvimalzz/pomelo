@@ -9,4 +9,10 @@ window.pomeloUi = {
     if (text !== undefined) n.textContent = text;
     return n;
   },
+  // When the page started and each of its performance.mark()s, as { name: ms since 1970 }. The first mark of a name counts.
+  times() {
+    const at = { page: performance.timeOrigin };
+    for (const mark of performance.getEntriesByType('mark')) at[mark.name] ??= performance.timeOrigin + mark.startTime;
+    return at;
+  },
 };

@@ -2,6 +2,7 @@
 // The editor page: asks the main process which pictures the window was opened for, reads the pixels of each, keeps one tab for each and
 // shows the tab on show in the well. It also runs the tool switch of the panel, the edits and their history, and saving.
 (async () => {
+  performance.mark('scripts');
   if (new URLSearchParams(location.search).has('solid')) document.documentElement.classList.add('solid');
   const api = window.editorApi;
   const view = window.editorView;
@@ -105,7 +106,9 @@
     if (active !== tab || !tabs.includes(tab)) return;
     const first = !tabs.some((t) => t.shownBefore);
     tab.shownBefore = true;
+    if (first) performance.mark('pixels');
     view.show(tab, first ? 'first' : 'switch');
+    if (first) requestAnimationFrame(() => { performance.mark('first picture'); api.timings(window.pomeloUi.times()); });
     adjust.edited();
     presets.edited();
   }

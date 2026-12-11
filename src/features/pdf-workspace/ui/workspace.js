@@ -3,6 +3,7 @@
 // on show in the one viewer. A tab that is not on show keeps its pdf.js document but holds no drawn pages. It also carries the
 // Save button and the questions about unsaved changes.
 (async () => {
+  performance.mark('scripts');
   if (new URLSearchParams(location.search).has('solid')) document.documentElement.classList.add('solid');
   const viewer = window.workspaceViewer;
   const failure = document.getElementById('failure');
@@ -204,6 +205,7 @@
       pdf = await viewer.openDocument(tab.doc);
       // pdf_viewer only logs a first page it cannot load, and the window would stay empty.
       await pdf.getPage(1);
+      performance.mark('document');
     } catch (e) {
       release(pdf);
       if (mine === turn && tabs.includes(tab)) {
