@@ -1,0 +1,37 @@
+name: PDF engine pack
+
+# Push a tag like pdf-engine-1 to build the archive Pomelo installs the PDF, OCR and HEIC engine from, and publish it. It is a
+# prerelease, so Pomelo's update check, which reads the latest full release, never takes it for a new version. Pomelo installs
+# it only when it matches the size and SHA-256 written in src/features/engine-setup/packs.js.
+on:
+  push:
+    tags: ['pdf-engine-*']
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  pack:
+    name: Build the PDF engine pack
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build it, then install it offline and convert a PDF
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/build-engine-pack.ps1 -OutDir dist/engine-pack
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/engine-pack/pomelo-pdf-engine-x64.zip
+      - name: Publish it as a prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/engine-pack/pomelo-pdf-engine-x64.zip dist/engine-pack/SHA256SUMS.txt \
+            --prerelease --latest=false --title "PDF engine pack ${GITHUB_REF_NAME#pdf-engine-}" \
+            --notes "Python, the packages and the Visual C++ runtime that Pomelo installs its PDF, OCR and HEIC engine from. Pomelo downloads it by itself; there is nothing here to run. Licences are in the LICENSES folder inside the archive."
