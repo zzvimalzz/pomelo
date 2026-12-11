@@ -35,10 +35,17 @@ app.whenReady().then(async () => {
   const dir = tmp.dir('process');
   const f = (n) => path.join(dir, n);
   const lines = [];
+  const sent = [];
   let forked;
   let forks = 0;
   const converter = createConverter({
-    fork: () => { forks++; forked = utilityProcess.fork(conversion.workerFile); return forked; },
+    fork: () => {
+      forks++;
+      forked = utilityProcess.fork(conversion.workerFile);
+      const post = forked.postMessage.bind(forked);
+      forked.postMessage = (message) => { sent.push(structuredClone(message)); post(message); };
+      return forked;
+    },
     getEngines: () => ({}), print: conversion.htmlToPdf, log: (...parts) => lines.push(parts.join(' ')),
   });
   fs.writeFileSync(f('orange.bmp'), bmp(60, 40));
@@ -68,6 +75,9 @@ app.whenReady().then(async () => {
   expect('and the code and size of a picture that is too large', large?.code === 'TOO_LARGE' && large.pixels === 6000000);
   const relative = await failure(converter.countPages('page.pdf'));
   expect('a path that is not absolute is refused', relative?.message === 'bad request', relative?.message);
+  await failure(converter.checkPassword(f('orange.bmp'), Buffer.from('secret')));
+  const secret = sent.at(-1).args[1];
+  expect('a password is sent without the memory around it', Buffer.from(secret).toString() === 'secret' && secret.buffer.byteLength === 6, `${secret.buffer.byteLength} bytes`);
 
   console.log('cancelling');
   const stop = new AbortController();

@@ -61,6 +61,15 @@ function createConverter({ fork, getEngines, print, log }) {
     }).finally(() => signal?.removeEventListener('abort', cancel));
   }
 
+  // A message carries all the memory a buffer is a view of, and a small Buffer is a view of a pool it shares with others. So a
+  // password is sent as a copy of its own, wiped once it has gone.
+  function withSecret(secret, send) {
+    const own = secret && new Uint8Array(secret);
+    const sent = send(own);
+    own?.fill(0);
+    return sent;
+  }
+
   // The programs the process started (LibreOffice, FFmpeg, Python) go with it.
   function stop() {
     const stopping = child;
@@ -70,11 +79,11 @@ function createConverter({ fork, getEngines, print, log }) {
   }
 
   return {
-    convertFile: (src, to, { onProgress, signal, outDir, password } = {}) => call('convertFile', [src, to, { outDir, password }], { onProgress, signal }),
+    convertFile: (src, to, { onProgress, signal, outDir, password } = {}) => withSecret(password, (own) => call('convertFile', [src, to, { outDir, password: own }], { onProgress, signal })),
     readImage: (src, limits) => call('readImage', [src, limits]),
     writeImage: (rgba, out, to, options) => call('writeImage', [rgba, out, to, options]),
     probeLocked: (file) => call('probeLocked', [file]).catch(() => null),     // never rejects: the conversion says what is wrong
-    checkPassword: (file, password) => call('checkPassword', [file, password]),
+    checkPassword: (file, password) => withSecret(password, (own) => call('checkPassword', [file, own])),
     countPages: (file) => call('countPages', [file]),
     busy: () => waiting.size > 0,
     stop,
