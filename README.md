@@ -28,7 +28,7 @@
   </picture>
 </p>
 
-> **Your files never leave your PC.** No account, no upload, no telemetry. Pomelo goes online only to install an optional engine or to check for updates.
+> **Your files never leave your PC.** No account, no upload, no telemetry. Pomelo goes online only to check for updates, to download one, or to install an engine that is missing or out of date.
 
 ## How it works
 
@@ -113,15 +113,14 @@ It opens PNG, JPG, WebP, AVIF, TIFF, BMP, HEIC and SVG, up to 50 megapixels each
 
 ## Install
 
-Download **Pomelo-Setup-x64.exe** from the [latest release](https://github.com/zzvimalzz/pomelo/releases/latest) and run it. It needs no administrator rights and takes three short screens:
+Download **Pomelo-Setup-x64.exe** from the [latest release](https://github.com/zzvimalzz/pomelo/releases/latest) and run it. It needs no administrator rights and no internet connection, and takes two short screens:
 
 1. **Where to install.** The default is per-user (`%LOCALAPPDATA%\Programs\Pomelo`).
-2. **Conversion engines.** Optional extras: editable PDF to Word, page editing and comments in the PDF window, reading scanned PDFs (OCR), Office, Markdown and HEIC conversion. They are downloaded during setup with a progress bar. Pomelo works without them, and you can add or remove them later in Settings.
-3. **Shortcuts.** A desktop shortcut and "Start Pomelo with Windows", then **Install**.
+2. **Shortcuts.** A desktop shortcut and "Start Pomelo with Windows", then **Install**.
 
-The installer is about 160 MB and Pomelo takes about 560 MB once installed. The optional engines add about 450 MB (PDF, OCR and HEIC), 600 MB (LibreOffice) and 250 MB (Pandoc).
+The installer is about 600 MB because it carries the three [engines](#optional-engines), and installs them after the program files with a progress bar. Pomelo takes about 560 MB once installed, and the engines add about 450 MB (PDF, OCR and HEIC), 600 MB (LibreOffice) and 250 MB (Pandoc).
 
-Every release lists the SHA-256 checksum of the installer. Early releases may not be code-signed yet, in which case Windows SmartScreen can show "Windows protected your PC": check the checksum, then choose **More info > Run anyway**. Uninstall from Windows Settings > Apps, or from Pomelo's own Settings > About. Both remove only what Pomelo installed.
+Every release lists the SHA-256 checksum of its files. Early releases may not be code-signed yet, in which case Windows SmartScreen can show "Windows protected your PC": check the checksum, then choose **More info > Run anyway**. Uninstall from Windows Settings > Apps, or from Pomelo's own Settings > About. Both remove only what Pomelo installed.
 
 Prefer to build it yourself? See [Build from source](#build-from-source).
 
@@ -154,14 +153,14 @@ Not supported: Apple Pages (`.pages`) and RTFD, because Apple's own software is 
 
 - **On your device.** Files are converted, read and edited locally and nothing is uploaded. There is no telemetry and no account.
 - **No remote fetches while working.** The PDF window, the image editor, the PDF print window and Pandoc are blocked from loading remote resources, so a document that links to an online image does not make a request. LibreOffice can still fetch linked content in some Office files.
-- **Network use is your choice.** The only requests Pomelo makes itself are installing an optional engine and the update check, which runs when you click **Check for updates** or, only if you turn it on, once a day (**Check automatically**, off by default; it only tells you, the download starts when you press the button, and goes straight to GitHub; an engine the update adds to components you already installed is downloaded as part of it).
+- **Network use is your choice.** The only requests Pomelo makes itself are installing an engine from Settings and the update check, which runs when you click **Check for updates** or, only if you turn it on, once a day (**Check automatically**, off by default; it only tells you, the download starts when you press the button, and goes straight to GitHub; an engine that the new version changes is downloaded as part of the update).
 - **No keylogging.** Drag detection uses a Windows input hook in a small helper, `pomelo-input.exe` ([source](native/pomelo-input.cs), one short file, no network code). It reports only the left mouse button and the mouse position while that button is held, plus Ctrl, Shift and Esc while that button is held. Other keys are never recorded, and nothing it sees is stored or logged.
 
 Found a vulnerability? Please report it privately, see [SECURITY.md](SECURITY.md).
 
 ## Optional engines
 
-Pomelo works out of the box for images, video, audio, archives, subtitles, EPUB, Markdown/HTML/TXT, CSV/XLSX and basic DOCX/PDF, and for reading PDFs and editing pictures. Optional engines add fidelity. Open **Settings > Engines**: anything not installed shows an **Install** button. The PDF engine, OCR and HEIC export share one private Python environment in `%LOCALAPPDATA%\Pomelo\engines`, installed from an archive on this repository's releases page; your PC needs no Python of its own. LibreOffice and Pandoc are their official downloads, unpacked into that same folder (no administrator permission, no extra shortcuts). Pomelo remembers what it installed, so **Uninstall** removes only that. Engines you installed yourself are detected automatically (PATH, standard install folders, or a `vendor/` folder) and never removed.
+Pomelo works out of the box for images, video, audio, archives, subtitles, EPUB, Markdown/HTML/TXT, CSV/XLSX and basic DOCX/PDF, and for reading PDFs and editing pictures. Optional engines add fidelity. The installer puts all three in place. In **Settings > Engines**, anything not installed shows an **Install** button. The PDF engine, OCR and HEIC export share one private Python environment in `%LOCALAPPDATA%\Pomelo\engines`, installed from an archive on this repository's releases page; your PC needs no Python of its own. LibreOffice (an archive built from its official installer, on the same page) and Pandoc (its official release) are unpacked into that same folder, with no administrator permission and no extra shortcuts. Pomelo remembers what it installed, so **Uninstall** removes only that. Engines you installed yourself are detected automatically (PATH, standard install folders, or a `vendor/` folder) and never removed.
 
 <details>
 <summary>Install the engines from a terminal</summary>
@@ -197,7 +196,7 @@ Engine order per conversion lives in `src/features/conversion/routing/plans.js`;
 
 ## Updates
 
-Settings shows your version, a **Check for updates** button and a **Check automatically** switch. Below them, **Release history** lists the main changes of every version, read from the changelog that ships with Pomelo. If a newer version exists the button becomes **Download update** (with **Check automatically** on, a toast tells you and opens Settings when clicked). A small **Pomelo Downloader** window then shows the stage and the percentage while Pomelo downloads the installer from the latest [GitHub release](https://github.com/zzvimalzz/pomelo/releases) itself, checks it against the SHA-256 published with the release, installs it quietly over the current copy and starts again: no browser, no installer window. You can minimise the window; **Cancel** stops the download. Windows cannot replace a running program, so Pomelo closes for a few seconds while the files are swapped and reopens by itself (with Settings open again if it was). If the update adds an engine to the PDF components you already have, such as OCR, Pomelo adds it automatically. A download that does not match its checksum is discarded and nothing is installed. Your settings and engines are untouched. If a release has no checksum, or you run Pomelo from source, the button opens the download page instead. Forks can point it at their own releases in `package.json`:
+Settings shows your version, a **Check for updates** button and a **Check automatically** switch. Below them, **Release history** lists the main changes of every version, read from the changelog that ships with Pomelo. If a newer version exists the button becomes **Download update** (with **Check automatically** on, a toast tells you and opens Settings when clicked). A small **Pomelo Downloader** window then shows the stage and the percentage while Pomelo downloads the update from the latest [GitHub release](https://github.com/zzvimalzz/pomelo/releases) itself (the app without the engines, so it is much smaller than the installer), checks it against the SHA-256 published with the release, installs it quietly over the current copy and starts again: no browser, no installer window. You can minimise the window; **Cancel** stops the download. Windows cannot replace a running program, so Pomelo closes for a few seconds while the files are swapped and reopens by itself (with Settings open again if it was). If the new version changes an engine that Pomelo installed, Pomelo downloads that one again after it restarts; if that fails, the old engine keeps working and Settings shows **Retry**. A download that does not match its checksum is discarded and nothing is installed. Your settings and engines are untouched. If a release has no checksum, or you run Pomelo from source, the button opens the download page instead. Forks can point it at their own releases in `package.json`:
 
 ```json
 "pomelo": { "updateRepo": "owner/name" }
@@ -234,8 +233,10 @@ To build the installer yourself (needs [Inno Setup 6](https://jrsoftware.org/isi
 
 ```bash
 npm run package            # dist/Pomelo-win32-x64: the app with its own Electron, packed in one archive; fails if a library is missing from it
-npm run build:installer    # dist/installer/Pomelo-Setup-x64.exe
+npm run build:installer    # dist/installer/Pomelo-Setup-x64.exe and Pomelo-Update-x64.exe
 ```
+
+The build downloads the engine packs named in `src/features/engine-setup/packs.js` (about 400 MB, checked against their SHA-256) to put them in the first file. The second holds the app alone and is what Pomelo's own updater downloads.
 
 ## Contributing and tests
 

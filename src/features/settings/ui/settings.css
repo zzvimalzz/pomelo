@@ -118,6 +118,14 @@ span.chip.off { background: none; border: 1px solid var(--line); color: var(--mu
 .spin { width: 11px; height: 11px; border: 2px solid var(--off); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { rotate: 360deg; } }
 small.note { color: var(--accent); }
+.info:has(.install-bar) { flex: 1; min-width: 0; }
+.install-bar { height: 4px; margin-top: 7px; border-radius: 99px; background: var(--off); overflow: hidden; }
+.install-bar i { display: block; width: 0; height: 100%; border-radius: 99px; background: var(--accent-2); transition: width .5s var(--ease); }
+@media (prefers-color-scheme: dark) { .install-bar i { background: var(--accent); } }
+.install-bar.busy i { width: 38%; animation: slide 1.3s ease-in-out infinite alternate; }
+@keyframes slide { from { margin-left: 0; } to { margin-left: 62%; } }
+.chip.busy span { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .install-bar.busy i { width: 100%; opacity: .5; } }
 .vnew { color: var(--accent); font-weight: 700; margin: 0 5px; }
 
 .stack { display: grid; gap: 8px; margin-top: 10px; }

@@ -7,7 +7,8 @@ const fs = require('fs');
 const path = require('path');
 const { PACKS } = require('./packs');
 const { fetchZip } = require('./fetch-zip');
-const { removeDirReliably, renameReliably } = require('#shared/node/fs');
+const { replaceFolder } = require('./replace-folder');
+const { renameReliably } = require('#shared/node/fs');
 const log = require('#shared/node/log');
 const { lastMeaningfulLine } = require('#shared/node/process');
 const { inApp, pyenvPython } = require('#shared/node/paths');
@@ -15,8 +16,8 @@ const { inApp, pyenvPython } = require('#shared/node/paths');
 const requirementsSha256 = () => crypto.createHash('sha256').update(fs.readFileSync(inApp('python', 'requirements.txt'))).digest('hex');
 
 async function installPython(deps) {
-  const { run, root, note, manifest } = deps;
-  const unpacked = await fetchZip(deps, PACKS.python.pack, PACKS.python.short, 0.5);
+  const { run, root, folder, note } = deps;
+  const unpacked = await fetchZip(deps, PACKS.python.zip, PACKS.python.short, 0.5);
   const info = JSON.parse(fs.readFileSync(path.join(unpacked, 'pack.json'), 'utf8'));
   if (info.requirements_sha256 !== requirementsSha256()) throw new Error('The PDF components download does not match this version of Pomelo');
 
@@ -28,30 +29,18 @@ async function installPython(deps) {
     log(text, 'took', log.took(started));
   };
 
-  // An older environment (other package versions) is rebuilt, not patched. It is moved aside, not deleted, and comes back if the new
-  // one fails, so a failed rebuild never takes away an engine that worked. A previous copy left by a rebuild that was cut off wins.
-  const env = path.join(root, 'pyenv');
-  const previous = path.join(root, 'pyenv.previous');
-  if (fs.existsSync(previous)) { await removeDirReliably(env); fs.renameSync(previous, env); }
-  if (fs.existsSync(env)) {
-    try { fs.renameSync(env, previous); } catch { throw new Error('The PDF components are in use. Wait for conversions to finish and try again'); }
-  }
-  try {
-    const base = path.join(env, 'python');
-    fs.mkdirSync(env, { recursive: true });
+  // An older environment (other package versions) is rebuilt, not patched. It is built where it stays, because a venv holds
+  // absolute paths and cannot be moved.
+  await replaceFolder(deps, async () => {
+    const base = path.join(folder, 'python');
+    fs.mkdirSync(folder, { recursive: true });
     await renameReliably(path.join(unpacked, 'python'), base);
-    manifest.record({ pyenv: true });
-    await step('Creating a private Python environment…', 0.6, path.join(base, 'python.exe'), ['-m', 'venv', env], 'Could not create the Python environment');
+    await step('Creating a private Python environment…', 0.6, path.join(base, 'python.exe'), ['-m', 'venv', folder], 'Could not create the Python environment');
     await step('Installing the PDF, OCR and HEIC components…', 0.65, pyenvPython(root),
       ['-m', 'pip', 'install', '--no-index', '--find-links', path.join(unpacked, 'wheels'), '--no-cache-dir', '--disable-pip-version-check', '--no-input', '-r', path.join(unpacked, 'requirements.txt')],
       'Could not install the components');
     await step('Checking the components…', 0.95, pyenvPython(root), ['-W', 'ignore', '-c', `import ${PACKS.python.check}`], 'The components did not start');
-  } catch (e) {
-    await removeDirReliably(env);
-    if (fs.existsSync(previous)) fs.renameSync(previous, env);
-    throw e;
-  }
-  await removeDirReliably(previous);
+  });
 }
 
 module.exports = { installPython };

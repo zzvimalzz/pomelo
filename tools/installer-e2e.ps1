@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Installs, updates and uninstalls the real installer, silently, and checks what a person would notice:
-#   1. an older Pomelo installs, with its uninstall entry, and starts
+#   1. an older Pomelo (built as an app-only update file, so it installs no engines) installs, with its uninstall entry, and starts
 #   2. the new Setup updates it in place: the running copy is stopped, the files and the version change, settings and the
-#      conversion engines folder are kept
+#      conversion engines folder are kept, and the three engines are installed from the zips Setup carries
 #   3. the uninstaller removes the program, its settings and the engines folder
-#   4. the last released Pomelo, downloaded from GitHub, updates to the new one and starts
+#   4. a fresh install of the new Setup puts the three engines in place from its own zips, with no download, then uninstalls
+#   5. the last released Pomelo, downloaded from GitHub, updates to the new one and starts
 # Needs Inno Setup 6.3+ (ISCC) and a packaged app (npm run package, then npm run build:installer for the new Setup).
 # It installs and uninstalls Pomelo for real and deletes %APPDATA%\Pomelo and %LOCALAPPDATA%\Pomelo\engines, so it runs only on a
 # CI runner ($env:CI is set) or when -IUnderstand is passed.
@@ -55,7 +56,7 @@ New-Item -ItemType Directory -Force $work | Out-Null
 # ---- an older Setup, built from the same files with another version number
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) was not found' }
-& $iscc '/DAppVersion=0.0.1' '/DFastBuild' "/O$work" '/FPomelo-Setup-old' (Join-Path $root 'installer\pomelo.iss') | Out-Null
+& $iscc '/DAppVersion=0.0.1' '/DFastBuild' '/DUpdateBuild' "/O$work" '/FPomelo-Setup-old' (Join-Path $root 'installer\pomelo.iss') | Out-Null
 $old = Join-Path $work 'Pomelo-Setup-old.exe'
 if (-not (Test-Path $old)) { throw 'The older Setup could not be built' }
 
@@ -66,6 +67,7 @@ Check 'the older Setup exits with 0' ($code -eq 0) "exit $code"
 Check 'Pomelo.exe is in the folder that was asked for' (Test-Path (Join-Path $dir 'Pomelo.exe'))
 Check 'Windows lists it, as version 0.0.1' ((Installed-Version) -eq '0.0.1') "$(Installed-Version)"
 Check 'the uninstaller is there' (Test-Path (Join-Path $dir 'unins000.exe'))
+Check 'an app-only Setup installs no engines' (-not (Test-Path $engines))
 
 Write-Host 'something of the user'
 New-Item -ItemType Directory -Force $appData, $engines | Out-Null
@@ -105,6 +107,23 @@ Check 'the program folder is gone' (-not (Test-Path (Join-Path $dir 'Pomelo.exe'
 Check 'its settings are gone' (-not (Test-Path $appData))
 Check 'the conversion engines folder is gone' (-not (Test-Path (Join-Path $engines 'keep-me.txt')))
 Check 'the debug logs were copied to a folder that stays' (@(Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Pomelo\logs') -Recurse -Filter 'debug.log' -ErrorAction SilentlyContinue | Where-Object { (Get-Content $_.FullName -Raw) -match 'a line from the older version' }).Count -ge 1)
+
+Write-Host 'a clean machine: the full Setup brings the engines'
+$code = Timed 'fresh install with engines' { Run-Setup $new (Join-Path $work 'fresh.log') }
+Check 'the new Setup exits with 0' ($code -eq 0) "exit $code"
+$packs = node -p 'JSON.stringify(require(process.argv[1]).PACKS)' (Join-Path $root 'src\features\engine-setup\packs.js') | ConvertFrom-Json
+$recorded = (Get-Content (Join-Path $engines 'manifest.json') -Raw | ConvertFrom-Json).packs
+foreach ($id in $packs.PSObject.Properties.Name) {
+  $pack = $packs.$id
+  Check "$($pack.label) is installed, from the pinned zip" ((Test-Path (Join-Path $engines "$($pack.folder)\$($pack.program)")) -and $recorded.$id -eq $pack.zip.sha256)
+}
+$log = Get-Content (Join-Path $appData 'debug.log') -Raw
+Check 'every pack came from Setup and nothing was downloaded' (([regex]::Matches($log, ' from Setup')).Count -eq @($packs.PSObject.Properties).Count -and $log -notmatch 'downloaded ')
+Check 'no work files are left in the engines folder' (-not (Test-Path (Join-Path $engines 'downloads')))
+$p = Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait -PassThru
+Check 'it uninstalls' ($p.ExitCode -eq 0) "exit $($p.ExitCode)"
+Wait-Uninstalled
+Check 'the engines folder is gone' (-not (Test-Path $engines))
 
 Write-Host 'update from the last release'
 $released = Join-Path $work 'Pomelo-Setup-released.exe'

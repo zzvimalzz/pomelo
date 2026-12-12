@@ -74,6 +74,12 @@ const rejection = async (p) => { try { await p; return null; } catch (e) { retur
     expect('dirBytes of a folder that is not there is 0', dirBytes(path.join(dir, 'nope')) === 0);
     expect('removeDirReliably removes a folder and says so', (await removeDirReliably(dir)) === true && !fs.existsSync(dir));
     expect('and says so for one that was never there', (await removeDirReliably(dir)) === true);
+    const engine = tmp.dir('fsp');
+    fs.writeFileSync(path.join(engine, 'a'), '1');
+    let ran = false;
+    setImmediate(() => { ran = true; });
+    await removeDirReliably(engine);
+    expect('other work goes on while a folder is deleted, so the app does not freeze', ran);
   }
 
   console.log('reading program output');

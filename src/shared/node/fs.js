@@ -75,9 +75,10 @@ function dirBytes(dir) {
 
 // Windows can hold a folder for a moment after it is emptied (the virus scanner, the search indexer), so remove it, check
 // that it is really gone, and try again for a few seconds if not. Resolves whether it is gone.
+// Not rmSync: a folder the size of LibreOffice's froze the app for most of a second on a fast disk.
 async function removeDirReliably(dir) {
   for (let attempt = 0; attempt < 14; attempt++) {
-    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* try again below */ }
+    try { await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* try again below */ }
     if (!fs.existsSync(dir)) return true;
     await sleep(500);
   }

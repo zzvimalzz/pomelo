@@ -21,8 +21,9 @@ const download = ({ rules, dir = DIR(), name = 'Pomelo-Setup-x64.exe', ...option
 //   start /wait "" "setup.exe" /SILENT ...   then   start "" "Pomelo.exe" --updated=<version>
 // /SILENT (not /VERYSILENT) shows the installer's small progress window: Pomelo has quit by then and copying the files can take a
 // couple of minutes on a slow PC, so without it nothing on screen says an update is under way. It asks nothing. /TASKS= selects
-// none of the optional tasks, so an update never re-creates a desktop shortcut the user removed; the engines page is skipped
-// in silent mode, so the installer leaves engines alone (Pomelo adds what the new version needs when it starts again).
+// none of the optional tasks, so an update never re-creates a desktop shortcut the user removed. Pomelo-Update-x64.exe carries
+// no engines, so it leaves them alone and Pomelo fetches what the new version needs when it starts again. The full
+// Pomelo-Setup-x64.exe, which a release without an update file offers instead, installs the packs that are not current.
 // /WAITPID makes the installer wait until this Pomelo has exited before it looks for a running copy to stop: the installer
 // must not still be a child of the process it stops. Nothing here may be a console program: cmd runs without a console
 // (it has to outlive Pomelo), and Windows opens a visible one for any console program it starts, which is what a `ping` used as

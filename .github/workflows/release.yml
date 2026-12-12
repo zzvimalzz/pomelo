@@ -1,9 +1,10 @@
 name: Release
 
-# Push a tag like v0.2.0 (it must match "version" in package.json). The workflow tests the code, builds the installer from
-# that tag, installs, updates and uninstalls it for real, and attaches it, with its SHA-256, to a DRAFT release. The draft is
-# published only when every step before it passed, and after the published file's checksum is checked against the build:
-# only a published release becomes what the website's download button and Pomelo's "Check for updates" point at.
+# Push a tag like v0.2.0 (it must match "version" in package.json). The workflow tests the code, builds both installers from
+# that tag (Pomelo-Setup-x64.exe with the engines, Pomelo-Update-x64.exe for the in-app updater), installs, updates and
+# uninstalls the first for real, and attaches them, with their SHA-256, to a DRAFT release. The draft is published only when
+# every step before it passed, and after each published file's checksum is checked against the build: only a published
+# release becomes what the website's download button and Pomelo's "Check for updates" point at.
 on:
   push:
     tags: ['v*']
@@ -15,7 +16,7 @@ permissions:
 
 jobs:
   installer:
-    name: Build the installer
+    name: Build the installers
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,26 +39,32 @@ jobs:
       - name: Install, update and uninstall the real installer
         shell: pwsh
         run: ./tools/installer-e2e.ps1
-      - name: SHA-256 checksum
+      - name: SHA-256 checksums
         shell: pwsh
         run: |
-          $f = 'dist/installer/Pomelo-Setup-x64.exe'
-          "$((Get-FileHash $f -Algorithm SHA256).Hash.ToLower())  Pomelo-Setup-x64.exe" | Set-Content dist/installer/SHA256SUMS.txt
+          'Pomelo-Setup-x64.exe', 'Pomelo-Update-x64.exe' | ForEach-Object {
+            "$((Get-FileHash "dist/installer/$_" -Algorithm SHA256).Hash.ToLower())  $_"
+          } | Set-Content dist/installer/SHA256SUMS.txt
       - uses: actions/attest-build-provenance@v2
         with:
-          subject-path: dist/installer/Pomelo-Setup-x64.exe
+          subject-path: |
+            dist/installer/Pomelo-Setup-x64.exe
+            dist/installer/Pomelo-Update-x64.exe
       - name: Draft release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$GITHUB_REF_NAME" dist/installer/Pomelo-Setup-x64.exe dist/installer/SHA256SUMS.txt --draft --generate-notes --title "Pomelo $GITHUB_REF_NAME"
-      - name: Publish the release once the uploaded file is the one that was built
+        run: gh release create "$GITHUB_REF_NAME" dist/installer/Pomelo-Setup-x64.exe dist/installer/Pomelo-Update-x64.exe dist/installer/SHA256SUMS.txt --draft --generate-notes --title "Pomelo $GITHUB_REF_NAME"
+      - name: Publish the release once the uploaded files are the ones that were built
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          want=$(cut -d' ' -f1 dist/installer/SHA256SUMS.txt)
-          got=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[] | select(.name=="Pomelo-Setup-x64.exe") | .digest' | sed 's/^sha256://')
-          echo "built $want"; echo "uploaded $got"
-          test "$want" = "$got"
+          for name in Pomelo-Setup-x64.exe Pomelo-Update-x64.exe; do
+            want=$(grep " $name" dist/installer/SHA256SUMS.txt | cut -d' ' -f1)
+            got=$(gh release view "$GITHUB_REF_NAME" --json assets --jq ".assets[] | select(.name==\"$name\") | .digest" | sed 's/^sha256://')
+            echo "$name built $want"; echo "$name uploaded $got"
+            test -n "$got"
+            test "$want" = "$got"
+          done
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest

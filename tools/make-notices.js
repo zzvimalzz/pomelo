@@ -5,21 +5,25 @@ const fs = require('fs');
 const path = require('path');
 const checker = require('license-checker-rseidelsohn');
 const { TOOLS } = require('./fetch-tools');
+const { PACKS } = require('../src/features/engine-setup/packs');
 
 const root = path.join(__dirname, '..');
+
+const LIBREOFFICE = /^\$version = '([\d.]+)'/m.exec(fs.readFileSync(path.join(__dirname, 'build-libreoffice-pack.ps1'), 'utf8'))[1];
+const PANDOC = PACKS.pandoc.zip.version;
 
 // Programs started as separate processes. Versions are the ones the tests were run with.
 const shipped = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
 const PROGRAMS = [
   ['Electron', 'MIT (bundles Chromium and Node.js under their own licences)', 'https://www.electronjs.org', 'the app shell'],
-  ['LibreOffice', 'MPL-2.0', 'https://www.libreoffice.org', 'optional, installed separately: Office formats and PDF export'],
-  ['Pandoc', 'GPL-2.0-or-later', 'https://pandoc.org', 'optional, downloaded from its own release: Markdown, HTML, RTF, ODT, EPUB'],
+  [`LibreOffice ${LIBREOFFICE}`, 'MPL-2.0', 'https://www.libreoffice.org', 'optional, in the Windows installer: Office formats and PDF export'],
+  [`Pandoc ${PANDOC}`, 'GPL-2.0-or-later', 'https://pandoc.org', 'optional, in the Windows installer: Markdown, HTML, RTF, ODT, EPUB'],
   [`FFmpeg ${shipped.FFmpeg.version} (gyan.dev "essentials" GPL build)`, 'GPL-3.0-or-later', 'https://ffmpeg.org', 'video and audio'],
   [`7-Zip ${shipped['7-Zip'].version} (7za from 7-Zip Extra, without the unRAR code)`, 'LGPL-2.1-or-later, parts BSD-3-Clause', 'https://www.7-zip.org', 'zip, 7z and tar archives'],
   ['bsdtar / libarchive (tar.exe shipped with Windows 10 and 11)', 'BSD-2-Clause', 'https://www.libarchive.org', 'reading RAR archives'],
 ];
 
-// What the PDF engine pack holds (tools/build-engine-pack.ps1), which Pomelo's "Install" button downloads. The pinned packages
+// What the PDF engine pack holds (tools/build-engine-pack.ps1), which the installer carries. The pinned packages
 // come from python/requirements.txt; the versions of the others are the ones the published pack was built with.
 const PYTHON = [
   ['PyMuPDF', '1.28.2', 'AGPL-3.0-or-later or Artifex commercial'], ['python-docx', '1.2.0', 'MIT'], ['lxml', '6.2.1', 'BSD-3-Clause (the wheel includes libxml2 and libxslt, MIT, and libiconv, LGPL-2.1)'],
@@ -79,19 +83,21 @@ checker.init({ start: root, production: true, excludePrivatePackages: true }, (e
     '| --- | --- | --- |',
     ...PROGRAMS.map(([n, l, url, why]) => `| [${n}](${url}) | ${l} | ${why} |`),
     '',
-    'LibreOffice and Pandoc are not distributed with Pomelo; they are detected if you install them. FFmpeg and 7-Zip are downloaded by `npm install` (`tools/fetch-tools.js`, which checks each against its published SHA-256).',
+    'The Windows installer carries LibreOffice and Pandoc, and Settings downloads the same archives. Copies you installed yourself are detected and used too. FFmpeg and 7-Zip are downloaded by `npm install` (`tools/fetch-tools.js`, which checks each against its published SHA-256).',
     '',
     '## Source code of the programs Pomelo ships',
     '',
-    'The installer includes FFmpeg and 7-Zip as separate programs under the GPL and LGPL. Their source code is available from:',
+    'The installer includes FFmpeg, 7-Zip, LibreOffice and Pandoc as separate programs. Their source code is available from:',
     '',
     ...TOOLS.map((t) => `- ${t.name} ${t.version}: <${t.source}>. The build in the installer is the one at <${t.url}>.`),
+    `- LibreOffice ${LIBREOFFICE}: <https://downloadarchive.documentfoundation.org/libreoffice/old/${LIBREOFFICE}/src/>. The build in the installer is its official one without the parts a conversion never uses, from <${PACKS.soffice.zip.url}>; its licence texts are at the top of that archive.`,
+    `- Pandoc ${PANDOC}: <https://github.com/jgm/pandoc/archive/refs/tags/${PANDOC}.tar.gz>. The build in the installer is the one at <${PACKS.pandoc.zip.url}>.`,
     '',
     'The LGPL libraries in the npm list below (libvips in `@img/sharp-win32-x64`, `libheif-js`) have their source at the repositories linked there. If any of these links stops working, open an issue at <https://github.com/zzvimalzz/pomelo/issues> and the source for the version you have will be provided.',
     '',
     '## The PDF engine pack (optional PDF, OCR and HEIC engines)',
     '',
-    'Pomelo\'s Install button downloads one archive, published with the releases at <https://github.com/zzvimalzz/pomelo/releases>. It holds Python 3.12 for Windows from python.org ([PSF licence](https://docs.python.org/3.12/license.html)), the Microsoft Visual C++ runtime files that Python and the packages need (redistributable under the [Microsoft Visual Studio licence terms](https://visualstudio.microsoft.com/license-terms/)) and the packages below. The licence texts are in its `LICENSES` folder. `npm run setup:pdf` installs the same packages from PyPI.',
+    'The Windows installer carries one archive, which Pomelo\'s Install button also downloads; it is published with the releases at <https://github.com/zzvimalzz/pomelo/releases>. It holds Python 3.12 for Windows from python.org ([PSF licence](https://docs.python.org/3.12/license.html)), the Microsoft Visual C++ runtime files that Python and the packages need (redistributable under the [Microsoft Visual Studio licence terms](https://visualstudio.microsoft.com/license-terms/)) and the packages below. The licence texts are in its `LICENSES` folder. `npm run setup:pdf` installs the same packages from PyPI.',
     '',
     '| Package | Version | Licence |',
     '| --- | --- | --- |',

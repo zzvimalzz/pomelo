@@ -10,6 +10,7 @@ const { allowedUrl } = require('./url-policy');
 
 const CONFIG = pkg.pomelo || {};
 const TIMEOUT_MS = 10000;
+const UPDATE_FILE = 'Pomelo-Update-x64.exe';
 
 function feedUrl() {
   if (process.env.POMELO_UPDATE_FEED) return process.env.POMELO_UPDATE_FEED;       // for testing
@@ -33,7 +34,8 @@ function compareVersions(a, b) {
 function parseRelease(json) {
   if (json && json.tag_name) {
     const assets = Array.isArray(json.assets) ? json.assets : [];
-    const installer = assets.find((a) => /setup.*\.exe$/i.test(a.name)) || assets.find((a) => /\.(exe|msi)$/i.test(a.name));
+    // The update file carries the app only. It has no "setup" in its name, so the updater of 0.2.0 still takes the full installer.
+    const installer = assets.find((a) => a.name === UPDATE_FILE) || assets.find((a) => /setup.*\.exe$/i.test(a.name)) || assets.find((a) => /\.(exe|msi)$/i.test(a.name));
     // GitHub publishes each asset's SHA-256 as "sha256:<hex>": that is what an in-app install is checked against
     const digest = installer && /^sha256:([0-9a-f]{64})$/i.exec(installer.digest || '');
     return { version: String(json.tag_name).replace(/^v/i, ''), url: (installer && installer.browser_download_url) || json.html_url, notes: json.body || '',

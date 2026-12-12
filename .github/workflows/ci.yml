@@ -92,7 +92,7 @@ jobs:
           key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
       - run: npm ci
       - run: python -m compileall -q python
-      # The same code behind the Install button and the installer's engine page: a private Python environment with PyMuPDF,
+      # The same code behind the Install button and Setup's engine step: a private Python environment with PyMuPDF,
       # python-docx, RapidOCR (its models are fetched here) and pillow-heif.
       - name: Install the PDF engine with Pomelo's own installer code
         shell: pwsh
@@ -156,7 +156,7 @@ jobs:
   installer:
     name: Installer (silent install, update, uninstall)
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     needs: check
     steps:
       - uses: actions/checkout@v4
