@@ -1,9 +1,12 @@
 ; SPDX-License-Identifier: AGPL-3.0-or-later
-; Pomelo installer: per-user (no administrator rights), three screens: location, conversion engines, shortcuts.
+; Pomelo installer: per-user (no administrator rights), two screens: location and shortcuts.
 ; Build it with:  npm run package  then  npm run build:installer      (needs Inno Setup 6.3 or later)
+; One script, two files, told apart by /DUpdateBuild:
+;   Pomelo-Setup-x64.exe    the app and the three engine packs, which it installs from its own copies: no download
+;   Pomelo-Update-x64.exe   the app only, for Pomelo's own updater, which fetches the packs that changed after it restarts
 ;
-; Silent install:   Pomelo-Setup-x64.exe /VERYSILENT                  app only, no engines
-;                   Pomelo-Setup-x64.exe /VERYSILENT /ENGINES=pdf,soffice,pandoc
+; Silent install:   Pomelo-Setup-x64.exe /VERYSILENT                  the app and all engines
+;                   Pomelo-Setup-x64.exe /VERYSILENT /ENGINES=pdf,pandoc      only those engines; /ENGINES= for none
 ;                   the exit code is 1 when an engine could not be installed (Pomelo itself is installed), otherwise 0
 ;                   add /WAITPID=<id> to wait for that process to exit first (Pomelo passes its own when it updates itself)
 
@@ -40,7 +43,11 @@ WizardSmallImageFile=wizard-small.png
 SetupIconFile=..\assets\icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 OutputDir=..\dist\installer
+#ifdef UpdateBuild
+OutputBaseFilename=Pomelo-Update-x64
+#else
 OutputBaseFilename=Pomelo-Setup-x64
+#endif
 #ifdef FastBuild
 Compression=lzma2/fast
 #else
@@ -50,6 +57,10 @@ SolidCompression=yes
 
 [Files]
 Source: "..\dist\Pomelo-win32-x64\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+#ifndef UpdateBuild
+; The engine packs are zips already, so they are stored as they are. They go to Setup's own temporary folder, which Windows removes when Setup exits.
+Source: "{#EngineZips}\*.zip"; DestDir: "{tmp}\engines"; Flags: nocompression
+#endif
 
 [InstallDelete]
 ; Versions up to 0.2.0 kept the app as thousands of loose files here. app.asar replaces them, so an update removes the folder.
@@ -64,7 +75,7 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]
-; The conversion engines are installed from [Code] (InstallEngines) so the wizard can show their progress.
+; The conversion engines are installed from [Code] (InstallBundledEngines) so the wizard can show their progress.
 Filename: "{app}\{#AppExe}"; Description: "Launch Pomelo"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
@@ -116,7 +127,6 @@ begin
 end;
 
 var
-  EnginePage: TInputOptionWizardPage;
   FailedEngines: String;      // engines that could not be installed (shown on the finish page) or removed (shown after uninstalling)
   Updating: Boolean;          // a copy of Pomelo is already installed: this run replaces its program files and leaves everything else
   InstalledDir, InstalledVersion: String;
@@ -169,7 +179,11 @@ begin
   else
     Result := Result + 'Setup will update it to version {#AppVersion}.';
   Result := Result + #13#10#13#10 +
+#ifdef UpdateBuild
     'The program files are replaced. Your settings, shortcuts and conversion engines are kept. If Pomelo is running, Setup closes it first.';
+#else
+    'The program files are replaced and the conversion engines are installed or brought up to date. Your settings and shortcuts are kept. If Pomelo is running, Setup closes it first.';
+#endif
 end;
 
 // When Pomelo updates itself it starts this Setup and then quits; stopping a Pomelo that has not finished quitting would also
@@ -202,37 +216,6 @@ begin
     CreateOutputMsgPage(wpWelcome, 'Update Pomelo', 'A copy of Pomelo is already installed', ExistingCopyText);
     WizardForm.DirEdit.Text := RemoveBackslashUnlessRoot(InstalledDir);
   end;
-  EnginePage :=CreateInputOptionPage(wpSelectDir, 'Conversion engines',
-    'Optional extras for higher-quality conversions',
-    'Pomelo works without these, and once installed everything runs offline. They are downloaded now, so you need an internet connection. You can add or remove them later in Settings.',
-    False, False);
-  EnginePage.Add('PDF to Word and more, scanned PDFs (OCR) and HEIC export (about 160 MB download, about 450 MB on disk)');
-  EnginePage.Add('LibreOffice, for Office formats (about 350 MB download, about 600 MB on disk)');
-  EnginePage.Add('Pandoc, for Markdown, HTML, RTF and ODT (about 40 MB download, about 250 MB on disk)');
-  EnginePage.Values[0] := True;
-  EnginePage.Values[1] := True;
-  EnginePage.Values[2] := True;
-end;
-
-// The engine names Pomelo.exe --install-engines understands, comma separated.
-function SelectedEngines(Param: String): String;
-begin
-  if WizardSilent then
-  begin
-    Result := ExpandConstant('{param:ENGINES|}');
-    Exit;
-  end;
-  Result := '';
-  if Updating then Exit;      // the engines page is skipped for an update: engines stay as they are
-  if EnginePage.Values[0] then Result := Result + ',pdf';
-  if EnginePage.Values[1] then Result := Result + ',soffice';
-  if EnginePage.Values[2] then Result := Result + ',pandoc';
-  if Result <> '' then Delete(Result, 1, 1);
-end;
-
-function EnginesSelected: Boolean;
-begin
-  Result := SelectedEngines('') <> '';
 end;
 
 // ---- progress ------------------------------------------------------------------------------------------------
@@ -276,6 +259,7 @@ var
   Seen, Finished: Boolean;
 begin
   Result := '';
+  Finished := False;
   ProgressFile := ExpandConstant('{tmp}\pomelo-progress.txt');
   DeleteFile(ProgressFile);
   OldMin := Bar.Min;
@@ -291,7 +275,6 @@ begin
     Started := GetTickCount;
     LastRead := 0;
     Seen := False;
-    Finished := False;
     while (not Finished) and ((GetTickCount - Started) < 3600000) do
     begin
       PumpMessages;
@@ -312,9 +295,11 @@ begin
         end;
       end
       else if (not Seen) and ((GetTickCount - Started) > 120000) then
-        Finished := True;     // Pomelo never reported anything: carry on rather than wait forever
+        Break;                // Pomelo never reported anything: stop waiting
     end;
   end;
+  // Pomelo did not start, went quiet or never said it was done: that is not a success.
+  if not Finished then Result := 'any that did not finish';
   Bar.Min := OldMin;
   Bar.Max := OldMax;
   Bar.Position := OldPosition;
@@ -371,9 +356,24 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  // An update goes into the folder Pomelo is already in, and leaves the engines as they are.
-  Result := Updating and ((PageID = wpSelectDir) or ((EnginePage <> nil) and (PageID = EnginePage.ID)));
+  // An update goes into the folder Pomelo is already in.
+  Result := Updating and (PageID = wpSelectDir);
 end;
+
+#ifndef UpdateBuild
+// Pomelo.exe installs the packs from the zips Setup carries (it skips a pack that is already current) and downloads nothing.
+// Returns the engines that failed. /ENGINES= names a subset, or none.
+function InstallBundledEngines: String;
+var
+  Engines: String;
+begin
+  Result := '';
+  Engines := ExpandConstant('{param:ENGINES|pdf,soffice,pandoc}');
+  if Engines <> '' then
+    Result := RunEngineStep('--install-engines=' + Engines + ' "--engines-from=' + ExpandConstant('{tmp}\engines') + '"',
+      WizardForm.StatusLabel, WizardForm.FilenameLabel, WizardForm.ProgressGauge);
+end;
+#endif
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
@@ -389,10 +389,10 @@ begin
       SaveStringToFile(SettingsFile, '{"openAtLogin":false}', False);
     end;
   end;
-  // The engines are installed by Pomelo itself (the code behind the Install buttons in Settings). A failed engine does not
-  // fail the install: the finish page says which one to add later.
-  if (CurStep = ssPostInstall) and EnginesSelected then
-    FailedEngines := RunEngineStep('--install-engines=' + SelectedEngines(''), WizardForm.StatusLabel, WizardForm.FilenameLabel, WizardForm.ProgressGauge);
+#ifndef UpdateBuild
+  // A failed engine does not fail the install: the finish page says which one to add later.
+  if CurStep = ssPostInstall then FailedEngines := InstallBundledEngines;
+#endif
 end;
 
 procedure CurPageChanged(CurPageID: Integer);

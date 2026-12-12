@@ -194,19 +194,23 @@ const installWith = (deps) => {
   const started = {};
   const sent = [];
   const setup = require(path.join(features, 'engine-setup', 'engine-setup.ipc')).registerEngineSetupIpc({
-    installer: { install: (key, note) => new Promise((resolve) => { started[key] = { note, resolve }; }) },
+    installer: { pending: () => [{ key: 'pdf', keys: ['pdf', 'ocr'] }], install: (key, note) => new Promise((resolve) => { started[key] = { note, resolve }; }) },
     getEngines: noop, allowed: fromSettings, log: noop, sendToSettings: (_channel, installing) => sent.push(installing),
   });
   const pdf = setup.run('pdf');
   const pandoc = setup.run('pandoc');
+  started.pdf.note('Creating a private Python environment…', 0.6);
   started.pdf.note('Checking the components…');
   const both = setup.getInstalling();
   expect('two engines install at once, and Settings is told which', both.keys.includes('ocr') && both.keys.includes('pandoc') && both.note === 'Installing the PDF components and Pandoc…', JSON.stringify(both));
+  expect('each engine has the note and figure of its own pack, and a note with no figure keeps the last one', both.progress.ocr.fraction === 0.6 && both.progress.pdf.note === 'Checking the components…' && both.progress.pandoc.fraction === undefined && both.progress.pandoc.note === 'Starting…', JSON.stringify(both.progress));
   started.pandoc.resolve({ ok: true });
   await pandoc;
   expect('when one is done, Settings shows the other\'s own progress again', sent.at(-1).note === 'Checking the components…' && !sent.at(-1).keys.includes('pandoc'), JSON.stringify(sent.at(-1)));
   started.pdf.resolve({ ok: true });
-  await pdf;
+  const done = await pdf;
+  expect('the answer says which engines are still on an older pack', done.pending.join() === 'pdf,ocr', JSON.stringify(done));
   expect('and nothing is left installing', setup.getInstalling() === null);
+  expect('Settings is told when the last one ends, with what is still on an older pack', sent.at(-1).keys.length === 0 && 'engines' in sent.at(-1) && sent.at(-1).pending.join() === 'pdf,ocr', JSON.stringify(sent.at(-1)));
   finish();
 })();

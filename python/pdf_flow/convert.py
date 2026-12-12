@@ -366,9 +366,6 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
     P = Page(doc, work_all[pno], work_keep[pno], page, pno, meter, body_pt)
     given = source
     P.read()
-    if given is not None:
-        for s in (s for l in P.upright + P.rotated for s in l.spans):
-            s["text"], s["raw"] = s["text"].replace("\xa0", " "), s.get("raw", s["text"]).replace("\xa0", " ")   # Arial gives its space glyph to U+00A0 too, so the words written onto a scan read back joined by unbreakable spaces
     if turn and P.layer:
         keep_in_picture(P, P.upright + P.rotated)
         P.upright, P.rotated = [], []

@@ -5,6 +5,7 @@
 //   Pomelo.exe --install-engines=pdf,soffice,pandoc        installs the named engines, all at the same time
 //   Pomelo.exe --uninstall-engines                         removes what Pomelo installed, switches off "Start with Windows" and removes the right-click menu entries
 //   --progress-file=<path>                                 optional: where to keep progress for the wizard (see fileProgress)
+//   --engines-from=<folder>                                optional: install from the zips in this folder and download nothing
 //
 // Engine names are the keys in packs.js (pdf, ocr and heic come from the same install).
 // Exit code 0: everything worked. 1: something failed (the message is printed and logged).
@@ -13,13 +14,14 @@ const { PACKS, PACK, installingText } = require('./packs');
 
 const ascii = (s) => String(s).replace(/[^\x20-\x7e]/g, '').replace(/\s+/g, ' ').trim().slice(0, 70);
 
-// -> { action: 'install', keys, progressFile } | { action: 'uninstall', progressFile } | null when Pomelo was started normally.
+// -> { action: 'install', keys, progressFile, from } | { action: 'uninstall', progressFile } | null when Pomelo was started normally.
 function parse(argv) {
-  const progressFile = (argv.find((a) => a.startsWith('--progress-file=')) || '').slice('--progress-file='.length) || null;
+  const value = (name) => argv.find((a) => a.startsWith(name))?.slice(name.length) ?? null;
+  const progressFile = value('--progress-file=') || null;
   for (const arg of argv) {
     if (arg === '--uninstall-engines') return { action: 'uninstall', progressFile };
     const m = /^--install-engines=(.*)$/.exec(arg);
-    if (m) return { action: 'install', keys: m[1].split(',').map((k) => k.trim()).filter(Boolean), progressFile };
+    if (m) return { action: 'install', keys: m[1].split(',').map((k) => k.trim()).filter(Boolean), progressFile, from: value('--engines-from=') };
   }
   return null;
 }
@@ -54,9 +56,10 @@ async function run(cmd, { installer, setLoginItem, removeShellMenu = async () =>
   for (const key of cmd.keys) if (!PACK[key] || !queue.some((k) => PACK[k] === PACK[key])) queue.push(key);
   const jobs = queue.map((key) => {
     const pack = PACKS[PACK[key]];
-    return { key, label: pack?.label || key, name: pack?.short || key, weight: pack?.weight || 1, fraction: 0, running: true, ok: false };
+    const weight = installer.current(key) ? 0 : pack?.weight || 1;        // nothing to do for it, so it takes no share of the bar
+    return { key, label: pack?.label || key, name: pack?.short || key, weight, fraction: 0, running: true, ok: false };
   });
-  const total = jobs.reduce((sum, job) => sum + job.weight, 0);
+  const total = jobs.reduce((sum, job) => sum + job.weight, 0) || 1;
   const report = (detail) => progress({
     fraction: jobs.reduce((sum, job) => sum + job.weight * job.fraction, 0) / total,
     text: installingText(jobs.filter((job) => job.running).map((job) => job.name)),
@@ -68,7 +71,7 @@ async function run(cmd, { installer, setLoginItem, removeShellMenu = async () =>
       if (fraction !== undefined) job.fraction = Math.min(fraction, 0.99);
       say(text);
       report(ascii(text));
-    });
+    }, cmd.from);
     Object.assign(job, { running: false, fraction: 1, ok: r.ok });
     if (!r.ok) say(`${job.key}: ${r.message}`);
     if (jobs.some((other) => other.running)) report('');

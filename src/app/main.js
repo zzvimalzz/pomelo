@@ -172,7 +172,7 @@ app.whenReady().then(async () => {
     getState: () => {
       const updated = justUpdated;
       justUpdated = false;
-      return { engines: conversion.getEngines(), installing: setup.getInstalling(), version: app.getVersion(), os: `Windows ${process.getSystemVersion()} ${process.arch}`, update: autoUpdate.available, updated };
+      return { engines: conversion.getEngines(), installing: setup.getInstalling(), pending: setup.getPending(), version: app.getVersion(), os: `Windows ${process.getSystemVersion()} ${process.arch}`, update: autoUpdate.available, updated };
     },
     onChange: (patch) => { applySettings(); if ('autoUpdate' in patch) autoUpdate.apply(); },
     logPath: log.path,
@@ -204,10 +204,10 @@ app.whenReady().then(async () => {
   if (toOpen.length) openBatch.add(toOpen);
   const toEdit = editPathsFromArgv(process.argv, process.cwd());
   if (toEdit.length) editBatch.add(toEdit);
-  // started again by an in-app update: add the engines the new version expects, then say it is done
+  // started again by an in-app update: bring the engines to what the new version pins, then say it is done
   updates.reportUpdate({
     argv: process.argv, current: app.getVersion(), notify: (m) => jobs.addInfo(m), cleanup: updates.cleanup, log, ui: downloader,
-    engines: { missing: () => installer.pending(conversion.getEngines()), add: setup.run },
+    engines: { missing: installer.pending, add: setup.run },
   }).catch((e) => log('update follow-up failed:', e.message));
   timed('right-click menu and the rest');
   log('ready');

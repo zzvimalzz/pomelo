@@ -63,105 +63,56 @@ function fake(script = () => null) {
     expect(`unknown engine "${name}" is refused`, !r.ok && r.message === 'Unknown engine', r.message);
   }
 
-  console.log('LibreOffice: unpacked into Pomelo\'s own folder, never installed');
+  console.log('LibreOffice: its pack, unpacked into Pomelo\'s own folder');
+  // A runner that plays tar: it "unpacks" what the LibreOffice pack holds.
+  const libreOffice = (script = () => null) => fake((cmd, args, options) => {
+    if (/tar\.exe$/i.test(cmd)) for (const f of ['program/soffice.exe', 'LICENSE.html']) touch(path.join(options.cwd, args[args.indexOf('-C') + 1], f));
+    return script(cmd, args);
+  });
   {
-    const root = tmp();
-    const seen = [];
-    const run = async (cmd, args, opts) => {
-      if (cmd === 'winget') { opts.onLine('  ██████▒▒▒▒▒▒  90 MB / 360 MB'); touch(path.join(args[args.indexOf('--download-directory') + 1], 'LibreOffice.msi')); }
-      return { code: 0, out: '' };
-    };
-    await createInstaller({ root, run, redetect: () => ({ soffice: 'x' }) }).install('soffice', (text, fraction) => seen.push(fraction));
-    expect('a download shown as "90 MB / 360 MB" moves the bar (a quarter of the download share)', seen.some((f) => Math.abs(f - 0.0625) < 1e-9), JSON.stringify(seen));
-  }
-  {
-    const root = tmp();
-    // The fake plays winget (puts an MSI in the download folder) and msiexec (writes what an unpacked LibreOffice contains).
-    const unused = ['help/index.html', 'readmes/README_en-US', 'LibreOffice.msi', 'share/extensions/dict-de/a.dic', 'program/resource/de/a.mo', 'program/resource/pt_BR/a.mo',
-      'share/registry/Langpack-de.xcd', 'share/registry/res/registry_de.xcd', 'share/registry/res/fcfg_langpack_zh-CN.xcd', 'share/config/images_colibre.zip', 'share/gallery/a', 'share/autotext/a', 'share/basic/a', 'share/wizards/a', 'share/template/common/presnt/a.otp', 'program/wizards/a', 'program/python.exe', 'program/python313.dll', 'program/python-core-3.13.17/a'];
-    const needed = ['program/soffice.exe', 'program/pyuno.pyd', 'program/resource/common/a', 'program/resource/en_GB/a.mo', 'share/extensions/dict-en/a.dic', 'share/extensions/nlpsolver/a', 'share/registry/main.xcd', 'share/registry/Langpack-en-US.xcd',
-      'share/registry/res/registry_en-GB.xcd', 'share/registry/res/fcfg_langpack_en-US.xcd', 'share/config/soffice.cfg/a', 'share/template/common/internal/html.oth', 'share/template/common/l10n/ja_ott_normal.ott', 'share/fonts/a.ttf'];
-    const f = fake((cmd, args) => {
-      if (cmd === 'winget') touch(path.join(args[args.indexOf('--download-directory') + 1], 'LibreOffice.msi'));
-      if (cmd === 'msiexec.exe') {
-        const target = args.find((a) => a.startsWith('TARGETDIR=')).slice(11, -1);
-        for (const p of [...unused, ...needed, 'System64/vcruntime140.dll']) touch(path.join(target, p));
-      }
-      return null;
-    });
-    const inst = createInstaller({ root, run: f.run, redetect: () => ({ soffice: path.join(root, 'libreoffice', 'program', 'soffice.exe') }) });
-    const seen = [];
-    const r = await inst.install('soffice', (text, fraction) => seen.push(fraction));
-    const dl = f.named('winget')[0];
-    const msi = f.named('msiexec.exe')[0];
+    const root = tmp(); const asked = []; const f = libreOffice(); const fractions = [];
+    const old = path.join(root, 'libreoffice', 'old.txt'); touch(old);
+    const inst = createInstaller({ root, run: f.run, download: downloads(asked), redetect: () => ({ soffice: 'x' }) });
+    const r = await inst.install('soffice', (text, fraction) => fractions.push(fraction));
+    const { zip } = PACKS.soffice;
     const target = path.join(root, 'libreoffice');
-    expect('downloads the official package with winget, hash-checked by winget, without its dependencies', r.ok && dl[1] === 'download' && dl.includes('TheDocumentFoundation.LibreOffice') && dl.includes('--skip-dependencies'), dl.join(' '));
-    expect('never runs the installer: no "winget install", no administrator permission', f.named('winget').every((c) => c[1] === 'download'));
-    expect('unpacks the MSI with an administrative image into Pomelo\'s folder (path quoted for spaces)', msi[1] === '/a' && msi[3] === '/qn' && msi[4] === `TARGETDIR="${target}"` && /^".*LibreOffice\.msi"$/.test(msi[2]), msi.join(' '));
-    const there = (p) => fs.existsSync(path.join(target, p));
-    expect('drops what a conversion never uses: help, other languages, icons, clip art, templates, macros and its Python', !unused.some(there), unused.filter(there).join());
-    expect('keeps soffice, English, the fonts and the templates HTML and CJK pages are opened with', needed.every(there), needed.filter((p) => !there(p)).join());
-    expect('copies the C++ runtime next to soffice.exe', fs.existsSync(path.join(target, 'program', 'vcruntime140.dll')));
-    expect('removes the downloaded installer', !fs.existsSync(path.join(root, 'downloads')));
-    const warm = f.calls.find((c) => /soffice\.exe$/.test(c[0]));
-    expect('warms LibreOffice up with a small conversion in the first private profile, after it is tidied', !!warm && f.calls.indexOf(warm) > f.calls.indexOf(msi) && warm[0] === path.join(target, 'program', 'soffice.exe') && warm.some((a) => /^-env:UserInstallation=file:\/\/\/.*lo-profile-1$/.test(a)) && warm.includes('--headless') && warm.includes('--convert-to'), warm && warm.join(' '));
+    const soffice = path.join(target, 'program', 'soffice.exe');
+    expect('downloads what packs.js names, to be checked against its size and SHA-256', r.ok && asked.length === 1 && asked[0].url === zip.url && asked[0].sha256 === zip.sha256 && asked[0].size === zip.size, r.message);
+    expect('needs no winget and no Windows Installer: it runs only Windows\' tar and soffice', f.calls.length === 2 && /tar\.exe$/i.test(f.calls[0][0]) && f.calls[1][0] === soffice, f.calls.map((c) => c[0]).join(', '));
+    expect('the unpacked pack replaces an earlier folder and no download is kept', fs.existsSync(soffice) && fs.existsSync(path.join(target, 'LICENSE.html')) && !fs.existsSync(old) && !fs.existsSync(path.join(root, 'downloads')));
+    const warm = f.calls[1];
+    expect('warms LibreOffice up with a small conversion in the first private profile', warm.some((a) => /^-env:UserInstallation=file:\/\/\/.*lo-profile-1$/.test(a)) && warm.includes('--headless') && warm.includes('--convert-to'), warm.join(' '));
     expect('is on the manifest, so uninstall removes the folder', inst.readManifest().soffice === true && inst.readManifest().winget.length === 0);
-    expect('progress only moves forward and ends below 1 (done is reported by the caller)', seen.filter((x) => x !== undefined).every((x, i, a) => i === 0 || x >= a[i - 1]) && seen.some((x) => x >= 0.97));
+    expect('progress only moves forward and ends below 1 (done is reported by the caller)', fractions.every((x, i, a) => i === 0 || x >= a[i - 1]) && fractions.at(-1) < 1, JSON.stringify(fractions));
   }
   {
     const root = tmp();
-    const f = fake((cmd, args) => {
-      if (cmd === 'winget') touch(path.join(args[args.indexOf('--download-directory') + 1], 'LibreOffice.msi'));
-      if (cmd === 'msiexec.exe') touch(path.join(args.find((a) => a.startsWith('TARGETDIR=')).slice(11, -1), 'program', 'soffice.exe'));
-      return /soffice\.exe$/.test(cmd) ? { code: 1, out: 'crashed' } : null;
-    });
-    const inst = createInstaller({ root, run: f.run, redetect: () => ({ soffice: 'x' }) });
+    const f = libreOffice((cmd) => (/soffice\.exe$/.test(cmd) ? { code: 1, out: 'crashed' } : null));
+    const inst = createInstaller({ root, run: f.run, download: downloads(), redetect: () => ({ soffice: 'x' }) });
     const r = await inst.install('soffice');
     expect('a warm-up that fails does not fail the install', r.ok && inst.readManifest().soffice === true && fs.existsSync(path.join(root, 'libreoffice', 'program', 'soffice.exe')), r.message);
   }
   {
-    const root = tmp();
-    const f = fake((cmd, args) => {
-      if (cmd === 'winget') touch(path.join(args[args.indexOf('--download-directory') + 1], 'LibreOffice.msi'));
-      if (cmd === 'msiexec.exe') { touch(path.join(args.find((a) => a.startsWith('TARGETDIR=')).slice(11, -1), 'program', 'half.dll')); return { code: 1603, out: '' }; }
-      return null;
-    });
-    const inst = createInstaller({ root, run: f.run, redetect: () => ({}) });
+    const root = tmp(); const working = path.join(root, 'libreoffice', 'working.txt'); touch(working);
+    const wrong = fake((cmd, args, options) => { if (/tar\.exe$/i.test(cmd)) touch(path.join(options.cwd, args[args.indexOf('-C') + 1], 'program', 'other.exe')); return null; });
+    const r = await createInstaller({ root, run: wrong.run, download: downloads() }).install('soffice');
+    expect('an archive without soffice.exe is refused before anything is replaced', !r.ok && /does not hold LibreOffice/.test(r.message) && fs.existsSync(working) && !fs.existsSync(path.join(root, 'libreoffice.previous')), r.message);
+  }
+  {
+    const root = tmp(); const working = path.join(root, 'libreoffice', 'working.txt'); touch(working);
+    const inst = createInstaller({ root, run: libreOffice().run, download: downloads() });
+    const r = await inst.install('soffice', (text) => { if (/^Preparing/.test(text)) throw new Error('stopped'); });
+    expect('an install that fails before the new copy is in place puts the old one back', !r.ok && r.message === 'stopped' && fs.existsSync(working) && !fs.existsSync(path.join(root, 'libreoffice', 'program')) && !fs.existsSync(path.join(root, 'libreoffice.previous')) && !inst.readManifest().packs, r.message);
+  }
+  {
+    const root = tmp(); const working = path.join(root, 'libreoffice', 'working.txt'); touch(working);
+    const inst = createInstaller({ root, run: libreOffice().run, download: async () => { throw new Error('The download does not match its checksum, so it was not installed'); } });
     const r = await inst.install('soffice');
-    expect('a failed unpack says so, leaves no half-unpacked copy and records nothing', !r.ok && /1603/.test(r.message) && !fs.existsSync(path.join(root, 'libreoffice')) && !fs.existsSync(path.join(root, 'downloads')) && !inst.readManifest().soffice, r.message);
-  }
-  {
-    const root = tmp();
-    const r1 = await createInstaller({ root, run: fake((cmd) => (cmd === 'winget' ? { code: -1, out: 'spawn winget ENOENT' } : null)).run }).install('soffice');
-    expect('no winget: a plain explanation', !r1.ok && /winget/.test(r1.message), r1.message);
-    const r2 = await createInstaller({ root, run: fake((cmd) => (cmd === 'winget' ? { code: 1, out: 'Download failed\nInstaller hash does not match' } : null)).run }).install('soffice');
-    expect('a failed download reports the reason', !r2.ok && /hash does not match/.test(r2.message), r2.message);
-    const r3 = await createInstaller({ root, run: fake().run }).install('soffice');
-    expect('no installer file after the download -> error', !r3.ok && /no installer file/.test(r3.message), r3.message);
-  }
-  {
-    const f = fake((cmd) => (cmd === 'winget' ? { code: -1, out: 'spawn winget ENOENT' } : null));
-    await createInstaller({ root: tmp(), run: f.run }).install('soffice');
-    expect('winget is registered once and tried once more before giving up', f.named('powershell.exe').length === 1 && f.named('winget').length === 2 && f.named('powershell.exe')[0].join(' ').includes('Add-AppxPackage -RegisterByFamilyName'), JSON.stringify(f.calls.map((c) => c[0])));
-  }
-  {
-    let registered = false;
-    const f = fake((cmd, args) => {
-      if (cmd === 'powershell.exe') registered = true;
-      if (cmd === 'winget' && !registered) return { code: -1, out: 'spawn winget ENOENT' };
-      if (cmd === 'winget') touch(path.join(args[args.indexOf('--download-directory') + 1], 'LibreOffice.msi'));
-      if (cmd === 'msiexec.exe') touch(path.join(args.find((a) => a.startsWith('TARGETDIR=')).slice(11, -1), 'program', 'soffice.exe'));
-      return null;
-    });
-    const install = () => createInstaller({ root: tmp(), run: f.run, redetect: () => ({ soffice: 'x' }) }).install('soffice');
-    const r = await install();
-    expect('a new account that has not registered winget yet: it is registered and the install goes ahead', r.ok && f.named('winget').length === 2 && f.named('powershell.exe').length === 1, r.message);
-    const again = await install();
-    expect('and a registered winget is never asked to register again', again.ok && f.named('powershell.exe').length === 1, again.message);
+    expect('a failed download reports the reason, records nothing and leaves what was there', !r.ok && /^Could not download LibreOffice: The download does not match/.test(r.message) && fs.existsSync(working) && !fs.existsSync(path.join(root, 'downloads')) && !inst.readManifest().soffice, r.message);
   }
 
   console.log('python pack (PDF engine + OCR + HEIC)');
-  const archive = PACKS.python.pack;
+  const archive = PACKS.python.zip;
   // A runner that plays tar and Python: tar "unpacks" what the pack holds, venv makes the environment's python.exe.
   const python = (script = () => null, requirements = archive.requirementsSha256) => fake((cmd, args, options) => {
     if (/tar\.exe$/i.test(cmd)) {
@@ -231,12 +182,12 @@ function fake(script = () => null) {
     const root = tmp(); let release;
     const gate = new Promise((r) => { release = r; });
     // LibreOffice waits in its download while Pandoc runs through.
-    const unpack = pandoc();
-    const run = async (cmd, args, options) => {
-      if (cmd === 'winget') { await gate; return { code: 1, out: 'offline' }; }
-      return unpack.run(cmd, args, options);
+    const fetch = downloads();
+    const download = async (request) => {
+      if (request.url === PACKS.soffice.zip.url) { await gate; throw new Error('offline'); }
+      return fetch(request);
     };
-    const inst = createInstaller({ root, run, download: downloads(), redetect: () => ({ pandoc: 'p' }) });
+    const inst = createInstaller({ root, run: pandoc().run, download, redetect: () => ({ pandoc: 'p' }) });
     const first = inst.install('soffice');
     const second = await inst.install('soffice');
     expect('a second Install of the same engine while one is running is refused politely', !second.ok && second.message === 'Still installing LibreOffice. Wait for it to finish', second.message);
@@ -248,19 +199,134 @@ function fake(script = () => null) {
     expect('one failing does not undo the other', !r.ok && fs.existsSync(path.join(root, 'pandoc', 'pandoc.exe')) && !fs.existsSync(path.join(root, 'downloads')), r.message);
   }
 
-  console.log('an update that adds an engine to the PDF pack');
+  // One runner that plays every pack's tar and Python.
+  const anyPack = (script = () => null) => fake((cmd, args, options) => {
+    if (/tar\.exe$/i.test(cmd)) {
+      const out = path.join(options.cwd, args[args.indexOf('-C') + 1]);
+      for (const f of ['program/soffice.exe', `pandoc-${PACKS.pandoc.zip.version}/pandoc.exe`, 'python/python.exe']) touch(path.join(out, f));
+      fs.writeFileSync(path.join(out, 'pack.json'), JSON.stringify({ requirements_sha256: archive.requirementsSha256 }));
+    }
+    if (args[1] === 'venv') touch(path.join(args[2], 'Scripts', 'python.exe'));
+    return script(cmd, args);
+  });
+  const found = () => ({ pdf: 'x', ocr: 'x', heic: 'x', soffice: 'x', pandoc: 'x' });
+  const IDS = Object.keys(PACKS);
+  const KEY = { python: 'pdf', soffice: 'soffice', pandoc: 'pandoc' };
+  const offline = async () => { throw new Error('offline'); };
+  const manifestOf = (root) => path.join(root, 'manifest.json');
+  const readJson = (root) => JSON.parse(fs.readFileSync(manifestOf(root), 'utf8'));
+  const programOf = (root, id) => path.join(root, PACKS[id].folder, PACKS[id].program);
+
+  console.log('what is recorded, and a pack that is already current');
+  {
+    const root = tmp(); const asked = []; const f = anyPack();
+    const inst = createInstaller({ root, run: f.run, download: downloads(asked), redetect: found });
+    const all = await Promise.all(IDS.map((id) => inst.install(KEY[id])));
+    const m = readJson(root);
+    expect('packs installed at once are all recorded with the checksum of their zip', all.every((r) => r.ok) && IDS.every((id) => m.packs[id] === PACKS[id].zip.sha256), JSON.stringify(m));
+    expect('beside the keys older versions read', m.pyenv === true && m.soffice === true && Array.isArray(m.winget), JSON.stringify(m));
+    expect('and nothing is left to update', inst.pending().length === 0 && IDS.every((id) => inst.current(KEY[id])));
+    const calls = f.calls.length;
+    const again = await Promise.all(IDS.map((id) => inst.install(KEY[id])));
+    expect('installing them again reports success without downloading or running anything', again.every((r) => r.ok && r.engines) && asked.length === 3 && f.calls.length === calls, JSON.stringify(again.map((r) => r.message)));
+    expect('an engine that does not work is installed again, whatever the record says', (await createInstaller({ root, run: f.run, download: downloads(asked), redetect: () => ({ pandoc: asked.length > 3 ? 'x' : null }) }).install('pandoc')).ok && asked.length === 4);
+    fs.rmSync(programOf(root, 'soffice'));
+    expect('so is a copy whose program file is gone', !inst.current('soffice') && (await inst.install('soffice')).ok && asked.length === 5 && fs.existsSync(programOf(root, 'soffice')));
+    expect('an unknown engine is never current', !inst.current('constructor'));
+  }
+
+  console.log('packs an update has to fetch again');
   {
     const root = tmp();
     const inst = createInstaller({ root, run: fake().run });
-    const old = { pdf: 'py', ocr: null, heic: 'py', soffice: null, pandoc: null };
-    expect('no environment built by Pomelo: nothing to add, even when an engine is missing', inst.pending(old).length === 0);
-    fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({ winget: [], pyenv: true, soffice: false }));
-    const p = inst.pending(old);
-    expect('PDF found but OCR missing: the pack is named once, by the engine that is missing', p.length === 1 && p[0].key === 'ocr' && p[0].label === 'PDF, OCR and HEIC components', JSON.stringify(p));
-    expect('everything found: nothing to add', inst.pending({ ...old, ocr: 'py' }).length === 0);
-    expect('nothing found (environment gone): left alone, the Install button is for that', inst.pending({ pdf: null, ocr: null, heic: null }).length === 0);
-    expect('engines that are not in this pack are never added (LibreOffice and Pandoc stay as the user left them)', inst.pending({ pdf: 'py', ocr: 'py', heic: 'py', soffice: null, pandoc: null }).length === 0);
-    expect('before engines are detected the map is empty: nothing to add', inst.pending({}).length === 0);
+    expect('nothing installed: nothing to fetch', inst.pending().length === 0);
+    for (const id of IDS) touch(programOf(root, id));
+    expect('a half-installed pack with no record is not listed (the Pandoc folder is its own record)', inst.pending().map((p) => p.key).join() === 'pandoc', JSON.stringify(inst.pending()));
+    fs.writeFileSync(manifestOf(root), JSON.stringify({ winget: [], pyenv: true, soffice: true }));
+    const legacy = inst.pending();
+    expect('a 0.2.0 manifest has no checksums, so every private copy it names is listed, once per pack', legacy.map((p) => p.key).join() === 'pdf,soffice,pandoc' && legacy[0].label === PACKS.python.label && legacy[0].keys.includes('ocr'), JSON.stringify(legacy));
+    const current = Object.fromEntries(IDS.map((id) => [id, PACKS[id].zip.sha256]));
+    fs.writeFileSync(manifestOf(root), JSON.stringify({ winget: [], pyenv: true, soffice: true, packs: current }));
+    expect('the same pins: nothing to fetch', inst.pending().length === 0);
+    fs.writeFileSync(manifestOf(root), JSON.stringify({ winget: [], pyenv: true, soffice: true, packs: { ...current, soffice: '0'.repeat(64) } }));
+    expect('one changed pin: that pack alone', inst.pending().map((p) => p.key).join() === 'soffice', JSON.stringify(inst.pending()));
+    fs.renameSync(path.join(root, 'libreoffice'), path.join(root, 'libreoffice.previous'));
+    expect('a pack whose install was cut off is still listed', inst.pending().map((p) => p.key).join() === 'soffice');
+    fs.rmSync(path.join(root, 'libreoffice.previous'), { recursive: true });
+    expect('a pack the user removed is not fetched again, whatever its record says', inst.pending().length === 0, JSON.stringify(inst.pending()));
+    fs.writeFileSync(manifestOf(root), JSON.stringify({ winget: [{ id: 'TheDocumentFoundation.LibreOffice', name: 'LibreOffice' }], pyenv: false, soffice: false }));
+    fs.rmSync(path.join(root, 'pyenv'), { recursive: true }); fs.rmSync(path.join(root, 'pandoc'), { recursive: true });
+    expect('what an old version installed with winget is left to the system', inst.pending().length === 0);
+  }
+
+  console.log('a failed or cut-off install, for each pack');
+  for (const id of IDS) {
+    const { label, folder } = PACKS[id];
+    const root = tmp(); const dir = path.join(root, folder);
+    const working = path.join(dir, 'working.txt');
+    touch(path.join(`${dir}.previous`, 'working.txt'));
+    touch(path.join(dir, 'half.txt'));
+    touch(path.join(`${dir}.discard`, 'stale.txt'));
+    const cut = await createInstaller({ root, run: anyPack().run, download: offline }).install(KEY[id]);
+    expect(`${label}: after a cut-off install the copy set aside comes back, the half-built one and the leftover go`, !cut.ok && fs.existsSync(working) && !fs.existsSync(path.join(dir, 'half.txt')) && !fs.existsSync(`${dir}.previous`) && !fs.existsSync(`${dir}.discard`), cut.message);
+
+    fs.writeFileSync(manifestOf(root), JSON.stringify({ winget: [], pyenv: true, soffice: true, packs: { [id]: 'old' } }));
+    fs.chmodSync(manifestOf(root), 0o444);
+    const unrecorded = await createInstaller({ root, run: anyPack().run, download: downloads(), redetect: found }).install(KEY[id]);
+    fs.chmodSync(manifestOf(root), 0o666);
+    expect(`${label}: if the record cannot be written the new copy stays, the old checksum stays and the failure is reported`, !unrecorded.ok && fs.existsSync(programOf(root, id)) && !fs.existsSync(working) && !fs.existsSync(`${dir}.previous`) && readJson(root).packs[id] === 'old', unrecorded.message);
+    const retry = createInstaller({ root, run: anyPack().run, download: downloads(), redetect: found });
+    expect(`${label}: so it is listed for another try, which records it and clears what was left`, retry.pending().some((p) => p.key === KEY[id]) && (await retry.install(KEY[id])).ok && retry.current(KEY[id]) && !fs.existsSync(`${dir}.discard`));
+
+    touch(working);
+    fs.rmSync(programOf(root, id));                                        // so that there is something to install
+    const rename = fs.renameSync;
+    // a code renameReliably does not wait on, so the test does not sit through its retries
+    fs.renameSync = (from, to) => { if (from === dir) throw Object.assign(new Error('held'), { code: 'EXDEV' }); rename(from, to); };
+    const held = await createInstaller({ root, run: anyPack().run, download: downloads() }).install(KEY[id]);
+    fs.renameSync = rename;
+    expect(`${label}: a folder that is in use is left alone and said to be in use`, !held.ok && held.message === PACKS[id].inUse && fs.existsSync(working) && !fs.existsSync(`${dir}.previous`), held.message);
+
+    touch(path.join(`${dir}.previous`, 'working.txt'));
+    fs.renameSync = (from, to) => { if (from === `${dir}.previous`) throw Object.assign(new Error('held'), { code: 'EXDEV' }); rename(from, to); };
+    const stuck = await createInstaller({ root, run: anyPack().run, download: downloads() }).install(KEY[id]);
+    fs.renameSync = rename;
+    expect(`${label}: so is a cut-off copy that cannot be put back, which stays where it is`, !stuck.ok && stuck.message === PACKS[id].inUse && fs.existsSync(path.join(`${dir}.previous`, 'working.txt')), stuck.message);
+  }
+  {
+    const root = tmp(); const pandocDir = path.join(root, 'pandoc'); touch(path.join(pandocDir, 'working.txt'));
+    const empty = fake((cmd, args, options) => { if (/tar\.exe$/i.test(cmd)) fs.mkdirSync(path.join(options.cwd, args[args.indexOf('-C') + 1], `pandoc-${PACKS.pandoc.zip.version}`)); return null; });
+    const r = await createInstaller({ root, run: empty.run, download: downloads() }).install('pandoc');
+    expect('an archive without pandoc.exe is refused before anything is replaced', !r.ok && r.message === 'The Pandoc download does not hold Pandoc' && fs.existsSync(path.join(pandocDir, 'working.txt')), r.message);
+  }
+
+  console.log('the zips Setup carries');
+  {
+    const from = path.join(tmp(), 'Zoë 設定'); fs.mkdirSync(from);
+    const zip = PACKS.pandoc.zip; const real = { sha256: zip.sha256, size: zip.size };
+    const file = path.join(from, path.basename(zip.url));
+    const bytes = Buffer.from('a stand-in for the Pandoc zip');
+    Object.assign(zip, { size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex') });
+    let asked = 0;
+    const never = async () => { asked++; throw new Error('the downloader was called'); };
+    const attempt = async (write) => {
+      const root = tmp(); const f = anyPack();
+      write();
+      const r = await createInstaller({ root, run: f.run, download: never, redetect: found }).install('pandoc', undefined, from);
+      return { root, f, r };
+    };
+    const good = await attempt(() => fs.writeFileSync(file, bytes));
+    expect('are unpacked without a download, from a folder with any characters in its name', good.r.ok && asked === 0 && fs.existsSync(programOf(good.root, 'pandoc')) && readJson(good.root).packs.pandoc === zip.sha256 && fs.existsSync(file), good.r.message);
+    expect('with the same relative tar arguments as a download', good.f.calls[0].slice(1).join(' ') === `-xf ${path.join('zip', 'download.zip')} -C unpacked`, good.f.calls[0].join(' '));
+    for (const [name, write] of [
+      ['a missing zip', () => fs.rmSync(file)],
+      ['a zip with other contents of the same size', () => fs.writeFileSync(file, Buffer.alloc(bytes.length))],
+      ['a cut-short zip', () => fs.writeFileSync(file, bytes.subarray(1))],
+    ]) {
+      const bad = await attempt(write);
+      expect(`${name} fails in words, unpacks nothing and never falls back to the internet`, !bad.r.ok && bad.r.message === 'Setup\'s copy of Pandoc is missing or damaged. Download the installer again' && asked === 0 && bad.f.calls.length === 0 && !fs.existsSync(bad.root + '/pandoc') && !fs.existsSync(path.join(bad.root, 'downloads')), bad.r.message);
+    }
+    Object.assign(zip, real);
   }
 
   console.log('uninstall removes only what Pomelo installed');
@@ -284,6 +350,11 @@ function fake(script = () => null) {
     const r = await createInstaller({ root, run: f.run }).uninstall((text, fraction) => fractions.push(fraction));
     expect('the unpacked LibreOffice is removed by deleting its folder: no winget, no administrator permission', f.calls.length === 0 && r.removed.join() === 'LibreOffice' && r.failed.length === 0 && !fs.existsSync(root), JSON.stringify(r));
     expect('removal progress is reported as a fraction', fractions.length === 1 && fractions[0] === 0, JSON.stringify(fractions));
+  }
+  {
+    const root = tmp(); touch(path.join(root, 'pyenv', 'Scripts', 'python.exe'));
+    const inst = createInstaller({ root, run: fake().run });
+    expect('a pack that was cut off before its record is still named and removed', inst.installed().join() === PACKS.python.label && (await inst.uninstall()).removed.join() === PACKS.python.label && !fs.existsSync(root));
   }
   {
     const root = tmp();

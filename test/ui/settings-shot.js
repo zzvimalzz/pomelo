@@ -22,6 +22,7 @@ const scenarios = {
   'all-ready': { settings: { enabled: true, openAtLogin: false }, engines: { soffice: LONG, pandoc: LONG, pdf: LONG, ocr: LONG, heic: LONG, ffmpeg: LONG } },
   'none-installed': { settings: { enabled: false, openAtLogin: true }, engines: { soffice: null, pandoc: null, pdf: null, ocr: null, heic: null, ffmpeg: null } },
 };
+scenarios['old-pack'] = { ...scenarios['all-ready'], pending: ['pdf', 'ocr', 'heic'] };
 const SECTIONS = ['general', 'appearance', 'engines', 'updates', 'help', 'diagnostics', 'about'];
 const target = (ext, label, sub, group) => ({ ext, label, sub, group });
 const FORMATS = {
@@ -52,7 +53,7 @@ const opened = [];
 shell.openExternal = async (url) => { opened.push(url); };
 registerSettingsIpc({
   store: { get: () => current.settings, set: (patch) => { current = { ...current, settings: { ...current.settings, ...patch } }; return current.settings; } },
-  getState: () => ({ engines: current.engines, version: '0.1.0', os: 'Windows 10.0.26300 x64' }),
+  getState: () => ({ engines: current.engines, pending: current.pending || [], version: '0.1.0', os: 'Windows 10.0.26300 x64' }),
   onChange: (patch) => { if (patch.theme) nativeTheme.themeSource = patch.theme; },
   logPath: () => path.join(out, 'debug.log'),
   describe: (name) => ({ ext: name.split('.').pop(), ...FORMATS[name.split('.').pop()] }),
@@ -61,14 +62,21 @@ registerSettingsIpc({
 });
 const installs = [];
 let installOutcome = { ok: true };
+let installHold = 0;
 let uninstallAnswer = { ok: false };
 const uninstalls = [];
 ipcMain.handle('engines:install', async (e, key) => {
   installs.push(key);
-  e.sender.send('engines:progress', { keys: [key], note: 'Pandoc: Downloading 38 MB…' });
-  await sleep(500);
-  if (installOutcome.ok) current = { ...current, engines: { ...current.engines, [key]: `C:/Pomelo/engines/${key}` } };
-  return { ...installOutcome, engines: current.engines };
+  const say = (note, fraction) => e.sender.send('engines:progress', { keys: [key], note, progress: { [key]: { note, fraction } } });
+  const step = installHold ? 300 : 80;
+  say('Pandoc: Downloading 38 MB…');
+  await sleep(step);
+  say('Downloading Pandoc: 10 of 38 MB…', 0.25);
+  await sleep(step);
+  say('Unpacking Pandoc…', 0.6);
+  await sleep(installHold || step);
+  if (installOutcome.ok) current = { ...current, pending: [], engines: { ...current.engines, [key]: `C:/Pomelo/engines/${key}` } };
+  return { ...installOutcome, engines: current.engines, pending: current.pending || [] };
 });
 ipcMain.handle('app:uninstall', async () => { uninstalls.push(1); await sleep(200); return uninstallAnswer; });
 ipcMain.handle('updates:check', async () => { checks.push(1); await sleep(250); return nextUpdate; });
@@ -253,13 +261,31 @@ app.whenReady().then(async () => {
     check('FFmpeg (ships with Pomelo) is not an Install button', r.find((x) => x.name === 'FFmpeg').button === null);
     check('the meter fills in proportion', await js(win, `Math.abs(parseFloat(document.querySelector('.meter i').style.width) - 100 / 7) < 0.1`));
     await shot(win, 'settings-engines-install.png');
+    installHold = 1500;
     await press('Pandoc');
-    await sleep(200);
+    await sleep(150);
     r = await rows();
+    const bar = () => js(win, `(() => { const b = document.getElementById('bar-pandoc'); return b && { busy: b.classList.contains('busy'), width: b.firstElementChild.style.width, now: b.getAttribute('aria-valuenow'), same: b === window.tagged }; })()`);
     check('pressing Install shows Installing with live progress text', r.find((x) => x.name === 'Pandoc').chip === 'Installing…' && /Downloading/.test(r.find((x) => x.name === 'Pandoc').role), r.find((x) => x.name === 'Pandoc').role);
+    check('with no figure yet the bar moves instead of showing a number', (await bar())?.busy === true && (await bar()).now === null, JSON.stringify(await bar()));
     check('the other Install buttons wait (one install at a time)', r.filter((x) => x.chip === 'Install').every((x) => x.button === false));
+    await js(win, `window.tagged = document.getElementById('bar-pandoc')`);
+    await sleep(300);
+    r = await rows();
+    check('a figure turns the bar into a measure and the chip into its percentage, on the same bar', JSON.stringify(await bar()) === '{"busy":false,"width":"25%","now":"25","same":true}' && r.find((x) => x.name === 'Pandoc').chip === '25%' && /10 of 38 MB/.test(r.find((x) => x.name === 'Pandoc').role), JSON.stringify([await bar(), r.find((x) => x.name === 'Pandoc')]));
+    await sleep(300);
+    r = await rows();
+    check('the next figure moves that bar on, with its note', JSON.stringify(await bar()) === '{"busy":false,"width":"60%","now":"60","same":true}' && r.find((x) => x.name === 'Pandoc').chip === '60%' && r.find((x) => x.name === 'Pandoc').role === 'Unpacking Pandoc…', JSON.stringify([await bar(), r.find((x) => x.name === 'Pandoc')]));
     await shot(win, 'settings-engines-installing.png');
-    await sleep(700);
+    for (const look of ['light', 'dark']) {
+      nativeTheme.themeSource = look;
+      await sleep(300);
+      const [fill, track] = await js(win, `(() => { ${SEEN} const b = document.getElementById('bar-pandoc'); return [seen(getComputedStyle(b.firstElementChild).backgroundColor), ink(b).back]; })()`);
+      const ratio = +contrast(fill, track).toFixed(2);
+      check(`${look}: the bar's fill stands out from its track by 3:1 (${ratio})`, ratio >= 3, JSON.stringify({ fill, track }));
+    }
+    await sleep(1500);
+    installHold = 0;
     r = await rows();
     check('when done the engine shows Ready, and the install was asked for once', r.find((x) => x.name === 'Pandoc').chip === 'Ready' && installs.join() === 'pandoc', installs.join());
     installOutcome = { ok: false, message: 'Python could not be installed: No available upgrade found. Install the 64-bit (x64) Python 3.12 from python.org, then try again' };
@@ -291,6 +317,30 @@ app.whenReady().then(async () => {
         b.width === buttons[0].width && Math.abs(b.offset) < 1 && b.back.join() === b.fill.join() && contrast(b.text, b.back) >= 4.5), JSON.stringify(buttons));
     }
     installOutcome = { ok: true };
+    win.close();
+    await sleep(300);
+  }
+
+  console.log('engines: a pack from an older version');
+  {
+    const win = await fresh('old-pack', 'dark');
+    await open(win, 'engines');
+    const chips = () => js(win, `Object.fromEntries([...document.querySelectorAll('#page-engines .row')].map((r) => [r.querySelector('b').textContent, r.querySelector('.chip').textContent]))`);
+    let c = await chips();
+    check('its engines work but offer Retry, the rest stay Ready', ['PDF engine', 'OCR', 'HEIC export'].every((n) => c[n] === 'Retry') && c.LibreOffice === 'Ready' && c.Pandoc === 'Ready', JSON.stringify(c));
+    await sleep(600);
+    await shot(win, 'settings-engines-old-pack.png');
+    win.webContents.send('engines:progress', { keys: ['pdf', 'ocr', 'heic'], note: 'Unpacking the PDF components…' });
+    await sleep(300);
+    const busy = await chips();
+    win.webContents.send('engines:progress', { keys: [], engines: current.engines, pending: current.pending });
+    await sleep(300);
+    c = await chips();
+    check('an install the page did not ask for ends too: Retry comes back after a failure', busy['PDF engine'] === 'Installing…' && c['PDF engine'] === 'Retry', JSON.stringify([busy, c]));
+    await js(win, `document.querySelector('#page-engines button.chip[data-v="pdf"]').click()`);
+    await sleep(900);
+    c = await chips();
+    check('once it is installed again they are all Ready', Object.values(c).every((v) => v === 'Ready'), JSON.stringify(c));
     win.close();
     await sleep(300);
   }

@@ -3,7 +3,16 @@
 const http = require('http');
 const updater = require('../../../src/features/updates/check');
 
+const file = (name, hex, size) => ({ name, browser_download_url: `https://github.com/o/r/releases/download/v9.9.9/${name}`, digest: `sha256:${hex.repeat(64)}`, size });
+const SETUP = file('Pomelo-Setup-x64.exe', 'a', 600000000);
+const UPDATE = file('Pomelo-Update-x64.exe', 'b', 176000000);
+const release = (assets) => ({ tag_name: 'v9.9.9', html_url: 'https://github.com/o/r/releases/tag/v9.9.9', assets });
+
 const routes = {
+  '/gh-both': release([SETUP, UPDATE]),
+  '/gh-both-reversed': release([UPDATE, SETUP]),
+  '/gh-update-only': release([UPDATE]),
+  '/gh-setup-only': release([SETUP]),
   '/gh-newer': { tag_name: 'v9.9.9', html_url: 'https://github.com/o/r/releases/tag/v9.9.9', body: 'Faster conversions', assets: [{ name: 'notes.txt', browser_download_url: 'https://github.com/x' }, { name: 'Pomelo-Setup-9.9.9.exe', browser_download_url: 'https://github.com/o/r/releases/download/v9.9.9/Pomelo-Setup-9.9.9.exe' }] },
   '/gh-same': { tag_name: 'v0.1.0', html_url: 'https://github.com/o/r/releases/tag/v0.1.0', assets: [] },
   '/gh-older': { tag_name: 'v0.0.9', assets: [] },
@@ -38,6 +47,11 @@ const finish = require('../../support/finish');
   let r = await check('/gh-newer');
   expect('GitHub release newer -> available', r.state === 'available' && r.latest === '9.9.9', JSON.stringify({ latest: r.latest, url: r.url }));
   expect('picks the Setup installer asset', /Pomelo-Setup-9\.9\.9\.exe$/.test(r.url || ''));
+  for (const [route, want, what] of [['/gh-both', UPDATE, 'the update file when both are published'], ['/gh-both-reversed', UPDATE, 'the update file whatever the order'],
+    ['/gh-update-only', UPDATE, 'the update file when it is alone'], ['/gh-setup-only', SETUP, 'the full installer when it is alone']]) {
+    r = await check(route);
+    expect(`picks ${what}, with its own checksum and size`, r.url === want.browser_download_url && r.sha256 === want.digest.slice(7) && r.size === want.size && r.installable === true, JSON.stringify(r));
+  }
   r = await check('/gh-same');       expect('same version -> uptodate', r.state === 'uptodate');
   r = await check('/gh-older');      expect('older release -> uptodate', r.state === 'uptodate');
   r = await check('/generic-newer'); expect('generic feed newer -> available', r.state === 'available' && r.latest === '1.2.0' && r.url === 'https://example.test/download');

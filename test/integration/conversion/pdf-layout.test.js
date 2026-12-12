@@ -3222,6 +3222,10 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
       expect(`the words are parted by ordinary spaces, so Word can wrap the lines (${size} pt)`, /records office keeps/.test(d.text) && !/\u00a0|&#160;|&#xa0;/i.test(d.text), JSON.stringify(d.text.slice(0, 80)));
       fs.rmSync(docx);
     }
+    const [txt] = await convert.convertFile(draw('scan-plain-11', 'scan-plain', '11'), 'txt');
+    const words = fs.readFileSync(txt, 'utf8');
+    expect('and in plain text too', /records office keeps/.test(words) && !words.includes(' '), JSON.stringify(words.slice(0, 80)));
+    fs.rmSync(txt);
   }
 
   console.log('light text on a dark panel in a scan');

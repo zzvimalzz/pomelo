@@ -11,7 +11,7 @@ const SAMPLES = ['Report.docx', 'Budget.xlsx', 'Photo.png'];       // the files 
 const isBool = (v) => typeof v === 'boolean';
 const SETTABLE = { enabled: isBool, openAtLogin: isBool, autoUpdate: isBool, theme: (v) => ['system', 'light', 'dark'].includes(v), outputDir: (v) => v === '' };
 
-// store: the settings store. getState(): the rest of what the page shows ({ engines, installing, version, os, update, updated }),
+// store: the settings store. getState(): the rest of what the page shows ({ engines, installing, pending, version, os, update, updated }),
 // which belongs to other parts of the app. onChange(patch): settings were changed from the page. logPath(): the debug log.
 // describe(name): what the app knows of a sample file, as { ext, group, targets: [{ ext, label, sub, group }] } (the formats it can become).
 // history(): the releases for the release history, as { version, date, sections: [{ name, items: [{ title, text }] }] }.

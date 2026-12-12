@@ -18,14 +18,14 @@ const ENGINES = [
   { key: 'pandoc', name: 'Pandoc', role: 'Markdown, HTML, RTF and ODT', install: true },
 ];
 
-let state;                    // { settings, engines, installing, version, os }
+let state;                    // { settings, engines, installing, pending, version, os }
 let pending = null;           // where to go, when the main process asks before the page has its state
 let update = { state: 'idle' };
 let current = 'general';
 const failures = {};          // engine key -> why the last install failed
 
-const row = (title, desc, control, { cls = '', tip = '', id = '' } = {}) =>
-  `<div class="row"${tip ? ` title="${esc(tip)}"` : ''}><span class="info"><b>${title}</b>${desc ? `<small class="${cls}"${id ? ` id="${id}"` : ''}>${desc}</small>` : ''}</span>${control}</div>`;
+const row = (title, desc, control, { cls = '', tip = '', id = '', extra = '' } = {}) =>
+  `<div class="row"${tip ? ` title="${esc(tip)}"` : ''}><span class="info"><b>${title}</b>${desc ? `<small class="${cls}"${id ? ` id="${id}"` : ''}>${desc}</small>` : ''}${extra}</span>${control}</div>`;
 const group = (items, title = '', cls = '') => `<section class="group ${cls}">${title ? `<h2>${title}</h2>` : ''}${items.join('')}</section>`;
 const toggle = (key, label) => `<input type="checkbox" class="switch" data-bind="${key}" aria-label="${label}">`;
 
@@ -43,17 +43,40 @@ const general = () =>
 const appearance = () => group([`<div class="themes" role="radiogroup" aria-label="Appearance">${['system', 'light', 'dark'].map((t) =>
   `<button class="tc" role="radio" aria-checked="false" data-action="theme" data-v="${t}"><div class="thumb t-${t}"></div>${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>`]);
 
+const progressOf = (e) => ({ note: state.installing.note, ...state.installing.progress?.[e.key] });
+const busyText = (fraction) => (fraction === undefined ? 'Installing…' : `${Math.floor(fraction * 100)}%`);
+
+// Moves the bars of the engines being installed without drawing the page again, so a bar glides to its new width.
+function paintInstall() {
+  for (const e of ENGINES) {
+    const bar = $(`#bar-${e.key}`);
+    if (!bar) continue;
+    const { note, fraction } = progressOf(e);
+    const known = fraction !== undefined;
+    bar.classList.toggle('busy', !known);
+    bar.firstElementChild.style.width = known ? `${Math.floor(fraction * 100)}%` : '';
+    if (known) bar.setAttribute('aria-valuenow', Math.floor(fraction * 100)); else bar.removeAttribute('aria-valuenow');
+    $(`#note-${e.key}`).textContent = note;
+    $(`#chip-${e.key}`).textContent = busyText(fraction);
+  }
+}
+
 function engines() {
   const have = (e) => e.always || state.engines[e.key];
   const ready = ENGINES.filter(have).length;
   const chip = (e) => {
-    if (have(e)) return '<span class="chip">Ready</span>';
-    if (state.installing?.keys.includes(e.key)) return '<span class="chip busy"><i class="spin"></i>Installing…</span>';
-    if (e.install) return `<button class="chip" data-action="install" data-v="${e.key}"${state.installing ? ' disabled' : ''}>${failures[e.key] ? 'Retry' : 'Install'}</button>`;
+    const stale = state.pending.includes(e.key);        // works or not, its pack is older than this version's
+    if (have(e) && !stale) return '<span class="chip">Ready</span>';
+    if (state.installing?.keys.includes(e.key)) return `<span class="chip busy"><i class="spin"></i><span id="chip-${e.key}">${busyText(progressOf(e).fraction)}</span></span>`;
+    if (e.install) return `<button class="chip" data-action="install" data-v="${e.key}"${state.installing ? ' disabled' : ''}>${failures[e.key] || stale ? 'Retry' : 'Install'}</button>`;
     return '<span class="chip off">Missing</span>';
   };
   const line = (e) => {
-    if (state.installing?.keys.includes(e.key)) return row(esc(e.name), esc(state.installing.note), chip(e), { cls: 'note' });
+    if (state.installing?.keys.includes(e.key)) {
+      const { note, fraction } = progressOf(e);
+      const bar = `<div class="install-bar${fraction === undefined ? ' busy' : ''}" id="bar-${e.key}" role="progressbar" aria-label="Installing ${esc(e.name)}" aria-valuemin="0" aria-valuemax="100"><i></i></div>`;
+      return row(esc(e.name), esc(note), chip(e), { cls: 'note', id: `note-${e.key}`, extra: bar });
+    }
     if (failures[e.key]) return row(esc(e.name), esc(failures[e.key]), chip(e), { cls: 'bad' });
     return row(esc(e.name), esc(e.role), chip(e), { tip: typeof state.engines[e.key] === 'string' ? state.engines[e.key] : '' });
   };
@@ -220,6 +243,7 @@ function sync() {
   const theme = ['light', 'dark'].includes(settings.theme) ? settings.theme : 'system';
   for (const b of $$('.tc')) b.setAttribute('aria-checked', String(b.dataset.v === theme));
   for (const m of $$('.meter i')) m.style.width = `${m.dataset.w}%`;
+  paintInstall();
   paintUpdate();
   renderOutput(settings.outputDir);
 }
@@ -298,6 +322,7 @@ async function install(key) {
   const r = await api.installEngine(key);
   state.installing = null;
   if (r.engines) state.engines = r.engines;
+  if (r.pending) state.pending = r.pending;
   if (!r.ok) failures[key] = r.message || 'Install failed';
   renderPage('engines');
 }
@@ -407,9 +432,11 @@ api.onUpdateProgress((p) => { if (update.state === 'downloading') { update = { .
 api.onUpdateFound((result) => { update = result; renderUpdates(); });         // the automatic check found something: show the button, do not download
 api.onEngineProgress((installing) => {
   if (!state || !installing) return;
+  if (installing.engines) { state = { ...state, installing: null, engines: installing.engines, pending: installing.pending }; renderPage('engines'); return; }
   if (!installing.keys.length) { const note = $('#uninstallNote'); if (note) note.textContent = installing.note; return; }       // progress of an uninstall
+  const same = state.installing?.keys.join() === installing.keys.join() && $('#page-engines .install-bar');
   state.installing = installing;
-  renderPage('engines');
+  if (same) paintInstall(); else renderPage('engines');
 });
 api.onGo(openTarget);
 api.onChanged((settings) => { if (state) { state = { ...state, settings }; sync(); } });

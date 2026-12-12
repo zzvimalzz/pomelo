@@ -4,6 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { parse, run, fileProgress } = require('../../../src/features/engine-setup/cli');
+const { PACKS } = require('../../../src/features/engine-setup/packs');
 
 const { expect, failed } = require('../../support/expect');
 const finish = require('../../support/finish');
@@ -13,6 +14,7 @@ const fake = (failing = [], removalFails = []) => {
   const calls = [];
   return {
     calls,
+    current: () => false,
     install: async (key) => { calls.push(`install ${key}`); return failing.includes(key) ? { ok: false, message: 'boom' } : { ok: true }; },
     uninstall: async () => { calls.push('uninstall'); return { removed: [], failed: removalFails }; },
   };
@@ -25,6 +27,8 @@ const fake = (failing = [], removalFails = []) => {
   expect('install list', parsed.action === 'install' && parsed.keys.join() === 'pdf,soffice,pandoc');
   expect('empty install list', parse(['--install-engines=']).keys.length === 0);
   expect('uninstall', parse(['--uninstall-engines']).action === 'uninstall');
+  expect('--engines-from names the folder with the zips', parse(['--install-engines=pdf', '--engines-from=C:\\a b\\zips']).from === 'C:\\a b\\zips' && parsed.from === null);
+  expect('given empty, it still means no download', parse(['--install-engines=pdf', '--engines-from=']).from === '');
 
   console.log('installing');
   let installer = fake();
@@ -38,7 +42,7 @@ const fake = (failing = [], removalFails = []) => {
   expect('one failure does not stop the others', installer.calls.join() === 'install soffice,install pandoc');
   expect('exit code 1 and the reason is printed', code === 1 && said.includes('soffice: boom'));
 
-  code = await run({ action: 'install', keys: ['nonsense'] }, { installer: { install: async () => ({ ok: false, message: 'Unknown engine' }) }, setLoginItem: () => {}, say: () => {} });
+  code = await run({ action: 'install', keys: ['nonsense'] }, { installer: { current: () => false, install: async () => ({ ok: false, message: 'Unknown engine' }) }, setLoginItem: () => {}, say: () => {} });
   expect('an unknown engine name fails', code === 1);
   code = await run({ action: 'install', keys: [] }, { installer: fake(), setLoginItem: () => {}, say: () => {} });
   expect('nothing selected: nothing to do', code === 0);
@@ -50,6 +54,7 @@ const fake = (failing = [], removalFails = []) => {
     const seen = [];
     const write = fileProgress(file);
     const installer = {
+      current: () => false,
       install: async (key, note) => { note(`Downloading ${key}…`, 0.5); note('  ██▒▒ 45%  ünïcode', undefined); seen.push(fs.readFileSync(file, 'utf8')); return key === 'pandoc' ? { ok: false, message: 'boom' } : { ok: true }; },
     };
     await run({ action: 'install', keys: ['pdf', 'pandoc'] }, { installer, setLoginItem: () => {}, say: () => {}, progress: write });
@@ -68,7 +73,7 @@ const fake = (failing = [], removalFails = []) => {
   {
     const started = {};
     const seen = [];
-    const installer = { install: (key, note) => new Promise((resolve) => { started[key] = { note, resolve }; }) };
+    const installer = { current: () => false, install: (key, note) => new Promise((resolve) => { started[key] = { note, resolve }; }) };
     const done = run({ action: 'install', keys: ['pdf', 'soffice', 'pandoc'] }, { installer, setLoginItem: () => {}, say: () => {}, progress: (p) => seen.push(p) });
     expect('every engine is started at once', Object.keys(started).join() === 'pdf,soffice,pandoc', Object.keys(started).join());
     expect('and all are named', seen.at(-1).text === 'Installing the PDF components, LibreOffice and Pandoc', seen.at(-1).text);
@@ -81,8 +86,20 @@ const fake = (failing = [], removalFails = []) => {
     started.soffice.resolve({ ok: true });
     started.pdf.resolve({ ok: true });
     const code = await done;
-    expect('each moves the bar by its share, and it never goes back', half > 0.3 && half < 0.5 && seen.every((p, i) => i === 0 || p.fraction >= seen[i - 1].fraction), JSON.stringify(seen.map((p) => p.fraction)));
+    expect('each moves the bar by its share, and it never goes back', Math.abs(half - 0.5 * PACKS.soffice.weight / (PACKS.python.weight + PACKS.soffice.weight + PACKS.pandoc.weight)) < 1e-9 && seen.every((p, i) => i === 0 || p.fraction >= seen[i - 1].fraction), JSON.stringify(seen.map((p) => p.fraction)));
     expect('one failing lets the others finish, and is the one named at the end', code === 1 && seen.at(-1).done && seen.at(-1).failed.join() === 'Pandoc', JSON.stringify(seen.at(-1)));
+  }
+
+  console.log('packs that are already current');
+  {
+    const from = []; const seen = [];
+    const installer = { current: (key) => key !== 'pandoc', install: async (key, note, folder) => { from.push(folder); if (key === 'pandoc') note('Unpacking Pandoc…', 0.5); return { ok: true }; } };
+    const code = await run({ action: 'install', keys: ['pdf', 'soffice', 'pandoc'], from: 'C:\\zips' }, { installer, setLoginItem: () => {}, say: () => {}, progress: (p) => seen.push(p) });
+    expect('each install is given the folder with the zips', from.join() === 'C:\\zips,C:\\zips,C:\\zips', from.join());
+    expect('they take no share of the bar, which follows the one pack that has work', code === 0 && seen.some((p) => p.fraction === 0.5), JSON.stringify(seen.map((p) => p.fraction)));
+    const none = [];
+    await run({ action: 'install', keys: ['pdf', 'soffice'] }, { installer: { current: () => true, install: async () => ({ ok: true }) }, setLoginItem: () => {}, say: () => {}, progress: (p) => none.push(p) });
+    expect('with nothing to do the bar is still a number, and ends full', none.every((p) => Number.isFinite(p.fraction)) && none.at(-1).done && none.at(-1).fraction === 1, JSON.stringify(none.map((p) => p.fraction)));
   }
 
   console.log('uninstalling');
