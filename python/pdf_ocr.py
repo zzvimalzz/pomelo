@@ -109,7 +109,10 @@ def read_page(page):
 def write_page(out, page, lines, font_file, font):
     new = out.new_page(width=page.rect.width, height=page.rect.height)
     if font_file:
-        new.insert_font(fontname="Arial", fontfile=font_file)
+        xref = new.insert_font(fontname="Arial", fontfile=font_file)
+        cmap = int(out.xref_get_key(xref, "ToUnicode")[1].split()[0])
+        pair = b"<%04x> <00a0>" % font.has_glyph(32)      # Arial draws both spaces with one glyph, and this map would read every space back as non-breaking
+        out.update_stream(cmap, out.xref_stream(cmap).replace(pair, pair[:-5] + b"0020>"))
     for txt, x0, y0, x1, y1, shown in lines:
         h = max(2.0, y1 - y0)
         size_h = h * 0.88
