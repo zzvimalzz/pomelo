@@ -3,21 +3,6 @@
 // window may ask: a handler refuses any other sender.
 const { ipcMain } = require('electron');
 
-// documents: the open documents (documents.js). state(): what the page starts from. closeDocument(token): close a tab's file, and the
-// window with the last one. openDropped(paths): open the PDFs among the paths of a drop. setFocus(on): enter or leave full screen.
-// putRevision(token, bytes), apply(token, ops, accept), undo(token), redo(token), save(token), saveAs(token), reload(token): the document's revisions (index.js).
-// convertTargets(token): the formats the document's file can be converted to. convert(token, to): start converting its file to one of them.
-// chooseSources(): ask for PDFs, pictures and documents and resolve their paths, which the preload keeps. dropSources(paths): answer what the
-// page needs to name those files, chosen or dropped on the page. unlockSource(id, password): does the password open the PDF to insert. extract(token, pages): save those pages as a new file.
-// split(token, request, total): save the document's pages as several files. splitPlan(request, total): the first and last page of each file that would make.
-// properties(token): what the PDF engine reports about the document. details(token): its folder and when it was changed. rename(token, name): give the
-// file another name. showInFolder(token): show it in Explorer. engine(): is the PDF engine installed. installEngine(key): install the PDF engine ('pdf') or
-// LibreOffice ('soffice') and resolve { ok, message }.
-// signatures(): the signatures kept, as { signatures: [{ id, name, png, kind, text, face }], default }. saveSignature(record): keep one, or replace the one with that
-// id. forgetSignature(id), orderSignatures(ids), defaultSignature(id): let one go, put them in another order, make one the default. Each answers the new state, or { error } with the sentence when it is refused.
-// setUnsaved(on): the page holds changes that are not a revision yet (marks and field values), so closing the window must ask first. closeWindow(): close the window now that the page has dealt with unsaved changes. setDock(side): keep the dock's place. setView(patch): keep the valid fields of the view (view.js). checkLink(url): the address a link may open, or null. openLink(url): open it. copyLink(url): put
-// it on the clipboard. copyLinks(urls): put the ones that may be opened on it, one to a line, and answer how many. timings(times): log when the page
-// reached each step of opening. isWorkspace(sender): is this the workspace window's page.
 function registerWorkspaceIpc({ timings, documents, state, closeDocument, openDropped, putRevision, apply, properties, chooseSources, dropSources, unlockSource, extract, split, splitPlan, details, rename, showInFolder, engine, installEngine, undo, redo, save, saveAs, convertTargets, convert, reload, closeWindow, setUnsaved, setFocus, setDock, setView, signatures, saveSignature, forgetSignature, orderSignatures, defaultSignature, checkLink, openLink, copyLink, copyLinks, isWorkspace }) {
   const guard = (e) => { if (!isWorkspace(e.sender)) throw new Error('not the workspace window'); };
   // The store refuses with a sentence a person can read, which the page shows as it is.
