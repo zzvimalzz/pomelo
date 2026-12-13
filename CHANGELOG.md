@@ -6,6 +6,7 @@ Every entry starts with a bold headline, then the detail. The release history in
 
 ## [Unreleased]
 
+## [0.2.1] - 13-12-2026
 ### Added
 - **Installing or retrying an engine shows a progress bar.** In Settings, under Engines, an engine that is being installed now has a bar under its note and its percentage where the button was, so it is clear that something is happening and how far it has got. Several engines installing at once each show their own. Until an install reports a figure the bar moves back and forth rather than showing a number. The same bar shows when an update brings an engine up to date and when you press **Retry**.
 - **The installer brings every engine and needs no internet.** `Pomelo-Setup-x64.exe` carries the PDF, OCR and HEIC components, LibreOffice and Pandoc, and installs them from its own copies with no download. The engine page is gone, so Setup asks only where to install and which shortcuts to add; `/ENGINES=` names a subset, or none. The file is about 600 MB. Run over an existing copy it installs the engines that are missing or out of date.
@@ -43,7 +44,7 @@ Every entry starts with a bold headline, then the detail. The release history in
 - **Short Arabic and Hebrew lines no longer break in the middle of a word.** A one-line right-to-left paragraph near the right of its column or table cell was held at its left end, with the whole distance written as an indent, so a line a little wider than the PDF's broke in two and pushed the rest of the page down.
 - **Forms and tables on designed pages no longer shift to the right in Word.** Word reads the position of a placed table as its edge and LibreOffice as the start of its text, so the text sat to the right in Word by the width of the cell padding, 5.5 pt on a test form. Placed tables now have none, and both put the text where the PDF has it.
 - **The PDF components work on a new Windows.** A Windows that had never had the Visual C++ runtime installed the packages and then could not load them. The runtime files they need now come with Pomelo's own Python.
-- **Uninstalling removes every file.** The copy of Pomelo that takes the engines out was still shutting down when the uninstaller began deleting, so the program, its graphics libraries and its code could be left in the install folder. The uninstaller now stops that copy first.
+- **Uninstalling no longer leaves the program behind.** The copy of Pomelo that takes the engines out was still shutting down when the uninstaller began deleting, so the program, its graphics libraries and its code could be left in the install folder. The uninstaller now stops that copy first.
 - **The first picture opens without freezing Pomelo.** Windows scans the image library the first time it is loaded, and on a clean Windows 11 machine the whole app, the update check included, did not respond for 4 to 41 s while it did. The library is now loaded by the conversion process, so only the picture waits. The debug log also notes any time the main process is blocked for over a second.
 - **An update download that fails straight away no longer shows an error box.** When the server refused the download or redirected it somewhere unexpected, Pomelo could delete the download folder while Windows was still creating the file in it, and that error reached no handler. The file is now created only once the server has answered, and only after it is open does the download go on.
 - **Installing the engines on a new Windows account no longer stops at "winget is not available".** On an account that has not opened the Store yet, winget is installed but not registered, so the first call could not start it. Installing an engine no longer uses winget; only uninstalling what an earlier version installed with it does.
@@ -421,7 +422,8 @@ Every entry starts with a bold headline, then the detail. The release history in
 - **Engine commands.** Headless `Pomelo.exe --install-engines=...` and `--uninstall-engines`, used by the installer and uninstaller.
 - **A release workflow.** It builds the installer from a version tag into a draft GitHub release, with a SHA-256 checksum and a build attestation.
 
-[Unreleased]: https://github.com/zzvimalzz/pomelo/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/zzvimalzz/pomelo/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/zzvimalzz/pomelo/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/zzvimalzz/pomelo/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/zzvimalzz/pomelo/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/zzvimalzz/pomelo/compare/v0.1.3...v0.1.4
