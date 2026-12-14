@@ -20,6 +20,7 @@ const PROGRAMS = [
   [`Pandoc ${PANDOC}`, 'GPL-2.0-or-later', 'https://pandoc.org', 'optional, in the Windows installer: Markdown, HTML, RTF, ODT, EPUB'],
   [`FFmpeg ${shipped.FFmpeg.version} (gyan.dev "essentials" GPL build)`, 'GPL-3.0-or-later', 'https://ffmpeg.org', 'video and audio'],
   [`7-Zip ${shipped['7-Zip'].version} (7za from 7-Zip Extra, without the unRAR code)`, 'LGPL-2.1-or-later, parts BSD-3-Clause', 'https://www.7-zip.org', 'zip, 7z and tar archives'],
+  [`oxipng ${shipped.oxipng.version}`, 'MIT', 'https://github.com/shssoichiro/oxipng', 'making PNG files smaller without changing a pixel'],
   ['bsdtar / libarchive (tar.exe shipped with Windows 10 and 11)', 'BSD-2-Clause', 'https://www.libarchive.org', 'reading RAR archives'],
 ];
 
@@ -40,6 +41,28 @@ const PYTHON = [
   ['msoffcrypto-tool', '6.1.0', 'MIT'], ['cryptography', '51.0.1', 'Apache-2.0 OR BSD-3-Clause'], ['olefile', '0.47', 'BSD-2-Clause'],
   ['cffi', '2.1.1', 'MIT-0'], ['pycparser', '3.12', 'BSD-3-Clause'],
 ];
+
+// The licence text oxipng's release archive carries (LICENSE.txt), which the MIT licence asks to travel with the program.
+const OXIPNG_LICENCE = `The MIT License (MIT)
+Copyright (c) 2016 Joshua Holmer
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.`;
 
 // The GPL and LGPL parts of that pack, with where the source of the exact version is.
 const PACK_SOURCES = [
@@ -83,17 +106,21 @@ checker.init({ start: root, production: true, excludePrivatePackages: true }, (e
     '| --- | --- | --- |',
     ...PROGRAMS.map(([n, l, url, why]) => `| [${n}](${url}) | ${l} | ${why} |`),
     '',
-    'The Windows installer carries LibreOffice and Pandoc, and Settings downloads the same archives. Copies you installed yourself are detected and used too. FFmpeg and 7-Zip are downloaded by `npm install` (`tools/fetch-tools.js`, which checks each against its published SHA-256).',
+    'The Windows installer carries LibreOffice and Pandoc, and Settings downloads the same archives. Copies you installed yourself are detected and used too. FFmpeg, 7-Zip and oxipng are downloaded by `npm install` (`tools/fetch-tools.js`, which checks each against its published SHA-256).',
     '',
     '## Source code of the programs Pomelo ships',
     '',
-    'The installer includes FFmpeg, 7-Zip, LibreOffice and Pandoc as separate programs. Their source code is available from:',
+    'The installer includes FFmpeg, 7-Zip, oxipng, LibreOffice and Pandoc as separate programs. Their source code is available from:',
     '',
     ...TOOLS.map((t) => `- ${t.name} ${t.version}: <${t.source}>. The build in the installer is the one at <${t.url}>.`),
     `- LibreOffice ${LIBREOFFICE}: <https://downloadarchive.documentfoundation.org/libreoffice/old/${LIBREOFFICE}/src/>. The build in the installer is its official one without the parts a conversion never uses, from <${PACKS.soffice.zip.url}>; its licence texts are at the top of that archive.`,
     `- Pandoc ${PANDOC}: <https://github.com/jgm/pandoc/archive/refs/tags/${PANDOC}.tar.gz>. The build in the installer is the one at <${PACKS.pandoc.zip.url}>.`,
     '',
     'The LGPL libraries in the npm list below (libvips in `@img/sharp-win32-x64`, `libheif-js`) have their source at the repositories linked there. If any of these links stops working, open an issue at <https://github.com/zzvimalzz/pomelo/issues> and the source for the version you have will be provided.',
+    '',
+    '## Licence of oxipng',
+    '',
+    ...OXIPNG_LICENCE.split('\n').map((line) => (line ? `    ${line}` : line)),
     '',
     '## The PDF engine pack (optional PDF, OCR and HEIC engines)',
     '',

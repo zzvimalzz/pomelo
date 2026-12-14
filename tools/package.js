@@ -43,7 +43,7 @@ function dropDocs(dir) {
   }
 }
 
-const UNPACKED = ['native/bin/ffmpeg.exe', 'native/bin/7za.exe', 'native/bin/pomelo-input.exe', 'python/helper.py', 'python/requirements.txt', 'node_modules/@napi-rs/canvas-win32-x64-msvc/icudtl.dat'];
+const UNPACKED = ['native/bin/ffmpeg.exe', 'native/bin/7za.exe', 'native/bin/oxipng.exe', 'native/bin/pomelo-input.exe', 'python/helper.py', 'python/requirements.txt', 'node_modules/@napi-rs/canvas-win32-x64-msvc/icudtl.dat'];
 
 // Loads every library from the finished package, so that a file left out above, or moved by a dependency update, fails the build.
 const LOAD_ALL = `

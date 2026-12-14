@@ -5,13 +5,24 @@ Turns one file into another format, next to the original or, when `convertFile` 
 ## How it works
 
 1. **Catalog** (`catalog/formats.js`). Which extensions exist, their groups, aliases (`jpeg` is `jpg`), the wheel order per source format, and the labels. `extsInGroup`, `OFFICE`, `VIDEO_SOURCES` and `AUDIO_SOURCES` are the lists the engines derive theirs from; add a format here first.
-2. **Engines map** (`engines/registry.js`). `detectEngines()` asks each engine that needs a program or a Python environment for its `detect()`, and merges the answers into one map: `soffice`, `pandoc`, `pdf`, `ocr`, `unlock` (a Python that has PyMuPDF and msoffcrypto-tool), `heic`, `ffmpeg`, `sevenZip`, each a path or `null`.
+2. **Engines map** (`engines/registry.js`). `detectEngines()` asks each engine that needs a program or a Python environment for its `detect()`, and merges the answers into one map: `soffice`, `pandoc`, `pdf`, `ocr`, `unlock` (a Python that has PyMuPDF and msoffcrypto-tool), `heic`, `ffmpeg`, `sevenZip`, `oxipng`, each a path or `null`.
 3. **Routing** (`routing/plans.js`). `plansFor(from, to, engines)` returns the plans in the order to try them. A plan is one engine, or two with an intermediate format (`CHAINS`). It is a pure function of the engines map, so `test/unit/conversion/routing.test.js` can run it under any combination.
 4. **Running** (`routing/run-plan.js`). `convertFile` tries the plans in order inside a conversion context (`engine-kit/context.js`). A failed attempt deletes its own output and the next plan runs; the first error is the one reported. Cancelling the `signal` kills the helper programs and deletes partial output.
 
 5. **Protected files** (`engine-kit/lock.js`). `probeLocked(file)` says whether a file cannot be read as it is, and `checkPassword(file, password)` whether a password opens it; `convertFile(src, to, { password })` converts it. The password is a Buffer and goes to the program on standard input, never on a command line. A PDF or Office file is decrypted by `python/unlock.py` (PyMuPDF, msoffcrypto-tool) into a temporary copy that the plans then read and that is removed afterwards; a zip or 7z gets the password in the conversion's context and 7-Zip reads it on stdin. A PDF is protected when pdf.js asks for a password (a file with only an owner password opens freely and converts as before); an Office file when it is an OLE container where a docx, xlsx or pptx should be a zip; a zip or 7z when `7za l -slt` says `Encrypted = +`. OpenDocument files with a password and RAR are recognised as `unsupported`. The probe never rejects and gives up after 4 s. Without the password the engines fail with a `PasswordError` (`engine-kit/context.js`, kinds `needed`, `wrong`, `unsupported`, `engine`, `ascii`) instead of waiting.
 
 6. **The conversion process** (`worker.js`). The app does not convert in its main process, which draws the wheel and the toast. It starts `worker.js` as an Electron utility process on the first request and calls `convertFile`, `readImage`, `writeImage`, `probeLocked`, `checkPassword` and `countPages` in it through `src/app/converter.js`, so none of `sharp`, `pdf-lib`, `docx`, `xlsx`, `@napi-rs/canvas` or pdf.js is ever loaded in the main process. Printing HTML to PDF needs a window, so `htmlToPdf` in the worker sends the page back to the main process, which prints it.
+
+## Compress
+
+`convertFile(src, 'compress')` makes a picture smaller and keeps its format. `compress` is a target like any other, so cancel, progress, the output folder and the timing log work as for a conversion, but it is in no `TARGET_ORDER`, so the Ctrl wheel never lists it; `plansFor(ext, 'compress')` and `canConvert(ext, 'compress')` say which files an engine can compress.
+
+- `run-plan.js` names the file `name (compressed).ext` (the extension spelt as the original's, through `uniquePath`), never unlocks a protected file even when a password is passed, and deletes the result unless it is at least `MIN_SAVING` (5%) smaller. It then resolves with `[]`, which means already small. Its log line says `compressed` or `already small` with the sizes and the time.
+- PNG goes through oxipng (`engines/oxipng/`, `native/bin/oxipng.exe`, fetched by `tools/fetch-tools.js`): `-o 2 --nx`, so every pixel, a 16-bit depth, the profile, EXIF and the frames of an animated PNG stay. A PNG with a `caBX` chunk (content credentials, which oxipng would remove) is refused after the engine has read every chunk header; a PNG that inflates to more than 1 GB is refused by `--max-raw-size`.
+- TIFF (deflate with a horizontal predictor) and a lossless WEBP (`VP8L`, in the file or in every frame; `lossless: true, effort: 6`) go through sharp in `builtin/images.js` and keep every pixel.
+- JPG (mozjpeg, quality 86, 4:2:0), a lossy WEBP (quality 86, effort 4) and AVIF (quality 75, effort 4) are re-encoded at the lowest quality that kept real photos at a SSIMULACRA2 score of 80 or more, with the same size in pixels, orientation, colour profile and EXIF. A JPG that carries an HDR gain map (an Ultra HDR phone photo) is written with `keepGainMap()` at quality 85. A grey picture stays grey.
+- GIF goes through FFmpeg (`engines/ffmpeg/`): 32 colours, an ordered dither, every frame and delay kept. The result is deleted, and `[]` returned, if its frame count, total delay, loop count or size in pixels differs from the original's.
+- What is refused, each with a one-sentence reason that appears on the card: content that is not the format of the extension (`lib/image-input.js`, `pictureMetadata`), more than 8 bits a channel, a colour space that is not sRGB or grey (CMYK), several pages or frames (a lossy animated WEBP, a multi-page TIFF), a JPEG with an `hdrgm:` key but no gain map, a motion photo (`MotionPhoto` or `MicroVideo` in the first or last 256 KB), a picture over sharp's pixel limit, and the PNG cases above.
 
 ## Files
 
@@ -29,12 +40,13 @@ Engines and what they do:
 
 | Folder | `name` in logs and snapshots | Handles |
 |---|---|---|
-| `builtin/` | `pure` | Documents, spreadsheets, images and PDFs with no Office and no extra program (`documents.js`, `legacy-doc.js`, `spreadsheets.js`, `images.js`, `pdf.js`). A BMP is read with `@napi-rs/canvas`, because libvips has no BMP reader. `images.js` also exports `readImage(file, { maxPixels, maxEdge })`, which decodes a still picture to upright sRGB RGBA for the image editor and refuses an animated one (`ANIMATED`) or one over the limits (`TOO_LARGE`). A picture becomes a PDF page in `imageToPdf`: a JPEG that is sRGB or grey, has no rotation tag and no other colour profile is embedded as it is, anything else goes in as raw sRGB pixels packed with `zlib.deflate` (plus an `SMask` for transparency), because pdf-lib's own PNG decoder takes seconds on a photo |
+| `builtin/` | `pure` | Documents, spreadsheets, images and PDFs with no Office and no extra program (`documents.js`, `legacy-doc.js`, `spreadsheets.js`, `images.js`, `pdf.js`; `images.js` also compresses JPG, WEBP, AVIF and TIFF). A BMP is read with `@napi-rs/canvas`, because libvips has no BMP reader. `images.js` also exports `readImage(file, { maxPixels, maxEdge })`, which decodes a still picture to upright sRGB RGBA for the image editor and refuses an animated one (`ANIMATED`) or one over the limits (`TOO_LARGE`). A picture becomes a PDF page in `imageToPdf`: a JPEG that is sRGB or grey, has no rotation tag and no other colour profile is embedded as it is, anything else goes in as raw sRGB pixels packed with `zlib.deflate` (plus an `SMask` for transparency), because pdf-lib's own PNG decoder takes seconds on a photo |
 | `libreoffice/` | `libreoffice` | Office formats at full fidelity; `profiles.js` lends private LibreOffice profiles (their folder URL is `profileUrl` in `src/shared/node/paths.js`) |
 | `pandoc/` | `pandoc` | Markup conversions |
 | `pdf-python/` | `pdf-hifi` | PDF to Word, Excel, slides, Markdown, HTML, text and EPUB through PyMuPDF (`to-pptx.js`, `to-xlsx.js`), with OCR for scans |
 | `heic-python/` | `heic` | Writing HEIC through pillow-heif |
-| `ffmpeg/` | `ffmpeg` | Video and audio. FFmpeg is `native/bin/ffmpeg.exe`, or one on `PATH`. It is started with `-protocol_whitelist file`, so a playlist or another file that points at an address cannot make it go online |
+| `oxipng/` | `oxipng` | Compressing PNG files without changing a pixel. oxipng is `native/bin/oxipng.exe` |
+| `ffmpeg/` | `ffmpeg` | Video and audio, and compressing GIF files. FFmpeg is `native/bin/ffmpeg.exe`, or one on `PATH`. It is started with `-protocol_whitelist file`, so a playlist or another file that points at an address cannot make it go online |
 | `archive/` | `archive` | ZIP, 7Z, TAR, GZIP and RAR (input only), and folders. Before it unpacks anything it reads the archive's listing and refuses one with more than 100,000 entries, or one whose contents would leave less than 1 GB free in the temporary folder; a GZIP stream is counted as it is unpacked against the same room. 7-Zip is `native/bin/7za.exe` |
 | `subtitle/` | `subtitle` | SRT and VTT |
 
@@ -55,10 +67,11 @@ Engines and what they do:
 
 ## Testing
 
-`node test/run.js --tier=unit` (routing snapshot, registry), `--tier=integration` (the full matrix of conversions, edge cases, and `conversion-process`, which starts the conversion process for real), `--tier=pdf` (needs the PDF engine). See `test/README.md`.
+`node test/run.js --tier=unit` (routing snapshot, registry), `--tier=integration` (the full matrix of conversions, edge cases, `compress` and `conversion-process`, which starts the conversion process for real), `--tier=pdf` (needs the PDF engine). See `test/README.md`.
 
 ## Known limits
 
+- Compress drops the EXIF tags of a TIFF and the comments of a GIF. A cut-off JPEG fails with the message libvips gives (`premature end of JPEG image`) rather than a sentence of Pomelo's own.
 - Passwords of zip and 7z archives can only use ASCII: 7-Zip reads standard input in the console's code page, so other characters would not reach it unchanged, and the card says so. Passwords of PDF and Office files can use any character.
 - An archive with a password and an encrypted file name list is recognised, but its password can only be checked on the archive as a whole.
 - RAR and OpenDocument passwords are not supported. Encrypted .doc, .xls and .ppt files go through msoffcrypto-tool, which opens the RC4 and XOR kinds; .ppt is partial there. They have not been tried against files made by Office itself.

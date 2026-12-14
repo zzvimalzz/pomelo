@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Downloads the FFmpeg and 7-Zip programs Pomelo ships into native/bin/, checks each archive against its published SHA-256 and
+// Downloads the FFmpeg, 7-Zip and oxipng programs Pomelo ships into native/bin/, checks each archive against its published SHA-256 and
 // extracts the one executable it needs. npm runs it after install, and it skips a program that is already there at that version.
 // tools/make-notices.js reads the versions and source links from here.
 const fs = require('fs');
@@ -23,6 +23,12 @@ const TOOLS = [
     exe: '7za.exe', member: 'x64/7za.exe',
     url: 'https://github.com/ip7z/7zip/releases/download/26.06/7z2606-extra.7z',
     sha256: '396c180f12d2247c24b0b1fcd482c6fc2a2700f61211ffede1061dd971f5e104',
+  },
+  {
+    name: 'oxipng', version: '10.2.1', source: 'https://github.com/shssoichiro/oxipng/archive/refs/tags/v10.2.1.tar.gz',
+    exe: 'oxipng.exe', member: 'oxipng-10.2.1-x86_64-pc-windows-msvc/oxipng.exe',
+    url: 'https://github.com/shssoichiro/oxipng/releases/download/v10.2.1/oxipng-10.2.1-x86_64-pc-windows-msvc.zip',
+    sha256: '7e940f83ee46874b73f53031f96a15834cb70b220af27391fb06fe7b4dd798e1',
   },
 ];
 

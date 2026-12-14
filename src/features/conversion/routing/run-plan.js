@@ -12,6 +12,8 @@ const { plansFor } = require('./plans');
 const { withTempDir, withTempFile } = require('#shared/node/fs');
 const log = require('#shared/node/log');
 
+const MIN_SAVING = 0.05;
+
 // onProgress(fraction 0..1) is forwarded by engines that can report it (video/audio); for a two-step chain it is split in half.
 async function runPlan(plan, src, dir, base, onProgress) {
   const engines = getEngines();
@@ -26,11 +28,15 @@ async function runPlan(plan, src, dir, base, onProgress) {
 // Convert one file next to the original, or into outDir. Resolves with the list of files written.
 // signal (AbortSignal): cancel it to kill the helper programs and delete any partial output.
 // password (a Buffer): the one a protected file needs. A PDF or Office file is unlocked into a temporary copy that the plans then read; an archive
-// gets the password from the conversion's context.
+// gets the password from the conversion's context. Compress ignores it: a protected file is refused, never unlocked and rewritten.
+// For to === 'compress' the files written are named "name (compressed)", and the result is deleted unless it is MIN_SAVING smaller, which
+// resolves with [] (already small).
 async function convertFile(src, to, { onProgress, signal, outDir, password } = {}) {
   const from = extOf(src);
   const dir = outDir || path.dirname(src);
-  const base = baseOf(src);
+  const compressing = to === 'compress';
+  const base = compressing ? `${baseOf(src)} (compressed)` : baseOf(src);
+  if (compressing) password = undefined;
   const plans = plansFor(from, to);
   if (!plans.length) throw new Error(`No converter available for .${from} to ${labelOf(to)}`);
   const size = from === 'folder' ? 0 : fs.statSync(src).size;
@@ -60,10 +66,21 @@ async function convertFile(src, to, { onProgress, signal, outDir, password } = {
     throw firstErr;
   };
   try {
-    const outs = await withContext(ctx, () => (password && unlocksToCopy(from)
+    let outs = await withContext(ctx, () => (password && unlocksToCopy(from)
       ? withTempFile(from, async (copy) => { await unlock(src, password, copy, getEngines()); return attempt(copy); })
       : attempt(src)));
-    log('converted', what, 'with', used, 'in', log.took(started));
+    if (!compressing) {
+      log('converted', what, 'with', used, 'in', log.took(started));
+      return outs;
+    }
+    const after = outs.reduce((sum, file) => sum + fs.statSync(file).size, 0);
+    const kept = outs.length > 0 && after <= size * (1 - MIN_SAVING);
+    if (!kept) {
+      for (const file of outs) fs.rmSync(file);      // not removeOutputs, which ignores a failure: a leftover must not pass for a result
+      outs = [];
+    }
+    const result = after ? `to ${(after / 1048576).toFixed(1)} MB, ${((1 - after / size) * 100).toFixed(1)}% smaller,` : 'kept nothing,';
+    log(kept ? 'compressed' : 'already small', what, result, 'with', used, 'in', log.took(started));
     return outs;
   } catch (e) {
     log(e instanceof CancelledError ? 'cancelled' : 'failed', 'converting', what, 'after', log.took(started));

@@ -9,12 +9,13 @@ const pdfPython = require('./pdf-python');
 const heicPython = require('./heic-python');
 const ffmpeg = require('./ffmpeg');
 const archive = require('./archive');
+const oxipng = require('./oxipng');
 const subtitle = require('./subtitle');
 const builtin = require('./builtin');
 
-// Keys of the engines map, in this order: soffice, pandoc, pdf, ocr, heic, ffmpeg, sevenZip. Each is a path, or null when not
+// Keys of the engines map, in this order: soffice, pandoc, pdf, ocr, heic, ffmpeg, sevenZip, oxipng. Each is a path, or null when not
 // found. An engine's detect() always answers with all of its keys, so the map is complete without a list of keys here.
-const DETECTED = [libreoffice, pandoc, pdfPython, heicPython, ffmpeg, archive];
+const DETECTED = [libreoffice, pandoc, pdfPython, heicPython, ffmpeg, archive, oxipng];
 
 let engines = {};                                  // until detectEngines() has run, every key reads as not found
 
@@ -33,4 +34,4 @@ const getEngines = () => engines;
 // For the conversion process, which does not look for engines itself: it is told what the app found.
 const useEngines = (found) => { engines = found; };
 
-module.exports = { detectEngines, getEngines, useEngines, libreoffice, pandoc, pdfPython, heicPython, ffmpeg, archive, subtitle, builtin };
+module.exports = { detectEngines, getEngines, useEngines, libreoffice, pandoc, pdfPython, heicPython, ffmpeg, archive, oxipng, subtitle, builtin };
