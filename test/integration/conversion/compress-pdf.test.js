@@ -50,7 +50,7 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
   const progress = [];
   const out = await shrunk(photos, { onProgress: (p) => progress.push(p) });
   const then = facts(out);
-  expect(`the PDF is smaller (${kilobytes(photos)} to ${kilobytes(out)}) and named "photos (compressed).pdf"`, size(out) < size(photos) && path.basename(out) === 'photos (compressed).pdf', path.basename(out));
+  expect(`the PDF is smaller (${kilobytes(photos)} to ${kilobytes(out)}) and named "photos.pomelo.pdf"`, size(out) < size(photos) && path.basename(out) === 'photos.pomelo.pdf', path.basename(out));
   expect('it has the same pictures at the same size in pixels, all still JPEG', then.pictures.length === first.pictures.length && first.pictures.every((p) => then.pictures.some((q) => q.width === p.width && q.height === p.height && q.filter === '/DCTDecode')));
   const kept = then.pictures.filter((p) => first.pictures.some((q) => q.sha === p.sha)).length;
   expect('a colour and a grey picture were saved again, and the tiny one and the one already at a low quality were left as they were', kept === 2 && then.pictures.length - kept === 2, `${kept} unchanged`);
@@ -66,7 +66,7 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
   const oddOut = direct(odd);
   const oddThen = facts(oddOut).pictures;
   expect('a CMYK, a Lab, an indexed and a stencil picture, on the page and inside a form, have the same stored bytes afterwards', facts(odd).pictures.length === 8 && facts(odd).pictures.every((p) => oddThen.some((q) => q.sha === p.sha && q.filter === p.filter)));
-  expect('and a PDF like that, which only gets tidier, comes back as already small', (await squeeze(odd)).length === 0 && !fs.existsSync(f('odd (compressed).pdf')));
+  expect('and a PDF like that, which only gets tidier, comes back as already small', (await squeeze(odd)).length === 0 && !fs.existsSync(f('odd.pomelo.pdf')));
 
   console.log('fonts, forms and everything else a viewer shows');
   const text = make('text');
@@ -118,8 +118,8 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
 
   console.log('the minimum saving, names, the original, and cancel');
   const again = await squeeze(out);
-  expect('a PDF already compressed this way comes back as [] and nothing is written', again.length === 0 && !fs.existsSync(f('photos (compressed) (compressed).pdf')));
-  expect('a taken name becomes "name (compressed) (1).pdf"', path.basename(await shrunk(photos)) === 'photos (compressed) (1).pdf');
+  expect('a PDF already compressed this way comes back as [] and nothing is written', again.length === 0 && !fs.existsSync(f('photos.pomelo.pomelo.pdf')));
+  expect('a taken name becomes "name.pomelo (1).pdf"', path.basename(await shrunk(photos)) === 'photos.pomelo (1).pdf');
   const original = bytes(photos);
   const lockedBytes = bytes(locked);
   expect('the original is byte for byte unchanged after success and after a refusal', bytes(photos).equals(original) && bytes(locked).equals(lockedBytes));
@@ -131,7 +131,7 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
   const said = await reasonOf(running);
   expect('cancelling a large PDF stops it', said === 'Cancelled', said);
   await new Promise((resolve) => setTimeout(resolve, 5000));
-  expect('and the helper stops, leaves no output, and the original is unchanged', !fs.readdirSync(dir).some((n) => n.startsWith('heavy (compressed)')) && bytes(heavy).equals(heavyBytes));
+  expect('and the helper stops, leaves no output, and the original is unchanged', !fs.readdirSync(dir).some((n) => n.startsWith('heavy.pomelo')) && bytes(heavy).equals(heavyBytes));
 
   console.log('which engines offer it');
   expect('pdf needs the PDF engine', convert.plansFor('pdf', 'compress', { pdf: 'x' }).length === 1 && convert.plansFor('pdf', 'compress', { pdf: null }).length === 0);

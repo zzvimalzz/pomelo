@@ -29,13 +29,13 @@ async function runPlan(plan, src, dir, base, onProgress) {
 // signal (AbortSignal): cancel it to kill the helper programs and delete any partial output.
 // password (a Buffer): the one a protected file needs. A PDF or Office file is unlocked into a temporary copy that the plans then read; an archive
 // gets the password from the conversion's context, and so does Compress, which opens a protected PDF itself so that the copy is protected too.
-// For to === 'compress' the files written are named "name (compressed)", and the result is deleted unless it is MIN_SAVING smaller, which
+// For to === 'compress' the files written are named "name.pomelo", and the result is deleted unless it is MIN_SAVING smaller, which
 // resolves with [] (already small). plainCopy: compress a signed or PDF/A file anyway, as a copy without its signature or PDF/A label.
 async function convertFile(src, to, { onProgress, signal, outDir, password, plainCopy } = {}) {
   const from = extOf(src);
   const dir = outDir || path.dirname(src);
   const compressing = to === 'compress';
-  const base = compressing ? `${baseOf(src)} (compressed)` : baseOf(src);
+  const base = compressing ? `${baseOf(src)}.pomelo` : baseOf(src);
   const plans = plansFor(from, to);
   if (!plans.length) throw new Error(`No converter available for .${from} to ${labelOf(to)}`);
   const size = from === 'folder' ? 0 : fs.statSync(src).size;

@@ -290,7 +290,7 @@ const titles = (jobs) => jobs.view().cards.map((x) => x.title);
     const squeeze = async (src) => {
       const bytes = results[path.basename(src)];
       if (bytes < 0) throw new Error('This file is not really a .jpg file');
-      return bytes ? [write(`${path.basename(src, '.jpg')} (compressed).jpg`, bytes)] : [];
+      return bytes ? [write(`${path.basename(src, '.jpg')}.pomelo.jpg`, bytes)] : [];
     };
     const sources = Object.fromEntries(Object.keys(results).map((name) => [name, write(name, 1000)]));
     const make2 = (convert, extra = {}) => new Jobs({ convert, formats: timingFormats, now: () => clock.t, ...extra });
@@ -303,7 +303,7 @@ const titles = (jobs) => jobs.view().cards.map((x) => x.title);
     one.addConversion(sources['big.jpg'], 'compress', 'Compress');
     await tick(); await tick();
     const done = one.view().cards[0];
-    expect('a finished one names the file and how much smaller it is, rounded down', done.state === 'done' && done.title === 'big (compressed).jpg' && done.detail === '74% smaller · Saved next to the original · click to show' && !!done.outPath, JSON.stringify(done));
+    expect('a finished one names the file and how much smaller it is, rounded down', done.state === 'done' && done.title === 'big.pomelo.jpg' && done.detail === '74% smaller · Saved next to the original · click to show' && !!done.outPath, JSON.stringify(done));
 
     const working = make2(() => new Promise(() => {}));
     working.addConversion(sources['big.jpg'], 'compress', 'Compress');
@@ -324,7 +324,7 @@ const titles = (jobs) => jobs.view().cards.map((x) => x.title);
     const asked = [];
     const refusing = (kind) => async (src, to, opts) => {
       asked.push([opts.password?.toString(), opts.plainCopy]);
-      if (opts.plainCopy) return [write('copy (compressed).jpg', 100)];
+      if (opts.plainCopy) return [write('copy.pomelo.jpg', 100)];
       throw Object.assign(new Error('refused'), { plainCopy: kind });
     };
     const secret = Buffer.from('Zq9-needle');
@@ -338,7 +338,7 @@ const titles = (jobs) => jobs.view().cards.map((x) => x.title);
     signed.remove(offer.id);
     await tick(); await tick();
     expect('a click starts the job again with the agreement and the same password', JSON.stringify(asked) === JSON.stringify([['Zq9-needle', false], ['Zq9-needle', true]]), JSON.stringify(asked));
-    expect('the first password is overwritten with the card, and the copy is compressed', secret.every((b) => b === 0) && signed.view().cards[0].state === 'done' && signed.view().cards[0].title === 'copy (compressed).jpg', JSON.stringify(signed.view().cards));
+    expect('the first password is overwritten with the card, and the copy is compressed', secret.every((b) => b === 0) && signed.view().cards[0].state === 'done' && signed.view().cards[0].title === 'copy.pomelo.jpg', JSON.stringify(signed.view().cards));
     const kept = Buffer.from('Zq9-needle');
     const crowded = make2(refusing('signed'), { maxStack: 2 });
     crowded.addConversion(sources['big.jpg'], 'compress', 'Compress', kept);

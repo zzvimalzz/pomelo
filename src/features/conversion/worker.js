@@ -17,7 +17,7 @@ const isPath = (value) => typeof value === 'string' && path.isAbsolute(value);
 const isBytes = (value) => value instanceof Uint8Array;
 
 const REQUESTS = {
-  convertFile: ([src, to, { outDir, password }]) => isPath(src) && typeof to === 'string' && (!outDir || isPath(outDir)) && (!password || isBytes(password)),
+  convertFile: ([src, to, { outDir, password, plainCopy }]) => isPath(src) && typeof to === 'string' && (!outDir || isPath(outDir)) && (!password || isBytes(password)) && (plainCopy === undefined || typeof plainCopy === 'boolean'),
   readImage: ([src]) => isPath(src),
   writeImage: ([rgba, out, to]) => isBytes(rgba) && isPath(out) && typeof to === 'string',
   probeLocked: ([file]) => isPath(file),
@@ -39,8 +39,8 @@ async function answer({ id, op, args, engines }) {
     password = op === 'convertFile' ? args[2].password : op === 'checkPassword' ? args[1] : null;
     if (op === 'convertFile') args[2] = { ...args[2], signal: controller.signal, onProgress: (progress) => port.postMessage({ id, progress }) };
     port.postMessage({ id, value: await conversion[op](...args) });
-  } catch ({ name, message, code, kind, pixels, edge }) {
-    port.postMessage({ id, error: { name, message, code, kind, pixels, edge } });
+  } catch ({ name, message, code, kind, pixels, edge, plainCopy }) {
+    port.postMessage({ id, error: { name, message, code, kind, pixels, edge, plainCopy } });
   } finally {
     password?.fill(0);
     running.delete(id);

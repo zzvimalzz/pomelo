@@ -130,7 +130,7 @@ app.whenReady().then(async () => {
   const squeezed = fs.mkdtempSync(path.join(os.tmpdir(), 'pomelo-toast-'));
   try {
     const source = path.join(squeezed, 'photo.jpg');
-    const result = path.join(squeezed, 'photo (compressed).jpg');
+    const result = path.join(squeezed, 'photo.pomelo.jpg');
     fs.writeFileSync(source, Buffer.alloc(1000, 1));
     fs.writeFileSync(result, Buffer.alloc(260, 1));
     const detail = () => toast.win.webContents.executeJavaScript(`(() => { ${SEEN} const el = document.querySelector('.card .detail'); return { words: el.textContent, title: document.querySelector('.card .title').textContent, classes: document.querySelector('.card').className, fits: el.scrollHeight <= el.clientHeight, ...ink(el) }; })()`);
@@ -144,7 +144,7 @@ app.whenReady().then(async () => {
       pending.at(-1).resolve(result);
       await sleep(700);
       let card = await detail();
-      check(`${theme}: the finished card says how much smaller, and none of it is cut off`, card.title === 'photo (compressed).jpg' && card.words === '74% smaller · Saved next to the original · click to show' && card.fits, JSON.stringify(card));
+      check(`${theme}: the finished card says how much smaller, and none of it is cut off`, card.title === 'photo.pomelo.jpg' && card.words === '74% smaller · Saved next to the original · click to show' && card.fits, JSON.stringify(card));
       check(`${theme}: and its sentence has 4.5:1 contrast or more`, contrast(card.text, card.back) >= 4.5, contrast(card.text, card.back).toFixed(2));
       await shot(`toast-compressed-${theme}.png`);
       for (const c of [...jobs.view().cards]) jobs.remove(c.id);
