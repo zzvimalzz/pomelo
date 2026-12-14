@@ -267,13 +267,12 @@ app.whenReady().then(async () => {
     const marks = (which) => js(win, `(() => { const t = ${slider(which)}.parentElement; return { ticks: t.querySelectorAll('.ticks i').length, past: t.querySelectorAll('.ticks .past').length, at: t.querySelectorAll('.ticks .at').length, bubble: t.querySelector('.bubble').textContent, shown: +getComputedStyle(t.querySelector('.bubble')).opacity, rec: !document.getElementById('${KEYS[which]}Rec').hidden }; })()`);
     const qualities = shownQualities();
     const balanced = await marks('images');
-    check('each slider has five dots on its track, the two before the handle marked, the percentage ready, "Recommended" on Balanced, and the bubble hidden until the slider is used', JSON.stringify(balanced) === JSON.stringify({ ticks: 5, past: 2, at: 1, bubble: `${qualities.images[2]}%`, shown: 0, rec: true }), JSON.stringify(balanced));
-    await js(win, `${slider('images')}.focus()`);
-    await sleep(250);
-    check('the bubble over the handle appears when the slider has focus', (await marks('images')).shown === 1);
+    check('each slider has five dots on its track, the two before the handle marked, the percentage ready, "Recommended" on Balanced, and the bubble hidden until the slider is used', JSON.stringify(balanced) === JSON.stringify({ ticks: 5, past: 2, at: 1, bubble: `${qualities.images[2]}% quality`, shown: 0, rec: true }), JSON.stringify(balanced));
+    await js(win, `document.getElementById('q').focus()`);
+    for (let i = 0; i < 12 && !(await js(win, `document.activeElement === ${slider('images')}`)); i++) await key('Tab');
     await key('Left');
     const left = await marks('images');
-    check('one stop lower the handle shows that stop\'s quality, one dot fewer is past, and "Recommended" goes', JSON.stringify(left) === JSON.stringify({ ticks: 5, past: 1, at: 1, bubble: `${qualities.images[1]}%`, shown: 1, rec: false }), JSON.stringify(left));
+    check('one stop lower the handle shows that stop\'s quality, one dot fewer is past, and "Recommended" goes', JSON.stringify(left) === JSON.stringify({ ticks: 5, past: 1, at: 1, bubble: `${qualities.images[1]}% quality`, shown: 1, rec: false }), JSON.stringify(left));
     await key('Right');
     await key('Left');
     check('the Left key on Images names Smaller file and stores 2, and PDF does not move', (await state('images')).name === 'Smaller file' && current.settings.compressImageLevel === 2 && current.settings.compressPdfLevel === 3 && (await state('pdf')).level === '3', JSON.stringify(await state('images')));
@@ -283,7 +282,7 @@ app.whenReady().then(async () => {
     await js(win, `${slider('pdf')}.focus()`);
     await key('End');
     check('End on PDF goes to Best quality and stores 5, and Images stays at 1', (await state('pdf')).name === 'Best quality' && current.settings.compressPdfLevel === 5 && current.settings.compressImageLevel === 1, JSON.stringify(await state('pdf')));
-    check('the PDF slider shows the PDF picture quality, and the bubble sits over the handle at the far end', (await marks('pdf')).bubble === `${qualities.pdf[4]}%` && await js(win, `(() => { const t = ${slider('pdf')}.parentElement; const b = t.querySelector('.bubble').getBoundingClientRect(), s = t.getBoundingClientRect(); return Math.abs((b.left + b.right) / 2 - s.right) < 2; })()`));
+    check('the PDF slider shows the PDF picture quality, and the bubble sits over the handle at the far end', (await marks('pdf')).bubble === `${qualities.pdf[4]}% quality` && await js(win, `(() => { const t = ${slider('pdf')}.parentElement; const b = t.querySelector('.bubble').getBoundingClientRect(), s = t.getBoundingClientRect(); return Math.abs((b.left + b.right) / 2 - s.right) < 2; })()`));
     for (const which of ['images', 'pdf']) {
       const rect = await js(win, `(() => { const r = ${slider(which)}.getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2, w: r.width }; })()`);
       for (const [fraction, level] of [[0.02, 1], [0.5, 3], [0.98, 5], [0.27, 2]]) {
@@ -296,6 +295,9 @@ app.whenReady().then(async () => {
         check(`a click ${Math.round(fraction * 100)}% along the ${which} track chooses level ${level}`, current.settings[KEYS[which]] === level && (await state(which)).level === String(level), JSON.stringify(await state(which)));
       }
     }
+    win.webContents.sendInputEvent({ type: 'mouseMove', x: 700, y: 520 });
+    await sleep(300);
+    check('after a click, with the pointer moved away, the bubble is gone although the slider keeps focus', (await marks('pdf')).shown === 0 && (await js(win, `document.activeElement === ${slider('pdf')}`)), JSON.stringify(await marks('pdf')));
     await js(win, `(() => { const q = document.getElementById('q'); q.value = 'compress'; q.dispatchEvent(new Event('input')); })()`);
     await sleep(150);
     check('searching for "compress" finds the section', (await visiblePage(win)) === 'customize', await visiblePage(win));

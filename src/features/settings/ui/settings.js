@@ -274,7 +274,7 @@ function paintLevel(slider, n) {
   slider.setAttribute('aria-valuetext', LEVELS[n - 1]);
   $(`#${slider.dataset.level}Name`).textContent = LEVELS[n - 1];
   $(`#${slider.dataset.level}Rec`).hidden = n !== BALANCED;
-  $('.bubble', track).textContent = `${state.compressQualities[track.dataset.kind][n - 1]}%`;
+  $('.bubble', track).textContent = `${state.compressQualities[track.dataset.kind][n - 1]}% quality`;
   $$('.ticks i', track).forEach((tick, i) => { tick.classList.toggle('past', i < n - 1); tick.classList.toggle('at', i === n - 1); });
 }
 
