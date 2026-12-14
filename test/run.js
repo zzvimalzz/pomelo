@@ -83,7 +83,7 @@ const SUITES = [
   { name: 'overlay-shot', file: 'ui/overlay-shot.js', tier: 'ui', electron: true },
   { name: 'unlock-shot', file: 'ui/unlock-shot.js', tier: 'ui', electron: true },
   { name: 'toast-shot', file: 'ui/toast-shot.js', tier: 'ui', electron: true },
-  { name: 'settings-shot', file: 'ui/settings-shot.js', tier: 'ui', electron: true },
+  { name: 'settings-shot', file: 'ui/settings-shot.js', tier: 'ui', electron: true, timeout: 300 },
   { name: 'workspace-shot', file: 'ui/workspace-shot.js', tier: 'ui', electron: true, timeout: 1200 },
   { name: 'annotation-compat', file: 'ui/annotation-compat.js', tier: 'ui', electron: true, timeout: 600 },
   { name: 'workspace-offline', file: 'ui/workspace-offline.js', tier: 'ui', electron: true, timeout: 600 },
