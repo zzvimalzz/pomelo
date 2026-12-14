@@ -33,7 +33,8 @@ app.whenReady().then(async () => {
   overlay.create();
   const opened = [];
   const edited = [];
-  const flow = createDropFlow({ conversion: convert, getWheel: () => overlay, getJobs: () => ({ addInfo: () => {} }), openPdfs: (paths) => opened.push(...paths), openImages: (paths) => edited.push(...paths), canEdit: (file) => editable(convert.extOf(file)), keysSupported: () => true, log: () => {} });
+  const compressed = [];
+  const flow = createDropFlow({ conversion: convert, getWheel: () => overlay, getJobs: () => ({ addInfo: () => {}, addConversion: (...args) => compressed.push(args.join()) }), openPdfs: (paths) => opened.push(...paths), openImages: (paths) => edited.push(...paths), canEdit: (file) => editable(convert.extOf(file)), keysSupported: () => true, log: () => {} });
   const trigger = new Trigger(helper);
   const events = [];
   const wheels = [];
@@ -58,11 +59,13 @@ app.whenReady().then(async () => {
   console.log('drag a PDF, tap Shift: the Open wheel, and the other key turns it');
   const page = (code) => overlay.win.webContents.executeJavaScript(code);
   const showing = () => page(`document.getElementById('stage').dataset.wheel + ' ' + document.querySelectorAll('.seg').length + ' ' + document.querySelectorAll('.seg.ring').length + ' ' + document.querySelectorAll('#segments .spin').length`);
+  const tools = (ext, own) => own + (convert.canConvert(ext, 'compress') ? 1 : 0);
+  const shape = (n) => (n === 1 ? 'open 1 1 1' : `open ${n} 0 ${n}`);
   const dropEffect = (x, y) => page(`(() => { const e = new Event('dragover', { cancelable: true }); e.clientX = ${x}; e.clientY = ${y + 64}; e.dataTransfer = { dropEffect: '' }; window.dispatchEvent(e); return e.dataTransfer.dropEffect; })()`);
   events.length = 0; wheels.length = 0;
   selection = { files: [pdf], explorer: true };
   send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'shift'); await sleep(1000);
-  check('Shift opens the Open wheel, one ring', wheels.join() === 'open' && overlay.win.isVisible() && (await showing()) === 'open 1 1 1' && overlay.win.getBounds().width === 400 && overlay.win.getBounds().height === 464, `${wheels} ${await showing()}`);
+  check('Shift opens the Open wheel (with Compress below it when the PDF engine is there)', wheels.join() === 'open' && overlay.win.isVisible() && (await showing()) === shape(tools('pdf', 1)) && overlay.win.getBounds().width === 400 && overlay.win.getBounds().height === 464, `${wheels} ${await showing()}`);
   check('a drop on the ring is allowed, and the centre refuses', (await dropEffect(200, 80)) === 'copy' && (await dropEffect(200, 200)) === 'none');
   send('kd', 'shift'); await sleep(200);
   check('Shift again does nothing', wheels.join() === 'open' && !events.includes('switch'));
@@ -70,12 +73,29 @@ app.whenReady().then(async () => {
   const [kind, count, rings, groups] = (await showing()).split(' ');
   check('Ctrl turns it into the conversion wheel, and the old segments are gone', wheels.join() === 'open,convert' && kind === 'convert' && +count > 1 && rings === '0' && groups === count, await showing());
   send('kd', 'shift'); await sleep(900);
-  check('Shift turns it back', wheels.join() === 'open,convert,open' && (await showing()) === 'open 1 1 1', await showing());
+  check('Shift turns it back', wheels.join() === 'open,convert,open' && (await showing()) === shape(tools('pdf', 1)), await showing());
   await page(`window.pomelo.drop('open', [${JSON.stringify(pdf)}, ${JSON.stringify(file)}])`);
   await sleep(300);
-  check('a drop on the ring hands the PDFs, and only them, to the PDF workspace', opened.join() === pdf, opened.join());
+  check('a drop on Open hands the PDFs, and only them, to the PDF workspace', opened.join() === pdf, opened.join());
   send('mu'); await sleep(900);
   check('letting go folds it away', !overlay.win.isVisible());
+  if (convert.canConvert('pdf', 'compress')) {
+    const shiftOnPdf = async () => { send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'shift'); await sleep(1000); };
+    await shiftOnPdf();
+    await page(`window.pomelo.drop('compress', [${JSON.stringify(pdf)}, ${JSON.stringify(file)}])`);
+    await sleep(500);
+    check('a drop on Compress with a file it does not take starts nothing, and the wheel folds', compressed.length === 0 && !overlay.win.isVisible(), compressed.join(' '));
+    send('mu'); await sleep(300);
+    await shiftOnPdf();
+    await page(`window.pomelo.drop('compress', [${JSON.stringify(pdf)}])`);
+    await sleep(500);
+    check('and with a PDF it starts a compress job', compressed.join() === `${pdf},compress,Compress`, compressed.join(' '));
+    send('mu'); await sleep(300);
+  }
+  compressed.length = 0;
+  await page(`window.pomelo.drop('compress', [${JSON.stringify(pdf)}])`);
+  await sleep(300);
+  check('a drop that arrives after the wheel closed starts nothing', compressed.length === 0, compressed.join(' '));
 
   console.log('drag a picture, tap Shift: the Edit wheel, and the other key turns it');
   const png = path.join(dir, 'photo.png');
@@ -84,7 +104,7 @@ app.whenReady().then(async () => {
   selection = { files: [png], explorer: true };
   events.length = 0; wheels.length = 0;
   send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'shift'); await sleep(1000);
-  check('Shift opens the Edit wheel, one ring, and the pill names Ctrl Convert', wheels.join() === 'open' && (await showing()) === 'open 1 1 1' && (await pill()) === 'Ctrl Convert', `${wheels} ${await showing()} ${await pill()}`);
+  check('Shift opens the Edit wheel (with Compress below it when oxipng is there), and the pill names Ctrl Convert', wheels.join() === 'open' && (await showing()) === shape(tools('png', 1)) && (await pill()) === 'Ctrl Convert', `${wheels} ${await showing()} ${await pill()}`);
   send('kd', 'ctrl'); await sleep(900);
   check('Ctrl turns it into the conversion wheel, and the pill names Shift Tools', (await showing()).startsWith('convert ') && (await pill()) === 'Shift Tools', `${await showing()} ${await pill()}`);
   send('kd', 'shift'); await sleep(900);

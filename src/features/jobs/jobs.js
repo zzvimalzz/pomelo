@@ -5,6 +5,7 @@
 // - The toast shows up to `maxStack` cards, newest on top. A running card has a progress ring with a cancel (X) in it.
 // - When more than `maxStack` conversions are in flight, everything collapses into ONE summary card
 //   ("Converting 1/4 files", ring + X cancels what is left) until that batch is finished.
+// - A compress job (to === 'compress') has words of its own; a file that came out no smaller has no output and shows as "Already small".
 const fs = require('fs');
 const path = require('path');
 const { EventEmitter } = require('events');
@@ -18,6 +19,8 @@ function savedTo(done, original) {
   const [dir] = dirs;
   return dir ? `Saved in ${middleEllipsis(path.basename(dir) || dir, 20)}` : `Saved next to the ${original}`;
 }
+
+const COMPRESS = 'compress';
 
 const sizeOf = (file) => { try { const st = fs.statSync(file); return st.isFile() ? st.size : 0; } catch { return 0; } };
 
@@ -134,6 +137,7 @@ class Jobs extends EventEmitter {
       const outs = await this.convert(job.src, job.to, { signal: job.controller.signal, password: job.password, onProgress: (f) => { if (job.state === 'working' && Number.isFinite(f)) { job.progress = Math.max(job.progress || 0, Math.min(1, f)); this.changed(); } } });
       if (job.state === 'working') {
         job.outPath = outs[0];
+        if (job.outPath && job.to === COMPRESS && job.size) job.saved = Math.floor(100 * (1 - sizeOf(job.outPath) / job.size));
         job.state = 'done';
         this.timings?.record(job.from, job.to, job.size, this.now() - job.startedAt);
       }
@@ -190,18 +194,20 @@ class Jobs extends EventEmitter {
     const partial = working.reduce((sum, j) => sum + this.measure(j).value, 0);
     const progress = Math.min(1, (finished.length + partial) / total);
     const done = b.filter((j) => j.state === 'done');
+    const made = done.filter((j) => j.outPath);
+    const words = b.every((j) => j.to === COMPRESS) ? { doing: 'Compressing', fail: "Couldn't compress", did: 'compressed', nothing: 'Nothing could be compressed' } : { doing: 'Converting', fail: 'Conversion failed', did: 'converted', nothing: 'Nothing could be converted' };
     const base = { id: 'summary', ring: true, progress };
     if (working.length || queued.length) {
       // time left for the whole batch: the pace so far, once there is a pace to speak of
       const began = Math.min(...b.filter((j) => j.startedAt).map((j) => j.startedAt));
       const left = Number.isFinite(began) ? remaining({ reported: progress, elapsed: this.now() - began, expected: 0, previous: this.batchLeft }) : { ms: null, text: null };
       this.batchLeft = left.ms;
-      return { ...base, state: 'working', title: `Converting ${finished.length}/${total} files`,
+      return { ...base, state: 'working', title: `${words.doing} ${finished.length}/${total} files`,
         detail: [`${Math.round(progress * 100)}%`, left.text, `${working.length} in progress${queued.length ? ` · ${queued.length} waiting` : ''}${failed.length ? ` · ${failed.length} failed` : ''}`].filter(Boolean).join(' · ') };
     }
-    if (failed.length === total) return { ...base, state: 'error', title: 'Conversion failed', detail: failed[0].error || 'Nothing could be converted' };
-    return { ...base, state: 'done', title: failed.length ? `${ok} converted · ${failed.length} failed` : `${ok} files converted`,
-      detail: `${savedTo(done, 'originals')} · click to show`, outPath: done[0]?.outPath };
+    if (failed.length === total) return { ...base, state: 'error', title: words.fail, detail: failed[0].error || words.nothing };
+    return { ...base, state: 'done', title: failed.length ? `${ok} ${words.did} · ${failed.length} failed` : `${ok} files ${words.did}`,
+      detail: made.length ? `${savedTo(made, 'originals')} · click to show` : 'Already small', outPath: made[0]?.outPath };
   }
 }
 
@@ -209,14 +215,19 @@ function infoCard(i) { return { id: i.id, state: 'info', title: i.title, detail:
 
 // "name · 42% · about 12 s left". The name is shortened in the middle so the figures are never the part that is cut off.
 function jobCard(j, jobs) {
-  if (j.state === 'queued') return { id: j.id, state: 'working', ring: true, title: `Waiting to convert to ${j.label}`, detail: `${j.name} · 0%`, progress: 0, outPath: '' };
+  const compress = j.to === COMPRESS;
+  if (j.state === 'queued') return { id: j.id, state: 'working', ring: true, title: compress ? 'Waiting to compress' : `Waiting to convert to ${j.label}`, detail: `${j.name} · 0%`, progress: 0, outPath: '' };
   if (j.state === 'working') {
     const m = jobs.measure(j);
     const detail = [middleEllipsis(j.name, 30), `${Math.round(m.value * 100)}%`, m.left].filter(Boolean).join(' · ');
-    return { id: j.id, state: 'working', ring: true, title: `Converting to ${j.label}…`, detail, progress: m.value, outPath: '' };
+    return { id: j.id, state: 'working', ring: true, title: compress ? 'Compressing…' : `Converting to ${j.label}…`, detail, progress: m.value, outPath: '' };
   }
-  if (j.state === 'done') return { id: j.id, state: 'done', title: path.basename(j.outPath), detail: `${savedTo([j], 'original')} · click to show`, progress: null, outPath: j.outPath };
-  return { id: j.id, state: 'error', title: 'Conversion failed', detail: `${j.name}: ${j.error}`, progress: null, outPath: '' };
+  if (j.state === 'done' && !j.outPath) return infoCard({ id: j.id, title: 'Already small', detail: 'Pomelo could not save at least 5%' });
+  if (j.state === 'done') {
+    const saved = j.saved > 0 ? `${j.saved}% smaller · ` : '';
+    return { id: j.id, state: 'done', title: path.basename(j.outPath), detail: `${saved}${savedTo([j], 'original')} · click to show`, progress: null, outPath: j.outPath };
+  }
+  return { id: j.id, state: 'error', title: compress ? "Couldn't compress" : 'Conversion failed', detail: `${j.name}: ${j.error}`, progress: null, outPath: '' };
 }
 
 module.exports = { Jobs };

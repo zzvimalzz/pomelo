@@ -5,6 +5,11 @@ All notable changes to Pomelo are listed here. The format follows [Keep a Change
 Every entry starts with a bold headline, then the detail. The release history in Pomelo's Settings is read from this file: it shows the headlines and leaves out the **Internal** section, so write the headline for a user and keep the detail for developers.
 
 ## [Unreleased]
+### Added
+- **Make pictures and PDFs smaller.** Drag a picture or a PDF, tap **Shift** and drop it on **Compress**. The copy is saved as `name (compressed)` in the same format, next to the original or in the output folder, and the card says how much smaller it is; a file that cannot be made at least 5% smaller is not kept and the card says **Already small**. PNG, TIFF, lossless WEBP and the structure of a PDF keep every pixel. JPG, lossy WEBP, AVIF, GIF and the JPEG pictures inside a PDF are saved again at a quality that looks the same side by side, at the same size in pixels (a GIF is cut to 32 colours). Several files run one job each. Compress asks for no password and leaves alone what it cannot do safely: protected, signed and PDF/A files, PNGs with content credentials, motion photos, pictures with more than 8 bits a channel or CMYK colour. Shift on files with nothing to offer shows a short note that says why. The Help page says so too.
+
+### Internal
+- **Compress is a conversion target.** `compress` goes through `convertFile` and the jobs feature like any target, so cancel, progress, the output folder and the timing log apply. The drop flow offers it through `toolsFor`, validates what the wheel page sends before starting jobs, and `explainNoTools` gives the toast text. `wheel:drop` and `wheel:pick` now answer the wheel page only, and the wheel window ignores a drop that arrives after it has closed. oxipng 10.2.1 (MIT) is fetched by `tools/fetch-tools.js`, checked against its SHA-256 and shipped unpacked.
 
 ## [0.2.1] - 13-12-2026
 ### Added

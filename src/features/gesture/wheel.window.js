@@ -82,7 +82,7 @@ class WheelWindow {
 
   // The wheel stays up while the files are checked, so the page can turn it into the card. Anything else folds it away.
   async drop(paths, targetId) {
-    if (this.busy) return;
+    if (this.busy || !this.shown) return;
     clearTimeout(this.hideTimer);
     this.busy = true;
     let locked = [];

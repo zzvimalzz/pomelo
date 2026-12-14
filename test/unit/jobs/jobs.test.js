@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Logic tests for the toast stack and the "Converting 1/4 files" summary.   node test/unit/jobs/jobs.test.js
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { Jobs } = require('../../../src/features/jobs/jobs');
 const { timingFormats } = require('../../../src/features/conversion');
 
@@ -278,6 +281,70 @@ const titles = (jobs) => jobs.view().cards.map((x) => x.title);
     await tick();
     expect('and when it fails', failing.every((b) => b === 0) && jobs.view().cards[0].detail === 'other.docx: Wrong password', jobs.view().cards[0].detail);
   }
+
+  console.log('compressing');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pomelo-jobs-'));
+  try {
+    const write = (name, bytes) => { const file = path.join(dir, name); fs.writeFileSync(file, Buffer.alloc(bytes, 1)); return file; };
+    const results = { 'big.jpg': 260, 'tiny.jpg': 0, 'bad.jpg': -1 };
+    const squeeze = async (src) => {
+      const bytes = results[path.basename(src)];
+      if (bytes < 0) throw new Error('This file is not really a .jpg file');
+      return bytes ? [write(`${path.basename(src, '.jpg')} (compressed).jpg`, bytes)] : [];
+    };
+    const sources = Object.fromEntries(Object.keys(results).map((name) => [name, write(name, 1000)]));
+    const make2 = (convert, extra = {}) => new Jobs({ convert, formats: timingFormats, now: () => clock.t, ...extra });
+
+    const waiting = make2(() => new Promise(() => {}), { concurrency: 1 });
+    waiting.addConversion(sources['tiny.jpg'], 'compress', 'Compress');
+    waiting.addConversion(sources['big.jpg'], 'compress', 'Compress');
+    expect('a queued compress job says so', waiting.view().cards[0].title === 'Waiting to compress' && waiting.view().cards[0].detail === 'big.jpg · 0%', JSON.stringify(waiting.view().cards[0]));
+    const one = make2(squeeze);
+    one.addConversion(sources['big.jpg'], 'compress', 'Compress');
+    await tick(); await tick();
+    const done = one.view().cards[0];
+    expect('a finished one names the file and how much smaller it is, rounded down', done.state === 'done' && done.title === 'big (compressed).jpg' && done.detail === '74% smaller · Saved next to the original · click to show' && !!done.outPath, JSON.stringify(done));
+
+    const working = make2(() => new Promise(() => {}));
+    working.addConversion(sources['big.jpg'], 'compress', 'Compress');
+    await tick();
+    expect('a running one says Compressing…', working.view().cards[0].title === 'Compressing…' && /^big\.jpg · \d+%/.test(working.view().cards[0].detail), working.view().cards[0].detail);
+
+    const small = make2(squeeze);
+    small.addConversion(sources['tiny.jpg'], 'compress', 'Compress');
+    await tick(); await tick();
+    const card = small.view().cards[0];
+    expect('a file that came out no smaller is an info card, Already small', card.state === 'info' && card.title === 'Already small' && card.detail === 'Pomelo could not save at least 5%' && card.outPath === '' && card.clickable === false, JSON.stringify(card));
+
+    const bad = make2(squeeze);
+    bad.addConversion(sources['bad.jpg'], 'compress', 'Compress');
+    await tick(); await tick();
+    expect('a failed one says Couldn\'t compress and why', bad.view().cards[0].state === 'error' && bad.view().cards[0].title === "Couldn't compress" && bad.view().cards[0].detail === 'bad.jpg: This file is not really a .jpg file', JSON.stringify(bad.view().cards[0]));
+
+    const batch = (names, convert = squeeze) => { const jobs = make2(convert); for (const name of names) jobs.addConversion(sources[name] || path.join(dir, name), 'compress', 'Compress'); return jobs; };
+    const four = batch(['big.jpg', 'big.jpg', 'big.jpg', 'big.jpg'], async () => [write(`out${Math.random()}.jpg`, 100)]);
+    expect('a batch of compress jobs is summarised in compress words', four.view().cards[0].title === 'Compressing 0/4 files', four.view().cards[0].title);
+    await tick(); await tick(); await tick();
+    expect('and finishes as 4 files compressed', four.view().cards[0].title === '4 files compressed' && four.view().cards[0].state === 'done' && !!four.view().cards[0].outPath, JSON.stringify(four.view().cards[0]));
+
+    const some = batch(['big.jpg', 'tiny.jpg', 'bad.jpg', 'tiny.jpg']);
+    await tick(); await tick(); await tick();
+    const mixedCard = some.view().cards[0];
+    expect('files already small count as compressed, failures are counted apart', mixedCard.title === '3 compressed · 1 failed' && mixedCard.state === 'done', mixedCard.title);
+
+    const allSmall = batch(['tiny.jpg', 'tiny.jpg', 'tiny.jpg', 'tiny.jpg']);
+    await tick(); await tick(); await tick();
+    expect('a batch where nothing got smaller still has a card to read, with nothing to show', allSmall.view().cards[0].title === '4 files compressed' && allSmall.view().cards[0].detail === 'Already small' && !allSmall.view().cards[0].outPath, JSON.stringify(allSmall.view().cards[0]));
+
+    const none = batch(['bad.jpg', 'bad.jpg', 'bad.jpg', 'bad.jpg']);
+    await tick(); await tick(); await tick();
+    expect('a batch that all failed says Couldn\'t compress, with the reason', none.view().cards[0].state === 'error' && none.view().cards[0].title === "Couldn't compress" && none.view().cards[0].detail === 'This file is not really a .jpg file', JSON.stringify(none.view().cards[0]));
+
+    const mixedBatch = make2(squeeze);
+    mixedBatch.addConversion(sources['big.jpg'], 'compress', 'Compress');
+    for (const name of ['a', 'b', 'c']) mixedBatch.addConversion(`C:/x/${name}.docx`, 'pdf', 'PDF');
+    expect('a batch that mixes compressing and converting keeps the conversion words', mixedBatch.view().cards[0].title === 'Converting 0/4 files', mixedBatch.view().cards[0].title);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 
   console.log(failed() ? `\n${failed()} failed` : '\nall passed');
   finish();
