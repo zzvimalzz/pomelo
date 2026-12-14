@@ -2,7 +2,7 @@
 // From the gesture to the jobs: the selection the user is dragging becomes a wheel of formats (or an explanation of why there is
 // none), and files dropped on a segment become one job each. Shift shows the tools: Open for PDFs (they are opened in the PDF
 // workspace), Edit for pictures (they are opened in the image editor) and Compress for PDFs and pictures that can be made smaller. A file
-// that needs a password is held back: the wheel asks for it, and the job starts once it opens. Compress never asks for one.
+// that needs a password is held back: the wheel asks for it, and the job starts once it opens.
 const crypto = require('crypto');
 const path = require('path');
 const { middleEllipsis } = require('#shared/core/text');
@@ -26,19 +26,20 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
   let selection = [];            // the files the wheel on show was opened for
   let session = null;            // the protected files of the last drop that are still waiting for a password: { to, files: Map(token -> { file, kind }) }
   const isPdf = (file) => conversion.extOf(file) === 'pdf';
+  const labelOf = (to) => (to === COMPRESS.id ? COMPRESS.label : conversion.labelOf(to));
   // Starts a job for each file that opens as it is and holds back the rest, which the card asks about. Resolves with the files held back.
   async function hold(paths, to) {
     const kinds = await Promise.all(paths.map((file) => conversion.probeLocked(file)));
     const held = new Map();
     paths.forEach((file, i) => {
       if (kinds[i]) held.set(crypto.randomBytes(16).toString('hex'), { file, kind: kinds[i] });
-      else getJobs().addConversion(file, to, conversion.labelOf(to));
+      else getJobs().addConversion(file, to, labelOf(to));
     });
     if (!held.size) return [];
     session = { to, files: held };
     return [...held].map(([token, { file, kind }]) => {
       const ext = conversion.extOf(file);
-      return { token, kind, name: middleEllipsis(path.basename(file), 30), ext, group: conversion.groupOf(ext) };
+      return { token, kind, name: middleEllipsis(path.basename(file), 30), ext, group: conversion.groupOf(ext), verb: to === COMPRESS.id ? 'Compress' : 'Convert' };
     });
   }
 
@@ -105,8 +106,8 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
       if (to === COMPRESS.id) {
         // The page is sandboxed but the paths still come from outside: start nothing unless every one is a file Compress takes.
         const valid = showing === 'open' && Array.isArray(paths) && paths.length > 0 && paths.every((p) => typeof p === 'string' && path.isAbsolute(p) && compressible(p));
-        if (!valid) log('compress drop ignored');
-        else for (const file of paths) getJobs().addConversion(file, COMPRESS.id, COMPRESS.label);
+        if (valid) return hold(paths, COMPRESS.id);
+        log('compress drop ignored');
         return [];
       }
       const jobs = getJobs();
@@ -136,7 +137,7 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
       try { secret = passwordBuffer(password); } catch { return { state: 'wrong' }; }
       const open = (key, file) => {
         mine.files.delete(key);
-        getJobs().addConversion(file, mine.to, conversion.labelOf(mine.to), Buffer.from(secret));
+        getJobs().addConversion(file, mine.to, labelOf(mine.to), Buffer.from(secret));
       };
       try {
         let right;

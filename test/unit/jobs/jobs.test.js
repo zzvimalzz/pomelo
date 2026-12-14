@@ -321,6 +321,35 @@ const titles = (jobs) => jobs.view().cards.map((x) => x.title);
     await tick(); await tick();
     expect('a failed one says Couldn\'t compress and why', bad.view().cards[0].state === 'error' && bad.view().cards[0].title === "Couldn't compress" && bad.view().cards[0].detail === 'bad.jpg: This file is not really a .jpg file', JSON.stringify(bad.view().cards[0]));
 
+    const asked = [];
+    const refusing = (kind) => async (src, to, opts) => {
+      asked.push([opts.password?.toString(), opts.plainCopy]);
+      if (opts.plainCopy) return [write('copy (compressed).jpg', 100)];
+      throw Object.assign(new Error('refused'), { plainCopy: kind });
+    };
+    const secret = Buffer.from('Zq9-needle');
+    const signed = make2(refusing('signed'));
+    signed.addConversion(sources['big.jpg'], 'compress', 'Compress', secret);
+    await tick(); await tick();
+    const offer = signed.view().cards[0];
+    expect('a signed file is offered as a copy without its signature, on a card that can be clicked', offer.state === 'info' && offer.title === 'big.jpg is signed' && offer.detail === "The compressed copy won't be signed · click to compress anyway" && offer.clickable === true, JSON.stringify(offer));
+    expect('the password is kept while the card is there, and is not part of what the toast is sent', secret.some((b) => b !== 0) && !JSON.stringify(signed.view()).includes('Zq9-needle'));
+    signed.activate(offer.id);
+    signed.remove(offer.id);
+    await tick(); await tick();
+    expect('a click starts the job again with the agreement and the same password', JSON.stringify(asked) === JSON.stringify([['Zq9-needle', false], ['Zq9-needle', true]]), JSON.stringify(asked));
+    expect('the first password is overwritten with the card, and the copy is compressed', secret.every((b) => b === 0) && signed.view().cards[0].state === 'done' && signed.view().cards[0].title === 'copy (compressed).jpg', JSON.stringify(signed.view().cards));
+    const kept = Buffer.from('Zq9-needle');
+    const crowded = make2(refusing('signed'), { maxStack: 2 });
+    crowded.addConversion(sources['big.jpg'], 'compress', 'Compress', kept);
+    await tick(); await tick();
+    crowded.addInfo({ title: 'one' }); crowded.addInfo({ title: 'two' });
+    expect('a question that is pushed out by newer cards gives its password up', kept.every((b) => b === 0));
+    const archive = make2(refusing('pdfa'));
+    archive.addConversion(sources['big.jpg'], 'compress', 'Compress');
+    await tick(); await tick();
+    expect('a PDF/A file says what its copy would lose', archive.view().cards[0].title === 'big.jpg is a PDF/A file' && archive.view().cards[0].detail === "The compressed copy won't be PDF/A · click to compress anyway", JSON.stringify(archive.view().cards[0]));
+
     const batch = (names, convert = squeeze) => { const jobs = make2(convert); for (const name of names) jobs.addConversion(sources[name] || path.join(dir, name), 'compress', 'Compress'); return jobs; };
     const four = batch(['big.jpg', 'big.jpg', 'big.jpg', 'big.jpg'], async () => [write(`out${Math.random()}.jpg`, 100)]);
     expect('a batch of compress jobs is summarised in compress words', four.view().cards[0].title === 'Compressing 0/4 files', four.view().cards[0].title);

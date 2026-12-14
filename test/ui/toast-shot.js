@@ -157,6 +157,16 @@ app.whenReady().then(async () => {
       check(`${theme}: a file that came out no smaller is an info card, Already small`, card.title === 'Already small' && card.words === 'Pomelo could not save at least 5%' && /info/.test(card.classes) && !/clickable/.test(card.classes) && card.fits, JSON.stringify(card));
       check(`${theme}: and its sentence has 4.5:1 contrast or more`, contrast(card.text, card.back) >= 4.5, contrast(card.text, card.back).toFixed(2));
       await shot(`toast-already-small-${theme}.png`);
+      for (const c of [...jobs.view().cards]) jobs.remove(c.id);
+      await sleep(400);
+      jobs.addConversion(source, 'compress', 'Compress');
+      await sleep(600);
+      pending.at(-1).reject(Object.assign(new Error('This PDF is signed'), { plainCopy: 'signed' }));
+      await sleep(700);
+      card = await detail();
+      check(`${theme}: a signed file is a question on a card that can be clicked`, card.title === 'photo.jpg is signed' && card.words === "The compressed copy won't be signed · click to compress anyway" && /info/.test(card.classes) && /clickable/.test(card.classes) && card.fits, JSON.stringify(card));
+      check(`${theme}: and its sentence has 4.5:1 contrast or more`, contrast(card.text, card.back) >= 4.5, contrast(card.text, card.back).toFixed(2));
+      await shot(`toast-sign-offer-${theme}.png`);
     }
   } finally { fs.rmSync(squeezed, { recursive: true, force: true }); }
 

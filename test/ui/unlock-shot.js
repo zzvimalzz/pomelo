@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
   const press = (key) => run(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true }))`);
   const enterOnField = () => run(`document.getElementById('pw').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
 
-  const FILE = (name, ext, group, kind = 'needed') => ({ token: `${name}-token`, kind, name, ext, group });
+  const FILE = (name, ext, group, kind = 'needed') => ({ token: `${name}-token`, kind, name, ext, group, verb: 'Convert' });
   const open = async (files, early) => {
     win.webContents.send('wheel:open', { info: { name: files[0].name, ext: files[0].ext, group: files[0].group, count: files.length }, targets: targetsForFiles(['x.pdf'], () => true), wheel: 'convert' });
     await sleep(500);
@@ -115,6 +115,12 @@ app.whenReady().then(async () => {
   await open([FILE('Q3 consolidated financial statements final v2 (signed).pdf', 'pdf', 'pdf')]);
   check('is shortened in the middle', /…/.test(await text('.ut span')) && (await text('.ut span')).length <= 30, await text('.ut span'));
   await shot('unlock-light-long.png');
+  check('the button says Convert for a conversion', (await text('#go')) === 'Convert', await text('#go'));
+
+  console.log('a file to compress');
+  await open([{ ...FILE('Scan.pdf', 'pdf', 'pdf'), verb: 'Compress' }]);
+  check('the button says Compress', (await text('#go')) === 'Compress', await text('#go'));
+  await shot('unlock-light-compress.png');
 
   console.log('where the card is');
   const cards = [];

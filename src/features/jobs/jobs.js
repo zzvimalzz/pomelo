@@ -48,15 +48,19 @@ class Jobs extends EventEmitter {
   active() { return this.batch.filter((j) => j.state === 'queued' || j.state === 'working'); }
 
   // label: what the user sees for the target, e.g. "PDF". password: a Buffer for a protected file; the job owns it and overwrites it
-  // when it ends or is cancelled, and it is never part of what the toast is sent.
-  addConversion(src, to, label, password = null) {
+  // when it ends or is cancelled, and it is never part of what the toast is sent. plainCopy: the user agreed that a compressed copy of
+  // a signed or PDF/A file loses that.
+  addConversion(src, to, label, password = null, plainCopy = false) {
     if (!this.active().length) {                                                // a new burst starts
-      if (this.mode === 'summary') this.items = this.items.filter((i) => i.kind !== 'job');   // the old summary stands in for them
+      if (this.mode === 'summary') {                                            // the old summary stands in for them
+        this.batch.forEach((old) => this.forget(old));
+        this.items = this.items.filter((i) => i.kind !== 'job');
+      }
       this.batch = [];
       this.mode = 'stack';
     }
     const job = { id: `job${++this.seq}`, kind: 'job', src, to, label, name: path.basename(src), key: `${src.toLowerCase()}|${to}`,
-      state: 'queued', progress: null, outPath: null, error: null, controller: new AbortController(), password };
+      state: 'queued', progress: null, outPath: null, error: null, controller: new AbortController(), password, plainCopy };
     this.batch.push(job);
     this.items.unshift(job);
     if (this.active().length > this.maxStack) this.mode = 'summary';
@@ -89,7 +93,11 @@ class Jobs extends EventEmitter {
     if (targets.length) { this.changed(); this.pump(); }
   }
 
-  forget(job) { job.password?.fill(0); job.password = null; }
+  forget(job) {
+    if (!job?.password) return;
+    job.password.fill(0);
+    job.password = null;
+  }
 
   // The card was clicked.
   activate(id) { this.items.find((i) => i.id === id)?.onClick?.(); }
@@ -98,10 +106,12 @@ class Jobs extends EventEmitter {
   remove(id) {
     if (id === 'summary') {
       if (this.active().length) return;                                       // still converting: the summary stays
+      this.batch.forEach((job) => this.forget(job));
       this.items = this.items.filter((i) => i.kind !== 'job');
       this.batch = [];
       this.mode = 'stack';
     } else {
+      this.forget(this.items.find((i) => i.id === id));
       this.items = this.items.filter((i) => i.id !== id);
     }
     this.changed();
@@ -111,7 +121,7 @@ class Jobs extends EventEmitter {
   trim() {
     if (this.mode === 'summary') return;
     for (let i = this.items.length - 1; i >= 0 && this.items.length > this.maxStack; i--) {
-      if (!['queued', 'working'].includes(this.items[i].state)) this.items.splice(i, 1);
+      if (!['queued', 'working'].includes(this.items[i].state)) this.forget(this.items.splice(i, 1)[0]);
     }
   }
 
@@ -134,7 +144,7 @@ class Jobs extends EventEmitter {
     this.startTicker();
     this.changed();
     try {
-      const outs = await this.convert(job.src, job.to, { signal: job.controller.signal, password: job.password, onProgress: (f) => { if (job.state === 'working' && Number.isFinite(f)) { job.progress = Math.max(job.progress || 0, Math.min(1, f)); this.changed(); } } });
+      const outs = await this.convert(job.src, job.to, { signal: job.controller.signal, password: job.password, plainCopy: job.plainCopy, onProgress: (f) => { if (job.state === 'working' && Number.isFinite(f)) { job.progress = Math.max(job.progress || 0, Math.min(1, f)); this.changed(); } } });
       if (job.state === 'working') {
         job.outPath = outs[0];
         if (job.outPath && job.to === COMPRESS && job.size) job.saved = Math.floor(100 * (1 - sizeOf(job.outPath) / job.size));
@@ -142,14 +152,25 @@ class Jobs extends EventEmitter {
         this.timings?.record(job.from, job.to, job.size, this.now() - job.startedAt);
       }
     } catch (e) {
-      if (job.state === 'working') { job.error = e.message; job.state = 'error'; }
+      if (job.state === 'working') {
+        job.error = e.message;
+        job.state = 'error';
+        if (e.plainCopy) this.offerPlainCopy(job, e.plainCopy);
+      }
     } finally {
-      this.forget(job);
+      if (!job.offer) this.forget(job);
       this.running--;
       this.trim();
       this.changed();
       this.pump();
     }
+  }
+
+  // A compress job was refused because a copy would lose something (kind: 'signed' or 'pdfa'). Its card becomes a question: a click
+  // starts the job again with the agreement. The job keeps its password for that, until its card goes.
+  offerPlainCopy(job, kind) {
+    job.offer = kind;
+    job.onClick = () => this.addConversion(job.src, job.to, job.label, job.password && Buffer.from(job.password), true);
   }
 
   startTicker() {
@@ -227,7 +248,15 @@ function jobCard(j, jobs) {
     const saved = j.saved > 0 ? `${j.saved}% smaller · ` : '';
     return { id: j.id, state: 'done', title: path.basename(j.outPath), detail: `${saved}${savedTo([j], 'original')} · click to show`, progress: null, outPath: j.outPath };
   }
+  if (j.offer) return plainCopyCard(j);
   return { id: j.id, state: 'error', title: compress ? "Couldn't compress" : 'Conversion failed', detail: `${j.name}: ${j.error}`, progress: null, outPath: '' };
+}
+
+const LOSES = { signed: ['is signed', "won't be signed"], pdfa: ['is a PDF/A file', "won't be PDF/A"] };
+
+function plainCopyCard(j) {
+  const [is, wont] = LOSES[j.offer];
+  return infoCard({ id: j.id, title: `${middleEllipsis(j.name, 24)} ${is}`, detail: `The compressed copy ${wont} · click to compress anyway`, onClick: true });
 }
 
 module.exports = { Jobs };

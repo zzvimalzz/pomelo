@@ -165,8 +165,13 @@ conversion.probeLocked = async (file) => { probes++; return locks[file] || null;
 locks['C:\\locked.pdf'] = 'needed';
 flow.onOpen(['C:\\a.jpg', 'C:\\b.pdf'], false, 'open'); take();
 const held = await flow.onDrop(['C:\\a.jpg', 'C:\\b.pdf', 'C:\\locked.pdf'], 'compress');
-expect('files dropped on Compress each start a job, with the word Compress', json(take()) === compressing('C:\\a.jpg', 'C:\\b.pdf', 'C:\\locked.pdf'));
-expect('a protected PDF is not asked about, and nothing is held back', probes === 0 && json(held) === '[]', String(probes));
+expect('files dropped on Compress that open as they are each start a job, with the word Compress', json(take()) === compressing('C:\\a.jpg', 'C:\\b.pdf'));
+expect('a protected PDF is held back for its password, and the card is told the button says Compress', probes === 3 && held.length === 1 && held[0].kind === 'needed' && held[0].verb === 'Compress' && held[0].name === 'locked.pdf', json(held));
+passwords['C:\\locked.pdf'] = 'pw';
+expect('a wrong password starts nothing', (await flow.onUnlock({ token: held[0].token, password: 'no', all: false })).state === 'wrong' && calls.length === 0);
+const unlocked = await flow.onUnlock({ token: held[0].token, password: 'pw', all: false });
+const [started] = take();
+expect('the right one starts the compress job with that password', unlocked.state === 'ok' && json(started.slice(0, 4)) === json(['addConversion', 'C:\\locked.pdf', 'compress', 'Compress']) && started[4].toString() === 'pw', json([unlocked, started]));
 for (const [what, paths] of [['one Compress does not take', ['C:\\a.jpg', 'C:\\b.docx']], ['a path that is not a string', ['C:\\a.jpg', 5]], ['a relative path', ['a.jpg']], ['an empty list', []], ['no list', null], ['a string', 'C:\\a.jpg']]) {
   await flow.onDrop(paths, 'compress');
   expect(`a drop with ${what} starts nothing`, calls.length === 0, json(calls));
@@ -193,7 +198,7 @@ Object.assign(passwords, { [A]: 'one', [B]: 'one', [C]: 'other' });
 
 let asked = await lockFlow.onDrop([PLAIN, A, B], 'pdf');
 expect('the file that is not protected converts at once, the protected ones are handed to the wheel', json(sent) === json([[PLAIN, 'pdf', 'PDF', undefined]]) && asked.length === 2, json(sent));
-expect('each is described by a token, its kind, a short name and its format', asked.every((a) => /^[0-9a-f]{32}$/.test(a.token) && a.kind === 'needed' && a.ext === 'docx' && a.group === 'doc') && asked[0].token !== asked[1].token && asked[0].name === 'locked-a.docx', json(asked));
+expect('each is described by a token, its kind, a short name and its format', asked.every((a) => /^[0-9a-f]{32}$/.test(a.token) && a.kind === 'needed' && a.ext === 'docx' && a.group === 'doc' && a.verb === 'Convert') && asked[0].token !== asked[1].token && asked[0].name === 'locked-a.docx', json(asked));
 sent.length = 0;
 
 let result = await lockFlow.onUnlock({ token: asked[0].token, password: 'nope', all: false });

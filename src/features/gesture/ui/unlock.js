@@ -144,7 +144,7 @@ window.pomeloCard = (() => {
         sw.addEventListener('click', () => { S.all = !S.all; sw.setAttribute('aria-checked', String(S.all)); });
         row.append(sw);
       }
-      const go = button(S.busy ? el('span', 'spin2') : S.errorKind === 'wrong' ? 'Try Again' : 'Convert', 'primary', submit);
+      const go = button(S.busy ? el('span', 'spin2') : S.errorKind === 'wrong' ? 'Try Again' : f.verb, 'primary', submit);
       go.id = 'go';
       go.disabled = S.busy || !S.value;
       field.addEventListener('input', () => { S.value = field.value; go.disabled = !field.value; });

@@ -28,15 +28,14 @@ async function runPlan(plan, src, dir, base, onProgress) {
 // Convert one file next to the original, or into outDir. Resolves with the list of files written.
 // signal (AbortSignal): cancel it to kill the helper programs and delete any partial output.
 // password (a Buffer): the one a protected file needs. A PDF or Office file is unlocked into a temporary copy that the plans then read; an archive
-// gets the password from the conversion's context. Compress ignores it: a protected file is refused, never unlocked and rewritten.
+// gets the password from the conversion's context, and so does Compress, which opens a protected PDF itself so that the copy is protected too.
 // For to === 'compress' the files written are named "name (compressed)", and the result is deleted unless it is MIN_SAVING smaller, which
-// resolves with [] (already small).
-async function convertFile(src, to, { onProgress, signal, outDir, password } = {}) {
+// resolves with [] (already small). plainCopy: compress a signed or PDF/A file anyway, as a copy without its signature or PDF/A label.
+async function convertFile(src, to, { onProgress, signal, outDir, password, plainCopy } = {}) {
   const from = extOf(src);
   const dir = outDir || path.dirname(src);
   const compressing = to === 'compress';
   const base = compressing ? `${baseOf(src)} (compressed)` : baseOf(src);
-  if (compressing) password = undefined;
   const plans = plansFor(from, to);
   if (!plans.length) throw new Error(`No converter available for .${from} to ${labelOf(to)}`);
   const size = from === 'folder' ? 0 : fs.statSync(src).size;
@@ -46,7 +45,7 @@ async function convertFile(src, to, { onProgress, signal, outDir, password } = {
   const started = Date.now();
   const what = `${from} to ${to}, ${(size / 1048576).toFixed(1)} MB`;
   let used = '';
-  const ctx = { signal, outputs: [], password };
+  const ctx = { signal, outputs: [], password, plainCopy };
   const attempt = async (file) => {
     let firstErr;                                                                         // the best engine's reason: the fallbacks' are usually less to the point
     for (const plan of plans) {
@@ -66,7 +65,7 @@ async function convertFile(src, to, { onProgress, signal, outDir, password } = {
     throw firstErr;
   };
   try {
-    let outs = await withContext(ctx, () => (password && unlocksToCopy(from)
+    let outs = await withContext(ctx, () => (password && !compressing && unlocksToCopy(from)
       ? withTempFile(from, async (copy) => { await unlock(src, password, copy, getEngines()); return attempt(copy); })
       : attempt(src)));
     if (!compressing) {
