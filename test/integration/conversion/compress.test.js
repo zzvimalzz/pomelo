@@ -117,7 +117,7 @@ async function ultraHdr(file, width, height) {
   else {
     await screenshot(1600, 900).png({ compressionLevel: 1, adaptiveFiltering: false }).toFile(f('shot.png'));
     const out = await shrunk(f('shot.png'));
-    expect(`PNG is smaller (${kilobytes(f('shot.png'))} to ${kilobytes(out)}) and named "shot (compressed).png"`, size(out) < size(f('shot.png')) && path.basename(out) === 'shot (compressed).png');
+    expect(`PNG is smaller (${kilobytes(f('shot.png'))} to ${kilobytes(out)}) and named "shot.pomelo.png"`, size(out) < size(f('shot.png')) && path.basename(out) === 'shot.pomelo.png');
     expect('PNG pixels are identical', (await raw(out)).equals(await raw(f('shot.png'))));
 
     await photo(900, 600).withIccProfile('p3').withExif({ IFD0: { Make: 'Sample' } }).toColourspace('rgb16').png({ compressionLevel: 1 }).toFile(f('deep.png'));
@@ -155,7 +155,7 @@ async function ultraHdr(file, width, height) {
   {
     const out = await shrunk(f('Holiday.JPEG'));
     const [then, now] = await Promise.all([sharp(f('Holiday.JPEG')).metadata(), sharp(out).metadata()]);
-    expect(`JPEG is smaller (${kilobytes(f('Holiday.JPEG'))} to ${kilobytes(out)}), the same size in pixels, and keeps ".JPEG"`, size(out) < size(f('Holiday.JPEG')) && now.width === then.width && now.height === then.height && path.basename(out) === 'Holiday (compressed).JPEG', path.basename(out));
+    expect(`JPEG is smaller (${kilobytes(f('Holiday.JPEG'))} to ${kilobytes(out)}), the same size in pixels, and keeps ".JPEG"`, size(out) < size(f('Holiday.JPEG')) && now.width === then.width && now.height === then.height && path.basename(out) === 'Holiday.pomelo.JPEG', path.basename(out));
     const [a, b] = await Promise.all([raw(f('Holiday.JPEG')), raw(out)]);
     let drift = 0;
     for (let i = 0; i < a.length; i++) drift += Math.abs(a[i] - b[i]);
@@ -240,14 +240,14 @@ async function ultraHdr(file, width, height) {
     await refused('not-a-png.png', 'This file is not really a .png file');
     fs.writeFileSync(f('cut-off.png'), bytes(f('shot.png')).subarray(0, 3000));
     const said = await reasonOf(squeeze(f('cut-off.png')));
-    expect('a cut-off PNG fails with a message and leaves no file', !!said && !fs.readdirSync(dir).some((n) => n.startsWith('cut-off (compressed)')), said);
+    expect('a cut-off PNG fails with a message and leaves no file', !!said && !fs.readdirSync(dir).some((n) => n.startsWith('cut-off.pomelo')), said);
   }
 
   console.log('the minimum saving');
   {
     const once = await shrunk(f('Holiday.JPEG'));
     const again = await squeeze(once);
-    expect('a file compressed by the same method comes back as [] and nothing is written', again.length === 0 && !fs.existsSync(path.join(dir, 'Holiday (compressed) (compressed).JPEG')));
+    expect('a file compressed by the same method comes back as [] and nothing is written', again.length === 0 && !fs.existsSync(path.join(dir, 'Holiday.pomelo.pomelo.JPEG')));
   }
   await photo(1200, 800).jpeg({ quality: 84 }).toFile(f('just-over.jpg'));
   {
@@ -259,7 +259,7 @@ async function ultraHdr(file, width, height) {
   console.log('names, the original, and cancel');
   {
     const first = await shrunk(f('rotated.jpg'));
-    expect('a taken name becomes "name (compressed) (1).ext"', path.basename(first) === 'rotated (compressed) (1).jpg', path.basename(first));
+    expect('a taken name becomes "name.pomelo (1).ext"', path.basename(first) === 'rotated.pomelo (1).jpg', path.basename(first));
   }
   {
     const original = bytes(f('Holiday.JPEG'));
@@ -275,7 +275,7 @@ async function ultraHdr(file, width, height) {
     setTimeout(() => controller.abort(), 400);
     const said = await reasonOf(running);
     expect('cancelling a large PNG stops it', said === 'Cancelled', said);
-    expect('and leaves no output and the original unchanged', !fs.readdirSync(dir).some((n) => n.startsWith('big (compressed)')) && bytes(f('big.png')).equals(original));
+    expect('and leaves no output and the original unchanged', !fs.readdirSync(dir).some((n) => n.startsWith('big.pomelo')) && bytes(f('big.png')).equals(original));
   }
 
   console.log('which engines offer it');

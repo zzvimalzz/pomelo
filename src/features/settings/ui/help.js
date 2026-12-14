@@ -19,7 +19,7 @@
     `<div class="reply"><span class="qa a">A</span><div class="text">${answer}</div></div></details>`;
 
   const QUESTIONS = [
-    faq('How do I convert a file?', how('<b>Drag</b> a file in Explorer or on the desktop. Keep the left mouse button held.', 'Tap <kbd>Ctrl</kbd> to convert, or <kbd>Shift</kbd> for tools: open a PDF or edit a picture.', '<b>Drop</b> the file on the wheel.') +
+    faq('How do I convert a file?', how('<b>Drag</b> a file in Explorer or on the desktop. Keep the left mouse button held.', 'Tap <kbd>Ctrl</kbd> to convert, or <kbd>Shift</kbd> for tools: open a PDF, edit a picture or make a file smaller.', '<b>Drop</b> the file on the wheel.') +
       '<p class="note"><kbd>Esc</kbd> closes the wheel.</p>', true),
     faq('Can I convert several files at once?', '<p><b>Yes.</b> Select the files, then drag and tap <kbd>Ctrl</kbd> as usual.</p>'),
     faq('Where do converted files go?', '<p>Right <b>next to the original</b>, in the same folder. The original is never changed.</p><figure class="fig pair" id="figPair"></figure>' +

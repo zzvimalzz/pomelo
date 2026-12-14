@@ -5,6 +5,7 @@
 const { app, utilityProcess } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 const conversion = require('../../../src/features/conversion');
 const { createConverter } = require('../../../src/app/converter');
 const { sleep } = require('../../../src/shared/node/fs');
@@ -38,6 +39,7 @@ app.whenReady().then(async () => {
   const sent = [];
   let forked;
   let forks = 0;
+  let engines = {};
   const converter = createConverter({
     fork: () => {
       forks++;
@@ -46,7 +48,7 @@ app.whenReady().then(async () => {
       forked.postMessage = (message) => { sent.push(structuredClone(message)); post(message); };
       return forked;
     },
-    getEngines: () => ({}), print: conversion.htmlToPdf, log: (...parts) => lines.push(parts.join(' ')),
+    getEngines: () => engines, print: conversion.htmlToPdf, log: (...parts) => lines.push(parts.join(' ')),
   });
   fs.writeFileSync(f('orange.bmp'), bmp(60, 40));
   fs.writeFileSync(f('big.bmp'), bmp(3000, 2000, true));
@@ -78,6 +80,18 @@ app.whenReady().then(async () => {
   await failure(converter.checkPassword(f('orange.bmp'), Buffer.from('secret')));
   const secret = sent.at(-1).args[1];
   expect('a password is sent without the memory around it', Buffer.from(secret).toString() === 'secret' && secret.buffer.byteLength === 6, `${secret.buffer.byteLength} bytes`);
+
+  console.log('a refusal that offers a copy');
+  const found = conversion.detectEngines();
+  if (found.pdf) {
+    execFileSync(found.pdf, ['-W', 'ignore', path.join(__dirname, '..', '..', 'support', 'compress-pdf.py'), 'make', 'pdfa', f('archive.pdf')], { windowsHide: true, timeout: 120000 });
+    engines = found;
+    const refused = await failure(converter.convertFile(f('archive.pdf'), 'compress'));
+    expect('says what the copy would lose', refused?.plainCopy === 'pdfa', refused?.message);
+    const copy = await failure(converter.convertFile(f('archive.pdf'), 'compress', { plainCopy: true }));
+    expect('and the request for the copy gets through', copy === null || copy.message !== 'bad request', copy?.message);
+    engines = {};
+  } else console.log('  PDF engine not installed: skipped');
 
   console.log('cancelling');
   const stop = new AbortController();

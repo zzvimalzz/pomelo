@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From the gesture to the jobs: the selection the user is dragging becomes a wheel of formats (or an explanation of why there is
-// none), and files dropped on a segment become one job each. Shift shows a wheel with one target for PDFs (Open: they are opened in the
-// PDF workspace) and for pictures (Edit: they are opened in the image editor). A file that needs a password is held back: the wheel asks
-// for it, and the job starts once it opens.
+// none), and files dropped on a segment become one job each. Shift shows the tools: Open for PDFs (they are opened in the PDF
+// workspace), Edit for pictures (they are opened in the image editor) and Compress for PDFs and pictures that can be made smaller. A file
+// that needs a password is held back: the wheel asks for it, and the job starts once it opens.
 const crypto = require('crypto');
 const path = require('path');
 const { middleEllipsis } = require('#shared/core/text');
@@ -14,8 +14,9 @@ function describeSelection(files, conversion) {
   return { name: middleEllipsis(path.basename(files[0]), 15), ext, group: conversion.groupOf(ext), count: files.length };
 }
 
-const OPEN_TARGETS = [{ id: 'open', label: 'Open', icon: 'book' }];
-const EDIT_TARGETS = [{ id: 'edit', label: 'Edit', icon: 'pencil' }];
+const OPEN = { id: 'open', label: 'Open', icon: 'book' };
+const EDIT = { id: 'edit', label: 'Edit', icon: 'pencil' };
+const COMPRESS = { id: 'compress', label: 'Compress', icon: 'shrink' };
 const OPEN_VIEW = { wheel: 'open', switchable: true };
 
 // conversion: the conversion feature's public API. getWheel() / getJobs(): the wheel window and the job list, which are created
@@ -25,49 +26,59 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
   let selection = [];            // the files the wheel on show was opened for
   let session = null;            // the protected files of the last drop that are still waiting for a password: { to, files: Map(token -> { file, kind }) }
   const isPdf = (file) => conversion.extOf(file) === 'pdf';
+  const labelOf = (to) => (to === COMPRESS.id ? COMPRESS.label : conversion.labelOf(to));
   // Starts a job for each file that opens as it is and holds back the rest, which the card asks about. Resolves with the files held back.
   async function hold(paths, to) {
-    const kinds = await Promise.all(paths.map((file) => conversion.probeLocked(file)));
+    const kinds = await Promise.all(paths.map((file) => (to === COMPRESS.id && !isPdf(file) ? null : conversion.probeLocked(file))));
     const held = new Map();
     paths.forEach((file, i) => {
       if (kinds[i]) held.set(crypto.randomBytes(16).toString('hex'), { file, kind: kinds[i] });
-      else getJobs().addConversion(file, to, conversion.labelOf(to));
+      else getJobs().addConversion(file, to, labelOf(to));
     });
     if (!held.size) return [];
     session = { to, files: held };
     return [...held].map(([token, { file, kind }]) => {
       const ext = conversion.extOf(file);
-      return { token, kind, name: middleEllipsis(path.basename(file), 30), ext, group: conversion.groupOf(ext) };
+      return { token, kind, name: middleEllipsis(path.basename(file), 30), ext, group: conversion.groupOf(ext), verb: to === COMPRESS.id ? 'Compress' : 'Convert' };
     });
   }
 
-  const allPdfs = (files) => files.every(isPdf);
-  const allImages = (files) => files.every(canEdit);
+  const compressible = (file) => conversion.canConvert(conversion.extOf(file), 'compress');
+  function toolsFor(files) {
+    const tools = [];
+    if (files.every(isPdf)) tools.push(OPEN);
+    if (files.every(canEdit)) tools.push(EDIT);
+    if (files.every(compressible)) tools.push(COMPRESS);
+    return tools;
+  }
+  const explainNoTools = (files) => getJobs().addInfo(conversion.explainNoTools(files, conversion.canConvert));
   let showing = null;
 
   const flow = {
-    // The gesture, or the right-click menu (pick), opened on these files: offer the formats (or, for Shift on PDFs, the Open wheel and, for
-    // Shift on pictures, the Edit wheel), or say why there are none. Shift on anything else shows nothing: the wheel waits for Ctrl.
+    // The gesture, or the right-click menu (pick), opened on these files: offer the formats (or, for Shift, the tools), or say why there
+    // are none.
     async onOpen(files, pick = false, wheel = 'convert') {
       selection = files;
       showing = null;
-      if (wheel === 'open' && !allPdfs(files) && !allImages(files)) return;
       const info = describeSelection(files, conversion);
-      if (wheel === 'open' && allPdfs(files)) { showing = 'open'; getWheel().openWheel(info, OPEN_TARGETS, null, OPEN_VIEW); return; }
-      if (wheel === 'open' && allImages(files)) { showing = 'open'; getWheel().openWheel(info, EDIT_TARGETS, null, OPEN_VIEW); return; }
+      if (wheel === 'open') {
+        const tools = toolsFor(files);
+        if (tools.length) { showing = 'open'; getWheel().openWheel(info, tools, null, OPEN_VIEW); } else explainNoTools(files);
+        return;
+      }
       const targets = conversion.targetsFor(files);
-      if (targets.length) { showing = 'convert'; getWheel().openWheel(info, targets, pick ? files : null, { wheel: 'convert', switchable: !pick && keysSupported() && (allPdfs(files) || allImages(files)) }); return; }
+      if (targets.length) { showing = 'convert'; getWheel().openWheel(info, targets, pick ? files : null, { wheel: 'convert', switchable: !pick && keysSupported() && toolsFor(files).length > 0 }); return; }
       log('nothing to offer for', files.map((f) => path.extname(f)));
       getJobs().addInfo(conversion.explainNoTargets(files));
     },
 
-    // The key of the other wheel was pressed: the wheel on show turns into it. It stays as it is when there is nothing to convert to,
-    // and Shift does nothing when the files are not all PDFs or all pictures. A wheel that is showing is not drawn again, and Ctrl after a
-    // Shift that showed nothing opens the conversion wheel.
+    // The key of the other wheel was pressed: the wheel on show turns into it. It stays as it is when there is nothing to convert to or
+    // no tool to offer, and the reason is shown. A wheel that is showing is not drawn again, and Ctrl after a Shift that showed nothing
+    // opens the conversion wheel.
     onSwitch(wheel) {
       if (wheel === 'open') {
-        if (allPdfs(selection)) { showing = 'open'; getWheel().switchWheel(OPEN_TARGETS, OPEN_VIEW); }
-        else if (allImages(selection)) { showing = 'open'; getWheel().switchWheel(EDIT_TARGETS, OPEN_VIEW); }
+        const tools = toolsFor(selection);
+        if (tools.length) { showing = 'open'; getWheel().switchWheel(tools, OPEN_VIEW); } else explainNoTools(selection);
         return;
       }
       if (showing === 'convert') return;
@@ -80,16 +91,23 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
     // Every file x target is its own job; jobs run in parallel and the toast shows them as a stack. Resolves with the files that need a
     // password ([{ token, kind, name, ext, group }]), which the wheel asks about; the others are converting already.
     async onDrop(paths, to) {
-      log('drop', to, paths.length);
+      log('drop', to, paths?.length);
       session = null;
-      if (to === OPEN_TARGETS[0].id) {
+      if (to === OPEN.id) {
         const pdfs = paths.filter(isPdf);
         if (pdfs.length) openPdfs(pdfs);
         return [];
       }
-      if (to === EDIT_TARGETS[0].id) {
+      if (to === EDIT.id) {
         const pictures = paths.filter(canEdit);
         if (pictures.length) openImages(pictures);
+        return [];
+      }
+      if (to === COMPRESS.id) {
+        // The page is sandboxed but the paths still come from outside: start nothing unless every one is a file Compress takes.
+        const valid = showing === 'open' && Array.isArray(paths) && paths.length > 0 && paths.every((p) => typeof p === 'string' && path.isAbsolute(p) && compressible(p));
+        if (valid) return hold(paths, COMPRESS.id);
+        log('compress drop ignored');
         return [];
       }
       const jobs = getJobs();
@@ -119,7 +137,7 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
       try { secret = passwordBuffer(password); } catch { return { state: 'wrong' }; }
       const open = (key, file) => {
         mine.files.delete(key);
-        getJobs().addConversion(file, mine.to, conversion.labelOf(mine.to), Buffer.from(secret));
+        getJobs().addConversion(file, mine.to, labelOf(mine.to), Buffer.from(secret));
       };
       try {
         let right;

@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { uniquePath, assertProduced } = require('../../engine-kit/outputs');
 const { findPython, runHelper } = require('../../engine-kit/python');
+const { currentContext } = require('../../engine-kit/context');
 const { withTempFile } = require('#shared/node/fs');
 const { pdfToPptx } = require('./to-pptx');
 const { pdfToXlsx } = require('./to-xlsx');
@@ -41,10 +42,17 @@ async function pdfToText({ src, to, dir, base, engines, onProgress }) {
   return [out];
 }
 
-// The script does its own refusals and never runs OCR first: a scan is compressed as the file it is, not as a text copy of it.
+// The script does its own refusals and never runs OCR first: a scan is compressed as the file it is, not as a text copy of it. It opens a
+// protected file itself, so the copy keeps the protection. A signed or PDF/A file is refused with an error that says what a plain copy
+// would lose (plainCopy), which the job turns into a question.
 async function compressPdf({ src, dir, base, engines, onProgress }) {
+  const { password, plainCopy } = currentContext();
   const out = uniquePath(dir, base, path.extname(src).slice(1));
-  await runHelper(engines.pdf, 'compress_pdf.py', [src, out], { src, onProgress });
+  const input = Buffer.concat([password || Buffer.alloc(0), Buffer.from('\n')]);
+  await runHelper(engines.pdf, 'compress_pdf.py', [src, out, ...(plainCopy ? ['plain'] : [])], { src, onProgress, input }).catch((e) => {
+    const sealed = /POMELO_SEALED (signed|pdfa) (.+)/.exec(e.message);
+    throw sealed ? Object.assign(new Error(sealed[2]), { plainCopy: sealed[1] }) : e;
+  });
   assertProduced(out, 'PDF engine');
   return [out];
 }

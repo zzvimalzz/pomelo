@@ -9,8 +9,12 @@ const { ipcMain } = require('electron');
 function registerWheelIpc({ onLog, onReady, onDrop, onPick, onCancel, onUnlock, onCard, isWheel }) {
   ipcMain.on('overlay:log', (_e, msg) => onLog(msg));
   ipcMain.on('overlay:ready', onReady);
-  ipcMain.on('wheel:drop', (_e, { targetId, paths }) => onDrop(paths, targetId));
-  ipcMain.on('wheel:pick', (_e, targetId) => onPick(String(targetId)));
+  ipcMain.on('wheel:drop', (e, request) => {
+    if (isWheel(e.sender)) onDrop(request?.paths, request?.targetId);
+  });
+  ipcMain.on('wheel:pick', (e, targetId) => {
+    if (isWheel(e.sender)) onPick(String(targetId));
+  });
   ipcMain.on('wheel:cancel', onCancel);
   ipcMain.handle('wheel:unlock', (e, request) => {
     const { token, password, all } = request || {};

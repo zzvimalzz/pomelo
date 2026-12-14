@@ -33,6 +33,7 @@ const SUITES = [
   { name: 'tray', file: 'unit/app/tray.test.js', tier: 'unit' },
   { name: 'drop-flow', file: 'unit/app/drop-flow.test.js', tier: 'unit' },
   { name: 'trigger', file: 'unit/gesture/trigger.test.js', tier: 'unit' },
+  { name: 'wheel-window', file: 'unit/gesture/wheel-window.test.js', tier: 'unit' },
   { name: 'changelog', file: 'unit/updates/changelog.test.js', tier: 'unit' },
   { name: 'dev-tools', file: 'unit/tools/dev-tools.test.js', tier: 'unit' },
   { name: 'check-public', file: 'unit/tools/check-public.test.js', tier: 'unit' },

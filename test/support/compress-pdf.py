@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """PDFs for the Compress tests, made at run time with PyMuPDF and Pillow, and what the tests ask of a result.
 
-  python compress-pdf.py make <name> <out.pdf>     name: photos, flate, text, form, keep, odd, heavy, owner, pdfa
+  python compress-pdf.py make <name> <out.pdf>     name: photos, flate, text, form, keep, odd, heavy, owner, pdfa, locked
   python compress-pdf.py facts <in.pdf>            prints JSON: the pictures (hash of their stored bytes, filter, size), form fields,
                                                    attachments, links, outline, XMP, soft masks and fonts
+  python compress-pdf.py protection <in.pdf> [pw]  prints JSON: asks for a password, opens with it, signature fields and signed ones,
+                                                   Perms, PDF/A label, permissions
   python compress-pdf.py drift <a.pdf> <b.pdf>     prints how far apart the pages look, 0 to 255, worst page
 
 A picture is random noise, blurred a little, so that it neither compresses to nothing nor looks like a test pattern. The same seed gives
@@ -134,16 +136,26 @@ def owner(doc):
     doc.new_page().insert_text((72, 100), "Anyone may open this.")
 
 
-MAKERS = {"photos": photos, "flate": flate, "text": text, "form": form, "keep": keep, "odd": odd, "heavy": heavy, "owner": owner, "pdfa": pdfa}
+MAKERS = {"photos": photos, "flate": flate, "text": text, "form": form, "keep": keep, "odd": odd, "heavy": heavy, "owner": owner, "pdfa": pdfa, "locked": photos}
 
 
 def make(name, out):
     doc = pymupdf.open()
     MAKERS[name](doc)
-    if name == "owner":
-        doc.save(out, encryption=pymupdf.PDF_ENCRYPT_AES_256, owner_pw="owner-secret", user_pw="", permissions=pymupdf.PDF_PERM_PRINT)
+    if name in ("owner", "locked"):
+        doc.save(out, encryption=pymupdf.PDF_ENCRYPT_AES_256, owner_pw="owner-secret", user_pw="Sw0rdfish" if name == "locked" else "", permissions=pymupdf.PDF_PERM_PRINT)
     else:
         doc.save(out, garbage=0)
+
+
+def protection(path, password):
+    """Whether a file asks for a password, whether this one opens it, and what is left of signatures and the PDF/A label."""
+    doc = pymupdf.open(path)
+    locked = doc.needs_pass
+    opens = not locked or doc.authenticate(password) > 0
+    fields = [w.xref for page in doc for w in page.widgets()] if opens else []
+    sealed = [x for x in fields if doc.xref_get_key(x, "V")[0] == "xref"]
+    return {"locked": locked, "opens": opens, "fields": len(fields), "signed": len(sealed), "perms": opens and doc.xref_get_key(doc.pdf_catalog(), "Perms")[0] != "null", "archive": opens and "pdfaid:" in doc.get_xml_metadata(), "permissions": doc.permissions}
 
 
 def facts(path):
@@ -183,5 +195,7 @@ if __name__ == "__main__":
         make(*rest)
     elif command == "facts":
         print(json.dumps(facts(*rest)))
+    elif command == "protection":
+        print(json.dumps(protection(rest[0], rest[1] if len(rest) > 1 else "")))
     else:
         print(drift(*rest))

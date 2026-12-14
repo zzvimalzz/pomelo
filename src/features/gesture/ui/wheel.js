@@ -23,6 +23,7 @@ let segIds = 0;            // the turning wheels overlap for a moment, so each s
 const ICONS = {
   book: ['M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z', 'M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z'],
   pencil: ['M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z', 'm15 5 4 4'],
+  shrink: ['M21 3l-7.5 7.5', 'M13.5 5v5.5H19', 'M3 21l7.5-7.5', 'M10.5 19v-5.5H5'],
 };
 const OTHER = { convert: { key: 'Shift', name: 'Tools' }, open: { key: 'Ctrl', name: 'Convert' } };    // what the pill names: the other wheel
 const EASE_OUT = 'cubic-bezier(0.2, 0.9, 0.25, 1.12)';

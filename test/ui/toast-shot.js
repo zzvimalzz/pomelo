@@ -4,6 +4,7 @@
 const { app, screen, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const sharp = require('sharp');
 const { Toast, heightFor } = require('../../src/features/jobs/toast.window');
 const { Jobs } = require('../../src/features/jobs/jobs');
@@ -22,7 +23,7 @@ app.whenReady().then(async () => {
   // converter that finishes jobs when told to
   const pending = [];
   const convert = (src, to, { onProgress, signal }) => new Promise((resolve, reject) => {
-    pending.push({ src, to, onProgress, signal, resolve: (output) => resolve([output ?? src.replace(/\.\w+$/, '.' + to)]), reject });
+    pending.push({ src, to, onProgress, signal, resolve: (output) => resolve(output === null ? [] : [output ?? src.replace(/\.\w+$/, '.' + to)]), reject });
     signal.addEventListener('abort', () => reject(new Error('Cancelled')), { once: true });
   });
   const jobs = new Jobs({ convert, formats: timingFormats, concurrency: 3, maxStack: 3 });
@@ -124,6 +125,50 @@ app.whenReady().then(async () => {
     check(`${theme}: the sentence has 4.5:1 contrast or more`, ratio >= 4.5, ratio.toFixed(2));
     await shot(`toast-saved-in-folder-${theme}.png`);
   }
+
+  console.log('compress cards, in both themes');
+  const squeezed = fs.mkdtempSync(path.join(os.tmpdir(), 'pomelo-toast-'));
+  try {
+    const source = path.join(squeezed, 'photo.jpg');
+    const result = path.join(squeezed, 'photo.pomelo.jpg');
+    fs.writeFileSync(source, Buffer.alloc(1000, 1));
+    fs.writeFileSync(result, Buffer.alloc(260, 1));
+    const detail = () => toast.win.webContents.executeJavaScript(`(() => { ${SEEN} const el = document.querySelector('.card .detail'); return { words: el.textContent, title: document.querySelector('.card .title').textContent, classes: document.querySelector('.card').className, fits: el.scrollHeight <= el.clientHeight, ...ink(el) }; })()`);
+    for (const theme of ['dark', 'light']) {
+      nativeTheme.themeSource = theme;
+      for (const c of [...jobs.view().cards]) jobs.remove(c.id);
+      await sleep(400);
+      jobs.addConversion(source, 'compress', 'Compress');
+      await sleep(600);
+      check(`${theme}: a running compress card says Compressing…`, (await detail()).title === 'Compressing…', (await detail()).title);
+      pending.at(-1).resolve(result);
+      await sleep(700);
+      let card = await detail();
+      check(`${theme}: the finished card says how much smaller, and none of it is cut off`, card.title === 'photo.pomelo.jpg' && card.words === '74% smaller · Saved next to the original · click to show' && card.fits, JSON.stringify(card));
+      check(`${theme}: and its sentence has 4.5:1 contrast or more`, contrast(card.text, card.back) >= 4.5, contrast(card.text, card.back).toFixed(2));
+      await shot(`toast-compressed-${theme}.png`);
+      for (const c of [...jobs.view().cards]) jobs.remove(c.id);
+      await sleep(400);
+      jobs.addConversion(source, 'compress', 'Compress');
+      await sleep(600);
+      pending.at(-1).resolve(null);
+      await sleep(700);
+      card = await detail();
+      check(`${theme}: a file that came out no smaller is an info card, Already small`, card.title === 'Already small' && card.words === 'Pomelo could not save at least 5%' && /info/.test(card.classes) && !/clickable/.test(card.classes) && card.fits, JSON.stringify(card));
+      check(`${theme}: and its sentence has 4.5:1 contrast or more`, contrast(card.text, card.back) >= 4.5, contrast(card.text, card.back).toFixed(2));
+      await shot(`toast-already-small-${theme}.png`);
+      for (const c of [...jobs.view().cards]) jobs.remove(c.id);
+      await sleep(400);
+      jobs.addConversion(source, 'compress', 'Compress');
+      await sleep(600);
+      pending.at(-1).reject(Object.assign(new Error('This PDF is signed'), { plainCopy: 'signed' }));
+      await sleep(700);
+      card = await detail();
+      check(`${theme}: a signed file is a question on a card that can be clicked`, card.title === 'photo.jpg is signed' && card.words === "The compressed copy won't be signed · click to compress anyway" && /info/.test(card.classes) && /clickable/.test(card.classes) && card.fits, JSON.stringify(card));
+      check(`${theme}: and its sentence has 4.5:1 contrast or more`, contrast(card.text, card.back) >= 4.5, contrast(card.text, card.back).toFixed(2));
+      await shot(`toast-sign-offer-${theme}.png`);
+    }
+  } finally { fs.rmSync(squeezed, { recursive: true, force: true }); }
 
   console.log('a card that is a button');
   for (const c of [...jobs.view().cards]) jobs.remove(c.id);

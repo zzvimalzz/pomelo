@@ -8,6 +8,8 @@ const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
 const unlockRequests = [];
+const drops = [];
+const picks = [];
 const cards = [];
 const revealed = [];
 const fromSettings = (sender) => sender === 'the settings page';
@@ -31,7 +33,7 @@ const features = path.join(__dirname, '..', '..', '..', 'src', 'features');
 const quiet = { log: noop, sendToSettings: noop };
 
 console.log('registering the IPC modules');
-require(path.join(features, 'gesture', 'wheel.ipc')).registerWheelIpc({ onLog: noop, onReady: noop, onDrop: noop, onPick: noop, onCancel: noop, onUnlock: (request) => { unlockRequests.push(request); return { state: 'ok' }; }, onCard: (rect) => cards.push(rect), isWheel: (sender) => sender === 'the wheel page' });
+require(path.join(features, 'gesture', 'wheel.ipc')).registerWheelIpc({ onLog: noop, onReady: noop, onDrop: (paths, targetId) => drops.push([paths, targetId]), onPick: (targetId) => picks.push(targetId), onCancel: noop, onUnlock: (request) => { unlockRequests.push(request); return { state: 'ok' }; }, onCard: (rect) => cards.push(rect), isWheel: (sender) => sender === 'the wheel page' });
 require(path.join(features, 'jobs', 'toast.ipc')).registerToastIpc({ onReady: noop, onReveal: (id) => revealed.push(id), onRemove: noop, onCancel: noop, onClick: noop, allowed: (sender) => sender === 'the toast page' });
 const stored = [];
 require(path.join(features, 'settings', 'settings.ipc')).registerSettingsIpc({ store: { get: () => ({}), set: (patch) => stored.push(patch) }, getState: noop, onChange: noop, logPath: noop, describe: noop, history: noop, allowed: fromSettings });
@@ -120,6 +122,15 @@ expect('the editor page can, and full screen is only ever on or off', JSON.strin
 const unlockBad = [['another page', { token: 't', password: 'p', all: false }], ['the wheel page', null], ['the wheel page', { token: 1, password: 'p', all: false }], ['the wheel page', { token: 't', password: 5, all: false }], ['the wheel page', { token: 't', password: 'p', all: 'yes' }]];
 expect('the password channel refuses another page and anything but a token, a string and a flag', unlockBad.every(([sender, request]) => refused(() => handlers['wheel:unlock']({ sender }, request))) && unlockRequests.length === 0);
 expect('and passes on a well-formed request without the extra fields it was given', handlers['wheel:unlock']({ sender: 'the wheel page' }, { token: 't', password: 'p', all: true, path: 'C:/x' }).state === 'ok' && JSON.stringify(unlockRequests) === '[{"token":"t","password":"p","all":true}]');
+
+// Only the wheel page may drop files on a segment or click one.
+handlers['wheel:drop']({ sender: 'another page' }, { targetId: 'compress', paths: ['C:/a.jpg'] });
+handlers['wheel:pick']({ sender: 'another page' }, 'compress');
+expect('another page cannot drop files on the wheel or click a segment', drops.length === 0 && picks.length === 0, JSON.stringify([drops, picks]));
+handlers['wheel:drop']({ sender: 'the wheel page' }, { targetId: 'compress', paths: ['C:/a.jpg'] });
+handlers['wheel:drop']({ sender: 'the wheel page' }, null);
+handlers['wheel:pick']({ sender: 'the wheel page' }, 'compress');
+expect('the wheel page can, and a request with nothing in it passes on no paths', JSON.stringify(drops) === '[[["C:/a.jpg"],"compress"],[null,null]]' && JSON.stringify(picks) === '["compress"]', JSON.stringify([drops, picks]));
 
 const box = { x: 20, y: 30, width: 336, height: 200 };
 for (const [sender, rect] of [['another page', box], ['the wheel page', undefined], ['the wheel page', 'big'], ['the wheel page', { ...box, width: 'wide' }], ['the wheel page', { ...box, y: NaN }], ['the wheel page', { x: 1, y: 2 }]]) handlers['wheel:card']({ sender }, rect);

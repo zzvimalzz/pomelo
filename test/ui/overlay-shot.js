@@ -134,6 +134,7 @@ app.whenReady().then(async () => {
 
   console.log('the Open wheel, the pill and the turn, in both themes');
   const OPEN = [{ id: 'open', label: 'Open', icon: 'book' }];
+  const TOOLS = [...OPEN, { id: 'compress', label: 'Compress', icon: 'shrink' }];
   const pdfInfo = { name: 'report.pdf', ext: 'pdf', group: 'pdf', count: 1 };
   const docxInfo = { name: 'report.docx', ext: 'docx', group: 'doc', count: 1 };
   const page = (code) => win.webContents.executeJavaScript(code);
@@ -174,6 +175,26 @@ app.whenReady().then(async () => {
       return { lit: seen(css('.seg.hot path', 'fill')), label: seen(css('.seg.hot .label', 'fill')), disc, name: seen(css('#center .name', 'fill'), \`rgb(\${disc})\`) }; })()`);
     const inks = [contrast(ink.label, ink.lit), contrast(ink.name, ink.disc)].map((n) => +n.toFixed(2));
     check(`${theme}: the lit ring's white word and the pink word in the centre reach 4.5:1 (${inks.join(', ')})`, inks.every((n) => n >= 4.5), JSON.stringify(ink));
+    await dragover(5, 5);
+
+    win.webContents.send('wheel:open', { info: pdfInfo, targets: TOOLS, wheel: 'open', switchable: true });
+    await sleep(900);
+    l = await look();
+    const halves = await page(`[...document.querySelectorAll('.seg')].map((s) => s.querySelector('.label').textContent + ':' + s.querySelectorAll('.ticon path').length + ':' + Math.round(s.querySelector('.label').getBoundingClientRect().top)).join()`);
+    const [top, bottom] = halves.split(',').map((h) => h.split(':'));
+    check(`${theme}: the Tools wheel is two halves, Open above Compress, each with its icon`, l.wheel === 'open' && l.segs === 2 && l.rings === 0 && top[0] === 'Open' && top[1] === '2' && bottom[0] === 'Compress' && bottom[1] === '4' && +top[2] < +bottom[2], halves);
+    await dragover(200, 330);
+    await sleep(300);
+    check(`${theme}: over the lower half the centre says Compress, and only that half is lit`, (await look()).name === 'Compress' && (await page(`document.querySelectorAll('.seg.hot').length`)) === 1 && (await page(`document.querySelector('.seg.hot .label').textContent`)) === 'Compress');
+    await shot(`wheel-tools-hover-${theme}.png`);
+    const tools = await page(`(() => { ${SEEN} const css = (el, prop) => getComputedStyle(el)[prop];
+      const plate = seen(css(document.getElementById('plate'), 'fill'));
+      const lit = document.querySelector('.seg.hot'), idle = document.querySelector('.seg:not(.hot)');
+      const litFill = seen(css(lit.querySelector('path'), 'fill')), idleFill = seen(css(idle.querySelector('path'), 'fill'), \`rgb(\${plate})\`);
+      return { litFill, litIcon: seen(css(lit.querySelector('.ticon path'), 'stroke'), \`rgb(\${litFill})\`), litLabel: seen(css(lit.querySelector('.label'), 'fill'), \`rgb(\${litFill})\`),
+        idleFill, idleIcon: seen(css(idle.querySelector('.ticon path'), 'stroke'), \`rgb(\${idleFill})\`), idleLabel: seen(css(idle.querySelector('.label'), 'fill'), \`rgb(\${idleFill})\`) }; })()`);
+    const shown = [contrast(tools.litIcon, tools.litFill), contrast(tools.litLabel, tools.litFill), contrast(tools.idleIcon, tools.idleFill), contrast(tools.idleLabel, tools.idleFill)].map((n) => +n.toFixed(2));
+    check(`${theme}: the icons and words of the lit half and of the other half reach 4.5:1 (${shown.join(', ')})`, shown.every((n) => n >= 4.5), JSON.stringify(tools));
     await dragover(5, 5);
 
     console.log(`${theme}: turning from one wheel to the other`);

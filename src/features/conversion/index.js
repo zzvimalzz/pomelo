@@ -4,7 +4,7 @@
 // (worker.js); the app calls the same names through src/app/converter.js.
 const fs = require('fs');
 const { targetsForFiles, extOf, groupOf, labelOf, extsInGroup, OFFICE, TARGET_ORDER, ALIASES } = require('./catalog/formats');
-const { explainNoTargets } = require('./catalog/explain');
+const { explainNoTargets, explainNoTools } = require('./catalog/explain');
 const { detectEngines, getEngines } = require('./engines/registry');
 const { plansFor, canConvert } = require('./routing/plans');
 const { convertFile } = require('./routing/run-plan');
@@ -69,4 +69,4 @@ const workerFile = require.resolve('./worker');
 // extensions that start slowly (LibreOffice) or are pictures.
 const timingFormats = { extOf, kinds: { office: new Set(Object.values(OFFICE).flat()), picture: new Set(extsInGroup('image')) } };
 
-module.exports = { workerFile, htmlToPdf, countPages, uniquePath, runPdfTool, readImage, writeImage, QUALITY, detectEngines, getEngines, targetsFor, canConvert, asPdf, pdfSourceExts, convertFile, probeLocked, checkPassword, plansFor, explainNoTargets, extOf, groupOf, labelOf, timingFormats, sourceExts };
+module.exports = { workerFile, htmlToPdf, countPages, uniquePath, runPdfTool, readImage, writeImage, QUALITY, detectEngines, getEngines, targetsFor, canConvert, asPdf, pdfSourceExts, convertFile, probeLocked, checkPassword, plansFor, explainNoTargets, explainNoTools, extOf, groupOf, labelOf, timingFormats, sourceExts };
