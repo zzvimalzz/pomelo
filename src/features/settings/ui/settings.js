@@ -48,7 +48,6 @@ const LEVELS = ['Smallest file', 'Smaller file', 'Balanced', 'Better quality', '
 
 const BALANCED = 3;
 
-// A dot for each stop sits on the track; the percentage above the handle is the picture quality that stop saves at.
 const slider = (key, title, formats, kind) =>
   `<div class="level" title="${formats}"><div class="level-head"><b>${title}</b><span class="level-value"><output id="${key}Name"></output><span class="rec" id="${key}Rec">Recommended</span></span></div>` +
     `<div class="track" data-kind="${kind}"><input type="range" class="slider" data-level="${key}" min="1" max="5" step="1" aria-label="${title}">` +

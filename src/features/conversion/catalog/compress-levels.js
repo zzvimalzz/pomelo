@@ -14,9 +14,10 @@ const LEVELS = {
   gifColours: [16, 24, 32, 64, 128],
 };
 
-const levelOf = (value) => (Number.isInteger(value) && value >= 1 && value <= 5 ? value : DEFAULT_LEVEL);
+const isLevel = (value) => Number.isInteger(value) && value >= 1 && value <= 5;
+const levelOf = (value) => (isLevel(value) ? value : DEFAULT_LEVEL);
 const pick = (method, level) => LEVELS[method][levelOf(level) - 1];
 
 // The picture quality each stop saves at, as the percentage the Customize page shows: JPEG for images, the PDF's own pictures for PDFs.
 const shownQualities = () => ({ images: LEVELS.jpg, pdf: LEVELS.pdfQuality });
-module.exports = { levelOf, pick, shownQualities };
+module.exports = { isLevel, levelOf, pick, shownQualities };

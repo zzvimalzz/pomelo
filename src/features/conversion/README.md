@@ -31,7 +31,7 @@ Turns one file into another format, next to the original or, when `convertFile` 
 |---|---|
 | `index.js` | The public API |
 | `worker.js` | The conversion process: answers the app's requests |
-| `catalog/` | `formats.js`; `explain.js` is the reason shown when the wheel has nothing to offer (`explainNoTargets` for Ctrl, `explainNoTools` for Shift) |
+| `catalog/` | `formats.js`; `explain.js` is the reason shown when the wheel has nothing to offer (`explainNoTargets` for Ctrl, `explainNoTools` for Shift); `compress-levels.js` holds the quality, resolution and colour count of each of the five Compress levels |
 | `routing/` | `plans.js`, `run-plan.js` |
 | `engine-kit/` | What every engine uses: `context.js` (cancel signal, password, `CancelledError`, `PasswordError`), `lock.js` (protected files), `seven-zip.js` (7-Zip with a password on stdin), `outputs.js` (`uniquePath`, which also keeps a name it gave out from being given again until that conversion ends, so two files of the same name converted into one folder at once do not overwrite each other; `assertProduced`, `removeOutputs`, `releaseOutputs`), `run.js` (cancellable process run), `python.js` (`findPython`, `forgetPythons`, `runHelper`), `progress.js` (`scaled`) |
 | `engines/<name>/` | One folder per engine; `index.js` exports `{ name, supports, run }` and, if it needs something installed, `detect()` |
