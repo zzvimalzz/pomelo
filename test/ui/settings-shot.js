@@ -273,17 +273,18 @@ app.whenReady().then(async () => {
     await key('Left');
     const left = await marks('images');
     check('one stop lower the handle shows that stop\'s quality, one dot fewer is past, and "Recommended" goes', JSON.stringify(left) === JSON.stringify({ ticks: 5, past: 1, at: 1, bubble: `${qualities.images[1]}% quality`, shown: 1, rec: false }), JSON.stringify(left));
+    check('one stop up from the left end, the bubble is centred over the handle', await js(win, `(() => { const t = ${slider('images')}.parentElement; const b = t.querySelector('.bubble').getBoundingClientRect(), h = t.querySelector('.ticks .at').getBoundingClientRect(); return Math.abs((b.left + b.right) / 2 - (h.left + h.right) / 2) < 2; })()`));
     await key('Right');
     await key('Left');
     check('the Left key on Images names Smaller file and stores 2, and PDF does not move', (await state('images')).name === 'Smaller file' && current.settings.compressImageLevel === 2 && current.settings.compressPdfLevel === 3 && (await state('pdf')).level === '3', JSON.stringify(await state('images')));
     await key('Home');
     check('Home goes to Smallest file', (await state('images')).name === 'Smallest file' && current.settings.compressImageLevel === 1);
-    check('at the smallest stop the bubble starts at the left end of the track, on one line', await js(win, `(() => { const t = ${slider('images')}.parentElement; const b = t.querySelector('.bubble').getBoundingClientRect(), s = t.getBoundingClientRect(); return Math.abs(b.left - s.left) < 2 && b.height < 28; })()`));
+    check('at the smallest stop the bubble is as far left as keeps a gap to the page edge, on one line', await js(win, `(() => { const t = ${slider('images')}.parentElement; const b = t.querySelector('.bubble').getBoundingClientRect(), s = t.getBoundingClientRect(); return Math.abs(b.left - (s.left - 24)) < 2 && b.height < 28; })()`));
     await shot(win, 'settings-customize-dark-1.png');
     await js(win, `${slider('pdf')}.focus()`);
     await key('End');
     check('End on PDF goes to Best quality and stores 5, and Images stays at 1', (await state('pdf')).name === 'Best quality' && current.settings.compressPdfLevel === 5 && current.settings.compressImageLevel === 1, JSON.stringify(await state('pdf')));
-    check('the PDF slider shows the PDF picture quality, and the bubble sits over the handle at the far end', (await marks('pdf')).bubble === `${qualities.pdf[4]}% quality` && await js(win, `(() => { const t = ${slider('pdf')}.parentElement; const b = t.querySelector('.bubble').getBoundingClientRect(), s = t.getBoundingClientRect(); return Math.abs(b.right - s.right) < 2 && b.height < 28; })()`));
+    check('the PDF slider shows the PDF picture quality, and at the far end the bubble is as far right as keeps a gap to the page edge', (await marks('pdf')).bubble === `${qualities.pdf[4]}% quality` && await js(win, `(() => { const t = ${slider('pdf')}.parentElement; const b = t.querySelector('.bubble').getBoundingClientRect(), s = t.getBoundingClientRect(); return Math.abs(b.right - (s.right + 24)) < 2 && b.height < 28; })()`));
     for (const which of ['images', 'pdf']) {
       const rect = await js(win, `(() => { const r = ${slider(which)}.getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2, w: r.width }; })()`);
       for (const [fraction, level] of [[0.02, 1], [0.5, 3], [0.98, 5], [0.27, 2]]) {

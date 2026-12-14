@@ -276,6 +276,16 @@ function paintLevel(slider, n) {
   $(`#${slider.dataset.level}Rec`).hidden = n !== BALANCED;
   $('.bubble', track).textContent = `${state.compressQualities[track.dataset.kind][n - 1]}% quality`;
   $$('.ticks i', track).forEach((tick, i) => { tick.classList.toggle('past', i < n - 1); tick.classList.toggle('at', i === n - 1); });
+  placeBubble(track);
+}
+
+// The bubble is centred over the handle, moved in only as far as keeps an 8 px gap to the edge of the page, which is 24 px beyond the track.
+// Its width is known only while its page is showing, so it is placed again when the pointer or the keyboard arrives.
+function placeBubble(track) {
+  const bubble = $('.bubble', track);
+  const half = bubble.offsetWidth / 2;
+  const x = Math.min(Math.max(track.offsetWidth * track.style.getPropertyValue('--p'), half - 24), track.offsetWidth - half + 24);
+  bubble.style.setProperty('--x', `${x}px`);
 }
 
 function applySearch() {
@@ -426,6 +436,7 @@ document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-action]');
   if (t) ACTIONS[t.dataset.action]?.(t, t.dataset.v);
 });
+for (const type of ['pointerover', 'focusin']) document.addEventListener(type, (e) => { const track = e.target.closest?.('.track'); if (track) placeBubble(track); });
 document.addEventListener('input', (e) => { if (e.target.dataset?.level) paintLevel(e.target, +e.target.value); });
 document.addEventListener('change', async (e) => {
   if (e.target.dataset?.level) { save({ [e.target.dataset.level]: +e.target.value }); return; }
