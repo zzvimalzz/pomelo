@@ -13,7 +13,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 436,
+      "pairs": 437,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -914,6 +914,9 @@
         ],
         "opus>wma": [
           "ffmpeg:opus>wma"
+        ],
+        "pdf>compress": [
+          "pdf-hifi:pdf>compress"
         ],
         "pdf>doc": [
           "pdf-hifi:pdf>docx + libreoffice:docx>doc",
@@ -2759,7 +2762,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 407,
+      "pairs": 408,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -3583,6 +3586,9 @@
         ],
         "opus>wma": [
           "ffmpeg:opus>wma"
+        ],
+        "pdf>compress": [
+          "pdf-hifi:pdf>compress"
         ],
         "pdf>docx": [
           "pdf-hifi:pdf>docx",
@@ -4553,7 +4559,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 436,
+      "pairs": 437,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -5407,6 +5413,9 @@
         ],
         "opus>wma": [
           "ffmpeg:opus>wma"
+        ],
+        "pdf>compress": [
+          "pdf-hifi:pdf>compress"
         ],
         "pdf>doc": [
           "pdf-hifi:pdf>docx + libreoffice:docx>doc",
@@ -8408,7 +8417,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 436,
+      "pairs": 437,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -9309,6 +9318,9 @@
         ],
         "opus>wma": [
           "ffmpeg:opus>wma"
+        ],
+        "pdf>compress": [
+          "pdf-hifi:pdf>compress"
         ],
         "pdf>doc": [
           "pdf-hifi:pdf>docx + libreoffice:docx>doc",
@@ -10370,7 +10382,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 428,
+      "pairs": 429,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -11259,6 +11271,9 @@
         ],
         "opus>wma": [
           "ffmpeg:opus>wma"
+        ],
+        "pdf>compress": [
+          "pdf-hifi:pdf>compress"
         ],
         "pdf>doc": [
           "pdf-hifi:pdf>docx + libreoffice:docx>doc",
@@ -12299,7 +12314,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 242,
+      "pairs": 243,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -12744,6 +12759,9 @@
           "pandoc:odt>txt",
           "libreoffice:odt>docx + pandoc:docx>txt",
           "libreoffice:odt>docx + pure:docx>txt"
+        ],
+        "pdf>compress": [
+          "pdf-hifi:pdf>compress"
         ],
         "pdf>doc": [
           "pdf-hifi:pdf>docx + libreoffice:docx>doc",
@@ -13498,7 +13516,7 @@
         "sevenZip": false,
         "oxipng": true
       },
-      "pairs": 411,
+      "pairs": 412,
       "plans": {
         "aac>aiff": [
           "ffmpeg:aac>aiff"
@@ -14363,6 +14381,9 @@
         ],
         "opus>wma": [
           "ffmpeg:opus>wma"
+        ],
+        "pdf>compress": [
+          "pdf-hifi:pdf>compress"
         ],
         "pdf>doc": [
           "pdf-hifi:pdf>docx + libreoffice:docx>doc",
@@ -15349,7 +15370,7 @@
         "sevenZip": true,
         "oxipng": false
       },
-      "pairs": 435,
+      "pairs": 436,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -16250,6 +16271,9 @@
         ],
         "opus>wma": [
           "ffmpeg:opus>wma"
+        ],
+        "pdf>compress": [
+          "pdf-hifi:pdf>compress"
         ],
         "pdf>doc": [
           "pdf-hifi:pdf>docx + libreoffice:docx>doc",
