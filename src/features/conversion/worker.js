@@ -17,7 +17,7 @@ const isPath = (value) => typeof value === 'string' && path.isAbsolute(value);
 const isBytes = (value) => value instanceof Uint8Array;
 
 const REQUESTS = {
-  convertFile: ([src, to, { outDir, password, plainCopy }]) => isPath(src) && typeof to === 'string' && (!outDir || isPath(outDir)) && (!password || isBytes(password)) && (plainCopy === undefined || typeof plainCopy === 'boolean'),
+  convertFile: ([src, to, { outDir, password, plainCopy, level }]) => isPath(src) && typeof to === 'string' && (!outDir || isPath(outDir)) && (!password || isBytes(password)) && (plainCopy === undefined || typeof plainCopy === 'boolean') && (level === undefined || (Number.isInteger(level) && level >= 1 && level <= 5)),
   readImage: ([src]) => isPath(src),
   writeImage: ([rgba, out, to]) => isBytes(rgba) && isPath(out) && typeof to === 'string',
   probeLocked: ([file]) => isPath(file),

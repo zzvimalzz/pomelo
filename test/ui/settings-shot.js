@@ -19,11 +19,11 @@ const out = path.join(__dirname, '..', 'shots');
 
 const LONG = 'C:\\Users\\someone-with-a-very-long-name\\OneDrive - Contoso Corporation\\Desktop\\Pomelo\\vendor\\pyenv\\Scripts\\python.exe';
 const scenarios = {
-  'all-ready': { settings: { enabled: true, openAtLogin: false }, engines: { soffice: LONG, pandoc: LONG, pdf: LONG, ocr: LONG, heic: LONG, ffmpeg: LONG } },
-  'none-installed': { settings: { enabled: false, openAtLogin: true }, engines: { soffice: null, pandoc: null, pdf: null, ocr: null, heic: null, ffmpeg: null } },
+  'all-ready': { settings: { enabled: true, openAtLogin: false, compressImageLevel: 3, compressPdfLevel: 3 }, engines: { soffice: LONG, pandoc: LONG, pdf: LONG, ocr: LONG, heic: LONG, ffmpeg: LONG } },
+  'none-installed': { settings: { enabled: false, openAtLogin: true, compressImageLevel: 3, compressPdfLevel: 3 }, engines: { soffice: null, pandoc: null, pdf: null, ocr: null, heic: null, ffmpeg: null } },
 };
 scenarios['old-pack'] = { ...scenarios['all-ready'], pending: ['pdf', 'ocr', 'heic'] };
-const SECTIONS = ['general', 'appearance', 'engines', 'updates', 'help', 'diagnostics', 'about'];
+const SECTIONS = ['general', 'appearance', 'customize', 'engines', 'updates', 'help', 'diagnostics', 'about'];
 const target = (ext, label, sub, group) => ({ ext, label, sub, group });
 const FORMATS = {
   docx: { group: 'doc', targets: [target('pdf', 'PDF', 'Portable doc', 'pdf'), target('md', 'MD', 'Markdown', 'doc'), target('txt', 'TXT', 'Plain text', 'doc'), target('html', 'HTML', 'Web page', 'doc'),
@@ -112,7 +112,7 @@ app.whenReady().then(async () => {
         pill: document.getElementById('pill').textContent, ver: document.getElementById('ver').textContent, logo: (() => { const i = document.querySelector('.brand img'); return i.complete && i.naturalWidth > 0; })(),
         title: document.querySelector('.page:not([hidden]) h1').textContent, steps: [...document.querySelectorAll('.step > span:last-child')].map((s) => s.textContent).join('|'), tour: [...document.querySelectorAll('.tour-steps li > span:last-child')].map((s) => s.innerHTML).join('|'), general: [...document.querySelectorAll('.step > span:last-child')].map((s) => s.innerHTML).join('|') })`);
       if (theme === 'light' && scenario === 'all-ready') {
-        check('seven sections in three groups, General is open', ui.nav === SECTIONS.join() && ui.groups === 'Settings,Help,Advanced' && ui.current === 'general' && ui.shown === 1 && ui.title === 'General', JSON.stringify(ui));
+        check('eight sections in three groups, General is open', ui.nav === SECTIONS.join() && ui.groups === 'Settings,Help,Advanced' && ui.current === 'general' && ui.shown === 1 && ui.title === 'General', JSON.stringify(ui));
         check('the sidebar shows the status and the version, and the logo is real', ui.pill === 'Running' && ui.ver === 'Version 0.1.0' && ui.logo);
         check('the three steps are on the General page, naming both keys', ui.steps === 'Drag a file|Ctrl to convertShift for tools|Drop on the wheel', ui.steps);
         check('General and the Help animation show the same three steps, from one list', ui.tour === ui.general && ui.general.split('|').length === 3, `${ui.general} / ${ui.tour}`);
@@ -247,6 +247,60 @@ app.whenReady().then(async () => {
     check('choosing System stores it and marks only that card', current.settings.theme === 'system' && (await checked()) === 'system');
     win.close();
     await sleep(300);
+  }
+
+  console.log('customize: one Compress slider for images and one for PDFs');
+  {
+    const win = await fresh('all-ready', 'dark');
+    await open(win, 'customize');
+    const KEYS = { images: 'compressImageLevel', pdf: 'compressPdfLevel' };
+    const slider = (which) => `document.querySelector('.slider[data-level="${KEYS[which]}"]')`;
+    const state = (which) => js(win, `({ level: ${slider(which)}.value, text: ${slider(which)}.getAttribute('aria-valuetext'), name: document.getElementById('${KEYS[which]}Name').textContent })`);
+    const key = async (keyCode) => { win.webContents.sendInputEvent({ type: 'keyDown', keyCode }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode }); await sleep(250); };
+    const page = await js(win, `({ title: document.querySelector('.page:not([hidden]) h1').textContent, group: document.querySelector('.page:not([hidden]) h2').textContent,
+      sliders: document.querySelectorAll('.slider').length, labels: [...document.querySelectorAll('.level-head b')].map((b) => b.textContent).join(), ends: [...document.querySelectorAll('.ends')].map((e) => e.textContent).join('|'),
+      sentences: document.querySelectorAll('.page:not([hidden]) small, .page:not([hidden]) p, .page:not([hidden]) button').length, nav: document.querySelector('.nav[data-v="customize"] svg path')?.getAttribute('d') })`);
+    check('the page is two sliders, Images and PDF, with only their end names under them and no other text or buttons', page.title === 'Customize' && page.group === 'Compress' && page.sliders === 2 && page.labels === 'Images,PDF' && page.ends === 'Smallest fileBest quality|Smallest fileBest quality' && page.sentences === 0, JSON.stringify(page));
+    check('its sidebar icon is the sparkle, not the sliders General uses', page.nav?.startsWith('M9.94 15.5') && !(await js(win, `document.querySelector('.nav[data-v="general"] svg').innerHTML`)).includes('M9.94 15.5'), String(page.nav));
+    check('with nothing stored both sliders are on Balanced', JSON.stringify([await state('images'), await state('pdf')]) === JSON.stringify([{ level: '3', text: 'Balanced', name: 'Balanced' }, { level: '3', text: 'Balanced', name: 'Balanced' }]), JSON.stringify([await state('images'), await state('pdf')]));
+    await js(win, `${slider('images')}.focus()`);
+    await key('Left');
+    check('the Left key on Images names Smaller file and stores 2, and PDF does not move', (await state('images')).name === 'Smaller file' && current.settings.compressImageLevel === 2 && current.settings.compressPdfLevel === 3 && (await state('pdf')).level === '3', JSON.stringify(await state('images')));
+    await key('Home');
+    check('Home goes to Smallest file', (await state('images')).name === 'Smallest file' && current.settings.compressImageLevel === 1);
+    await shot(win, 'settings-customize-dark-1.png');
+    await js(win, `${slider('pdf')}.focus()`);
+    await key('End');
+    check('End on PDF goes to Best quality and stores 5, and Images stays at 1', (await state('pdf')).name === 'Best quality' && current.settings.compressPdfLevel === 5 && current.settings.compressImageLevel === 1, JSON.stringify(await state('pdf')));
+    for (const which of ['images', 'pdf']) {
+      const rect = await js(win, `(() => { const r = ${slider(which)}.getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2, w: r.width }; })()`);
+      for (const [fraction, level] of [[0.02, 1], [0.5, 3], [0.98, 5], [0.27, 2]]) {
+        const x = Math.round(rect.x + rect.w * fraction), y = Math.round(rect.y);
+        win.webContents.sendInputEvent({ type: 'mouseMove', x, y });
+        await sleep(60);
+        win.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+        win.webContents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+        await sleep(300);
+        check(`a click ${Math.round(fraction * 100)}% along the ${which} track chooses level ${level}`, current.settings[KEYS[which]] === level && (await state(which)).level === String(level), JSON.stringify(await state(which)));
+      }
+    }
+    await js(win, `(() => { const q = document.getElementById('q'); q.value = 'compress'; q.dispatchEvent(new Event('input')); })()`);
+    await sleep(150);
+    check('searching for "compress" finds the section', (await visiblePage(win)) === 'customize', await visiblePage(win));
+    win.close();
+    await sleep(300);
+    for (const look of ['light', 'dark']) {
+      const themed = await fresh('all-ready', look);
+      await open(themed, 'customize');
+      await sleep(300);
+      const ink = await js(themed, `(() => { ${SEEN} const style = getComputedStyle(document.documentElement);
+        return { card: ink(document.querySelector('.slider')).back, accent: seen(style.getPropertyValue('--accent'), '#fff'), name: ink(document.querySelector('.level-head output')), ends: ink(document.querySelector('.ends span')) }; })()`);
+      const ratios = { name: +contrast(ink.name.text, ink.name.back).toFixed(2), ends: +contrast(ink.ends.text, ink.ends.back).toFixed(2), accent: +contrast(ink.accent, ink.card).toFixed(2) };
+      check(`${look}: the stop's name and the end names are 4.5:1, and the filled track stands out from the page by 3:1`, ratios.name >= 4.5 && ratios.ends >= 4.5 && ratios.accent >= 3, JSON.stringify(ratios));
+      await shot(themed, `settings-customize-${look}.png`);
+      themed.close();
+      await sleep(300);
+    }
   }
 
   console.log('engines: Install buttons, live progress, failure');

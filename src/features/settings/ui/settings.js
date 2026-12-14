@@ -43,6 +43,19 @@ const general = () =>
 const appearance = () => group([`<div class="themes" role="radiogroup" aria-label="Appearance">${['system', 'light', 'dark'].map((t) =>
   `<button class="tc" role="radio" aria-checked="false" data-action="theme" data-v="${t}"><div class="thumb t-${t}"></div>${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>`]);
 
+// The five settings of Compress, smallest file first. The values behind them are in src/features/conversion/catalog/compress-levels.js.
+const LEVELS = ['Smallest file', 'Smaller file', 'Balanced', 'Better quality', 'Best quality'];
+
+const slider = (key, title, formats) =>
+  `<div class="level" title="${formats}"><div class="level-head"><b>${title}</b><output id="${key}Name"></output></div>` +
+    `<input type="range" class="slider" data-level="${key}" min="1" max="5" step="1" aria-label="${title}">` +
+    `<div class="ends" aria-hidden="true"><span>${LEVELS[0]}</span><span>${LEVELS[4]}</span></div></div>`;
+
+const customize = () => group([
+  slider('compressImageLevel', 'Images', 'JPG, WEBP, AVIF and GIF'),
+  slider('compressPdfLevel', 'PDF', 'The pictures inside a PDF'),
+], 'Compress');
+
 const progressOf = (e) => ({ note: state.installing.note, ...state.installing.progress?.[e.key] });
 const busyText = (fraction) => (fraction === undefined ? 'Installing…' : `${Math.floor(fraction * 100)}%`);
 
@@ -151,6 +164,7 @@ const about = () =>
 const SECTIONS = [
   { id: 'general', label: 'General', icon: 'sliders', group: 'Settings', title: 'General', render: general },
   { id: 'appearance', label: 'Appearance', icon: 'palette', group: 'Settings', title: 'Appearance', render: appearance },
+  { id: 'customize', label: 'Customize', icon: 'sparkle', group: 'Settings', title: 'Customize', render: customize },
   { id: 'engines', label: 'Engines', icon: 'cpu', group: 'Settings', title: 'Engines', render: engines },
   { id: 'updates', label: 'Updates', icon: 'refresh', group: 'Settings', title: 'Updates', render: () => `<div id="updateControls">${updates()}</div><div id="history"></div>` },
   { id: 'help', label: 'How Pomelo works', icon: 'help', group: 'Help', title: 'How Pomelo works', render: () => window.pomeloHelp.page() },
@@ -246,6 +260,14 @@ function sync() {
   paintInstall();
   paintUpdate();
   renderOutput(settings.outputDir);
+  $$('.slider').forEach((slider) => paintLevel(slider, settings[slider.dataset.level]));
+}
+
+function paintLevel(slider, n) {
+  slider.value = n;
+  slider.style.setProperty('--fill', `${(n - 1) * 25}%`);
+  slider.setAttribute('aria-valuetext', LEVELS[n - 1]);
+  $(`#${slider.dataset.level}Name`).textContent = LEVELS[n - 1];
 }
 
 function applySearch() {
@@ -396,7 +418,9 @@ document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-action]');
   if (t) ACTIONS[t.dataset.action]?.(t, t.dataset.v);
 });
+document.addEventListener('input', (e) => { if (e.target.dataset?.level) paintLevel(e.target, +e.target.value); });
 document.addEventListener('change', async (e) => {
+  if (e.target.dataset?.level) { save({ [e.target.dataset.level]: +e.target.value }); return; }
   const key = e.target.dataset?.bind;
   if (!key) return;
   await save({ [key]: e.target.checked });

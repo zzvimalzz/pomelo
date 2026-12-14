@@ -77,6 +77,8 @@ app.whenReady().then(async () => {
   expect('and the code and size of a picture that is too large', large?.code === 'TOO_LARGE' && large.pixels === 6000000);
   const relative = await failure(converter.countPages('page.pdf'));
   expect('a path that is not absolute is refused', relative?.message === 'bad request', relative?.message);
+  const odd = await failure(converter.convertFile(f('orange.bmp'), 'jpg', { level: 9 }));
+  expect('and so is a Compress level that is not 1 to 5', odd?.message === 'bad request', odd?.message);
   await failure(converter.checkPassword(f('orange.bmp'), Buffer.from('secret')));
   const secret = sent.at(-1).args[1];
   expect('a password is sent without the memory around it', Buffer.from(secret).toString() === 'secret' && secret.buffer.byteLength === 6, `${secret.buffer.byteLength} bytes`);

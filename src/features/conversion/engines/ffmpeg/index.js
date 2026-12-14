@@ -7,6 +7,7 @@ const { spawn, execFile } = require('child_process');
 const { killOnCancel, currentContext, CancelledError } = require('../../engine-kit/context');
 const { uniquePath } = require('../../engine-kit/outputs');
 const { VIDEO, VIDEO_SOURCES, AUDIO, AUDIO_SOURCES } = require('../../catalog/formats');
+const { pick } = require('../../catalog/compress-levels');
 const { pictureMetadata } = require('../../lib/image-input');
 const { track } = require('#shared/node/process');
 const { inApp } = require('#shared/node/paths');
@@ -96,7 +97,7 @@ function encode(bin, src, options, out, onProgress) {
 }
 
 // Fewer colours is the only saving a GIF allows: every lossless attempt changed pixels. bayer 4 keeps flat areas free of bands.
-const GIF_SMALLER = ['-an', '-fps_mode', 'passthrough', '-vf', 'split[a][b];[a]palettegen=max_colors=32:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle'];
+const gifSmaller = (colours) => ['-an', '-fps_mode', 'passthrough', '-vf', `split[a][b];[a]palettegen=max_colors=${colours}:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`];
 // libvips counts plays (0 for ever); FFmpeg's -loop counts repeats after the first play (0 for ever, -1 writes no loop at all).
 const loopFlag = (plays = 1) => (plays === 0 ? 0 : plays - 1 || -1);
 const totalDelay = (meta) => (meta.delay || []).reduce((sum, d) => sum + d, 0);
@@ -105,7 +106,7 @@ const totalDelay = (meta) => (meta.delay || []).reduce((sum, d) => sum + d, 0);
 async function shrinkGif({ src, dir, base, engines, onProgress }) {
   const before = await pictureMetadata(src, 'gif', { animated: true });
   const out = uniquePath(dir, base, path.extname(src).slice(1));
-  await encode(engines.ffmpeg, src, [...GIF_SMALLER, '-loop', String(loopFlag(before.loop))], out, onProgress);
+  await encode(engines.ffmpeg, src, [...gifSmaller(pick('gifColours', currentContext().level)), '-loop', String(loopFlag(before.loop))], out, onProgress);
   const after = await pictureMetadata(out, 'gif', { animated: true });
   if (['width', 'height', 'pages', 'pageHeight', 'loop'].every((k) => before[k] === after[k]) && totalDelay(before) === totalDelay(after)) return [out];
   fs.rmSync(out);

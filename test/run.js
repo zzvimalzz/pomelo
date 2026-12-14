@@ -41,6 +41,7 @@ const SUITES = [
   { name: 'paths', file: 'unit/shared/paths.test.js', tier: 'unit' },
   { name: 'fs-process', file: 'unit/shared/fs-process.test.js', tier: 'unit' },
   { name: 'text', file: 'unit/shared/text.test.js', tier: 'unit' },
+  { name: 'settings-store', file: 'unit/settings/store.test.js', tier: 'unit' },
   { name: 'log', file: 'unit/shared/log.test.js', tier: 'unit' },
   { name: 'bounds', file: 'unit/shared/bounds.test.js', tier: 'unit' },
   { name: 'workspace-documents', file: 'unit/pdf-workspace/documents.test.js', tier: 'unit' },

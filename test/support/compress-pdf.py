@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """PDFs for the Compress tests, made at run time with PyMuPDF and Pillow, and what the tests ask of a result.
 
-  python compress-pdf.py make <name> <out.pdf>     name: photos, flate, text, form, keep, odd, heavy, owner, pdfa, locked
+  python compress-pdf.py make <name> <out.pdf>     name: photos, masked, flate, text, form, keep, odd, heavy, owner, pdfa, locked
   python compress-pdf.py facts <in.pdf>            prints JSON: the pictures (hash of their stored bytes, filter, size), form fields,
                                                    attachments, links, outline, XMP, soft masks and fonts
   python compress-pdf.py protection <in.pdf> [pw]  prints JSON: asks for a password, opens with it, signature fields and signed ones,
@@ -51,6 +51,13 @@ def photos(doc):
     place(page, jpeg(2, mode="L"), 1)
     place(page, jpeg(3, 40, 30), 2)
     place(page, jpeg(4, quality=60), 3)
+
+
+def masked(doc):
+    page = doc.new_page()
+    mask = io.BytesIO()
+    Image.new("L", (800, 600), 200).save(mask, "PNG")
+    page.insert_image(pymupdf.Rect(20, 20, 200, 155), stream=jpeg(6), mask=mask.getvalue())
 
 
 def flate(doc):
@@ -136,7 +143,7 @@ def owner(doc):
     doc.new_page().insert_text((72, 100), "Anyone may open this.")
 
 
-MAKERS = {"photos": photos, "flate": flate, "text": text, "form": form, "keep": keep, "odd": odd, "heavy": heavy, "owner": owner, "pdfa": pdfa, "locked": photos}
+MAKERS = {"photos": photos, "masked": masked, "flate": flate, "text": text, "form": form, "keep": keep, "odd": odd, "heavy": heavy, "owner": owner, "pdfa": pdfa, "locked": photos}
 
 
 def make(name, out):

@@ -137,10 +137,11 @@ app.whenReady().then(async () => {
   flow = createDropFlow({ conversion: { ...conversion, probeLocked: converter.probeLocked, checkPassword: converter.checkPassword }, getWheel: () => wheel, getJobs: () => jobs, openPdfs: showPdf, openImages: showImages, canEdit: editor.editable, keysSupported: () => helper.keysSupported, log });
   wheel = new WheelWindow({ onDrop: flow.onDrop, onUnlock: flow.onUnlock, onUnlockEnd: flow.onUnlockEnd, onExpire: flow.onExpire, icon: asset('icon.png') });
   wheel.create();
+  const compressLevel = (src) => settings.get()[path.extname(src).toLowerCase() === '.pdf' ? 'compressPdfLevel' : 'compressImageLevel'];
   jobs = new Jobs({
     formats: conversion.timingFormats,
     timings: new Timings(userDataFile('timings.json')),
-    convert: (src, to, opts) => converter.convertFile(src, to, { ...opts, outDir: outputDir() }).catch((e) => { log('convert failed:', path.extname(src), e.message); throw e; }),
+    convert: (src, to, opts) => converter.convertFile(src, to, { ...opts, outDir: outputDir(), level: compressLevel(src) }).catch((e) => { log('convert failed:', path.extname(src), e.message); throw e; }),
   });
   const toast = new Toast({ onRemove: (id) => jobs.remove(id), onCancel: (id) => jobs.cancel(id), onClick: (id) => jobs.activate(id) });
   toast.create();

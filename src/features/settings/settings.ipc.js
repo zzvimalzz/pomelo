@@ -2,6 +2,7 @@
 // The Settings page's messages to the main process. The preload (ui/preload.js) sends the same channel names.
 const { clipboard, shell, dialog, BrowserWindow } = require('electron');
 const { fromWindow } = require('#shared/electron/ipc');
+const { isLevel } = require('./store');
 
 const WEBSITE = 'https://pomelo.swymble.com';
 const SAMPLES = ['Report.docx', 'Budget.xlsx', 'Photo.png'];       // the files the animation on the Help page converts, one after the other
@@ -9,7 +10,7 @@ const SAMPLES = ['Report.docx', 'Budget.xlsx', 'Photo.png'];       // the files 
 // What a page may change, and the values it may give. A folder is only ever stored from the dialog below (or cleared with ''), so a page
 // cannot make Pomelo write somewhere it picked; the update checker's own keys are not the page's to set.
 const isBool = (v) => typeof v === 'boolean';
-const SETTABLE = { enabled: isBool, openAtLogin: isBool, autoUpdate: isBool, theme: (v) => ['system', 'light', 'dark'].includes(v), outputDir: (v) => v === '' };
+const SETTABLE = { enabled: isBool, openAtLogin: isBool, autoUpdate: isBool, theme: (v) => ['system', 'light', 'dark'].includes(v), outputDir: (v) => v === '', compressImageLevel: isLevel, compressPdfLevel: isLevel };
 
 // store: the settings store. getState(): the rest of what the page shows ({ engines, installing, pending, version, os, update, updated }),
 // which belongs to other parts of the app. onChange(patch): settings were changed from the page. logPath(): the debug log.

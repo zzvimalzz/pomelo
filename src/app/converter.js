@@ -79,7 +79,7 @@ function createConverter({ fork, getEngines, print, log }) {
   }
 
   return {
-    convertFile: (src, to, { onProgress, signal, outDir, password, plainCopy } = {}) => withSecret(password, (own) => call('convertFile', [src, to, { outDir, password: own, plainCopy }], { onProgress, signal })),
+    convertFile: (src, to, { onProgress, signal, outDir, password, plainCopy, level } = {}) => withSecret(password, (own) => call('convertFile', [src, to, { outDir, password: own, plainCopy, level }], { onProgress, signal })),
     readImage: (src, limits) => call('readImage', [src, limits]),
     writeImage: (rgba, out, to, options) => call('writeImage', [rgba, out, to, options]),
     probeLocked: (file) => call('probeLocked', [file]).catch(() => null),     // never rejects: the conversion says what is wrong

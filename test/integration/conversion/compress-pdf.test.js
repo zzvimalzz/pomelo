@@ -30,7 +30,7 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
   const drift = (a, b) => Number(python(HELPER, 'drift', a, b));
   const protection = (file, password = '') => JSON.parse(python(HELPER, 'protection', file, password));
   // The script itself, which keeps a result that saves nothing, so a PDF that gains only a little can still be looked at.
-  const direct = (file, ...more) => { const out = f(path.basename(file, '.pdf') + '-out.pdf'); python(SCRIPT, file, out, ...more); return out; };
+  const direct = (file, ...more) => { const out = f(path.basename(file, '.pdf') + '-out.pdf'); python(SCRIPT, file, out, '88', '0', ...more); return out; };
   const squeeze = (file, options) => convert.convertFile(file, 'compress', options);
   const shrunk = async (file, options) => {
     const [out] = await squeeze(file, options);
@@ -48,7 +48,7 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
   const photos = make('photos');
   const first = facts(photos);
   const progress = [];
-  const out = await shrunk(photos, { onProgress: (p) => progress.push(p) });
+  const out = await shrunk(photos, { level: 5, onProgress: (p) => progress.push(p) });
   const then = facts(out);
   expect(`the PDF is smaller (${kilobytes(photos)} to ${kilobytes(out)}) and named "photos.pomelo.pdf"`, size(out) < size(photos) && path.basename(out) === 'photos.pomelo.pdf', path.basename(out));
   expect('it has the same pictures at the same size in pixels, all still JPEG', then.pictures.length === first.pictures.length && first.pictures.every((p) => then.pictures.some((q) => q.width === p.width && q.height === p.height && q.filter === '/DCTDecode')));
@@ -57,6 +57,21 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
   const worst = drift(photos, out);
   expect(`the page looks the same: it differs by ${worst.toFixed(2)} of 255 on average`, worst < 2);
   expect('progress is reported', progress.length > 0 && progress.every((p) => p >= 0 && p < 1));
+
+  console.log('a picture shown smaller than its pixels need is scaled down to the resolution the level asks for');
+  const widths = {};
+  const stored = {};
+  for (const level of [1, 3, 4, 5]) {
+    const result = facts(await shrunk(photos, { level }));
+    widths[level] = result.pictures.map((p) => p.width).join();
+    stored[level] = result.pictures.reduce((sum, p) => sum + p.bytes, 0);
+  }
+  expect('each is 2.5 inches wide: 100 dpi at level 1, 150 at 3, 200 at 4, and none scaled at 5 (the small one is left)', JSON.stringify(widths) === JSON.stringify({ 1: '250,250,40,250', 3: '375,375,40,375', 4: '500,500,40,500', 5: '800,800,40,800' }), JSON.stringify(widths));
+  expect('and the pictures take fewer bytes the lower the level', stored[1] < stored[3] && stored[3] < stored[4] && stored[4] < stored[5], JSON.stringify(stored));
+  const maskedFile = make('masked');
+  const maskedOut = direct(maskedFile);
+  const [maskedBefore, maskedLow] = [facts(maskedFile).pictures.find((p) => p.filter === '/DCTDecode'), facts(await shrunk(maskedFile, { level: 1 })).pictures.find((p) => p.filter === '/DCTDecode')];
+  expect('a picture with a soft mask is saved again but keeps its size in pixels', maskedLow.width === maskedBefore.width && maskedLow.height === maskedBefore.height && maskedLow.mask && !!maskedOut, JSON.stringify(maskedLow));
 
   console.log('other pictures are left alone');
   const flate = make('flate');
@@ -117,9 +132,11 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
   expect('asking for a plain copy of a protected file does not take its password off', protection(await shrunk(locked, { password: secret(), plainCopy: true }), 'Sw0rdfish').locked);
 
   console.log('the minimum saving, names, the original, and cancel');
-  const again = await squeeze(out);
+  const again = await squeeze(out, { level: 5 });
   expect('a PDF already compressed this way comes back as [] and nothing is written', again.length === 0 && !fs.existsSync(f('photos.pomelo.pomelo.pdf')));
-  expect('a taken name becomes "name.pomelo (1).pdf"', path.basename(await shrunk(photos)) === 'photos.pomelo (1).pdf');
+  fs.copyFileSync(photos, f('taken.pdf'));
+  fs.writeFileSync(f('taken.pomelo.pdf'), 'in the way');
+  expect('a taken name becomes "name.pomelo (1).pdf"', path.basename(await shrunk(f('taken.pdf'))) === 'taken.pomelo (1).pdf');
   const original = bytes(photos);
   const lockedBytes = bytes(locked);
   expect('the original is byte for byte unchanged after success and after a refusal', bytes(photos).equals(original) && bytes(locked).equals(lockedBytes));
