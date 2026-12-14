@@ -12,6 +12,7 @@ const path = require('path');
 const { uniquePath, assertProduced } = require('../../engine-kit/outputs');
 const { findPython, runHelper } = require('../../engine-kit/python');
 const { currentContext } = require('../../engine-kit/context');
+const { pick } = require('../../catalog/compress-levels');
 const { withTempFile } = require('#shared/node/fs');
 const { pdfToPptx } = require('./to-pptx');
 const { pdfToXlsx } = require('./to-xlsx');
@@ -46,10 +47,10 @@ async function pdfToText({ src, to, dir, base, engines, onProgress }) {
 // protected file itself, so the copy keeps the protection. A signed or PDF/A file is refused with an error that says what a plain copy
 // would lose (plainCopy), which the job turns into a question.
 async function compressPdf({ src, dir, base, engines, onProgress }) {
-  const { password, plainCopy } = currentContext();
+  const { password, plainCopy, level } = currentContext();
   const out = uniquePath(dir, base, path.extname(src).slice(1));
   const input = Buffer.concat([password || Buffer.alloc(0), Buffer.from('\n')]);
-  await runHelper(engines.pdf, 'compress_pdf.py', [src, out, ...(plainCopy ? ['plain'] : [])], { src, onProgress, input }).catch((e) => {
+  await runHelper(engines.pdf, 'compress_pdf.py', [src, out, String(pick('pdfQuality', level)), String(pick('pdfDpi', level)), ...(plainCopy ? ['plain'] : [])], { src, onProgress, input }).catch((e) => {
     const sealed = /POMELO_SEALED (signed|pdfa) (.+)/.exec(e.message);
     throw sealed ? Object.assign(new Error(sealed[2]), { plainCopy: sealed[1] }) : e;
   });

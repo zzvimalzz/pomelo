@@ -7,6 +7,7 @@ const { withContext, CancelledError } = require('../engine-kit/context');
 const { removeOutputs, releaseOutputs } = require('../engine-kit/outputs');
 const { unlock, unlocksToCopy } = require('../engine-kit/lock');
 const { scaled } = require('../engine-kit/progress');
+const { levelOf } = require('../catalog/compress-levels');
 const { getEngines } = require('../engines/registry');
 const { plansFor } = require('./plans');
 const { withTempDir, withTempFile } = require('#shared/node/fs');
@@ -30,8 +31,8 @@ async function runPlan(plan, src, dir, base, onProgress) {
 // password (a Buffer): the one a protected file needs. A PDF or Office file is unlocked into a temporary copy that the plans then read; an archive
 // gets the password from the conversion's context, and so does Compress, which opens a protected PDF itself so that the copy is protected too.
 // For to === 'compress' the files written are named "name.pomelo", and the result is deleted unless it is MIN_SAVING smaller, which
-// resolves with [] (already small). plainCopy: compress a signed or PDF/A file anyway, as a copy without its signature or PDF/A label.
-async function convertFile(src, to, { onProgress, signal, outDir, password, plainCopy } = {}) {
+// resolves with [] (already small). level (1 to 5, 3 when missing or wrong): how far Compress goes, see catalog/compress-levels.js. plainCopy: compress a signed or PDF/A file anyway, as a copy without its signature or PDF/A label.
+async function convertFile(src, to, { onProgress, signal, outDir, password, plainCopy, level } = {}) {
   const from = extOf(src);
   const dir = outDir || path.dirname(src);
   const compressing = to === 'compress';
@@ -45,7 +46,7 @@ async function convertFile(src, to, { onProgress, signal, outDir, password, plai
   const started = Date.now();
   const what = `${from} to ${to}, ${(size / 1048576).toFixed(1)} MB`;
   let used = '';
-  const ctx = { signal, outputs: [], password, plainCopy };
+  const ctx = { signal, outputs: [], password, plainCopy, level: levelOf(level) };
   const attempt = async (file) => {
     let firstErr;                                                                         // the best engine's reason: the fallbacks' are usually less to the point
     for (const plan of plans) {
@@ -79,7 +80,7 @@ async function convertFile(src, to, { onProgress, signal, outDir, password, plai
       outs = [];
     }
     const result = after ? `to ${(after / 1048576).toFixed(1)} MB, ${((1 - after / size) * 100).toFixed(1)}% smaller,` : 'kept nothing,';
-    log(kept ? 'compressed' : 'already small', what, result, 'with', used, 'in', log.took(started));
+    log(kept ? 'compressed' : 'already small', what, result, 'with', used, 'at level', ctx.level, 'in', log.took(started));
     return outs;
   } catch (e) {
     log(e instanceof CancelledError ? 'cancelled' : 'failed', 'converting', what, 'after', log.took(started));

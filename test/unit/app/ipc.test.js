@@ -75,6 +75,8 @@ expect('a page cannot choose the output folder, only clear it', stored[0].output
 handlers['settings:set'](settingsPage, { enabled: 'yes', theme: 'neon', autoUpdate: true, lastUpdateCheck: 1, constructor: true, toString: true });
 handlers['settings:set'](settingsPage, null);
 expect('a page can set only its own settings, and only to values they can hold', JSON.stringify(stored.slice(2)) === '[{"autoUpdate":true},{}]', JSON.stringify(stored.slice(2)));
+for (const level of [4, 0, 6, 2.5, '3', null]) handlers['settings:set'](settingsPage, { compressImageLevel: level, compressPdfLevel: level });
+expect('the Compress level is kept only as a whole number from 1 to 5', JSON.stringify(stored.slice(4)) === '[{"compressImageLevel":4,"compressPdfLevel":4},{},{},{},{},{}]', JSON.stringify(stored.slice(4)));
 
 // Only the workspace window's own page may ask for a document's bytes.
 const refused = (call) => { try { call(); return false; } catch { return true; } };

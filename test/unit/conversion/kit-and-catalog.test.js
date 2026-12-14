@@ -9,6 +9,7 @@ const { timeoutFor, progressReader } = require('../../../src/features/conversion
 const { assertProduced, uniquePath, removeOutputs, releaseOutputs } = require('../../../src/features/conversion/engine-kit/outputs');
 const { withContext, currentContext, killOnCancel } = require('../../../src/features/conversion/engine-kit/context');
 const { explainNoTargets, explainNoTools } = require('../../../src/features/conversion/catalog/explain');
+const { levelOf, pick } = require('../../../src/features/conversion/catalog/compress-levels');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 const tmp = require('../../support/tmp');
@@ -86,6 +87,14 @@ console.log('why Shift has no tools');
   expect('WAV and AIFF, each by its own name', said(['a.wav']) === "Can't compress .wav files | Convert it to FLAC to make it smaller." && said(['a.aiff']) === "Can't compress .aiff files | Convert it to FLAC to make it smaller.");
   expect('anything else', said(['a.xyz']) === "Can't compress .xyz files | Pomelo compresses pictures and PDFs." && said(['a.docx']) === "Can't compress .docx files | Pomelo compresses pictures and PDFs.");
   expect('a PNG with no oxipng and a file with no extension take the last row', said(['a.png'], () => false) === "Can't compress .png files | Pomelo compresses pictures and PDFs." && said(['README']).startsWith("Can't compress these files"));
+}
+
+{
+  console.log('Compress levels');
+  const methods = ['jpg', 'webp', 'avif', 'pdfQuality', 'pdfDpi', 'gifColours'];
+  const row = (method) => [1, 2, 3, 4, 5].map((level) => pick(method, level));
+  expect('every method has a value for each of the five levels, and a higher level never keeps less', methods.every((m) => row(m).length === 5 && row(m).every((v, i) => i === 0 || v >= row(m)[i - 1] || (m === 'pdfDpi' && v === 0))), methods.map((m) => row(m).join()).join(' | '));
+  expect('the level a job asks for is clamped to the balanced one when it is not 1 to 5', [undefined, 0, 6, 2.5, '3', null, NaN].every((bad) => levelOf(bad) === 3) && [1, 2, 3, 4, 5].every((n) => levelOf(n) === n));
 }
 
 finish();

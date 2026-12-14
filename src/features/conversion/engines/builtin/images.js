@@ -7,6 +7,8 @@ const { promisify } = require('util');
 const { uniquePath } = require('../../engine-kit/outputs');
 const { extsInGroup, extOf } = require('../../catalog/formats');
 const { sharpFrom, pictureMetadata } = require('../../lib/image-input');
+const { currentContext } = require('../../engine-kit/context');
+const { pick } = require('../../catalog/compress-levels');
 
 const deflate = promisify(zlib.deflate);
 
@@ -142,12 +144,12 @@ function losslessWebp(src) {
   } finally { fs.closeSync(fd); }
 }
 
-// One setting per format. Lossless where the format is, otherwise the lowest quality at which real photos kept a SSIMULACRA2 score of
-// 80 or more against the original. sharp ignores mozjpeg for a JPEG that keeps its gain map.
-function shrink(img, from, { lossless, gainMap }) {
-  if (from === 'jpg') return gainMap ? img.keepGainMap().jpeg({ quality: 85 }) : img.jpeg({ quality: 86, mozjpeg: true, chromaSubsampling: '4:2:0' });
-  if (from === 'webp') return img.webp(lossless ? { lossless: true, effort: 6 } : { quality: 86, effort: 4 });
-  if (from === 'avif') return img.avif({ quality: 75, effort: 4 });
+// Lossless where the format is, otherwise the quality that compress-levels.js gives for the chosen level. sharp ignores mozjpeg for a JPEG
+// that keeps its gain map, which is saved one point lower.
+function shrink(img, from, { lossless, gainMap, level }) {
+  if (from === 'jpg') return gainMap ? img.keepGainMap().jpeg({ quality: pick('jpg', level) - 1 }) : img.jpeg({ quality: pick('jpg', level), mozjpeg: true, chromaSubsampling: '4:2:0' });
+  if (from === 'webp') return img.webp(lossless ? { lossless: true, effort: 6 } : { quality: pick('webp', level), effort: 4 });
+  if (from === 'avif') return img.avif({ quality: pick('avif', level), effort: 4 });
   return img.tiff({ compression: 'deflate', predictor: 'horizontal' });
 }
 
@@ -166,7 +168,7 @@ async function compress({ src, from, dir, base }) {
   const img = sharpFrom(src, from, { animated }).keepMetadata();
   if (meta.space === 'b-w') img.toColourspace('b-w');          // a grey picture comes out as RGB unless asked for grey
   const out = uniquePath(dir, base, path.extname(src).slice(1));
-  await shrink(img, from, { lossless, gainMap: !!meta.gainMap }).toFile(out);
+  await shrink(img, from, { lossless, gainMap: !!meta.gainMap, level: currentContext().level }).toFile(out);
   return [out];
 }
 

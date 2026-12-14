@@ -249,11 +249,19 @@ async function ultraHdr(file, width, height) {
     const again = await squeeze(once);
     expect('a file compressed by the same method comes back as [] and nothing is written', again.length === 0 && !fs.existsSync(path.join(dir, 'Holiday.pomelo.pomelo.JPEG')));
   }
-  await photo(1200, 800).jpeg({ quality: 84 }).toFile(f('just-over.jpg'));
+  await photo(1200, 800).jpeg({ quality: 70 }).toFile(f('just-over.jpg'));
   {
     const out = await shrunk(f('just-over.jpg'));
     const saved = 1 - size(out) / size(f('just-over.jpg'));
     expect(`a JPEG that saves ${(saved * 100).toFixed(1)}% is kept`, saved >= 0.05 && saved < 0.15);
+  }
+
+  console.log('the level says how far it goes');
+  {
+    const sizes = [];
+    for (const level of [1, 2, 3, 4, 5]) sizes.push(size(await shrunk(f('Holiday.JPEG'), { level })));
+    expect('a photo takes more bytes at every higher level', sizes.every((s, i) => !i || s > sizes[i - 1]), sizes.join());
+    expect('no level, or one that is not 1 to 5, is the balanced level', size(await shrunk(f('Holiday.JPEG'))) === sizes[2] && size(await shrunk(f('Holiday.JPEG'), { level: 99 })) === sizes[2]);
   }
 
   console.log('names, the original, and cancel');

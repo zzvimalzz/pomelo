@@ -10,6 +10,7 @@ const path = require('path');
 const conversion = require('./index');
 const { useEngines } = require('./engines/registry');
 const { printWith } = require('./lib/print-pdf');
+const { isLevel } = require('./catalog/compress-levels');
 const log = require('#shared/node/log');
 
 const port = process.parentPort;
@@ -17,7 +18,7 @@ const isPath = (value) => typeof value === 'string' && path.isAbsolute(value);
 const isBytes = (value) => value instanceof Uint8Array;
 
 const REQUESTS = {
-  convertFile: ([src, to, { outDir, password, plainCopy }]) => isPath(src) && typeof to === 'string' && (!outDir || isPath(outDir)) && (!password || isBytes(password)) && (plainCopy === undefined || typeof plainCopy === 'boolean'),
+  convertFile: ([src, to, { outDir, password, plainCopy, level }]) => isPath(src) && typeof to === 'string' && (!outDir || isPath(outDir)) && (!password || isBytes(password)) && (plainCopy === undefined || typeof plainCopy === 'boolean') && (level === undefined || isLevel(level)),
   readImage: ([src]) => isPath(src),
   writeImage: ([rgba, out, to]) => isBytes(rgba) && isPath(out) && typeof to === 'string',
   probeLocked: ([file]) => isPath(file),
