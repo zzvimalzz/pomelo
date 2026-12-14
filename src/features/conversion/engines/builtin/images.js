@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Built-in converters for images (sharp): PNG, JPG, WebP, AVIF, TIFF, BMP, GIF, SVG and HEIC to each other and to PDF.
 const fs = require('fs');
+const path = require('path');
 const zlib = require('zlib');
 const { promisify } = require('util');
 const { uniquePath } = require('../../engine-kit/outputs');
 const { extsInGroup, extOf } = require('../../catalog/formats');
-const { sharpFrom } = require('../../lib/image-input');
+const { sharpFrom, pictureMetadata } = require('../../lib/image-input');
 
 const deflate = promisify(zlib.deflate);
 
@@ -103,7 +104,74 @@ async function encode(img, to, out, { quality = QUALITY[to], mozjpeg = true, src
   else if (to === 'pdf') await imageToPdf(img, out, src);
 }
 
+const COMPRESSIBLE = ['jpg', 'webp', 'avif', 'tiff'];
+const MOTION_PHOTO = /MotionPhoto|MicroVideo/;
+const EDGE = 262144;
+
+// The first and last bytes of a file as text: where Google's MotionPhoto and Adobe's hdrgm XMP keys are, and Samsung's MotionPhoto_Data
+// marker, which comes after the video. sharp's metadata() does not hand back the XMP of every file, so it is not asked.
+function edges(src) {
+  const fd = fs.openSync(src, 'r');
+  try {
+    const { size } = fs.fstatSync(fd);
+    const read = (at) => { const bytes = Buffer.alloc(Math.min(EDGE, size - at)); fs.readSync(fd, bytes, 0, bytes.length, at); return bytes; };
+    return Buffer.concat([read(0), read(Math.max(0, size - EDGE))]).toString('latin1');
+  } finally { fs.closeSync(fd); }
+}
+
+// A WEBP is lossless when its picture chunk is VP8L, or when every frame of an animation holds one. Only chunk headers are read.
+function losslessWebp(src) {
+  const fd = fs.openSync(src, 'r');
+  try {
+    const { size } = fs.fstatSync(fd);
+    const head = Buffer.alloc(8);
+    let animated = false;
+    for (let pos = 12; pos + 8 <= size;) {
+      fs.readSync(fd, head, 0, 8, pos);
+      const kind = head.toString('latin1', 0, 4);
+      const length = head.readUInt32LE(4);
+      if (kind === 'VP8L') return true;
+      if (kind === 'VP8 ' || kind === 'ALPH') return false;
+      if (kind === 'ANMF') {
+        animated = true;
+        if (fs.readSync(fd, head, 0, 8, pos + 8 + 16) < 8 || head.toString('latin1', 0, 4) !== 'VP8L') return false;   // 16 bytes of frame header come first
+      }
+      pos += 8 + length + (length & 1);
+    }
+    return animated;
+  } finally { fs.closeSync(fd); }
+}
+
+// One setting per format. Lossless where the format is, otherwise the lowest quality at which real photos kept a SSIMULACRA2 score of
+// 80 or more against the original. sharp ignores mozjpeg for a JPEG that keeps its gain map.
+function shrink(img, from, { lossless, gainMap }) {
+  if (from === 'jpg') return gainMap ? img.keepGainMap().jpeg({ quality: 85 }) : img.jpeg({ quality: 86, mozjpeg: true, chromaSubsampling: '4:2:0' });
+  if (from === 'webp') return img.webp(lossless ? { lossless: true, effort: 6 } : { quality: 86, effort: 4 });
+  if (from === 'avif') return img.avif({ quality: 75, effort: 4 });
+  return img.tiff({ compression: 'deflate', predictor: 'horizontal' });
+}
+
+async function compress({ src, from, dir, base }) {
+  const animated = from === 'webp';
+  const lossless = animated && losslessWebp(src);
+  const meta = await pictureMetadata(src, from, { animated });
+  if (meta.depth !== 'uchar' || (meta.bitsPerSample ?? 8) > 8) throw new Error('Pictures with more than 8 bits a channel are left as they are');
+  if (meta.space !== 'srgb' && meta.space !== 'b-w') throw new Error('CMYK and other print colour pictures are left as they are');
+  if ((meta.pages ?? 1) > 1 && !lossless) throw new Error('Pictures with several pages or frames are left as they are');
+  if (from === 'jpg') {
+    const text = edges(src);
+    if (MOTION_PHOTO.test(text)) throw new Error('Motion photos are left as they are');
+    if (!meta.gainMap && text.includes('hdrgm:')) throw new Error('HDR photos are left as they are');
+  }
+  const img = sharpFrom(src, from, { animated }).keepMetadata();
+  if (meta.space === 'b-w') img.toColourspace('b-w');          // a grey picture comes out as RGB unless asked for grey
+  const out = uniquePath(dir, base, path.extname(src).slice(1));
+  await shrink(img, from, { lossless, gainMap: !!meta.gainMap }).toFile(out);
+  return [out];
+}
+
 async function run({ src, from, to, dir, base }) {
+  if (to === 'compress') return compress({ src, from, dir, base });
   const moving = (from === 'gif' || from === 'webp') && (to === 'gif' || to === 'webp');   // keep every frame; other targets take the first
   const img = await sharpInput(src, from, moving);
   const out = uniquePath(dir, base, to);
@@ -155,4 +223,4 @@ async function writeImage(rgba, out, to, { width, height, quality, longEdge, met
 const IMG_FROM = extsInGroup('image');
 const IMG_TO = ['png', 'jpg', 'webp', 'avif', 'tiff', 'bmp', 'gif', 'pdf'];
 
-module.exports = { reads: (from) => IMG_FROM.includes(from), writes: () => IMG_TO, run, readImage, writeImage, QUALITY };
+module.exports = { reads: (from) => IMG_FROM.includes(from), writes: (from) => (COMPRESSIBLE.includes(from) ? [...IMG_TO, 'compress'] : IMG_TO), run, readImage, writeImage, QUALITY };

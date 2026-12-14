@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Pins which engines handle each (from, to) pair, in the order convertFile tries them, and what the wheel offers per extension,
-// under 9 engine combinations. A routing change has to show up in routing.snapshot.json on purpose.
+// under 10 engine combinations. A routing change has to show up in routing.snapshot.json on purpose.
 //   node test/unit/conversion/routing.test.js [--update]
 const fs = require('fs');
 const path = require('path');
@@ -10,10 +10,10 @@ const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
 const FILE = path.join(__dirname, 'routing.snapshot.json');
-const KEYS = ['soffice', 'pandoc', 'pdf', 'ocr', 'heic', 'ffmpeg', 'sevenZip'];
+const KEYS = ['soffice', 'pandoc', 'pdf', 'ocr', 'heic', 'ffmpeg', 'sevenZip', 'oxipng'];
 const CASES = { all: [], none: KEYS, ...Object.fromEntries(KEYS.map((k) => [`without-${k}`, [k]])) };
 const FROMS = Object.keys(TARGET_ORDER).sort();
-const TOS = [...new Set(Object.values(TARGET_ORDER).flat())].sort();     // video and audio reach targets that no wheel lists for them
+const TOS = [...new Set([...Object.values(TARGET_ORDER).flat(), 'compress'])].sort();     // video and audio reach targets that no wheel lists for them, and Compress is on none
 
 function build() {
   const cases = {};

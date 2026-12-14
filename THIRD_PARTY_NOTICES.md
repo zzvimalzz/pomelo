@@ -11,20 +11,45 @@ Pomelo is licensed under the [GNU AGPL v3 or later](LICENSE). It builds on the o
 | [Pandoc 3.14](https://pandoc.org) | GPL-2.0-or-later | optional, in the Windows installer: Markdown, HTML, RTF, ODT, EPUB |
 | [FFmpeg 9.1 (gyan.dev "essentials" GPL build)](https://ffmpeg.org) | GPL-3.0-or-later | video and audio |
 | [7-Zip 26.06 (7za from 7-Zip Extra, without the unRAR code)](https://www.7-zip.org) | LGPL-2.1-or-later, parts BSD-3-Clause | zip, 7z and tar archives |
+| [oxipng 10.2.1](https://github.com/shssoichiro/oxipng) | MIT | making PNG files smaller without changing a pixel |
 | [bsdtar / libarchive (tar.exe shipped with Windows 10 and 11)](https://www.libarchive.org) | BSD-2-Clause | reading RAR archives |
 
-The Windows installer carries LibreOffice and Pandoc, and Settings downloads the same archives. Copies you installed yourself are detected and used too. FFmpeg and 7-Zip are downloaded by `npm install` (`tools/fetch-tools.js`, which checks each against its published SHA-256).
+The Windows installer carries LibreOffice and Pandoc, and Settings downloads the same archives. Copies you installed yourself are detected and used too. FFmpeg, 7-Zip and oxipng are downloaded by `npm install` (`tools/fetch-tools.js`, which checks each against its published SHA-256).
 
 ## Source code of the programs Pomelo ships
 
-The installer includes FFmpeg, 7-Zip, LibreOffice and Pandoc as separate programs. Their source code is available from:
+The installer includes FFmpeg, 7-Zip, oxipng, LibreOffice and Pandoc as separate programs. Their source code is available from:
 
 - FFmpeg 9.1: <https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz>. The build in the installer is the one at <https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip>.
 - 7-Zip 26.06: <https://github.com/ip7z/7zip/releases/download/26.06/7z2606-src.7z>. The build in the installer is the one at <https://github.com/ip7z/7zip/releases/download/26.06/7z2606-extra.7z>.
+- oxipng 10.2.1: <https://github.com/shssoichiro/oxipng/archive/refs/tags/v10.2.1.tar.gz>. The build in the installer is the one at <https://github.com/shssoichiro/oxipng/releases/download/v10.2.1/oxipng-10.2.1-x86_64-pc-windows-msvc.zip>.
 - LibreOffice 26.8.3.1: <https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.3.1/src/>. The build in the installer is its official one without the parts a conversion never uses, from <https://github.com/zzvimalzz/pomelo/releases/download/libreoffice-engine-1/pomelo-libreoffice-x64.zip>; its licence texts are at the top of that archive.
 - Pandoc 3.14: <https://github.com/jgm/pandoc/archive/refs/tags/3.14.tar.gz>. The build in the installer is the one at <https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-windows-x86_64.zip>.
 
 The LGPL libraries in the npm list below (libvips in `@img/sharp-win32-x64`, `libheif-js`) have their source at the repositories linked there. If any of these links stops working, open an issue at <https://github.com/zzvimalzz/pomelo/issues> and the source for the version you have will be provided.
+
+## Licence of oxipng
+
+    The MIT License (MIT)
+    Copyright (c) 2016 Joshua Holmer
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy of
+    this software and associated documentation files (the "Software"), to deal in
+    the Software without restriction, including without limitation the rights to
+    use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+    of the Software, and to permit persons to whom the Software is furnished to do
+    so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
 
 ## The PDF engine pack (optional PDF, OCR and HEIC engines)
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The pinned FFmpeg and 7-Zip downloads: every entry is pinned to a SHA-256, and a download that does not match is thrown away
+// The pinned FFmpeg, 7-Zip and oxipng downloads: every entry is pinned to a SHA-256, and a download that does not match is thrown away
 // before anything reaches native/bin. No network: fetch is replaced.   node test/unit/tools/fetch-tools.test.js
 const fs = require('fs');
 const path = require('path');
@@ -11,10 +11,10 @@ const BIN = path.join(__dirname, '..', '..', '..', 'native', 'bin');
 
 (async () => {
   console.log('the pinned list');
-  expect('FFmpeg and 7-Zip are listed', TOOLS.map((t) => t.exe).join() === 'ffmpeg.exe,7za.exe', TOOLS.map((t) => t.exe).join());
+  expect('FFmpeg, 7-Zip and oxipng are listed', TOOLS.map((t) => t.exe).join() === 'ffmpeg.exe,7za.exe,oxipng.exe', TOOLS.map((t) => t.exe).join());
   for (const t of TOOLS) {
     expect(`${t.name}: the SHA-256 is 64 hex characters`, /^[0-9a-f]{64}$/.test(t.sha256), t.sha256);
-    expect(`${t.name}: the download is an https GitHub release of version ${t.version}, and the source is an https link`, t.url.startsWith('https://github.com/') && t.url.includes(`/download/${t.version}/`) && t.source.startsWith('https://'), t.url);
+    expect(`${t.name}: the download is an https GitHub release of version ${t.version}, and the source is an https link`, t.url.startsWith('https://github.com/') && [t.version, `v${t.version}`].some((v) => t.url.includes(`/download/${v}/`)) && t.source.startsWith('https://'), t.url);
   }
 
   const realFetch = global.fetch;

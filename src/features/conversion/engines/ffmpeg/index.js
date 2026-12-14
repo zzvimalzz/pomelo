@@ -2,10 +2,12 @@
 // Video and audio through FFmpeg (gyan.dev's essentials build, GPL-3.0+, fetched into native/bin by tools/fetch-tools.js, or a system
 // FFmpeg). Runs as a separate process.
 const fs = require('fs');
+const path = require('path');
 const { spawn, execFile } = require('child_process');
 const { killOnCancel, currentContext, CancelledError } = require('../../engine-kit/context');
 const { uniquePath } = require('../../engine-kit/outputs');
 const { VIDEO, VIDEO_SOURCES, AUDIO, AUDIO_SOURCES } = require('../../catalog/formats');
+const { pictureMetadata } = require('../../lib/image-input');
 const { track } = require('#shared/node/process');
 const { inApp } = require('#shared/node/paths');
 const { where } = require('#shared/node/which');
@@ -59,53 +61,76 @@ const probeDuration = (bin, src) => new Promise((resolve) => {
   track(child);
 });
 
+function encode(bin, src, options, out, onProgress) {
+  const args = ['-hide_banner', '-nostdin', '-y', ...LOCAL_ONLY, '-i', src, ...options, '-map_metadata', '0', '-progress', 'pipe:1', '-nostats', out];
+  return new Promise((resolve, reject) => {
+    const child = track(spawn(bin, args, { windowsHide: true }));
+    const stopListening = killOnCancel(child);
+    let duration = 0;
+    let tail = [];
+    let lastReport = 0;
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (d) => {
+      const m = /Duration:\s*(\d+):(\d+):([\d.]+)/.exec(d);
+      if (m && !duration) duration = seconds(m[1], m[2], m[3]);
+      tail = [...tail, ...d.split(String.fromCharCode(10)).map((l) => l.trim()).filter(Boolean)].slice(-12);
+    });
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (d) => {
+      const m = /out_time_(?:us|ms)=(\d+)/.exec(d);
+      if (!m || !duration || !onProgress) return;
+      const now = Date.now();
+      if (now - lastReport < 250) return;
+      lastReport = now;
+      onProgress(Math.min(0.99, +m[1] / 1e6 / duration));
+    });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      stopListening();
+      if (currentContext()?.signal?.aborted) { fs.rmSync(out, { force: true }); return reject(new CancelledError()); }
+      if (code === 0 && fs.existsSync(out)) return resolve([out]);
+      fs.rmSync(out, { force: true });
+      reject(new Error(tail.filter((l) => !/^(frame|size|time|bitrate|speed|progress)=/.test(l)).pop() || `ffmpeg exited with code ${code}`));
+    });
+  });
+}
+
+// Fewer colours is the only saving a GIF allows: every lossless attempt changed pixels. bayer 4 keeps flat areas free of bands.
+const GIF_SMALLER = ['-an', '-fps_mode', 'passthrough', '-vf', 'split[a][b];[a]palettegen=max_colors=32:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle'];
+// libvips counts plays (0 for ever); FFmpeg's -loop counts repeats after the first play (0 for ever, -1 writes no loop at all).
+const loopFlag = (plays = 1) => (plays === 0 ? 0 : plays - 1 || -1);
+const totalDelay = (meta) => (meta.delay || []).reduce((sum, d) => sum + d, 0);
+
+// A result that differs in frames, total time, size or looping is not the same picture, so it is thrown away and nothing is kept.
+async function shrinkGif({ src, dir, base, engines, onProgress }) {
+  const before = await pictureMetadata(src, 'gif', { animated: true });
+  const out = uniquePath(dir, base, path.extname(src).slice(1));
+  await encode(engines.ffmpeg, src, [...GIF_SMALLER, '-loop', String(loopFlag(before.loop))], out, onProgress);
+  const after = await pictureMetadata(out, 'gif', { animated: true });
+  if (['width', 'height', 'pages', 'pageHeight', 'loop'].every((k) => before[k] === after[k]) && totalDelay(before) === totalDelay(after)) return [out];
+  fs.rmSync(out);
+  return [];
+}
+
 module.exports = {
   name: 'ffmpeg',
   detect: () => ({ ffmpeg: detect() }),
   supports(from, to, engines) {
+    if (to === 'compress') return from === 'gif' && !!engines.ffmpeg;
     if (!engines.ffmpeg || from === to || !ARGS[to]) return false;
     if (VIDEO_SOURCES.includes(from)) return VIDEO.includes(to) || to === 'gif' || AUDIO.includes(to);
     if (AUDIO_SOURCES.includes(from)) return AUDIO.includes(to);
     return false;
   },
-  async run({ src, to, dir, base, engines, onProgress }) {
+  async run(job) {
+    const { src, to, dir, base, engines, onProgress } = job;
+    if (to === 'compress') return shrinkGif(job);
     let extra = [];
     if (to === 'gif') {
       const length = await probeDuration(engines.ffmpeg, src);
       if (length > GIF_MAX_SECONDS) throw new Error(`This video is ${Math.round(length / 60)} minutes long, too long for a GIF (limit ${GIF_MAX_SECONDS / 60} minutes). Convert a shorter clip.`);
       extra = ['-vf', gifFilter(length)];
     }
-    const out = uniquePath(dir, base, to);
-    const args = ['-hide_banner', '-nostdin', '-y', ...LOCAL_ONLY, '-i', src, ...ARGS[to], ...extra, '-map_metadata', '0', '-progress', 'pipe:1', '-nostats', out];
-    return new Promise((resolve, reject) => {
-      const child = track(spawn(engines.ffmpeg, args, { windowsHide: true }));
-      const stopListening = killOnCancel(child);
-      let duration = 0;
-      let tail = [];
-      let lastReport = 0;
-      child.stderr.setEncoding('utf8');
-      child.stderr.on('data', (d) => {
-        const m = /Duration:\s*(\d+):(\d+):([\d.]+)/.exec(d);
-        if (m && !duration) duration = seconds(m[1], m[2], m[3]);
-        tail = [...tail, ...d.split(String.fromCharCode(10)).map((l) => l.trim()).filter(Boolean)].slice(-12);
-      });
-      child.stdout.setEncoding('utf8');
-      child.stdout.on('data', (d) => {
-        const m = /out_time_(?:us|ms)=(\d+)/.exec(d);
-        if (!m || !duration || !onProgress) return;
-        const now = Date.now();
-        if (now - lastReport < 250) return;
-        lastReport = now;
-        onProgress(Math.min(0.99, +m[1] / 1e6 / duration));
-      });
-      child.on('error', reject);
-      child.on('close', (code) => {
-        stopListening();
-        if (currentContext()?.signal?.aborted) { fs.rmSync(out, { force: true }); return reject(new CancelledError()); }
-        if (code === 0 && fs.existsSync(out)) return resolve([out]);
-        fs.rmSync(out, { force: true });
-        reject(new Error(tail.filter((l) => !/^(frame|size|time|bitrate|speed|progress)=/.test(l)).pop() || `ffmpeg exited with code ${code}`));
-      });
-    });
+    return encode(engines.ffmpeg, src, [...ARGS[to], ...extra], uniquePath(dir, base, to), onProgress);
   },
 };
