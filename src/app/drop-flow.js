@@ -29,7 +29,7 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
   const labelOf = (to) => (to === COMPRESS.id ? COMPRESS.label : conversion.labelOf(to));
   // Starts a job for each file that opens as it is and holds back the rest, which the card asks about. Resolves with the files held back.
   async function hold(paths, to) {
-    const kinds = await Promise.all(paths.map((file) => conversion.probeLocked(file)));
+    const kinds = await Promise.all(paths.map((file) => (to === COMPRESS.id && !isPdf(file) ? null : conversion.probeLocked(file))));
     const held = new Map();
     paths.forEach((file, i) => {
       if (kinds[i]) held.set(crypto.randomBytes(16).toString('hex'), { file, kind: kinds[i] });

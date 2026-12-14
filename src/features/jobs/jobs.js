@@ -228,7 +228,7 @@ class Jobs extends EventEmitter {
     }
     if (failed.length === total) return { ...base, state: 'error', title: words.fail, detail: failed[0].error || words.nothing };
     return { ...base, state: 'done', title: failed.length ? `${ok} ${words.did} · ${failed.length} failed` : `${ok} files ${words.did}`,
-      detail: made.length ? `${savedTo(made, 'originals')} · click to show` : 'Already small', outPath: made[0]?.outPath };
+      detail: failed.length ? `${middleEllipsis(failed[0].name, 24)}: ${failed[0].error}` : made.length ? `${savedTo(made, 'originals')} · click to show` : 'Already small', outPath: made[0]?.outPath };
   }
 }
 

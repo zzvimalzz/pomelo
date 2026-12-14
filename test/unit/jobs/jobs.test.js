@@ -360,6 +360,7 @@ const titles = (jobs) => jobs.view().cards.map((x) => x.title);
     await tick(); await tick(); await tick();
     const mixedCard = some.view().cards[0];
     expect('files already small count as compressed, failures are counted apart', mixedCard.title === '3 compressed · 1 failed' && mixedCard.state === 'done', mixedCard.title);
+    expect('and the card says why the one failed', mixedCard.detail === 'bad.jpg: This file is not really a .jpg file', mixedCard.detail);
 
     const allSmall = batch(['tiny.jpg', 'tiny.jpg', 'tiny.jpg', 'tiny.jpg']);
     await tick(); await tick(); await tick();

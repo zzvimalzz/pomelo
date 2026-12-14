@@ -166,7 +166,7 @@ locks['C:\\locked.pdf'] = 'needed';
 flow.onOpen(['C:\\a.jpg', 'C:\\b.pdf'], false, 'open'); take();
 const held = await flow.onDrop(['C:\\a.jpg', 'C:\\b.pdf', 'C:\\locked.pdf'], 'compress');
 expect('files dropped on Compress that open as they are each start a job, with the word Compress', json(take()) === compressing('C:\\a.jpg', 'C:\\b.pdf'));
-expect('a protected PDF is held back for its password, and the card is told the button says Compress', probes === 3 && held.length === 1 && held[0].kind === 'needed' && held[0].verb === 'Compress' && held[0].name === 'locked.pdf', json(held));
+expect('only the PDFs are checked for a password, and the protected one is held back with a card whose button says Compress', probes === 2 && held.length === 1 && held[0].kind === 'needed' && held[0].verb === 'Compress' && held[0].name === 'locked.pdf', json(held));
 passwords['C:\\locked.pdf'] = 'pw';
 expect('a wrong password starts nothing', (await flow.onUnlock({ token: held[0].token, password: 'no', all: false })).state === 'wrong' && calls.length === 0);
 const unlocked = await flow.onUnlock({ token: held[0].token, password: 'pw', all: false });
