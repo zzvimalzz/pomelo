@@ -8,6 +8,7 @@
 // Environment: Pomelo's Install button creates one in %LOCALAPPDATA%\Pomelo\engines\pyenv (see engineInstaller.js);
 // `npm run setup:pdf` creates vendor/pyenv for development; an existing system Python with the packages also works.
 const fs = require('fs');
+const path = require('path');
 const { uniquePath, assertProduced } = require('../../engine-kit/outputs');
 const { findPython, runHelper } = require('../../engine-kit/python');
 const { withTempFile } = require('#shared/node/fs');
@@ -40,12 +41,21 @@ async function pdfToText({ src, to, dir, base, engines, onProgress }) {
   return [out];
 }
 
+// The script does its own refusals and never runs OCR first: a scan is compressed as the file it is, not as a text copy of it.
+async function compressPdf({ src, dir, base, engines, onProgress }) {
+  const out = uniquePath(dir, base, path.extname(src).slice(1));
+  await runHelper(engines.pdf, 'compress_pdf.py', [src, out], { src, onProgress });
+  assertProduced(out, 'PDF engine');
+  return [out];
+}
+
 module.exports = {
   name: 'pdf-hifi',
   detect,
-  supports: (from, to, engines) => from === 'pdf' && !!engines.pdf && ['docx', 'xlsx', 'pptx', 'md', 'html', 'txt', 'epub'].includes(to),
+  supports: (from, to, engines) => from === 'pdf' && !!engines.pdf && ['docx', 'xlsx', 'pptx', 'md', 'html', 'txt', 'epub', 'compress'].includes(to),
   async run(job) {
     const { src, to, dir, base, engines, onProgress } = job;
+    if (to === 'compress') return compressPdf(job);
     if (to === 'xlsx') return pdfToXlsx(job);
     if (to === 'pptx') return pdfToPptx(job);
     if (to !== 'docx') return pdfToText(job);
