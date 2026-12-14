@@ -10,6 +10,7 @@ const { registerSettingsIpc } = require('../../src/features/settings/settings.ip
 const { expect: check, failed } = require('../support/expect');
 const finish = require('../support/finish');
 const { contrast, SEEN } = require('../support/contrast');
+const { shownQualities } = require('../../src/features/conversion/catalog/compress-levels');
 
 app.on('window-all-closed', () => {});
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -53,7 +54,7 @@ const opened = [];
 shell.openExternal = async (url) => { opened.push(url); };
 registerSettingsIpc({
   store: { get: () => current.settings, set: (patch) => { current = { ...current, settings: { ...current.settings, ...patch } }; return current.settings; } },
-  getState: () => ({ engines: current.engines, pending: current.pending || [], version: '0.1.0', os: 'Windows 10.0.26300 x64' }),
+  getState: () => ({ compressQualities: shownQualities(), engines: current.engines, pending: current.pending || [], version: '0.1.0', os: 'Windows 10.0.26300 x64' }),
   onChange: (patch) => { if (patch.theme) nativeTheme.themeSource = patch.theme; },
   logPath: () => path.join(out, 'debug.log'),
   describe: (name) => ({ ext: name.split('.').pop(), ...FORMATS[name.split('.').pop()] }),
@@ -261,9 +262,19 @@ app.whenReady().then(async () => {
       sliders: document.querySelectorAll('.slider').length, labels: [...document.querySelectorAll('.level-head b')].map((b) => b.textContent).join(), ends: [...document.querySelectorAll('.ends')].map((e) => e.textContent).join('|'),
       sentences: document.querySelectorAll('.page:not([hidden]) small, .page:not([hidden]) p, .page:not([hidden]) button').length, nav: document.querySelector('.nav[data-v="customize"] svg path')?.getAttribute('d') })`);
     check('the page is two sliders, Images and PDF, with only their end names under them and no other text or buttons', page.title === 'Customize' && page.group === 'Compress' && page.sliders === 2 && page.labels === 'Images,PDF' && page.ends === 'Smallest fileBest quality|Smallest fileBest quality' && page.sentences === 0, JSON.stringify(page));
-    check('its sidebar icon is the sparkle, not the sliders General uses', page.nav?.startsWith('M9.94 15.5') && !(await js(win, `document.querySelector('.nav[data-v="general"] svg').innerHTML`)).includes('M9.94 15.5'), String(page.nav));
+    check('its sidebar icon is the wand, not the sliders General uses', page.nav?.startsWith('m21.64 3.64') && !(await js(win, `document.querySelector('.nav[data-v="general"] svg').innerHTML`)).includes('m21.64 3.64'), String(page.nav));
     check('with nothing stored both sliders are on Balanced', JSON.stringify([await state('images'), await state('pdf')]) === JSON.stringify([{ level: '3', text: 'Balanced', name: 'Balanced' }, { level: '3', text: 'Balanced', name: 'Balanced' }]), JSON.stringify([await state('images'), await state('pdf')]));
+    const marks = (which) => js(win, `(() => { const t = ${slider(which)}.parentElement; return { ticks: t.querySelectorAll('.ticks i').length, past: t.querySelectorAll('.ticks .past').length, at: t.querySelectorAll('.ticks .at').length, bubble: t.querySelector('.bubble').textContent, shown: +getComputedStyle(t.querySelector('.bubble')).opacity, rec: !document.getElementById('${KEYS[which]}Rec').hidden }; })()`);
+    const qualities = shownQualities();
+    const balanced = await marks('images');
+    check('each slider has five dots on its track, the two before the handle marked, the percentage ready, "Recommended" on Balanced, and the bubble hidden until the slider is used', JSON.stringify(balanced) === JSON.stringify({ ticks: 5, past: 2, at: 1, bubble: `${qualities.images[2]}%`, shown: 0, rec: true }), JSON.stringify(balanced));
     await js(win, `${slider('images')}.focus()`);
+    await sleep(250);
+    check('the bubble over the handle appears when the slider has focus', (await marks('images')).shown === 1);
+    await key('Left');
+    const left = await marks('images');
+    check('one stop lower the handle shows that stop\'s quality, one dot fewer is past, and "Recommended" goes', JSON.stringify(left) === JSON.stringify({ ticks: 5, past: 1, at: 1, bubble: `${qualities.images[1]}%`, shown: 1, rec: false }), JSON.stringify(left));
+    await key('Right');
     await key('Left');
     check('the Left key on Images names Smaller file and stores 2, and PDF does not move', (await state('images')).name === 'Smaller file' && current.settings.compressImageLevel === 2 && current.settings.compressPdfLevel === 3 && (await state('pdf')).level === '3', JSON.stringify(await state('images')));
     await key('Home');
@@ -272,6 +283,7 @@ app.whenReady().then(async () => {
     await js(win, `${slider('pdf')}.focus()`);
     await key('End');
     check('End on PDF goes to Best quality and stores 5, and Images stays at 1', (await state('pdf')).name === 'Best quality' && current.settings.compressPdfLevel === 5 && current.settings.compressImageLevel === 1, JSON.stringify(await state('pdf')));
+    check('the PDF slider shows the PDF picture quality, and the bubble sits over the handle at the far end', (await marks('pdf')).bubble === `${qualities.pdf[4]}%` && await js(win, `(() => { const t = ${slider('pdf')}.parentElement; const b = t.querySelector('.bubble').getBoundingClientRect(), s = t.getBoundingClientRect(); return Math.abs((b.left + b.right) / 2 - s.right) < 2; })()`));
     for (const which of ['images', 'pdf']) {
       const rect = await js(win, `(() => { const r = ${slider(which)}.getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2, w: r.width }; })()`);
       for (const [fraction, level] of [[0.02, 1], [0.5, 3], [0.98, 5], [0.27, 2]]) {
@@ -294,9 +306,11 @@ app.whenReady().then(async () => {
       await open(themed, 'customize');
       await sleep(300);
       const ink = await js(themed, `(() => { ${SEEN} const style = getComputedStyle(document.documentElement);
-        return { card: ink(document.querySelector('.slider')).back, accent: seen(style.getPropertyValue('--accent'), '#fff'), name: ink(document.querySelector('.level-head output')), ends: ink(document.querySelector('.ends span')) }; })()`);
-      const ratios = { name: +contrast(ink.name.text, ink.name.back).toFixed(2), ends: +contrast(ink.ends.text, ink.ends.back).toFixed(2), accent: +contrast(ink.accent, ink.card).toFixed(2) };
-      check(`${look}: the stop's name and the end names are 4.5:1, and the filled track stands out from the page by 3:1`, ratios.name >= 4.5 && ratios.ends >= 4.5 && ratios.accent >= 3, JSON.stringify(ratios));
+        return { card: ink(document.querySelector('.slider')).back, accent: seen(style.getPropertyValue('--accent'), '#fff'), name: ink(document.querySelector('.level-head output')), ends: ink(document.querySelector('.ends span')), bubble: ink(document.querySelector('.bubble')), rec: ink(document.querySelector('.rec')) }; })()`);
+      const ratios = { name: +contrast(ink.name.text, ink.name.back).toFixed(2), ends: +contrast(ink.ends.text, ink.ends.back).toFixed(2), accent: +contrast(ink.accent, ink.card).toFixed(2), bubble: +contrast(ink.bubble.text, ink.bubble.back).toFixed(2), rec: +contrast(ink.rec.text, ink.rec.back).toFixed(2) };
+      check(`${look}: the stop's name, the end names, "Recommended" and the bubble are 4.5:1, and the filled track stands out from the page by 3:1`, ratios.name >= 4.5 && ratios.ends >= 4.5 && ratios.bubble >= 4.5 && ratios.rec >= 4.5 && ratios.accent >= 3, JSON.stringify(ratios));
+      await js(themed, `document.querySelector('.slider').focus()`);
+      await sleep(250);
       await shot(themed, `settings-customize-${look}.png`);
       themed.close();
       await sleep(300);

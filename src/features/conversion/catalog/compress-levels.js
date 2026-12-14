@@ -17,4 +17,6 @@ const LEVELS = {
 const levelOf = (value) => (Number.isInteger(value) && value >= 1 && value <= 5 ? value : DEFAULT_LEVEL);
 const pick = (method, level) => LEVELS[method][levelOf(level) - 1];
 
-module.exports = { levelOf, pick };
+// The picture quality each stop saves at, as the percentage the Customize page shows: JPEG for images, the PDF's own pictures for PDFs.
+const shownQualities = () => ({ images: LEVELS.jpg, pdf: LEVELS.pdfQuality });
+module.exports = { levelOf, pick, shownQualities };

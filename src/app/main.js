@@ -173,7 +173,7 @@ app.whenReady().then(async () => {
     getState: () => {
       const updated = justUpdated;
       justUpdated = false;
-      return { engines: conversion.getEngines(), installing: setup.getInstalling(), pending: setup.getPending(), version: app.getVersion(), os: `Windows ${process.getSystemVersion()} ${process.arch}`, update: autoUpdate.available, updated };
+      return { engines: conversion.getEngines(), installing: setup.getInstalling(), pending: setup.getPending(), version: app.getVersion(), os: `Windows ${process.getSystemVersion()} ${process.arch}`, update: autoUpdate.available, updated, compressQualities: conversion.shownQualities() };
     },
     onChange: (patch) => { applySettings(); if ('autoUpdate' in patch) autoUpdate.apply(); },
     logPath: log.path,
