@@ -1,5 +1,5 @@
 {
-  "generatedFrom": "f623291",
+  "generatedFrom": "4545a5a",
   "note": "plans in the order convertFile tries them; a plan is its steps as engine:from>to",
   "cases": {
     "all": {
@@ -13,7 +13,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 444,
+      "pairs": 450,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -29,6 +29,9 @@
         ],
         "aac>aiff": [
           "ffmpeg:aac>aiff"
+        ],
+        "aac>compress": [
+          "ffmpeg:aac>compress"
         ],
         "aac>flac": [
           "ffmpeg:aac>flac"
@@ -314,6 +317,9 @@
         "flac>aiff": [
           "ffmpeg:flac>aiff"
         ],
+        "flac>compress": [
+          "ffmpeg:flac>compress"
+        ],
         "flac>m4a": [
           "ffmpeg:flac>m4a"
         ],
@@ -524,6 +530,9 @@
         "m4a>aiff": [
           "ffmpeg:m4a>aiff"
         ],
+        "m4a>compress": [
+          "ffmpeg:m4a>compress"
+        ],
         "m4a>flac": [
           "ffmpeg:m4a>flac"
         ],
@@ -713,6 +722,9 @@
         "mp3>aiff": [
           "ffmpeg:mp3>aiff"
         ],
+        "mp3>compress": [
+          "ffmpeg:mp3>compress"
+        ],
         "mp3>flac": [
           "ffmpeg:mp3>flac"
         ],
@@ -891,6 +903,9 @@
         "ogg>aiff": [
           "ffmpeg:ogg>aiff"
         ],
+        "ogg>compress": [
+          "ffmpeg:ogg>compress"
+        ],
         "ogg>flac": [
           "ffmpeg:ogg>flac"
         ],
@@ -911,6 +926,9 @@
         ],
         "opus>aiff": [
           "ffmpeg:opus>aiff"
+        ],
+        "opus>compress": [
+          "ffmpeg:opus>compress"
         ],
         "opus>flac": [
           "ffmpeg:opus>flac"
@@ -2801,7 +2819,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 415,
+      "pairs": 421,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -2817,6 +2835,9 @@
         ],
         "aac>aiff": [
           "ffmpeg:aac>aiff"
+        ],
+        "aac>compress": [
+          "ffmpeg:aac>compress"
         ],
         "aac>flac": [
           "ffmpeg:aac>flac"
@@ -3066,6 +3087,9 @@
         "flac>aiff": [
           "ffmpeg:flac>aiff"
         ],
+        "flac>compress": [
+          "ffmpeg:flac>compress"
+        ],
         "flac>m4a": [
           "ffmpeg:flac>m4a"
         ],
@@ -3268,6 +3292,9 @@
         "m4a>aiff": [
           "ffmpeg:m4a>aiff"
         ],
+        "m4a>compress": [
+          "ffmpeg:m4a>compress"
+        ],
         "m4a>flac": [
           "ffmpeg:m4a>flac"
         ],
@@ -3449,6 +3476,9 @@
         "mp3>aiff": [
           "ffmpeg:mp3>aiff"
         ],
+        "mp3>compress": [
+          "ffmpeg:mp3>compress"
+        ],
         "mp3>flac": [
           "ffmpeg:mp3>flac"
         ],
@@ -3602,6 +3632,9 @@
         "ogg>aiff": [
           "ffmpeg:ogg>aiff"
         ],
+        "ogg>compress": [
+          "ffmpeg:ogg>compress"
+        ],
         "ogg>flac": [
           "ffmpeg:ogg>flac"
         ],
@@ -3622,6 +3655,9 @@
         ],
         "opus>aiff": [
           "ffmpeg:opus>aiff"
+        ],
+        "opus>compress": [
+          "ffmpeg:opus>compress"
         ],
         "opus>flac": [
           "ffmpeg:opus>flac"
@@ -4619,7 +4655,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 444,
+      "pairs": 450,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -4635,6 +4671,9 @@
         ],
         "aac>aiff": [
           "ffmpeg:aac>aiff"
+        ],
+        "aac>compress": [
+          "ffmpeg:aac>compress"
         ],
         "aac>flac": [
           "ffmpeg:aac>flac"
@@ -4901,6 +4940,9 @@
         "flac>aiff": [
           "ffmpeg:flac>aiff"
         ],
+        "flac>compress": [
+          "ffmpeg:flac>compress"
+        ],
         "flac>m4a": [
           "ffmpeg:flac>m4a"
         ],
@@ -5102,6 +5144,9 @@
         "m4a>aiff": [
           "ffmpeg:m4a>aiff"
         ],
+        "m4a>compress": [
+          "ffmpeg:m4a>compress"
+        ],
         "m4a>flac": [
           "ffmpeg:m4a>flac"
         ],
@@ -5282,6 +5327,9 @@
         "mp3>aiff": [
           "ffmpeg:mp3>aiff"
         ],
+        "mp3>compress": [
+          "ffmpeg:mp3>compress"
+        ],
         "mp3>flac": [
           "ffmpeg:mp3>flac"
         ],
@@ -5450,6 +5498,9 @@
         "ogg>aiff": [
           "ffmpeg:ogg>aiff"
         ],
+        "ogg>compress": [
+          "ffmpeg:ogg>compress"
+        ],
         "ogg>flac": [
           "ffmpeg:ogg>flac"
         ],
@@ -5470,6 +5521,9 @@
         ],
         "opus>aiff": [
           "ffmpeg:opus>aiff"
+        ],
+        "opus>compress": [
+          "ffmpeg:opus>compress"
         ],
         "opus>flac": [
           "ffmpeg:opus>flac"
@@ -6548,7 +6602,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 442,
+      "pairs": 448,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -6564,6 +6618,9 @@
         ],
         "aac>aiff": [
           "ffmpeg:aac>aiff"
+        ],
+        "aac>compress": [
+          "ffmpeg:aac>compress"
         ],
         "aac>flac": [
           "ffmpeg:aac>flac"
@@ -6849,6 +6906,9 @@
         "flac>aiff": [
           "ffmpeg:flac>aiff"
         ],
+        "flac>compress": [
+          "ffmpeg:flac>compress"
+        ],
         "flac>m4a": [
           "ffmpeg:flac>m4a"
         ],
@@ -7059,6 +7119,9 @@
         "m4a>aiff": [
           "ffmpeg:m4a>aiff"
         ],
+        "m4a>compress": [
+          "ffmpeg:m4a>compress"
+        ],
         "m4a>flac": [
           "ffmpeg:m4a>flac"
         ],
@@ -7248,6 +7311,9 @@
         "mp3>aiff": [
           "ffmpeg:mp3>aiff"
         ],
+        "mp3>compress": [
+          "ffmpeg:mp3>compress"
+        ],
         "mp3>flac": [
           "ffmpeg:mp3>flac"
         ],
@@ -7426,6 +7492,9 @@
         "ogg>aiff": [
           "ffmpeg:ogg>aiff"
         ],
+        "ogg>compress": [
+          "ffmpeg:ogg>compress"
+        ],
         "ogg>flac": [
           "ffmpeg:ogg>flac"
         ],
@@ -7446,6 +7515,9 @@
         ],
         "opus>aiff": [
           "ffmpeg:opus>aiff"
+        ],
+        "opus>compress": [
+          "ffmpeg:opus>compress"
         ],
         "opus>flac": [
           "ffmpeg:opus>flac"
@@ -8519,7 +8591,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 444,
+      "pairs": 450,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -8535,6 +8607,9 @@
         ],
         "aac>aiff": [
           "ffmpeg:aac>aiff"
+        ],
+        "aac>compress": [
+          "ffmpeg:aac>compress"
         ],
         "aac>flac": [
           "ffmpeg:aac>flac"
@@ -8820,6 +8895,9 @@
         "flac>aiff": [
           "ffmpeg:flac>aiff"
         ],
+        "flac>compress": [
+          "ffmpeg:flac>compress"
+        ],
         "flac>m4a": [
           "ffmpeg:flac>m4a"
         ],
@@ -9030,6 +9108,9 @@
         "m4a>aiff": [
           "ffmpeg:m4a>aiff"
         ],
+        "m4a>compress": [
+          "ffmpeg:m4a>compress"
+        ],
         "m4a>flac": [
           "ffmpeg:m4a>flac"
         ],
@@ -9219,6 +9300,9 @@
         "mp3>aiff": [
           "ffmpeg:mp3>aiff"
         ],
+        "mp3>compress": [
+          "ffmpeg:mp3>compress"
+        ],
         "mp3>flac": [
           "ffmpeg:mp3>flac"
         ],
@@ -9397,6 +9481,9 @@
         "ogg>aiff": [
           "ffmpeg:ogg>aiff"
         ],
+        "ogg>compress": [
+          "ffmpeg:ogg>compress"
+        ],
         "ogg>flac": [
           "ffmpeg:ogg>flac"
         ],
@@ -9417,6 +9504,9 @@
         ],
         "opus>aiff": [
           "ffmpeg:opus>aiff"
+        ],
+        "opus>compress": [
+          "ffmpeg:opus>compress"
         ],
         "opus>flac": [
           "ffmpeg:opus>flac"
@@ -10505,7 +10595,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 435,
+      "pairs": 441,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -10521,6 +10611,9 @@
         ],
         "aac>aiff": [
           "ffmpeg:aac>aiff"
+        ],
+        "aac>compress": [
+          "ffmpeg:aac>compress"
         ],
         "aac>flac": [
           "ffmpeg:aac>flac"
@@ -10800,6 +10893,9 @@
         "flac>aiff": [
           "ffmpeg:flac>aiff"
         ],
+        "flac>compress": [
+          "ffmpeg:flac>compress"
+        ],
         "flac>m4a": [
           "ffmpeg:flac>m4a"
         ],
@@ -11001,6 +11097,9 @@
         "m4a>aiff": [
           "ffmpeg:m4a>aiff"
         ],
+        "m4a>compress": [
+          "ffmpeg:m4a>compress"
+        ],
         "m4a>flac": [
           "ffmpeg:m4a>flac"
         ],
@@ -11190,6 +11289,9 @@
         "mp3>aiff": [
           "ffmpeg:mp3>aiff"
         ],
+        "mp3>compress": [
+          "ffmpeg:mp3>compress"
+        ],
         "mp3>flac": [
           "ffmpeg:mp3>flac"
         ],
@@ -11368,6 +11470,9 @@
         "ogg>aiff": [
           "ffmpeg:ogg>aiff"
         ],
+        "ogg>compress": [
+          "ffmpeg:ogg>compress"
+        ],
         "ogg>flac": [
           "ffmpeg:ogg>flac"
         ],
@@ -11388,6 +11493,9 @@
         ],
         "opus>aiff": [
           "ffmpeg:opus>aiff"
+        ],
+        "opus>compress": [
+          "ffmpeg:opus>compress"
         ],
         "opus>flac": [
           "ffmpeg:opus>flac"
@@ -13678,10 +13786,13 @@
         "sevenZip": false,
         "oxipng": true
       },
-      "pairs": 419,
+      "pairs": 425,
       "plans": {
         "aac>aiff": [
           "ffmpeg:aac>aiff"
+        ],
+        "aac>compress": [
+          "ffmpeg:aac>compress"
         ],
         "aac>flac": [
           "ffmpeg:aac>flac"
@@ -13967,6 +14078,9 @@
         "flac>aiff": [
           "ffmpeg:flac>aiff"
         ],
+        "flac>compress": [
+          "ffmpeg:flac>compress"
+        ],
         "flac>m4a": [
           "ffmpeg:flac>m4a"
         ],
@@ -14152,6 +14266,9 @@
         ],
         "m4a>aiff": [
           "ffmpeg:m4a>aiff"
+        ],
+        "m4a>compress": [
+          "ffmpeg:m4a>compress"
         ],
         "m4a>flac": [
           "ffmpeg:m4a>flac"
@@ -14342,6 +14459,9 @@
         "mp3>aiff": [
           "ffmpeg:mp3>aiff"
         ],
+        "mp3>compress": [
+          "ffmpeg:mp3>compress"
+        ],
         "mp3>flac": [
           "ffmpeg:mp3>flac"
         ],
@@ -14520,6 +14640,9 @@
         "ogg>aiff": [
           "ffmpeg:ogg>aiff"
         ],
+        "ogg>compress": [
+          "ffmpeg:ogg>compress"
+        ],
         "ogg>flac": [
           "ffmpeg:ogg>flac"
         ],
@@ -14540,6 +14663,9 @@
         ],
         "opus>aiff": [
           "ffmpeg:opus>aiff"
+        ],
+        "opus>compress": [
+          "ffmpeg:opus>compress"
         ],
         "opus>flac": [
           "ffmpeg:opus>flac"
@@ -15553,7 +15679,7 @@
         "sevenZip": true,
         "oxipng": false
       },
-      "pairs": 443,
+      "pairs": 449,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -15569,6 +15695,9 @@
         ],
         "aac>aiff": [
           "ffmpeg:aac>aiff"
+        ],
+        "aac>compress": [
+          "ffmpeg:aac>compress"
         ],
         "aac>flac": [
           "ffmpeg:aac>flac"
@@ -15854,6 +15983,9 @@
         "flac>aiff": [
           "ffmpeg:flac>aiff"
         ],
+        "flac>compress": [
+          "ffmpeg:flac>compress"
+        ],
         "flac>m4a": [
           "ffmpeg:flac>m4a"
         ],
@@ -16064,6 +16196,9 @@
         "m4a>aiff": [
           "ffmpeg:m4a>aiff"
         ],
+        "m4a>compress": [
+          "ffmpeg:m4a>compress"
+        ],
         "m4a>flac": [
           "ffmpeg:m4a>flac"
         ],
@@ -16253,6 +16388,9 @@
         "mp3>aiff": [
           "ffmpeg:mp3>aiff"
         ],
+        "mp3>compress": [
+          "ffmpeg:mp3>compress"
+        ],
         "mp3>flac": [
           "ffmpeg:mp3>flac"
         ],
@@ -16431,6 +16569,9 @@
         "ogg>aiff": [
           "ffmpeg:ogg>aiff"
         ],
+        "ogg>compress": [
+          "ffmpeg:ogg>compress"
+        ],
         "ogg>flac": [
           "ffmpeg:ogg>flac"
         ],
@@ -16451,6 +16592,9 @@
         ],
         "opus>aiff": [
           "ffmpeg:opus>aiff"
+        ],
+        "opus>compress": [
+          "ffmpeg:opus>compress"
         ],
         "opus>flac": [
           "ffmpeg:opus>flac"

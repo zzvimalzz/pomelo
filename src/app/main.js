@@ -137,7 +137,8 @@ app.whenReady().then(async () => {
   flow = createDropFlow({ conversion: { ...conversion, probeLocked: converter.probeLocked, checkPassword: converter.checkPassword }, getWheel: () => wheel, getJobs: () => jobs, openPdfs: showPdf, openImages: showImages, canEdit: editor.editable, keysSupported: () => helper.keysSupported, log });
   wheel = new WheelWindow({ onDrop: flow.onDrop, onUnlock: flow.onUnlock, onUnlockEnd: flow.onUnlockEnd, onExpire: flow.onExpire, icon: asset('icon.png') });
   wheel.create();
-  const compressLevel = (src) => settings.get()[conversion.groupOf(path.extname(src).slice(1).toLowerCase()) === 'image' ? 'compressImageLevel' : 'compressPdfLevel'];
+  const LEVEL_KEY = { image: 'compressImageLevel', audio: 'compressAudioLevel' };
+  const compressLevel = (src) => settings.get()[LEVEL_KEY[conversion.groupOf(path.extname(src).slice(1).toLowerCase())] ?? 'compressPdfLevel'];
   jobs = new Jobs({
     formats: conversion.timingFormats,
     timings: new Timings(userDataFile('timings.json')),

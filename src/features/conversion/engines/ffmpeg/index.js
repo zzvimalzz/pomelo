@@ -8,6 +8,7 @@ const { killOnCancel, currentContext, CancelledError } = require('../../engine-k
 const { uniquePath } = require('../../engine-kit/outputs');
 const { VIDEO, VIDEO_SOURCES, AUDIO, AUDIO_SOURCES } = require('../../catalog/formats');
 const { pick } = require('../../catalog/compress-levels');
+const { audioPlan, compressible } = require('./compress');
 const { pictureMetadata } = require('../../lib/image-input');
 const { track } = require('#shared/node/process');
 const { inApp } = require('#shared/node/paths');
@@ -53,14 +54,16 @@ const seconds = (h, m, s) => +h * 3600 + +m * 60 + parseFloat(s);
 // converts may reach the network; this child process is outside Electron's request filter.
 const LOCAL_ONLY = ['-protocol_whitelist', 'file'];
 
-// Length of a media file in seconds (0 if FFmpeg cannot tell). `ffmpeg -i` prints it and exits with an error, which is fine here.
-const probeDuration = (bin, src) => new Promise((resolve) => {
-  const child = execFile(bin, ['-hide_banner', '-nostdin', ...LOCAL_ONLY, '-i', src], { windowsHide: true, timeout: 20000 }, (_err, _out, stderr) => {
-    const m = /Duration:\s*(\d+):(\d+):([\d.]+)/.exec(stderr || '');
-    resolve(m ? seconds(m[1], m[2], m[3]) : 0);
-  });
+// What FFmpeg says about a media file. `ffmpeg -i` prints it and exits with an error, which is fine here. Tags can be long, hence the buffer.
+const probe = (bin, src) => new Promise((resolve) => {
+  const child = execFile(bin, ['-hide_banner', '-nostdin', ...LOCAL_ONLY, '-i', src], { windowsHide: true, timeout: 20000, maxBuffer: 1 << 24 }, (_err, _out, stderr) => resolve(stderr || ''));
   track(child);
 });
+
+const probeDuration = async (bin, src) => {
+  const m = /Duration:\s*(\d+):(\d+):([\d.]+)/.exec(await probe(bin, src));
+  return m ? seconds(m[1], m[2], m[3]) : 0;
+};
 
 function encode(bin, src, options, out, onProgress) {
   const args = ['-hide_banner', '-nostdin', '-y', ...LOCAL_ONLY, '-i', src, ...options, '-map_metadata', '0', '-progress', 'pipe:1', '-nostats', out];
@@ -113,19 +116,24 @@ async function shrinkGif({ src, dir, base, engines, onProgress }) {
   return [];
 }
 
+async function compressAudio({ src, from, dir, base, engines, onProgress }) {
+  const options = audioPlan(from, await probe(engines.ffmpeg, src), fs.statSync(src).size, currentContext().level);
+  return options ? encode(engines.ffmpeg, src, options, uniquePath(dir, base, path.extname(src).slice(1)), onProgress) : [];
+}
+
 module.exports = {
   name: 'ffmpeg',
   detect: () => ({ ffmpeg: detect() }),
   supports(from, to, engines) {
-    if (to === 'compress') return from === 'gif' && !!engines.ffmpeg;
+    if (to === 'compress') return (from === 'gif' || compressible(from)) && !!engines.ffmpeg;
     if (!engines.ffmpeg || from === to || !ARGS[to]) return false;
     if (VIDEO_SOURCES.includes(from)) return VIDEO.includes(to) || to === 'gif' || AUDIO.includes(to);
     if (AUDIO_SOURCES.includes(from)) return AUDIO.includes(to);
     return false;
   },
   async run(job) {
-    const { src, to, dir, base, engines, onProgress } = job;
-    if (to === 'compress') return shrinkGif(job);
+    const { src, from, to, dir, base, engines, onProgress } = job;
+    if (to === 'compress') return from === 'gif' ? shrinkGif(job) : compressAudio(job);
     let extra = [];
     if (to === 'gif') {
       const length = await probeDuration(engines.ffmpeg, src);

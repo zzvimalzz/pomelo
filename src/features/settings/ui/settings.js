@@ -57,6 +57,7 @@ const slider = (key, title, formats, kind) =>
 const customize = () => group([
   slider('compressImageLevel', 'Images', 'JPG, WEBP, AVIF, HEIC and GIF', 'images'),
   slider('compressPdfLevel', 'Documents', 'PDF, Word, Excel, PowerPoint, OpenDocument and EPUB', 'pdf'),
+  slider('compressAudioLevel', 'Audio', 'MP3, M4A, AAC, OGG, OPUS and FLAC', 'audio'),
 ], 'Compress');
 
 const progressOf = (e) => ({ note: state.installing.note, ...state.installing.progress?.[e.key] });
@@ -273,7 +274,7 @@ function paintLevel(slider, n) {
   slider.setAttribute('aria-valuetext', LEVELS[n - 1]);
   $(`#${slider.dataset.level}Name`).textContent = LEVELS[n - 1];
   $(`#${slider.dataset.level}Rec`).hidden = n !== BALANCED;
-  $('.bubble', track).textContent = `${state.compressQualities[track.dataset.kind][n - 1]}% quality`;
+  $('.bubble', track).textContent = state.compressQualities[track.dataset.kind][n - 1];
   $$('.ticks i', track).forEach((tick, i) => { tick.classList.toggle('past', i < n - 1); tick.classList.toggle('at', i === n - 1); });
   placeBubble(track);
 }
