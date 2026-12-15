@@ -16,14 +16,14 @@ function explainNoTargets(files) {
 
 function explainNoTools(files, canConvert) {
   const exts = [...new Set(files.map(extOf))];
-  if (exts.length > 1) return { title: "Can't compress these files", detail: 'Pomelo compresses pictures and PDFs. Select only those.' };
+  if (exts.length > 1) return { title: "Can't compress these files", detail: "Pomelo can't compress this file type yet." };
   const ext = exts[0];
   if (ext === 'pdf' && !canConvert('pdf', 'compress')) return { title: 'Compressing PDFs needs the PDF engine', detail: 'Open Pomelo settings to add it.' };
+  if (ext === 'heic' && !canConvert('heic', 'compress')) return { title: 'Compressing .heic files needs the HEIC engine', detail: 'Open Pomelo settings to add it.' };
   const title = `Can't compress ${filesOf(ext)}`;
-  if (ext === 'heic') return { title, detail: 'HEIC is already compact.' };
   if (ext === 'bmp') return { title, detail: 'Convert it to PNG to make it smaller.' };
   if (ext === 'wav' || ext === 'aiff') return { title, detail: 'Convert it to FLAC to make it smaller.' };
-  return { title, detail: 'Pomelo compresses pictures and PDFs.' };
+  return { title, detail: "Pomelo can't compress this file type yet." };
 }
 
 module.exports = { explainNoTargets, explainNoTools };

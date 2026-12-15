@@ -3,12 +3,13 @@
 // one value per setting. Whatever sets a quality, a colour count or a resolution for Compress reads it from here.
 const DEFAULT_LEVEL = 3;
 
-// Qualities are the encoders' own scales (mozjpeg and libwebp 0 to 100, libavif 0 to 100, Pillow 1 to 95). pdfDpi is the resolution a
+// Qualities are the encoders' own scales (mozjpeg and libwebp 0 to 100, libavif 0 to 100, libheif 0 to 100, Pillow 1 to 95). pdfDpi is the resolution a
 // picture in a PDF is brought down to when the page shows it at more than that; 0 leaves every picture at its own size.
 const LEVELS = {
   jpg: [50, 62, 72, 82, 90],
   webp: [50, 62, 72, 82, 90],
   avif: [38, 48, 58, 70, 82],
+  heic: [32, 36, 42, 48, 52],
   pdfQuality: [50, 58, 64, 80, 90],
   pdfDpi: [100, 125, 150, 200, 0],
   gifColours: [16, 24, 32, 64, 128],

@@ -80,13 +80,13 @@ console.log('why Shift has no tools');
 {
   const engine = () => true;
   const said = (files, canConvert = engine) => { const { title, detail } = explainNoTools(files, canConvert); return `${title} | ${detail}`; };
-  expect('different kinds', said(['a.docx', 'b.png']) === "Can't compress these files | Pomelo compresses pictures and PDFs. Select only those.");
+  expect('different kinds', said(['a.docx', 'b.png']) === "Can't compress these files | Pomelo can't compress this file type yet.");
   expect('PDFs and no PDF engine', said(['a.pdf'], () => false) === 'Compressing PDFs needs the PDF engine | Open Pomelo settings to add it.');
-  expect('HEIC', said(['a.heic']) === "Can't compress .heic files | HEIC is already compact.");
+  expect('HEIC and no HEIC engine', said(['a.heic'], () => false) === 'Compressing .heic files needs the HEIC engine | Open Pomelo settings to add it.');
   expect('BMP', said(['a.bmp']) === "Can't compress .bmp files | Convert it to PNG to make it smaller.");
   expect('WAV and AIFF, each by its own name', said(['a.wav']) === "Can't compress .wav files | Convert it to FLAC to make it smaller." && said(['a.aiff']) === "Can't compress .aiff files | Convert it to FLAC to make it smaller.");
-  expect('anything else', said(['a.xyz']) === "Can't compress .xyz files | Pomelo compresses pictures and PDFs." && said(['a.docx']) === "Can't compress .docx files | Pomelo compresses pictures and PDFs.");
-  expect('a PNG with no oxipng and a file with no extension take the last row', said(['a.png'], () => false) === "Can't compress .png files | Pomelo compresses pictures and PDFs." && said(['README']).startsWith("Can't compress these files"));
+  expect('anything else', said(['a.xyz']) === "Can't compress .xyz files | Pomelo can't compress this file type yet." && said(['a.docx']) === "Can't compress .docx files | Pomelo can't compress this file type yet.");
+  expect('a PNG with no oxipng and a file with no extension take the last row', said(['a.png'], () => false) === "Can't compress .png files | Pomelo can't compress this file type yet." && said(['README']).startsWith("Can't compress these files"));
 }
 
 {
