@@ -16,6 +16,6 @@ expect('so is a mode that does not exist', ['move', '', null].every((mode) => th
 expect('quality is a whole number from 1 to 100', [0, 101, 1.5, '80', NaN].every((quality) => threw({ ...good, quality })) && [1, 100].every((quality) => !threw({ ...good, quality })));
 expect('the long edge is a whole number from 16 up to the picture\'s own long edge', [15, 4001, 1.5, '100'].every((longEdge) => threw({ ...good, longEdge })) && [16, 4000].every((longEdge) => !threw({ ...good, longEdge })));
 expect('width and height are whole numbers up to 16384', [0, -1, 16385, 2.5, '3'].every((width) => threw({ ...good, width })) && !threw({ ...good, width: 16384, height: 3000 }));
-expect('and the picture is at most 50 megapixels', threw({ ...good, width: 10000, height: 5001 }) && !threw({ ...good, width: 10000, height: 5000 }));
+expect('and a picture of 16384 pixels square is accepted', !threw({ ...good, width: 16384, height: 16384, longEdge: null }));
 expect('anything that is not an object is refused', [null, undefined, 'x', 5].every(threw));
 finish();

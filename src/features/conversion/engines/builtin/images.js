@@ -12,23 +12,21 @@ const { pick } = require('../../catalog/compress-levels');
 
 const deflate = promisify(zlib.deflate);
 
-// libvips has no BMP reader; the canvas library has one. A small file can claim any size, so the size is checked before the canvas
-// is made, against the most pixels sharp takes.
+// libvips has no BMP reader; the canvas library has one.
 async function bmpToPng(src) {
   const { loadImage, createCanvas } = require('@napi-rs/canvas');
   const picture = await loadImage(fs.readFileSync(src)).catch(() => null);
-  if (!picture || picture.width * picture.height > 0x3FFF * 0x3FFF) throw new Error('Could not read this BMP');
+  if (!picture) throw new Error('Could not read this BMP');
   const canvas = createCanvas(picture.width, picture.height);
   canvas.getContext('2d').drawImage(picture, 0, 0);
   return canvas.encode('png');
 }
 
 async function sharpInput(src, from, animated = false) {
-  const sharp = require('sharp');
-  if (from === 'bmp') return sharp(await bmpToPng(src));
+  if (from === 'bmp') return sharpFrom(await bmpToPng(src), 'png');
   if (from === 'heic') {  // WASM libheif decoder
     const png = await require('heic-convert')({ buffer: fs.readFileSync(src), format: 'PNG' });
-    return sharp(Buffer.from(png));
+    return sharpFrom(Buffer.from(png), 'png');
   }
   return sharpFrom(src, from, { animated });
 }
@@ -183,11 +181,11 @@ async function run({ src, from, to, dir, base }) {
 
 // A picture for the image editor: upright (EXIF orientation applied), sRGB, 8 bits a channel with an alpha channel. It refuses an
 // animated picture and one over the limits before any pixel is decoded.
-async function readImage(src, { maxPixels, maxEdge }) {
+async function readImage(src, { maxEdge }) {
   const img = await sharpInput(src, extOf(src));
   const { width, height, pages = 1, hasAlpha } = await img.metadata();
   if (pages > 1) throw Object.assign(new Error('animated image'), { code: 'ANIMATED' });
-  if (width * height > maxPixels || Math.max(width, height) > maxEdge) throw Object.assign(new Error('image too large'), { code: 'TOO_LARGE', pixels: width * height, edge: Math.max(width, height) });
+  if (Math.max(width, height) > maxEdge) throw Object.assign(new Error('image too large'), { code: 'TOO_LARGE' });
   const { data, info } = await img.rotate().toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { data, width: info.width, height: info.height, hasAlpha };
 }
@@ -198,26 +196,24 @@ const EXIF_FORMATS = ['jpg', 'png', 'webp', 'avif'];
 // When `metadataFrom` is a picture that can carry EXIF the tags are copied from it and the orientation is set upright: the pixels go
 // over an 8 x 8 corner of the original, which keeps the original's metadata without decoding all of it.
 async function writeImage(rgba, out, to, { width, height, quality, longEdge, metadataFrom }) {
-  const sharp = require('sharp');
-  sharp.cache(false);
   let pixels = rgba;
   let raw = { width, height, channels: 4 };
   if (longEdge && longEdge < Math.max(width, height)) {
     const k = longEdge / Math.max(width, height);
     raw = { width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)), channels: 4 };
-    pixels = await sharp(rgba, { raw: { width, height, channels: 4 } }).resize(raw.width, raw.height, { kernel: 'lanczos3', fit: 'fill' }).raw().toBuffer();
+    pixels = await sharpFrom(rgba, 'raw', { raw: { width, height, channels: 4 } }).resize(raw.width, raw.height, { kernel: 'lanczos3', fit: 'fill' }).raw().toBuffer();
   }
-  let img = sharp(pixels, { raw });
+  let img = sharpFrom(pixels, 'raw', { raw });
   if (metadataFrom && EXIF_FORMATS.includes(extOf(metadataFrom)) && EXIF_FORMATS.includes(to)) {
     if (to === 'jpg') {   // sharp flattens before it composites, so an alpha channel here would reach the JPEG encoder unflattened
       const flat = await img.flatten({ background: '#ffffff' }).raw().toBuffer({ resolveWithObject: true });
       pixels = flat.data;
       raw = { ...raw, channels: flat.info.channels };
     }
-    const { width: sw, height: sh } = await sharp(metadataFrom).metadata();
-    img = sharp(metadataFrom).extract({ left: 0, top: 0, width: Math.min(8, sw), height: Math.min(8, sh) })
+    const { width: sw, height: sh } = await sharpFrom(metadataFrom, extOf(metadataFrom)).metadata();
+    img = sharpFrom(metadataFrom, extOf(metadataFrom)).extract({ left: 0, top: 0, width: Math.min(8, sw), height: Math.min(8, sh) })
       .resize(raw.width, raw.height, { fit: 'fill', kernel: 'nearest' }).ensureAlpha()
-      .composite([{ input: pixels, raw, blend: 'source' }]).keepExif().withMetadata({ orientation: 1 });
+      .composite([{ input: pixels, raw, blend: 'source', limitInputPixels: false }]).keepExif().withMetadata({ orientation: 1 });
   }
   await encode(img, to, out, { quality, mozjpeg: false });
 }

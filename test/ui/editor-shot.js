@@ -23,7 +23,7 @@ const root = tmpDir('editor');
 
 let settings = { imageView: { window: null } };
 const notices = [];
-const channels = ['state', 'pixels', 'pixels-done', 'close', 'drop', 'show', 'view', 'full-screen', 'save', 'dirty', 'close-window', 'timings'].map((c) => `imged:${c}`);
+const channels = ['state', 'pixels', 'pixels-done', 'close', 'drop', 'show', 'view', 'full-screen', 'save-pixels', 'save', 'dirty', 'close-window', 'timings'].map((c) => `imged:${c}`);
 
 // One editor per scenario: the IPC handlers belong to one at a time.
 const fresh = (chooseSavePath = async () => null, read = readImage) => {
