@@ -17,13 +17,12 @@ const REASONS = {
 };
 
 const REFUSALS = {
-  TOO_LARGE: { title: 'This image is too large to edit', detail: 'Pomelo edits images up to 50 megapixels.' },
+  TOO_LARGE: { title: 'This image is too large to edit', detail: 'Pomelo edits images up to 16,384 pixels on a side.' },
   ANIMATED: { title: "Can't edit an animated image", detail: 'Pomelo edits still images.' },
-  NO_ROOM: { title: 'Too many large images open', detail: 'Close an image to open this one.' },
 };
 
 // asset(name): path of a file shipped in assets/. getSettings(), setSettings(patch): the stored settings. notify({ title, detail }): the
-// notice in the corner of the screen. log(...). readImage(file, { maxPixels, maxEdge }): decode a picture to upright RGBA. showInFolder(file):
+// notice in the corner of the screen. log(...). readImage(file, { maxEdge }): decode a picture to upright RGBA. showInFolder(file):
 // show a file in Explorer. writeImage(rgba, out, format, options) and uniquePath(dir, base, ext): the conversion feature's. qualities: its
 // default quality for each format that has one. extOf(file): the format a file name stands for, with spellings like .jpeg folded in.
 // solid: draw an opaque window; by default only before Windows 11. chooseSavePath(suggested, format): where a copy goes, or null; by
@@ -136,7 +135,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     showInFolder: (token) => showInFolder(images.fileOf(token)),
     setView: rememberView,
     setFullScreen: (on) => win?.setFullScreen(on),
-    save: saver.save,
+    save: (token, options) => saver.save(token, images.received(token), options),
     setDirty: (token, dirty) => images.setDirty(token, dirty === true),
     closeWindow: () => { leaving = true; win?.close(); },
     timings: (times) => log('image window:', pageTimes(times, OPENING_STEPS, asked)),

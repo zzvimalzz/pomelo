@@ -61,7 +61,7 @@ const threw = async (fn) => { try { await fn(); return false; } catch { return t
   const webp = path.join(root, 'read.webp');
   await sharp({ create: { width: 8, height: 8, channels: 3, background: '#4a8' } }).webp().toFile(webp);
   sharp.cache(true);
-  await readImage(webp, { maxPixels: 1e6, maxEdge: 1e4 });
+  await readImage(webp, { maxEdge: 1e4 });
   expect('a WebP the editor has read is not held open', await fs.promises.rm(webp).then(() => true, () => false));
 
   console.log('a copy');

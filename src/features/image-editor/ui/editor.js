@@ -234,8 +234,10 @@
     document.body.classList.add('busy');
     let result;
     try {
-      const picture = window.editorRender.exportPixels({ width: tab.width, height: tab.height, pixels: tab.pixels }, tab.edit);
-      result = await api.save(tab.token, picture.rgba, { mode: copy ? 'copy' : 'replace', ...options, width: picture.width, height: picture.height });
+      const { rgba, ...picture } = window.editorRender.exportPixels({ width: tab.width, height: tab.height, pixels: tab.pixels }, tab.edit);
+      // slice, not subarray: a view would carry its whole buffer with every piece.
+      for (let at = 0; at < rgba.length; at += piece) await api.savePixels(tab.token, rgba.length, at, rgba.slice(at, at + piece));
+      result = await api.save(tab.token, { mode: copy ? 'copy' : 'replace', ...options, width: picture.width, height: picture.height });
     } catch {
       result = { stop: 'failed' };
     } finally {

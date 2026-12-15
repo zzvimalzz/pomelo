@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { createImages } = require('../../../src/features/image-editor/images');
 const { extOf } = require('../../../src/features/conversion/catalog/formats');
-const { MAX_TABS, MAX_PIXELS, MAX_OPEN_PIXELS, MAX_EDGE, PIECE } = require('../../../src/features/image-editor/limits');
+const { MAX_TABS, MAX_EDGE, PIECE } = require('../../../src/features/image-editor/limits');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 const { dir } = require('../../support/tmp');
@@ -30,7 +30,7 @@ const readImage = async (file, limits) => {
   expect('it is described by a random 64 character token, its name, format and size', /^[0-9a-f]{64}$/.test(info.token) && info.name === 'Photo.JPG' && info.ext === 'jpg' && info.width === 3 && info.height === 2, JSON.stringify(info));
   expect('its format has spellings like .jpeg folded in, and Save can write over a JPG but not a HEIC', info.writable === true && (await images.open(make('c.jpeg'))).ext === 'jpg' && (await images.open(make('d.heic'))).writable === false);
   expect('and by whether it can be transparent', info.alpha === false && (await images.open(make('b.png'))).alpha === true);
-  expect('the decoder is told the limits', asked[0].maxPixels === MAX_PIXELS && asked[0].maxEdge === MAX_EDGE, JSON.stringify(asked[0]));
+  expect('the decoder is told the longest side it may have', asked[0].maxEdge === MAX_EDGE, JSON.stringify(asked[0]));
   expect('the page is told nothing of the path', !('file' in info) && !('file' in images.list()[0]));
   const decoded = asked.length;
   expect('a file that is not there is refused before it is decoded, with its error code', (await threw(() => images.open(path.join(root, 'gone.png'))))?.code === 'ENOENT' && asked.length === decoded);
@@ -60,6 +60,18 @@ const readImage = async (file, limits) => {
   images.setDirty(info.token, true);
   expect('the page can say a picture has changes, and say it has none', images.anyDirty() && (images.setDirty(info.token, false), !images.anyDirty()));
   expect('a picture being saved counts as work an update must wait for, and stops counting when the save ends', !images.anySaving() && (entry.saving = true, images.anySaving()) && (entry.saving = false, !images.anySaving()));
+  const refused = (...args) => { try { images.receive(info.token, ...args); return false; } catch { return true; } };
+  images.receive(info.token, 8, 0, new Uint8Array([1, 2, 3, 4]));
+  images.receive(info.token, 8, 4, new Uint8Array([5, 6, 7, 8]));
+  expect('the rendered picture comes back in pieces and Save gets it whole, once', images.received(info.token)?.join() === '1,2,3,4,5,6,7,8' && images.received(info.token) === null);
+  images.receive(info.token, 8, 0, new Uint8Array(4));
+  expect('a picture with pieces missing is not handed to Save', images.received(info.token) === null);
+  expect('a size that is not whole pixels, or larger than the picture that was opened, is refused', refused(6, 0, new Uint8Array(2)) && refused(3 * 2 * 4 + 4, 0, new Uint8Array(4)) && !refused(3 * 2 * 4, 0, new Uint8Array(4)) && refused('8', 0, new Uint8Array(4)));
+  const wrong = { 'out of order': [8, 6, new Uint8Array(2)], 'past the end': [8, 4, new Uint8Array(8)], 'of another total': [12, 4, new Uint8Array(4)], 'that is not bytes': [8, 4, [1, 2, 3, 4]], 'that is empty': [8, 4, new Uint8Array(0)] };
+  for (const [what, args] of Object.entries(wrong)) {
+    images.receive(info.token, 8, 0, new Uint8Array(4));
+    expect(`a piece ${what} is refused and drops what came before`, refused(...args) && images.received(info.token) === null);
+  }
 
   console.log('closing');
   images.close(info.token);
@@ -68,20 +80,17 @@ const readImage = async (file, limits) => {
   images.closeAll();
   expect('closing everything leaves nothing', images.list().length === 0);
 
-  console.log('large pictures share one budget');
-  const sizes = { 'big1.png': [8000, 6000], 'big2.png': [8000, 6000], 'big3.png': [8000, 6000], 'big4.png': [8000, 6000], 'huge.png': [10000, 6000] };
-  const sized = async (file, { maxPixels, maxEdge }) => {
+  console.log('large pictures');
+  const sizes = { 'big1.png': [16000, 16000], 'big2.png': [16000, 16000], 'wide.png': [16385, 100] };
+  const sized = async (file, { maxEdge }) => {
     const [width, height] = sizes[path.basename(file)];
-    if (width * height > maxPixels || Math.max(width, height) > maxEdge) throw Object.assign(new Error('image too large'), { code: 'TOO_LARGE', pixels: width * height, edge: Math.max(width, height) });
+    if (Math.max(width, height) > maxEdge) throw Object.assign(new Error('image too large'), { code: 'TOO_LARGE' });
     return { data: null, width, height, hasAlpha: false };
   };
-  const budget = createImages({ readImage: sized, extOf });
-  for (const name of ['big1.png', 'big2.png', 'big3.png']) await budget.open(make(name));
-  expect(`three 48 MP pictures fit in the ${MAX_OPEN_PIXELS / 1e6} MP the tabs may hold`, budget.list().length === 3);
-  expect('a fourth is refused as one that needs room, not as too large', (await threw(() => budget.open(make('big4.png'))))?.code === 'NO_ROOM' && budget.list().length === 3);
-  expect('a picture over the limit on its own is still too large', (await threw(() => budget.open(make('huge.png'))))?.code === 'TOO_LARGE');
-  budget.close(budget.list()[0].token);
-  expect('closing one makes room for it', (await budget.open(make('big4.png'))).width === 8000 && budget.list().length === 3);
+  const large = createImages({ readImage: sized, extOf });
+  for (const name of ['big1.png', 'big2.png']) await large.open(make(name));
+  expect('two 256 megapixel pictures open side by side', large.list().length === 2);
+  expect('a picture with a side over the limit is too large', (await threw(() => large.open(make('wide.png'))))?.code === 'TOO_LARGE');
 
   finish();
 })().catch((e) => { console.error(e); finish(2); });

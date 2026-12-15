@@ -59,7 +59,7 @@ app.whenReady().then(async () => {
   expect('nothing is started before the first request', forks === 0);
   const [png] = await converter.convertFile(f('orange.bmp'), 'png');
   expect('a BMP is converted', fs.statSync(png).size > 0);
-  const picture = await converter.readImage(f('orange.bmp'), { maxPixels: 10000, maxEdge: 1000 });
+  const picture = await converter.readImage(f('orange.bmp'), { maxEdge: 1000 });
   expect('a picture is decoded to its pixels', picture.width === 60 && picture.height === 40 && Array.from(picture.data.subarray(0, 4)).join() === '255,138,31,255', Array.from(picture.data.subarray(0, 4)).join());
   await converter.writeImage(picture.data, f('written.jpg'), 'jpg', { width: 60, height: 40 });
   expect('and pixels are written as a picture', fs.readFileSync(f('written.jpg')).subarray(0, 2).toString('hex') === 'ffd8');
@@ -73,8 +73,8 @@ app.whenReady().then(async () => {
   console.log('failures keep their words');
   const empty = await failure(converter.convertFile(f('empty.txt'), 'pdf'));
   expect('a conversion\'s message', empty?.message === 'This file is empty', empty?.message);
-  const large = await failure(converter.readImage(f('big.bmp'), { maxPixels: 10000, maxEdge: 10000 }));
-  expect('and the code and size of a picture that is too large', large?.code === 'TOO_LARGE' && large.pixels === 6000000);
+  const large = await failure(converter.readImage(f('big.bmp'), { maxEdge: 2999 }));
+  expect('and the code of a picture that is too large', large?.code === 'TOO_LARGE');
   const relative = await failure(converter.countPages('page.pdf'));
   expect('a path that is not absolute is refused', relative?.message === 'bad request', relative?.message);
   const odd = await failure(converter.convertFile(f('orange.bmp'), 'jpg', { level: 9 }));
