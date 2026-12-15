@@ -65,6 +65,7 @@ const SUITES = [
   { name: 'edge-cases', file: 'integration/conversion/edge-cases.test.js', tier: 'integration', electron: true, timeout: 300 },
   { name: 'conversion-process', file: 'integration/conversion/process.test.js', tier: 'integration', electron: true, timeout: 120 },
   { name: 'compress', file: 'integration/conversion/compress.test.js', tier: 'integration', electron: true, timeout: 300 },
+  { name: 'compress-office', file: 'integration/conversion/compress-office.test.js', tier: 'integration', timeout: 300 },
   { name: 'compress-pdf', file: 'integration/conversion/compress-pdf.test.js', tier: 'pdf', timeout: 300 },
   { name: 'compress-heic', file: 'integration/conversion/compress-heic.test.js', tier: 'pdf', timeout: 300 },
   { name: 'protected', file: 'integration/conversion/protected.test.js', tier: 'pdf', timeout: 300 },

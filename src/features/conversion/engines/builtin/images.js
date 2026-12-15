@@ -9,6 +9,8 @@ const { extsInGroup, extOf } = require('../../catalog/formats');
 const { sharpFrom, pictureMetadata } = require('../../lib/image-input');
 const { currentContext } = require('../../engine-kit/context');
 const { pick } = require('../../catalog/compress-levels');
+const { optimisePng } = require('../../lib/oxipng');
+const { withTempDir } = require('#shared/node/fs');
 
 const deflate = promisify(zlib.deflate);
 
@@ -170,6 +172,39 @@ async function compress({ src, from, dir, base }) {
   return [out];
 }
 
+// A picture inside a document, as bytes. `shown` is the size in inches it has to cover, when known. Resolves with the new bytes, or null when
+// the picture must stay as it is or would not get smaller.
+const WORTH_SCALING = 0.85;
+const PIXEL_LIMIT = 0x3fff * 0x3fff;
+
+async function shrinkInDocument(data, from, { level, shown, engines }) {
+  const options = { limitInputPixels: PIXEL_LIMIT };
+  const meta = await sharpFrom(data, from, options).metadata();
+  if (meta.format !== (from === 'jpg' ? 'jpeg' : 'png') || meta.depth !== 'uchar' || (meta.bitsPerSample ?? 8) > 8 || (meta.pages ?? 1) > 1) return null;
+  if ((meta.space !== 'srgb' && meta.space !== 'b-w') || meta.gainMap) return null;
+  const ends = Buffer.concat([data.subarray(0, EDGE), data.subarray(Math.max(0, data.length - EDGE))]).toString('latin1');
+  if (from === 'jpg' ? MOTION_PHOTO.test(ends) || ends.includes('hdrgm:') : data.includes('acTL') || data.includes('caBX')) return null;
+  const dpi = pick('pdfDpi', level);
+  const turned = (meta.orientation ?? 1) >= 5;
+  const [wide, high] = turned ? [meta.height, meta.width] : [meta.width, meta.height];
+  let scale = shown && dpi ? Math.max(shown.width * dpi / wide, shown.height * dpi / high) : 1;
+  if (scale > WORTH_SCALING) scale = 1;
+  let img = sharpFrom(data, from, options).keepMetadata();
+  if (meta.space === 'b-w') img = img.toColourspace('b-w');
+  if (scale < 1) img = img.resize(Math.max(1, Math.ceil(meta.width * scale)), Math.max(1, Math.ceil(meta.height * scale)), { kernel: 'lanczos3', fit: 'fill' });
+  let out;
+  if (from === 'jpg') out = await shrink(img, 'jpg', { level }).toBuffer();
+  else {
+    out = await img.png({ compressionLevel: 9 }).toBuffer();
+    if (engines.oxipng) out = await withTempDir(async (dir) => {
+      fs.writeFileSync(path.join(dir, 'in.png'), out);
+      await optimisePng(engines.oxipng, path.join(dir, 'in.png'), path.join(dir, 'out.png'));
+      return fs.readFileSync(path.join(dir, 'out.png'));
+    });
+  }
+  return out.length < data.length ? out : null;
+}
+
 async function run({ src, from, to, dir, base }) {
   if (to === 'compress') return compress({ src, from, dir, base });
   const moving = (from === 'gif' || from === 'webp') && (to === 'gif' || to === 'webp');   // keep every frame; other targets take the first
@@ -221,4 +256,4 @@ async function writeImage(rgba, out, to, { width, height, quality, longEdge, met
 const IMG_FROM = extsInGroup('image');
 const IMG_TO = ['png', 'jpg', 'webp', 'avif', 'tiff', 'bmp', 'gif', 'pdf'];
 
-module.exports = { reads: (from) => IMG_FROM.includes(from), writes: (from) => (COMPRESSIBLE.includes(from) ? [...IMG_TO, 'compress'] : IMG_TO), run, readImage, writeImage, QUALITY };
+module.exports = { reads: (from) => IMG_FROM.includes(from), writes: (from) => (COMPRESSIBLE.includes(from) ? [...IMG_TO, 'compress'] : IMG_TO), run, readImage, writeImage, shrinkInDocument, QUALITY };

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From the gesture to the jobs: the selection the user is dragging becomes a wheel of formats (or an explanation of why there is
 // none), and files dropped on a segment become one job each. Shift shows the tools: Open for PDFs (they are opened in the PDF
-// workspace), Edit for pictures (they are opened in the image editor) and Compress for PDFs and pictures that can be made smaller. A file
+// workspace), Edit for pictures (they are opened in the image editor) and Compress for files that can be made smaller. A file
 // that needs a password is held back: the wheel asks for it, and the job starts once it opens.
 const crypto = require('crypto');
 const path = require('path');
