@@ -56,7 +56,7 @@ const slider = (key, title, formats, kind) =>
 
 const customize = () => group([
   slider('compressImageLevel', 'Images', 'JPG, WEBP, AVIF, HEIC and GIF', 'images'),
-  slider('compressPdfLevel', 'PDF', 'The pictures inside a PDF', 'pdf'),
+  slider('compressPdfLevel', 'Documents', 'PDF, Word, Excel, PowerPoint, OpenDocument and EPUB', 'pdf'),
 ], 'Compress');
 
 const progressOf = (e) => ({ note: state.installing.note, ...state.installing.progress?.[e.key] });

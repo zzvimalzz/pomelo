@@ -1,5 +1,5 @@
 {
-  "generatedFrom": "fec7433",
+  "generatedFrom": "f623291",
   "note": "plans in the order convertFile tries them; a plan is its steps as engine:from>to",
   "cases": {
     "all": {
@@ -13,7 +13,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 438,
+      "pairs": 444,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -227,6 +227,9 @@
           "libreoffice:doc>docx + pure:docx>txt",
           "pure:doc>txt"
         ],
+        "docx>compress": [
+          "pure:docx>compress"
+        ],
         "docx>doc": [
           "libreoffice:docx>doc"
         ],
@@ -265,6 +268,9 @@
         "docx>txt": [
           "pandoc:docx>txt",
           "pure:docx>txt"
+        ],
+        "epub>compress": [
+          "pure:epub>compress"
         ],
         "epub>doc": [
           "pandoc:epub>docx + libreoffice:docx>doc",
@@ -812,6 +818,9 @@
         "mpg>wmv": [
           "ffmpeg:mpg>wmv"
         ],
+        "ods>compress": [
+          "pure:ods>compress"
+        ],
         "ods>csv": [
           "pure:ods>csv"
         ],
@@ -835,6 +844,9 @@
         "ods>xlsx": [
           "libreoffice:ods>xlsx",
           "pure:ods>xlsx"
+        ],
+        "odt>compress": [
+          "pure:odt>compress"
         ],
         "odt>doc": [
           "libreoffice:odt>doc"
@@ -1005,6 +1017,9 @@
         ],
         "ppt>pptx": [
           "libreoffice:ppt>pptx"
+        ],
+        "pptx>compress": [
+          "pure:pptx>compress"
         ],
         "pptx>jpg": [
           "libreoffice:pptx>pdf + pure:pdf>jpg"
@@ -1378,6 +1393,9 @@
         "xls>xlsx": [
           "libreoffice:xls>xlsx",
           "pure:xls>xlsx"
+        ],
+        "xlsx>compress": [
+          "pure:xlsx>compress"
         ],
         "xlsx>csv": [
           "pure:xlsx>csv"
@@ -1981,7 +1999,7 @@
         "sevenZip": false,
         "oxipng": false
       },
-      "pairs": 158,
+      "pairs": 164,
       "plans": {
         "avif>bmp": [
           "pure:avif>bmp"
@@ -2070,6 +2088,9 @@
         "doc>txt": [
           "pure:doc>txt"
         ],
+        "docx>compress": [
+          "pure:docx>compress"
+        ],
         "docx>epub": [
           "pure:docx>epub"
         ],
@@ -2090,6 +2111,9 @@
         ],
         "docx>txt": [
           "pure:docx>txt"
+        ],
+        "epub>compress": [
+          "pure:epub>compress"
         ],
         "epub>docx": [
           "pure:epub>docx"
@@ -2223,6 +2247,9 @@
         "md>txt": [
           "pure:md>txt"
         ],
+        "ods>compress": [
+          "pure:ods>compress"
+        ],
         "ods>csv": [
           "pure:ods>csv"
         ],
@@ -2243,6 +2270,9 @@
         ],
         "ods>xlsx": [
           "pure:ods>xlsx"
+        ],
+        "odt>compress": [
+          "pure:odt>compress"
         ],
         "pdf>docx": [
           "pure:pdf>docx"
@@ -2288,6 +2318,9 @@
         ],
         "png>webp": [
           "pure:png>webp"
+        ],
+        "pptx>compress": [
+          "pure:pptx>compress"
         ],
         "srt>txt": [
           "subtitle:srt>txt"
@@ -2435,6 +2468,9 @@
         ],
         "xls>xlsx": [
           "pure:xls>xlsx"
+        ],
+        "xlsx>compress": [
+          "pure:xlsx>compress"
         ],
         "xlsx>csv": [
           "pure:xlsx>csv"
@@ -2765,7 +2801,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 409,
+      "pairs": 415,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -2959,6 +2995,9 @@
         "doc>txt": [
           "pure:doc>txt"
         ],
+        "docx>compress": [
+          "pure:docx>compress"
+        ],
         "docx>epub": [
           "pandoc:docx>epub",
           "pure:docx>epub"
@@ -2989,6 +3028,9 @@
         "docx>txt": [
           "pandoc:docx>txt",
           "pure:docx>txt"
+        ],
+        "epub>compress": [
+          "pure:epub>compress"
         ],
         "epub>docx": [
           "pandoc:epub>docx",
@@ -3512,6 +3554,9 @@
         "mpg>wmv": [
           "ffmpeg:mpg>wmv"
         ],
+        "ods>compress": [
+          "pure:ods>compress"
+        ],
         "ods>csv": [
           "pure:ods>csv"
         ],
@@ -3532,6 +3577,9 @@
         ],
         "ods>xlsx": [
           "pure:ods>xlsx"
+        ],
+        "odt>compress": [
+          "pure:odt>compress"
         ],
         "odt>docx": [
           "pandoc:odt>docx"
@@ -3655,6 +3703,9 @@
         ],
         "png>webp": [
           "pure:png>webp"
+        ],
+        "pptx>compress": [
+          "pure:pptx>compress"
         ],
         "rar>7z": [
           "archive:rar>7z"
@@ -3982,6 +4033,9 @@
         ],
         "xls>xlsx": [
           "pure:xls>xlsx"
+        ],
+        "xlsx>compress": [
+          "pure:xlsx>compress"
         ],
         "xlsx>csv": [
           "pure:xlsx>csv"
@@ -4565,7 +4619,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 438,
+      "pairs": 444,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -4775,6 +4829,9 @@
           "libreoffice:doc>docx + pure:docx>txt",
           "pure:doc>txt"
         ],
+        "docx>compress": [
+          "pure:docx>compress"
+        ],
         "docx>doc": [
           "libreoffice:docx>doc"
         ],
@@ -4807,6 +4864,9 @@
         ],
         "docx>txt": [
           "pure:docx>txt"
+        ],
+        "epub>compress": [
+          "pure:epub>compress"
         ],
         "epub>doc": [
           "pure:epub>docx + libreoffice:docx>doc"
@@ -5327,6 +5387,9 @@
         "mpg>wmv": [
           "ffmpeg:mpg>wmv"
         ],
+        "ods>compress": [
+          "pure:ods>compress"
+        ],
         "ods>csv": [
           "pure:ods>csv"
         ],
@@ -5350,6 +5413,9 @@
         "ods>xlsx": [
           "libreoffice:ods>xlsx",
           "pure:ods>xlsx"
+        ],
+        "odt>compress": [
+          "pure:odt>compress"
         ],
         "odt>doc": [
           "libreoffice:odt>doc"
@@ -5510,6 +5576,9 @@
         ],
         "ppt>pptx": [
           "libreoffice:ppt>pptx"
+        ],
+        "pptx>compress": [
+          "pure:pptx>compress"
         ],
         "pptx>jpg": [
           "libreoffice:pptx>pdf + pure:pdf>jpg"
@@ -5873,6 +5942,9 @@
         "xls>xlsx": [
           "libreoffice:xls>xlsx",
           "pure:xls>xlsx"
+        ],
+        "xlsx>compress": [
+          "pure:xlsx>compress"
         ],
         "xlsx>csv": [
           "pure:xlsx>csv"
@@ -6476,7 +6548,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 436,
+      "pairs": 442,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -6690,6 +6762,9 @@
           "libreoffice:doc>docx + pure:docx>txt",
           "pure:doc>txt"
         ],
+        "docx>compress": [
+          "pure:docx>compress"
+        ],
         "docx>doc": [
           "libreoffice:docx>doc"
         ],
@@ -6728,6 +6803,9 @@
         "docx>txt": [
           "pandoc:docx>txt",
           "pure:docx>txt"
+        ],
+        "epub>compress": [
+          "pure:epub>compress"
         ],
         "epub>doc": [
           "pandoc:epub>docx + libreoffice:docx>doc",
@@ -7275,6 +7353,9 @@
         "mpg>wmv": [
           "ffmpeg:mpg>wmv"
         ],
+        "ods>compress": [
+          "pure:ods>compress"
+        ],
         "ods>csv": [
           "pure:ods>csv"
         ],
@@ -7298,6 +7379,9 @@
         "ods>xlsx": [
           "libreoffice:ods>xlsx",
           "pure:ods>xlsx"
+        ],
+        "odt>compress": [
+          "pure:odt>compress"
         ],
         "odt>doc": [
           "libreoffice:odt>doc"
@@ -7453,6 +7537,9 @@
         ],
         "ppt>pptx": [
           "libreoffice:ppt>pptx"
+        ],
+        "pptx>compress": [
+          "pure:pptx>compress"
         ],
         "pptx>jpg": [
           "libreoffice:pptx>pdf + pure:pdf>jpg"
@@ -7826,6 +7913,9 @@
         "xls>xlsx": [
           "libreoffice:xls>xlsx",
           "pure:xls>xlsx"
+        ],
+        "xlsx>compress": [
+          "pure:xlsx>compress"
         ],
         "xlsx>csv": [
           "pure:xlsx>csv"
@@ -8429,7 +8519,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 438,
+      "pairs": 444,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -8643,6 +8733,9 @@
           "libreoffice:doc>docx + pure:docx>txt",
           "pure:doc>txt"
         ],
+        "docx>compress": [
+          "pure:docx>compress"
+        ],
         "docx>doc": [
           "libreoffice:docx>doc"
         ],
@@ -8681,6 +8774,9 @@
         "docx>txt": [
           "pandoc:docx>txt",
           "pure:docx>txt"
+        ],
+        "epub>compress": [
+          "pure:epub>compress"
         ],
         "epub>doc": [
           "pandoc:epub>docx + libreoffice:docx>doc",
@@ -9228,6 +9324,9 @@
         "mpg>wmv": [
           "ffmpeg:mpg>wmv"
         ],
+        "ods>compress": [
+          "pure:ods>compress"
+        ],
         "ods>csv": [
           "pure:ods>csv"
         ],
@@ -9251,6 +9350,9 @@
         "ods>xlsx": [
           "libreoffice:ods>xlsx",
           "pure:ods>xlsx"
+        ],
+        "odt>compress": [
+          "pure:odt>compress"
         ],
         "odt>doc": [
           "libreoffice:odt>doc"
@@ -9421,6 +9523,9 @@
         ],
         "ppt>pptx": [
           "libreoffice:ppt>pptx"
+        ],
+        "pptx>compress": [
+          "pure:pptx>compress"
         ],
         "pptx>jpg": [
           "libreoffice:pptx>pdf + pure:pdf>jpg"
@@ -9794,6 +9899,9 @@
         "xls>xlsx": [
           "libreoffice:xls>xlsx",
           "pure:xls>xlsx"
+        ],
+        "xlsx>compress": [
+          "pure:xlsx>compress"
         ],
         "xlsx>csv": [
           "pure:xlsx>csv"
@@ -10397,7 +10505,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 429,
+      "pairs": 435,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -10605,6 +10713,9 @@
           "libreoffice:doc>docx + pure:docx>txt",
           "pure:doc>txt"
         ],
+        "docx>compress": [
+          "pure:docx>compress"
+        ],
         "docx>doc": [
           "libreoffice:docx>doc"
         ],
@@ -10643,6 +10754,9 @@
         "docx>txt": [
           "pandoc:docx>txt",
           "pure:docx>txt"
+        ],
+        "epub>compress": [
+          "pure:epub>compress"
         ],
         "epub>doc": [
           "pandoc:epub>docx + libreoffice:docx>doc",
@@ -11181,6 +11295,9 @@
         "mpg>wmv": [
           "ffmpeg:mpg>wmv"
         ],
+        "ods>compress": [
+          "pure:ods>compress"
+        ],
         "ods>csv": [
           "pure:ods>csv"
         ],
@@ -11204,6 +11321,9 @@
         "ods>xlsx": [
           "libreoffice:ods>xlsx",
           "pure:ods>xlsx"
+        ],
+        "odt>compress": [
+          "pure:odt>compress"
         ],
         "odt>doc": [
           "libreoffice:odt>doc"
@@ -11371,6 +11491,9 @@
         ],
         "ppt>pptx": [
           "libreoffice:ppt>pptx"
+        ],
+        "pptx>compress": [
+          "pure:pptx>compress"
         ],
         "pptx>jpg": [
           "libreoffice:pptx>pdf + pure:pdf>jpg"
@@ -11735,6 +11858,9 @@
         "xls>xlsx": [
           "libreoffice:xls>xlsx",
           "pure:xls>xlsx"
+        ],
+        "xlsx>compress": [
+          "pure:xlsx>compress"
         ],
         "xlsx>csv": [
           "pure:xlsx>csv"
@@ -12329,7 +12455,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 244,
+      "pairs": 250,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -12456,6 +12582,9 @@
           "libreoffice:doc>docx + pure:docx>txt",
           "pure:doc>txt"
         ],
+        "docx>compress": [
+          "pure:docx>compress"
+        ],
         "docx>doc": [
           "libreoffice:docx>doc"
         ],
@@ -12494,6 +12623,9 @@
         "docx>txt": [
           "pandoc:docx>txt",
           "pure:docx>txt"
+        ],
+        "epub>compress": [
+          "pure:epub>compress"
         ],
         "epub>doc": [
           "pandoc:epub>docx + libreoffice:docx>doc",
@@ -12714,6 +12846,9 @@
           "pandoc:md>txt",
           "pure:md>txt"
         ],
+        "ods>compress": [
+          "pure:ods>compress"
+        ],
         "ods>csv": [
           "pure:ods>csv"
         ],
@@ -12737,6 +12872,9 @@
         "ods>xlsx": [
           "libreoffice:ods>xlsx",
           "pure:ods>xlsx"
+        ],
+        "odt>compress": [
+          "pure:odt>compress"
         ],
         "odt>doc": [
           "libreoffice:odt>doc"
@@ -12865,6 +13003,9 @@
         ],
         "ppt>pptx": [
           "libreoffice:ppt>pptx"
+        ],
+        "pptx>compress": [
+          "pure:pptx>compress"
         ],
         "pptx>jpg": [
           "libreoffice:pptx>pdf + pure:pdf>jpg"
@@ -13112,6 +13253,9 @@
         "xls>xlsx": [
           "libreoffice:xls>xlsx",
           "pure:xls>xlsx"
+        ],
+        "xlsx>compress": [
+          "pure:xlsx>compress"
         ],
         "xlsx>csv": [
           "pure:xlsx>csv"
@@ -13534,7 +13678,7 @@
         "sevenZip": false,
         "oxipng": true
       },
-      "pairs": 413,
+      "pairs": 419,
       "plans": {
         "aac>aiff": [
           "ffmpeg:aac>aiff"
@@ -13736,6 +13880,9 @@
           "libreoffice:doc>docx + pure:docx>txt",
           "pure:doc>txt"
         ],
+        "docx>compress": [
+          "pure:docx>compress"
+        ],
         "docx>doc": [
           "libreoffice:docx>doc"
         ],
@@ -13774,6 +13921,9 @@
         "docx>txt": [
           "pandoc:docx>txt",
           "pure:docx>txt"
+        ],
+        "epub>compress": [
+          "pure:epub>compress"
         ],
         "epub>doc": [
           "pandoc:epub>docx + libreoffice:docx>doc",
@@ -14297,6 +14447,9 @@
         "mpg>wmv": [
           "ffmpeg:mpg>wmv"
         ],
+        "ods>compress": [
+          "pure:ods>compress"
+        ],
         "ods>csv": [
           "pure:ods>csv"
         ],
@@ -14320,6 +14473,9 @@
         "ods>xlsx": [
           "libreoffice:ods>xlsx",
           "pure:ods>xlsx"
+        ],
+        "odt>compress": [
+          "pure:odt>compress"
         ],
         "odt>doc": [
           "libreoffice:odt>doc"
@@ -14490,6 +14646,9 @@
         ],
         "ppt>pptx": [
           "libreoffice:ppt>pptx"
+        ],
+        "pptx>compress": [
+          "pure:pptx>compress"
         ],
         "pptx>jpg": [
           "libreoffice:pptx>pdf + pure:pdf>jpg"
@@ -14836,6 +14995,9 @@
         "xls>xlsx": [
           "libreoffice:xls>xlsx",
           "pure:xls>xlsx"
+        ],
+        "xlsx>compress": [
+          "pure:xlsx>compress"
         ],
         "xlsx>csv": [
           "pure:xlsx>csv"
@@ -15391,7 +15553,7 @@
         "sevenZip": true,
         "oxipng": false
       },
-      "pairs": 437,
+      "pairs": 443,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -15605,6 +15767,9 @@
           "libreoffice:doc>docx + pure:docx>txt",
           "pure:doc>txt"
         ],
+        "docx>compress": [
+          "pure:docx>compress"
+        ],
         "docx>doc": [
           "libreoffice:docx>doc"
         ],
@@ -15643,6 +15808,9 @@
         "docx>txt": [
           "pandoc:docx>txt",
           "pure:docx>txt"
+        ],
+        "epub>compress": [
+          "pure:epub>compress"
         ],
         "epub>doc": [
           "pandoc:epub>docx + libreoffice:docx>doc",
@@ -16190,6 +16358,9 @@
         "mpg>wmv": [
           "ffmpeg:mpg>wmv"
         ],
+        "ods>compress": [
+          "pure:ods>compress"
+        ],
         "ods>csv": [
           "pure:ods>csv"
         ],
@@ -16213,6 +16384,9 @@
         "ods>xlsx": [
           "libreoffice:ods>xlsx",
           "pure:ods>xlsx"
+        ],
+        "odt>compress": [
+          "pure:odt>compress"
         ],
         "odt>doc": [
           "libreoffice:odt>doc"
@@ -16380,6 +16554,9 @@
         ],
         "ppt>pptx": [
           "libreoffice:ppt>pptx"
+        ],
+        "pptx>compress": [
+          "pure:pptx>compress"
         ],
         "pptx>jpg": [
           "libreoffice:pptx>pdf + pure:pdf>jpg"
@@ -16753,6 +16930,9 @@
         "xls>xlsx": [
           "libreoffice:xls>xlsx",
           "pure:xls>xlsx"
+        ],
+        "xlsx>compress": [
+          "pure:xlsx>compress"
         ],
         "xlsx>csv": [
           "pure:xlsx>csv"

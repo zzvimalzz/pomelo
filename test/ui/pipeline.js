@@ -20,7 +20,7 @@ const tmp = require('../support/tmp');
 app.whenReady().then(async () => {
   convert.detectEngines();
   const dir = tmp.dir('pipe');
-  const file = path.join(dir, 'report.docx');
+  const file = path.join(dir, 'report.doc');
   fs.writeFileSync(file, 'x');
   const pdf = path.join(dir, 'report.pdf');
   fs.writeFileSync(pdf, 'x');
