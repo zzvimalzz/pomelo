@@ -55,7 +55,7 @@ const slider = (key, title, formats, kind) =>
     `<div class="ends" aria-hidden="true"><span>${LEVELS[0]}</span><span>${LEVELS[4]}</span></div></div>`;
 
 const customize = () => group([
-  slider('compressImageLevel', 'Images', 'JPG, WEBP, AVIF and GIF', 'images'),
+  slider('compressImageLevel', 'Images', 'JPG, WEBP, AVIF, HEIC and GIF', 'images'),
   slider('compressPdfLevel', 'PDF', 'The pictures inside a PDF', 'pdf'),
 ], 'Compress');
 

@@ -290,7 +290,7 @@ async function ultraHdr(file, width, height) {
   expect('png needs oxipng', convert.plansFor('png', 'compress', { oxipng: 'x' }).length === 1 && convert.plansFor('png', 'compress', { oxipng: null }).length === 0);
   expect('jpg, webp, avif and tiff need no program', ['jpg', 'webp', 'avif', 'tiff'].every((ext) => convert.plansFor(ext, 'compress', {}).length === 1));
   expect('gif needs FFmpeg', convert.plansFor('gif', 'compress', { ffmpeg: 'x' }).length === 1 && convert.plansFor('gif', 'compress', { ffmpeg: null }).length === 0);
-  expect('heic and bmp are not offered', !convert.plansFor('heic', 'compress', { heic: 'x' }).length && !convert.plansFor('bmp', 'compress', {}).length);
+  expect('bmp is not offered', !convert.plansFor('bmp', 'compress', {}).length);
 
   finish();
 })().catch((e) => { console.error(e); finish(2); });
