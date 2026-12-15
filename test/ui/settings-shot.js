@@ -300,7 +300,7 @@ app.whenReady().then(async () => {
     check('the Audio slider shows the bit rate it aims at, and its last click left it on level 2', (await marks('audio')).bubble === qualities.audio[1] && /^about \d+ kbit\/s$/.test(qualities.audio[1]) && current.settings.compressAudioLevel === 2);
     win.webContents.sendInputEvent({ type: 'mouseMove', x: 700, y: 520 });
     await sleep(300);
-    check('after a click, with the pointer moved away, the bubble is gone although the slider keeps focus', (await marks('pdf')).shown === 0 && (await js(win, `document.activeElement === ${slider('pdf')}`)), JSON.stringify(await marks('pdf')));
+    check('after a click, with the pointer moved away, the bubble is gone although the slider keeps focus', (await marks('audio')).shown === 0 && (await js(win, `document.activeElement === ${slider('audio')}`)), JSON.stringify(await marks('audio')));
     await js(win, `(() => { const q = document.getElementById('q'); q.value = 'compress'; q.dispatchEvent(new Event('input')); })()`);
     await sleep(150);
     check('searching for "compress" finds the section', (await visiblePage(win)) === 'customize', await visiblePage(win));
