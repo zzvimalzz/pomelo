@@ -75,8 +75,12 @@ function createAppWindow({ asset, solid = Number(os.release().split('.')[2]) < W
   win.on('closed', () => { clearTimeout(timer); nativeTheme.off('updated', restyle); });
 
   win.loadFile(page, solid ? { query: { solid: '1' } } : undefined);
-  win.once('ready-to-show', () => { win.show(); win.focus(); log(`${name} window shown after`, log.took(created)); });
-  win.webContents.once('did-finish-load', () => log(`${name} page loaded after`, log.took(created)));
+  // ready-to-show waits for a paint with enough on it. A page built by script, like the PDF window's, got there only when its first page was
+  // drawn, 1.5 s after the page had loaded on a slow PC, so the window also shows as soon as the page has loaded.
+  let revealed = false;
+  const reveal = () => { if (revealed || win.isDestroyed()) return; revealed = true; win.show(); win.focus(); log(`${name} window shown after`, log.took(created)); };
+  win.once('ready-to-show', reveal);
+  win.webContents.once('did-finish-load', () => { log(`${name} page loaded after`, log.took(created)); reveal(); });
   return win;
 }
 
