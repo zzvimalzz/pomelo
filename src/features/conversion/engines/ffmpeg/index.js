@@ -11,6 +11,7 @@ const { VIDEO, VIDEO_SOURCES, AUDIO, AUDIO_SOURCES } = require('../../catalog/fo
 const { pick } = require('../../catalog/compress-levels');
 const { audioPlan, lateTags, videoPlan, compressible } = require('./compress');
 const { addTags } = require('./mp4-tags');
+const { coverStreams, oggMetadata, attachments } = require('./cover-art');
 const { pictureMetadata } = require('../../lib/image-input');
 const { withTempDir } = require('#shared/node/fs');
 const log = require('#shared/node/log');
@@ -120,11 +121,22 @@ async function shrinkGif({ src, dir, base, engines, onProgress }) {
   return [];
 }
 
+// A cover that FFmpeg cannot write back as it read it is copied out as it is stored, and put in again by hand.
+async function takeCovers(bin, src, covers, dir) {
+  const files = [];
+  for (const [i, cover] of covers.entries()) [files[i]] = await encode(bin, src, ['-map', `0:${cover.stream}`, '-c', 'copy', '-f', 'image2', '-update', '1'], path.join(dir, String(i)));
+  return files;
+}
+
 async function compressAudio({ src, from, dir, base, engines, onProgress }) {
   const text = await probe(engines.ffmpeg, src);
   const options = audioPlan(from, text, fs.statSync(src).size, currentContext().level);
   if (!options) return [];
-  const outs = await encode(engines.ffmpeg, src, options, uniquePath(dir, base, path.extname(src).slice(1)), onProgress);
+  const out = uniquePath(dir, base, path.extname(src).slice(1));
+  const outs = await withTempDir(async (tmp) => {
+    const ogg = from === 'ogg' || from === 'opus' ? oggMetadata(text, await takeCovers(engines.ffmpeg, src, coverStreams(text), tmp), tmp, from === 'ogg') : [];
+    return encode(engines.ffmpeg, src, [...ogg, ...options], out, onProgress);
+  });
   const late = lateTags(from, text);
   if (Object.keys(late).length && !addTags(outs[0], late)) log('compress: ReplayGain not kept, the tags are laid out in a way Pomelo does not edit');
   return outs;
@@ -150,12 +162,16 @@ const worthEncoding = (bin, src, plan) => withTempDir(async (dir) => {
 });
 
 async function compressVideo({ src, from, dir, base, engines, onProgress }) {
-  const plan = videoPlan(from, await probe(engines.ffmpeg, src), fs.statSync(src).size, currentContext().level);
+  const text = await probe(engines.ffmpeg, src);
+  const plan = videoPlan(from, text, fs.statSync(src).size, currentContext().level);
   const trial = plan.seconds > TRIAL_ABOVE_SECONDS;
   if (trial && !await worthEncoding(engines.ffmpeg, src, plan)) return [];
   if (plan.dropped) log('compress: data tracks not copied:', plan.dropped);
   const out = uniquePath(dir, base, path.extname(src).slice(1));
-  return encode(engines.ffmpeg, src, plan.options, out, trial ? scaled(onProgress, 0.05, 0.95) : onProgress, AS_STORED);
+  return withTempDir(async (tmp) => {
+    const put = attachments(text, plan.covers, await takeCovers(engines.ffmpeg, src, plan.covers, tmp));
+    return encode(engines.ffmpeg, src, [...plan.options, ...put], out, trial ? scaled(onProgress, 0.05, 0.95) : onProgress, AS_STORED);
+  });
 }
 
 module.exports = {

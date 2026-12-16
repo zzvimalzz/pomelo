@@ -3,6 +3,7 @@
 // song with the same codec at the rate the setting asks for, and only when it is well above that rate. A video keeps its codec, size, frames and
 // sound, and only the picture is encoded again. Nothing here starts a process.
 const { pick } = require('../../catalog/compress-levels');
+const { coverStreams } = require('./cover-art');
 
 const CODEC = { flac: 'flac', mp3: 'mp3', m4a: 'aac', aac: 'aac', ogg: 'vorbis', opus: 'opus' };
 const KBPS_ROW = { mp3: 'mp3Kbps', aac: 'aacKbps', vorbis: 'vorbisKbps', opus: 'opusKbps' };
@@ -21,7 +22,7 @@ const lengthOf = (text) => {
   return m ? +m[1] * 3600 + +m[2] * 60 + parseFloat(m[3]) : 0;
 };
 
-// What FFmpeg prints for `-i file`: the first audio stream, whether a picture is attached, and the length.
+// What FFmpeg prints for `-i file`: the first audio stream, how many pictures are attached, and the length.
 function parse(text) {
   const audio = /Stream #\S+: Audio: (\w+)([^\n]*)/.exec(text);
   if (!audio || !/\d+ Hz/.test(audio[2])) return null;                                // a damaged file can come back as a stream with no sample rate
@@ -32,7 +33,7 @@ function parse(text) {
     channels,
     kbps: Number(/(\d+) kb\/s/.exec(audio[2])?.[1]) || 0,
     seconds: lengthOf(text),
-    cover: /Stream #\S+: Video: [^\n]*\(attached pic\)/.test(text),
+    covers: coverStreams(text).length,
   };
 }
 
@@ -44,7 +45,7 @@ const creationTime = (text) => {
 };
 
 // The tags an M4A with a cover loses in audioPlan, to be written again once the file exists. Only top-level tags match: a stream's are indented more.
-const lateTags = (from, text) => (from === 'm4a' && parse(text)?.cover
+const lateTags = (from, text) => (from === 'm4a' && parse(text)?.covers
   ? Object.fromEntries([...text.matchAll(/^ {4}(replaygain_\w+) *: ([^\r\n]+)/gim)].map((m) => [m[1], m[2]]))
   : {});
 
@@ -66,10 +67,10 @@ function audioPlan(from, text, size, level) {
     case 'mp3': return [...keep, '-c:a', 'libmp3lame', '-q:a', String(pick('mp3Quality', level)), '-id3v2_version', '3'];
     // use_metadata_tags keeps a file's own tags such as ReplayGain, but the MP4 muxer then has no place for a cover. A file with a cover is written
     // without it, keeps the cover and the ordinary tags (title, artist, album, ...), and gets its ReplayGain tags back from lateTags.
-    case 'aac': return [...keep, '-c:a', 'aac', '-b:a', kbps, ...(from === 'm4a' ? [...(info.cover ? [] : ['-movflags', '+use_metadata_tags']), ...creationTime(text)] : [])];
+    case 'aac': return [...keep, '-c:a', 'aac', '-b:a', kbps, ...(from === 'm4a' ? [...(info.covers ? [] : ['-movflags', '+use_metadata_tags']), ...creationTime(text)] : [])];
     default: {
-      // FFmpeg can read a picture from an Ogg file's comments but cannot write one back, so it would be lost without a word.
-      if (info.cover) throw new Error("This file has cover art Pomelo can't keep");
+      // A picture is one comment, and a second comment of the same name replaces the first, so only one is written back.
+      if (info.covers > 1) throw new Error("This file has cover art Pomelo can't keep");
       return ['-map', '0:a', '-c:a', ...(info.codec === 'vorbis' ? ['libvorbis', '-q:a', String(pick('vorbisQuality', level))] : ['libopus', '-b:a', kbps])];
     }
   }
@@ -104,16 +105,17 @@ function videoPlan(from, text, size, level) {
   const picture = ['-c:v:0', encoder, ...speed, '-crf', String(pick(row, level)), '-threads', '8', '-fps_mode:v:0', 'passthrough',
     ...(tenBit ? ['-pix_fmt:v:0', 'yuv420p10le'] : [])];
   const mp4 = CONTAINER[from] === 'mov';
-  const cover = /^ *Stream #\S+: Video: .*\(attached pic\)/m.test(text);
-  // FFmpeg writes a Matroska cover back as a second film track.
-  if (cover && !mp4) throw new Error("This file has cover art Pomelo can't keep");
+  const covers = coverStreams(text);
+  // FFmpeg leaves a WEBM's attachments out without a word.
+  if (covers.length && from === 'webm') throw new Error("This file has cover art Pomelo can't keep");
   const seconds = lengthOf(text);
   return {
     // Data tracks (a phone's motion readings) are not mapped: FFmpeg writes them broken or not at all.
-    options: ['-map', '0:V:0', '-map', '0:a?', '-map', '0:s?', '-map', '0:t?', '-map', '0:v:disp:attached_pic?', '-c', 'copy', ...picture,
+    options: ['-map', '0:V:0', '-map', '0:a?', '-map', '0:s?', '-map', '0:t?', ...(mp4 ? ['-map', '0:v:disp:attached_pic?'] : []), '-c', 'copy', ...picture,
       // use_metadata_tags keeps a phone's own tags but has no place for a cover, and a file with a cover has ordinary tags.
-      ...(mp4 ? ['-movflags', cover ? '+faststart' : '+faststart+use_metadata_tags'] : []), ...(mp4 && codec === 'hevc' ? ['-tag:v:0', 'hvc1'] : []), ...(from === 'm4v' ? ['-f', 'mp4'] : []), ...creationTime(text)],
+      ...(mp4 ? ['-movflags', covers.length ? '+faststart' : '+faststart+use_metadata_tags'] : []), ...(mp4 && codec === 'hevc' ? ['-tag:v:0', 'hvc1'] : []), ...(from === 'm4v' ? ['-f', 'mp4'] : []), ...creationTime(text)],
     picture: ['-map', '0:V:0', ...picture],
+    covers: mp4 ? [] : covers,
     seconds,
     kbps: Number(/(\d+) kb\/s/.exec(video)?.[1]) || size * 8 / seconds / 1000,
     // Chapters and a timecode show up as data tracks too, and both are written again.
