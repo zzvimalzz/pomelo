@@ -269,10 +269,14 @@ app.whenReady().then(async () => {
     const qualities = shownQualities();
     const balanced = await marks('images');
     check('each slider has five dots on its track, the two before the handle marked, the percentage ready, "Recommended" on Balanced, and the bubble hidden until the slider is used', JSON.stringify(balanced) === JSON.stringify({ ticks: 5, past: 2, at: 1, bubble: qualities.images[2], shown: 0, rec: true }), JSON.stringify(balanced));
+    const nameRight = () => js(win, `document.getElementById('${KEYS.images}Name').getBoundingClientRect().right`);
+    const atBalanced = await nameRight();
     await js(win, `document.getElementById('q').focus()`);
     for (let i = 0; i < 12 && !(await js(win, `document.activeElement === ${slider('images')}`)); i++) await key('Tab');
     await key('Left');
     const left = await marks('images');
+    const atSmaller = await nameRight();
+    check(`"Recommended" sits before the stop's name, so the name keeps its right edge (${atBalanced} on Balanced, ${atSmaller} one stop lower; it moved 74.5 px before)`, Math.abs(atBalanced - atSmaller) < 0.5);
     check('one stop lower the handle shows that stop\'s quality, one dot fewer is past, and "Recommended" goes', JSON.stringify(left) === JSON.stringify({ ticks: 5, past: 1, at: 1, bubble: qualities.images[1], shown: 1, rec: false }), JSON.stringify(left));
     check('one stop up from the left end, the bubble is centred over the handle', await js(win, `(() => { const t = ${slider('images')}.parentElement; const b = t.querySelector('.bubble').getBoundingClientRect(), h = t.querySelector('.ticks .at').getBoundingClientRect(); return Math.abs((b.left + b.right) / 2 - (h.left + h.right) / 2) < 2; })()`));
     await key('Right');
@@ -306,6 +310,14 @@ app.whenReady().then(async () => {
     await js(win, `(() => { const q = document.getElementById('q'); q.value = 'compress'; q.dispatchEvent(new Event('input')); })()`);
     await sleep(150);
     check('searching for "compress" finds the section', (await visiblePage(win)) === 'customize', await visiblePage(win));
+    const described = await js(win, `[...document.querySelectorAll('.slider')].map((s) => { const d = document.getElementById(s.getAttribute('aria-describedby')); return d.hidden && d.textContent === s.closest('.level').title; }).every(Boolean)`);
+    check('each slider is described by the formats it covers, in a hidden span, the same words as its tooltip', described);
+    for (const [q, want] of [['mp3', 'Audio'], ['jpg', 'Images'], ['video', 'Video']]) {
+      await js(win, `(() => { const q = document.getElementById('q'); q.value = '${q}'; q.dispatchEvent(new Event('input')); })()`);
+      await sleep(150);
+      const shown = await js(win, `[...document.querySelectorAll('.level')].filter((l) => l.offsetParent).map((l) => l.querySelector('b').textContent).join()`);
+      check(`searching for "${q}" shows only the ${want} slider (before, "mp3" and "jpg" found nothing and "video" showed all four)`, shown === want, shown);
+    }
     win.close();
     await sleep(300);
     for (const look of ['light', 'dark']) {
@@ -316,6 +328,18 @@ app.whenReady().then(async () => {
         return { card: ink(document.querySelector('.slider')).back, accent: seen(style.getPropertyValue('--accent'), '#fff'), name: ink(document.querySelector('.level-head output')), ends: ink(document.querySelector('.ends span')), bubble: ink(document.querySelector('.bubble')), rec: ink(document.querySelector('.rec')) }; })()`);
       const ratios = { name: +contrast(ink.name.text, ink.name.back).toFixed(2), ends: +contrast(ink.ends.text, ink.ends.back).toFixed(2), accent: +contrast(ink.accent, ink.card).toFixed(2), bubble: +contrast(ink.bubble.text, ink.bubble.back).toFixed(2), rec: +contrast(ink.rec.text, ink.rec.back).toFixed(2) };
       check(`${look}: the stop's name, the end names, "Recommended" and the bubble are 4.5:1, and the filled track stands out from the page by 3:1`, ratios.name >= 4.5 && ratios.ends >= 4.5 && ratios.bubble >= 4.5 && ratios.rec >= 4.5 && ratios.accent >= 3, JSON.stringify(ratios));
+      const heads = await js(themed, `(() => { ${SEEN} const tick = document.querySelector('.ticks i:last-child');
+        return { group: ink(document.querySelector('#page-customize h2')), side: ink(document.querySelector('.navgroup')), tick: ink(tick).back, page: ink(tick.parentElement).back }; })()`);
+      const was = look === 'light' ? { group: 3.84, side: 3.73, tick: 2.14, track: 1.13, thumb: 1.13 } : { group: 6.51, side: 6.30, tick: 3.11, track: 1.26, thumb: 1.26 };
+      const now = { group: +contrast(heads.group.text, heads.group.back).toFixed(2), side: +contrast(heads.side.text, heads.side.back).toFixed(2), tick: +contrast(heads.tick, heads.page).toFixed(2) };
+      check(`${look}: the group heading and the sidebar's headings are ${now.group}:1 and ${now.side}:1 (were ${was.group} and ${was.side}), the stop marks ${now.tick}:1 against the page (were ${was.tick})`, now.group >= 4.5 && now.side >= 4.5 && now.tick >= 3, JSON.stringify(heads));
+      const spots = await js(themed, `(() => { const t = document.querySelector('.track').getBoundingClientRect(), c = document.getElementById('content').getBoundingClientRect();
+        return { track: [t.left + t.width * 0.875, t.top + 11], page: [t.left + t.width * 0.875, t.top - 20], thumb: [c.right - 5, c.top + 30], gutter: [c.right - 20, c.top + 30] }; })()`);
+      const px = {};
+      for (const [name, [x, y]] of Object.entries(spots)) { const b = (await themed.webContents.capturePage({ x: Math.round(x), y: Math.round(y), width: 1, height: 1 })).toBitmap(); px[name] = [b[2], b[1], b[0]]; }
+      const track = +contrast(px.track, px.page).toFixed(2), thumb = +contrast(px.thumb, px.gutter).toFixed(2);
+      check(`${look}: the empty part of a track is ${track}:1 against the page (was ${was.track}), and the scroll bar that says the page goes on is ${thumb}:1 (was ${was.thumb})`, track >= 1.5 && thumb >= 1.5, JSON.stringify(px));
+      check(`${look}: the sidebar scrolls with the same slim bar as the page, not the plain Windows one`, await js(themed, `['nav', 'content'].every((id) => { const n = document.getElementById(id), s = getComputedStyle(n); return n.classList.contains('slimbar') && s.scrollbarColor === 'auto' && s.scrollbarWidth === 'auto'; })`));
       await js(themed, `document.querySelector('.slider').focus()`);
       await sleep(250);
       await shot(themed, `settings-customize-${look}.png`);

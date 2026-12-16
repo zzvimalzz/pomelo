@@ -49,8 +49,9 @@ const LEVELS = ['Smallest file', 'Smaller file', 'Balanced', 'Better quality', '
 const BALANCED = 3;
 
 const slider = (key, title, formats, kind) =>
-  `<div class="level" title="${formats}"><div class="level-head"><b>${title}</b><span class="level-value"><output id="${key}Name"></output><span class="rec" id="${key}Rec">Recommended</span></span></div>` +
-    `<div class="track" data-kind="${kind}"><input type="range" class="slider" data-level="${key}" min="1" max="5" step="1" aria-label="${title}">` +
+  `<div class="level" title="${formats}"><div class="level-head"><b>${title}</b><span class="level-value"><span class="rec" id="${key}Rec">Recommended</span><output id="${key}Name"></output></span></div>` +
+    `<span id="${key}Formats" hidden>${formats}</span>` +
+    `<div class="track" data-kind="${kind}"><input type="range" class="slider" data-level="${key}" min="1" max="5" step="1" aria-label="${title}" aria-describedby="${key}Formats">` +
     `<span class="ticks" aria-hidden="true">${'<i></i>'.repeat(LEVELS.length)}</span><span class="bubble" aria-hidden="true"></span></div>` +
     `<div class="ends" aria-hidden="true"><span>${LEVELS[0]}</span><span>${LEVELS[4]}</span></div></div>`;
 
@@ -292,11 +293,12 @@ function placeBubble(track) {
 function applySearch() {
   const q = $('#q').value.trim().toLowerCase();
   for (const c of $$('#content .group, #content .panel')) {
-    const rows = $$('.row, .faq, .release', c);
+    const rows = $$('.row, .level, .faq, .release', c);
     if (!rows.length) { c.hidden = !!q && !c.textContent.toLowerCase().includes(q); continue; }
+    const heading = !!q && !!$(':scope > h2', c)?.textContent.toLowerCase().includes(q);
     let any = false;
     for (const r of rows) {
-      const match = !q || r.textContent.toLowerCase().includes(q);
+      const match = !q || heading || r.textContent.toLowerCase().includes(q);
       r.hidden = !match;
       any = any || match;
     }

@@ -19,6 +19,7 @@ let picking = false;       // opened from the right-click menu: segments are cli
 let wheel = 'convert';     // 'convert' or 'open': which wheel is showing
 let sent = false;          // files were dropped or a segment was clicked: the main process is checking them, and the wheel waits for its answer
 let segIds = 0;            // the turning wheels overlap for a moment, so each segment's id is new
+let busyTimer = 0;
 
 const ICONS = {
   book: ['M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z', 'M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z'],
@@ -171,7 +172,8 @@ api.onOpen((data) => {
   wheel = data.wheel || 'convert';
   stage.dataset.wheel = wheel;
   stage.classList.toggle('picking', picking);
-  stage.classList.remove('open', 'closing');
+  clearTimeout(busyTimer);
+  stage.classList.remove('open', 'closing', 'busy');
   window.pomeloCard.reset();
   sent = false;
   for (const a of [...plate.getAnimations(), ...pill.getAnimations(), ...pillIn.getAnimations()]) a.cancel();
@@ -201,12 +203,19 @@ api.onUnlock(({ files }) => {
 });
 
 api.onClose(() => {
+  clearTimeout(busyTimer);
   window.pomeloCard.close();
   stage.classList.remove('open');
   stage.classList.add('closing');
   targets = [];                       // nothing to hit-test while folding away (stale segments caused phantom drops)
   hot = -1;
 });
+
+// Most answers come within milliseconds, so the lit half pulses only when the check is slow (a large PDF can take up to 4 s).
+function markSent() {
+  sent = true;
+  busyTimer = setTimeout(() => stage.classList.add('busy'), 300);
+}
 
 // ---- drag & drop target -----------------------------------------------------------------
 let loggedOver = false;
@@ -219,13 +228,15 @@ window.addEventListener('dragover', (e) => {
   setHot(i);
   e.dataTransfer.dropEffect = i >= 0 ? 'copy' : 'none';
 });
+// Inside the page relatedTarget names the element entered next; only a drag that leaves the window has none.
+window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) setHot(-1); });
 window.addEventListener('drop', (e) => {
   e.preventDefault();
   const paths = [...e.dataTransfer.files].map((f) => api.pathFor(f)).filter(Boolean);
   if (sent) return;
   const i = hitTest(e.clientX, e.clientY);
   api.log(`drop segment=${i} files=${e.dataTransfer.files.length}`);
-  if (i >= 0 && paths.length) { sent = true; api.drop(targets[i].id, paths); return; }
+  if (i >= 0 && paths.length) { markSent(); api.drop(targets[i].id, paths); return; }
   api.cancel();
   setHot(-1);
 });
@@ -234,7 +245,7 @@ window.addEventListener('mousemove', (e) => { if (picking && !sent) setHot(hitTe
 window.addEventListener('click', (e) => {
   if (!picking || sent) return;
   const i = hitTest(e.clientX, e.clientY);
-  if (i >= 0) { sent = true; api.pick(targets[i].id); } else api.cancel();
+  if (i >= 0) { markSent(); api.pick(targets[i].id); } else api.cancel();
 });
 const STEP = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 window.addEventListener('keydown', (e) => {
@@ -245,7 +256,7 @@ window.addEventListener('keydown', (e) => {
   const step = STEP[e.key];
   if (step) setHot(hot < 0 ? (step > 0 ? 0 : n - 1) : (hot + step + n) % n);
   else if (e.key === 'Home' || e.key === 'End') setHot(e.key === 'Home' ? 0 : n - 1);
-  else if ((e.key === 'Enter' || e.key === ' ') && hot >= 0) { sent = true; api.pick(targets[hot].id); }
+  else if ((e.key === 'Enter' || e.key === ' ') && hot >= 0) { markSent(); api.pick(targets[hot].id); }
   else return;
   e.preventDefault();
 });

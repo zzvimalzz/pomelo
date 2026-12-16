@@ -71,6 +71,14 @@ app.whenReady().then(async () => {
   check('several files: the centre shows a stack with a count', (await win.webContents.executeJavaScript(`document.querySelector('#center .countText').textContent + '|' + document.querySelector('#center .name').textContent`)) === '12|12 files');
   await shot('wheel-many.png');
   check('several files: the stack stays inside the disc', await insideDisc());
+  const badge = await win.webContents.executeJavaScript(`(() => { ${SEEN} const fill = seen(getComputedStyle(document.querySelector('#center .count')).fill);
+    return { fill, text: seen(getComputedStyle(document.querySelector('#center .countText')).fill, \`rgb(\${fill})\`) }; })()`);
+  const badgeRatio = +contrast(badge.text, badge.fill).toFixed(2);
+  check(`several files: the count on the icon is white on the lit pink at ${badgeRatio}:1 (on the plain accent it was 3.67:1)`, badgeRatio >= 4.5, JSON.stringify(badge));
+  win.webContents.send('wheel:open', { info: { name: middleEllipsis('تقرير المبيعات السنوي ٢٠٢٦.pdf', 15), ext: 'pdf', group: 'pdf', count: 1 }, targets: targetsForFiles(['x.pdf'], everything) });
+  await sleep(700);
+  check('a right-to-left name keeps its order when its middle is cut: its first letter is the rightmost (before, ".pdf" was)', await win.webContents.executeJavaScript(`(() => {
+    const n = document.querySelector('#center .name'); const xs = Array.from({ length: n.getNumberOfChars() }, (_, i) => n.getStartPositionOfChar(i).x); return xs[0] === Math.max(...xs); })()`));
   win.webContents.send('wheel:open', { info: { name: 'x', ext: 'folder', group: 'folder', count: 3 }, targets: targetsForFiles(['x.zip'], everything) });
   await sleep(700);
   check('several folders: the stack stays inside the disc', await insideDisc());
@@ -195,7 +203,34 @@ app.whenReady().then(async () => {
         idleFill, idleIcon: seen(css(idle.querySelector('.ticon path'), 'stroke'), \`rgb(\${idleFill})\`), idleLabel: seen(css(idle.querySelector('.label'), 'fill'), \`rgb(\${idleFill})\`) }; })()`);
     const shown = [contrast(tools.litIcon, tools.litFill), contrast(tools.litLabel, tools.litFill), contrast(tools.idleIcon, tools.idleFill), contrast(tools.idleLabel, tools.idleFill)].map((n) => +n.toFixed(2));
     check(`${theme}: the icons and words of the lit half and of the other half reach 4.5:1 (${shown.join(', ')})`, shown.every((n) => n >= 4.5), JSON.stringify(tools));
-    await dragover(5, 5);
+    const desk = theme === 'dark' ? '#202020' : '#ffffff';
+    const rim = await page(`(() => { ${SEEN} return [seen(getComputedStyle(document.getElementById('plate')).stroke, '${desk}'), seen('${desk}')]; })()`);
+    const rimRatio = +contrast(...rim).toFixed(2);
+    check(`${theme}: on a ${desk} desktop the plate's rim shows at ${rimRatio}:1 (the plate alone is ${theme === 'dark' ? '1.06' : '1.10'}:1)`, rimRatio >= 1.5, JSON.stringify(rim));
+    await page(`window.dispatchEvent(new DragEvent('dragleave', { relatedTarget: document.body }))`);
+    const stays = await page(`document.querySelectorAll('.seg.hot').length`);
+    await page(`window.dispatchEvent(new DragEvent('dragleave'))`);
+    check(`${theme}: a drag that moves on inside the page keeps Compress lit, one that leaves the window puts it out (before, it stayed lit)`, stays === 1 && (await page(`document.querySelectorAll('.seg.hot').length`)) === 0 && (await look()).name === 'report.pdf', (await look()).name);
+
+    win.webContents.send('wheel:open', { info: docxInfo, targets: docx, pick: true });
+    await sleep(700);
+    await mouse('mousemove', 330, 205);
+    await mouse('click', 330, 205);
+    await sleep(100);
+    const early = await page(`document.getElementById('stage').classList.contains('busy')`);
+    await sleep(300);
+    const busy = await page(`(() => { const p = document.querySelector('.seg.hot path'); return { busy: document.getElementById('stage').classList.contains('busy'), pulse: p.getAnimations().map((a) => a.animationName).join() }; })()`);
+    check(`${theme}: while the answer to a pick takes longer than 300 ms the lit format pulses (before, nothing changed for up to 4 s)`, !early && busy.busy && busy.pulse === 'busy', JSON.stringify(busy));
+    await motion('reduce');
+    await sleep(100);
+    const still = await page(`(() => { ${SEEN} const p = document.querySelector('.seg.hot path'), fill = seen(getComputedStyle(p).fill);
+      return { running: p.getAnimations().length, fill, label: seen(getComputedStyle(document.querySelector('.seg.hot .label')).fill, \`rgb(\${fill})\`) }; })()`);
+    const dim = +contrast(still.label, still.fill).toFixed(2);
+    check(`${theme}: with reduced motion it stays at the darker end, where the white word is ${dim}:1`, still.running === 0 && dim >= 4.5, JSON.stringify(still));
+    await motion('no-preference');
+    win.webContents.send('wheel:open', { info: docxInfo, targets: docx });
+    await sleep(300);
+    check(`${theme}: the next wheel opens without the pulse`, !(await page(`document.getElementById('stage').classList.contains('busy')`)));
 
     console.log(`${theme}: turning from one wheel to the other`);
     win.webContents.send('wheel:open', { info: pdfInfo, targets: OPEN, wheel: 'open', switchable: true });
