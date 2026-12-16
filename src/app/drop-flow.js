@@ -62,7 +62,7 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
       const info = describeSelection(files, conversion);
       if (wheel === 'open') {
         const tools = toolsFor(files);
-        if (tools.length) { showing = 'open'; getWheel().openWheel(info, tools, null, OPEN_VIEW); }
+        if (tools.length) { showing = 'open'; getWheel().openWheel(info, tools, null, { wheel: 'open', switchable: conversion.targetsFor(files).length > 0 }); }
         return;
       }
       const targets = conversion.targetsFor(files);
@@ -72,16 +72,16 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
     },
 
     // The key of the other wheel was pressed: the wheel on show turns into it. It stays as it is when there is no tool to offer, and when
-    // there is nothing to convert to, which is explained. A wheel that is showing is not drawn again, and Ctrl after a Shift that showed
-    // nothing opens the conversion wheel.
+    // there is nothing to convert to, which is explained. A wheel that is showing is not drawn again, and a key pressed after the other
+    // one showed nothing opens its own wheel.
     onSwitch(wheel) {
+      if (showing === null) { flow.onOpen(selection, false, wheel); return; }
       if (wheel === 'open') {
         const tools = toolsFor(selection);
         if (tools.length) { showing = 'open'; getWheel().switchWheel(tools, OPEN_VIEW); }
         return;
       }
       if (showing === 'convert') return;
-      if (showing === null) { flow.onOpen(selection); return; }
       const targets = conversion.targetsFor(selection);
       if (targets.length) { showing = 'convert'; getWheel().switchWheel(targets, { wheel: 'convert', switchable: true }); }
       else getJobs().addInfo(conversion.explainNoTargets(selection));

@@ -47,13 +47,14 @@ const HISTORY = [
   { version: '0.0.7', date: '01-11-2026', sections: [{ name: 'Changed', items: Array.from({ length: 12 }, (_, i) => `Short release item ${i + 1}`) }] },
 ];
 let current = scenarios['all-ready'];
+let slowStore = 0;
 let nextUpdate = { state: 'unconfigured', current: '0.1.0' };
 const downloads = [];
 const checks = [];
 const opened = [];
 shell.openExternal = async (url) => { opened.push(url); };
 registerSettingsIpc({
-  store: { get: () => current.settings, set: (patch) => { current = { ...current, settings: { ...current.settings, ...patch } }; return current.settings; } },
+  store: { get: () => { const now = current.settings; return slowStore ? sleep(slowStore).then(() => now) : now; }, set: (patch) => { current = { ...current, settings: { ...current.settings, ...patch } }; return current.settings; } },
   getState: () => ({ compressQualities: shownQualities(), engines: current.engines, pending: current.pending || [], version: '0.1.0', os: 'Windows 10.0.26300 x64' }),
   onChange: (patch) => { if (patch.theme) nativeTheme.themeSource = patch.theme; },
   logPath: () => path.join(out, 'debug.log'),
@@ -261,7 +262,7 @@ app.whenReady().then(async () => {
     const page = await js(win, `({ title: document.querySelector('.page:not([hidden]) h1').textContent, group: document.querySelector('.page:not([hidden]) h2').textContent,
       sliders: document.querySelectorAll('.slider').length, labels: [...document.querySelectorAll('.level-head b')].map((b) => b.textContent).join(), ends: [...document.querySelectorAll('.ends')].map((e) => e.textContent).join('|'),
       sentences: document.querySelectorAll('.page:not([hidden]) small, .page:not([hidden]) p, .page:not([hidden]) button').length, nav: document.querySelector('.nav[data-v="customize"] svg path')?.getAttribute('d') })`);
-    check('the page is four sliders, Images, Documents, Audio and Video, with only their end names under them and no other text or buttons', page.title === 'Customize' && page.group === 'Compress' && page.sliders === 4 && page.labels === 'Images,Documents,Audio,Video' && page.ends === Array(4).fill('Smallest fileBest quality').join('|') && page.sentences === 0, JSON.stringify(page));
+    check('the page is four sliders, Images, Documents, Audio and Video, with only their end names under them and no other text or buttons', page.title === 'Customise' && page.group === 'Compress' && page.sliders === 4 && page.labels === 'Images,Documents,Audio,Video' && page.ends === Array(4).fill('Smallest fileBest quality').join('|') && page.sentences === 0, JSON.stringify(page));
     check('its sidebar icon is the wand, not the sliders General uses', page.nav?.startsWith('m21.64 3.64') && !(await js(win, `document.querySelector('.nav[data-v="general"] svg').innerHTML`)).includes('m21.64 3.64'), String(page.nav));
     const all = [await state('images'), await state('pdf'), await state('audio'), await state('video')];
     check('with nothing stored all four sliders are on Balanced', JSON.stringify(all) === JSON.stringify(Array(4).fill({ level: '3', text: 'Balanced', name: 'Balanced' })), JSON.stringify(all));
@@ -269,10 +270,14 @@ app.whenReady().then(async () => {
     const qualities = shownQualities();
     const balanced = await marks('images');
     check('each slider has five dots on its track, the two before the handle marked, the percentage ready, "Recommended" on Balanced, and the bubble hidden until the slider is used', JSON.stringify(balanced) === JSON.stringify({ ticks: 5, past: 2, at: 1, bubble: qualities.images[2], shown: 0, rec: true }), JSON.stringify(balanced));
+    const nameRight = () => js(win, `document.getElementById('${KEYS.images}Name').getBoundingClientRect().right`);
+    const atBalanced = await nameRight();
     await js(win, `document.getElementById('q').focus()`);
     for (let i = 0; i < 12 && !(await js(win, `document.activeElement === ${slider('images')}`)); i++) await key('Tab');
     await key('Left');
     const left = await marks('images');
+    const atSmaller = await nameRight();
+    check(`"Recommended" sits before the stop's name, so the name keeps its right edge (${atBalanced} on Balanced, ${atSmaller} one stop lower; it moved 74.5 px before)`, Math.abs(atBalanced - atSmaller) < 0.5);
     check('one stop lower the handle shows that stop\'s quality, one dot fewer is past, and "Recommended" goes', JSON.stringify(left) === JSON.stringify({ ticks: 5, past: 1, at: 1, bubble: qualities.images[1], shown: 1, rec: false }), JSON.stringify(left));
     check('one stop up from the left end, the bubble is centred over the handle', await js(win, `(() => { const t = ${slider('images')}.parentElement; const b = t.querySelector('.bubble').getBoundingClientRect(), h = t.querySelector('.ticks .at').getBoundingClientRect(); return Math.abs((b.left + b.right) / 2 - (h.left + h.right) / 2) < 2; })()`));
     await key('Right');
@@ -301,11 +306,62 @@ app.whenReady().then(async () => {
     check('the Audio slider shows the bit rate it aims at, and its last click left it on level 2', (await marks('audio')).bubble === qualities.audio[1] && /^about \d+ kbit\/s$/.test(qualities.audio[1]) && current.settings.compressAudioLevel === 2);
     win.webContents.sendInputEvent({ type: 'mouseMove', x: 700, y: 20 });
     await sleep(300);
-    check('the Video slider shows the name of its stop', (await marks('video')).bubble === 'Smaller file' && current.settings.compressVideoLevel === 2);
-    check('after a click, with the pointer moved away, the bubble is gone although the slider keeps focus', (await marks('video')).shown === 0 && (await js(win, `document.activeElement === ${slider('video')}`)), JSON.stringify(await marks('video')));
+    check('the Video slider has no bubble, because its encoder setting means nothing to a user (it repeated "Smaller file", the name above the track)', (await marks('video')).bubble === '' && (await js(win, `getComputedStyle(${slider('video')}.parentElement.querySelector('.bubble')).display`)) === 'none' && current.settings.compressVideoLevel === 2);
+    check('after a click, with the pointer moved away, the slider keeps focus', await js(win, `document.activeElement === ${slider('video')}`));
+
+    // The logo's one green segment sits between 45 and 90 degrees clockwise from the top, so where it is shows how far the handle has turned.
+    const green = async () => {
+      const [cx, cy] = await js(win, `(() => { const r = ${slider('images')}.parentElement.querySelector('.ticks .at').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+      const box = 44, b = (await win.webContents.capturePage({ x: Math.round(cx) - box / 2, y: Math.round(cy) - box / 2, width: box, height: box })).toBitmap();
+      const side = Math.sqrt(b.length / 4);
+      let x = 0, y = 0;
+      for (let i = 0; i < b.length; i += 4) if (b[i + 1] > b[i + 2] + 10 && b[i + 1] > b[i]) { x += ((i / 4) % side) - side / 2; y += Math.floor(i / 4 / side) - side / 2; }
+      return ((Math.atan2(x, -y) * 180) / Math.PI + 360) % 360;
+    };
+    const near = (angle, want) => Math.abs(((angle - want + 540) % 360) - 180) < 8;
+    const at = (n) => 67.5 + 45 * (n - 1);
+    const press = (keyCode) => { win.webContents.sendInputEvent({ type: 'keyDown', keyCode }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode }); };
+    win.webContents.debugger.attach('1.3');
+    await motion('no-preference');
+    await js(win, `${slider('images')}.focus()`);
+    press('Home');
+    await sleep(700);
+    const turns = [await green()];
+    for (let n = 2; n <= 5; n++) { press('Right'); await sleep(600); turns.push(await green()); }
+    check('the handle is the Pomelo fruit, and it turns one of its eight segments for each stop', turns.every((a, i) => near(a, at(i + 1))), turns.map(Math.round).join('|'));
+    press('Left');
+    const during = [];
+    for (let i = 0; i < 6; i++) { await sleep(25); during.push(await green()); }
+    await sleep(600);
+    const settled = await green();
+    check('the turn is eased: on its way the fruit passes angles between the two stops, then it settles on the new one', during.some((a) => !near(a, at(5)) && !near(a, at(4))) && near(settled, at(4)), `${during.map(Math.round).join(',')} then ${Math.round(settled)}`);
+    await motion('reduce');
+    press('Left');
+    await sleep(40);
+    const still = await green();
+    check('with reduced motion it turns at once', near(still, at(3)), String(Math.round(still)));
+    await motion('no-preference');
+
+    slowStore = 150;
+    await js(win, `window.seenLevels = []; window.seenTimer = setInterval(() => seenLevels.push(+${slider('images')}.value), 10)`);
+    press('Left');
+    await sleep(40);
+    press('Left');
+    await sleep(500);
+    const seen = await js(win, `(clearInterval(seenTimer), seenLevels)`);
+    slowStore = 0;
+    check('with a store that answers in 150 ms, two quick presses go 3, 2, 1 and the handle never steps back (it bounced to 2 and back to 1)', seen.every((v, i) => !i || v <= seen[i - 1]) && seen.at(-1) === 1 && current.settings.compressImageLevel === 1, [...new Set(seen)].join());
     await js(win, `(() => { const q = document.getElementById('q'); q.value = 'compress'; q.dispatchEvent(new Event('input')); })()`);
     await sleep(150);
     check('searching for "compress" finds the section', (await visiblePage(win)) === 'customize', await visiblePage(win));
+    const described = await js(win, `[...document.querySelectorAll('.slider')].map((s) => { const d = document.getElementById(s.getAttribute('aria-describedby')); return d.hidden && d.textContent === s.closest('.level').title; }).every(Boolean)`);
+    check('each slider is described by the formats it covers, in a hidden span, the same words as its tooltip', described);
+    for (const [q, want] of [['mp3', 'Audio'], ['jpg', 'Images'], ['video', 'Video']]) {
+      await js(win, `(() => { const q = document.getElementById('q'); q.value = '${q}'; q.dispatchEvent(new Event('input')); })()`);
+      await sleep(150);
+      const shown = await js(win, `[...document.querySelectorAll('.level')].filter((l) => l.offsetParent).map((l) => l.querySelector('b').textContent).join()`);
+      check(`searching for "${q}" shows only the ${want} slider (before, "mp3" and "jpg" found nothing and "video" showed all four)`, shown === want, shown);
+    }
     win.close();
     await sleep(300);
     for (const look of ['light', 'dark']) {
@@ -316,6 +372,20 @@ app.whenReady().then(async () => {
         return { card: ink(document.querySelector('.slider')).back, accent: seen(style.getPropertyValue('--accent'), '#fff'), name: ink(document.querySelector('.level-head output')), ends: ink(document.querySelector('.ends span')), bubble: ink(document.querySelector('.bubble')), rec: ink(document.querySelector('.rec')) }; })()`);
       const ratios = { name: +contrast(ink.name.text, ink.name.back).toFixed(2), ends: +contrast(ink.ends.text, ink.ends.back).toFixed(2), accent: +contrast(ink.accent, ink.card).toFixed(2), bubble: +contrast(ink.bubble.text, ink.bubble.back).toFixed(2), rec: +contrast(ink.rec.text, ink.rec.back).toFixed(2) };
       check(`${look}: the stop's name, the end names, "Recommended" and the bubble are 4.5:1, and the filled track stands out from the page by 3:1`, ratios.name >= 4.5 && ratios.ends >= 4.5 && ratios.bubble >= 4.5 && ratios.rec >= 4.5 && ratios.accent >= 3, JSON.stringify(ratios));
+      const heads = await js(themed, `(() => { ${SEEN} const tick = document.querySelector('.ticks i:last-child');
+        return { group: ink(document.querySelector('#page-customize h2')), side: ink(document.querySelector('.navgroup')), tick: ink(tick).back, page: ink(tick.parentElement).back }; })()`);
+      const was = look === 'light' ? { group: 3.84, side: 3.73, tick: 2.14, track: 1.13, thumb: 1.13 } : { group: 6.51, side: 6.30, tick: 3.11, track: 1.26, thumb: 1.26 };
+      const now = { group: +contrast(heads.group.text, heads.group.back).toFixed(2), side: +contrast(heads.side.text, heads.side.back).toFixed(2), tick: +contrast(heads.tick, heads.page).toFixed(2) };
+      check(`${look}: the group heading and the sidebar's headings are ${now.group}:1 and ${now.side}:1 (were ${was.group} and ${was.side}), the stop marks ${now.tick}:1 against the page (were ${was.tick})`, now.group >= 4.5 && now.side >= 4.5 && now.tick >= 3, JSON.stringify(heads));
+      const spots = await js(themed, `(() => { const t = document.querySelector('.track').getBoundingClientRect(), c = document.getElementById('content').getBoundingClientRect();
+        return { track: [t.left + t.width * 0.875, t.top + 11], page: [t.left + t.width * 0.875, t.top - 20], thumb: [c.right - 5, c.top + 30], gutter: [c.right - 20, c.top + 30], fruit: [t.left + t.width / 2 - 3, t.top + 3.6] }; })()`);
+      const px = {};
+      for (const [name, [x, y]] of Object.entries(spots)) { const b = (await themed.webContents.capturePage({ x: Math.round(x), y: Math.round(y), width: 1, height: 1 })).toBitmap(); px[name] = [b[2], b[1], b[0]]; }
+      const track = +contrast(px.track, px.page).toFixed(2), thumb = +contrast(px.thumb, px.gutter).toFixed(2);
+      check(`${look}: the empty part of a track is ${track}:1 against the page (was ${was.track}), and the scroll bar that says the page goes on is ${thumb}:1 (was ${was.thumb})`, track >= 1.5 && thumb >= 1.5, JSON.stringify(px));
+      const fruit = +contrast(px.fruit, px.page).toFixed(2);
+      check(`${look}: the pink of the fruit on the handle is ${fruit}:1 against the page (the white handle it replaced had a pink edge)`, fruit >= 3, JSON.stringify(px.fruit));
+      check(`${look}: the sidebar scrolls with the same slim bar as the page, not the plain Windows one`, await js(themed, `['nav', 'content'].every((id) => { const n = document.getElementById(id), s = getComputedStyle(n); return n.classList.contains('slimbar') && s.scrollbarColor === 'auto' && s.scrollbarWidth === 'auto'; })`));
       await js(themed, `document.querySelector('.slider').focus()`);
       await sleep(250);
       await shot(themed, `settings-customize-${look}.png`);

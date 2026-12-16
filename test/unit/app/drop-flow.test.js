@@ -144,6 +144,18 @@ flow.onOpen(['C:\\a.jpg', 'C:\\b.docx']); take();
 flow.onSwitch('open');
 expect('Shift on a picture with a document turns nothing', take().length === 0);
 
+console.log('nothing to convert to, but a tool');
+formats = [];
+flow.onOpen(['C:\\a.pdf'], false, 'open');
+[open] = take();
+expect('Shift shows the tools with no pill, because Ctrl would only say there is nothing', json(open[2]) === json([...OPEN, ...COMPRESS]) && json(open[4]) === json({ wheel: 'open', switchable: false }), json(open));
+flow.onOpen(['C:\\a.pdf']);
+expect('Ctrl first shows no wheel and says why', json(take()) === json([['addInfo', { title: 'nothing for 1' }]]));
+flow.onSwitch('open');
+[turn] = take();
+expect('and Shift after it opens the tools wheel, which was sent to a hidden wheel before', turn[0] === 'openWheel' && json(turn[2]) === json([...OPEN, ...COMPRESS]) && json(turn[4]) === json({ wheel: 'open', switchable: false }), json(turn));
+formats = ['pdf', 'docx'];
+
 console.log('dropping');
 await flow.onDrop(['C:\\a.pdf', 'C:\\b.PDF'], 'open');
 expect('PDFs dropped on Open are opened, and are not converted', json(take()) === json([['openPdfs', ['C:\\a.pdf', 'C:\\b.PDF']]]));

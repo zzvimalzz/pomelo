@@ -49,8 +49,9 @@ const LEVELS = ['Smallest file', 'Smaller file', 'Balanced', 'Better quality', '
 const BALANCED = 3;
 
 const slider = (key, title, formats, kind) =>
-  `<div class="level" title="${formats}"><div class="level-head"><b>${title}</b><span class="level-value"><output id="${key}Name"></output><span class="rec" id="${key}Rec">Recommended</span></span></div>` +
-    `<div class="track" data-kind="${kind}"><input type="range" class="slider" data-level="${key}" min="1" max="5" step="1" aria-label="${title}">` +
+  `<div class="level" title="${formats}"><div class="level-head"><b>${title}</b><span class="level-value"><span class="rec" id="${key}Rec">Recommended</span><output id="${key}Name"></output></span></div>` +
+    `<span id="${key}Formats" hidden>${formats}</span>` +
+    `<div class="track" data-kind="${kind}"><input type="range" class="slider" data-level="${key}" min="1" max="5" step="1" aria-label="${title}" aria-describedby="${key}Formats">` +
     `<span class="ticks" aria-hidden="true">${'<i></i>'.repeat(LEVELS.length)}</span><span class="bubble" aria-hidden="true"></span></div>` +
     `<div class="ends" aria-hidden="true"><span>${LEVELS[0]}</span><span>${LEVELS[4]}</span></div></div>`;
 
@@ -169,7 +170,7 @@ const about = () =>
 const SECTIONS = [
   { id: 'general', label: 'General', icon: 'sliders', group: 'Settings', title: 'General', render: general },
   { id: 'appearance', label: 'Appearance', icon: 'palette', group: 'Settings', title: 'Appearance', render: appearance },
-  { id: 'customize', label: 'Customize', icon: 'wand', group: 'Settings', title: 'Customize', render: customize },
+  { id: 'customize', label: 'Customise', icon: 'wand', group: 'Settings', title: 'Customise', render: customize },
   { id: 'engines', label: 'Engines', icon: 'cpu', group: 'Settings', title: 'Engines', render: engines },
   { id: 'updates', label: 'Updates', icon: 'refresh', group: 'Settings', title: 'Updates', render: () => `<div id="updateControls">${updates()}</div><div id="history"></div>` },
   { id: 'help', label: 'How Pomelo works', icon: 'help', group: 'Help', title: 'How Pomelo works', render: () => window.pomeloHelp.page() },
@@ -275,7 +276,7 @@ function paintLevel(slider, n) {
   slider.setAttribute('aria-valuetext', LEVELS[n - 1]);
   $(`#${slider.dataset.level}Name`).textContent = LEVELS[n - 1];
   $(`#${slider.dataset.level}Rec`).hidden = n !== BALANCED;
-  $('.bubble', track).textContent = state.compressQualities[track.dataset.kind]?.[n - 1] ?? LEVELS[n - 1];
+  $('.bubble', track).textContent = state.compressQualities[track.dataset.kind]?.[n - 1] ?? '';
   $$('.ticks i', track).forEach((tick, i) => { tick.classList.toggle('past', i < n - 1); tick.classList.toggle('at', i === n - 1); });
   placeBubble(track);
 }
@@ -292,11 +293,12 @@ function placeBubble(track) {
 function applySearch() {
   const q = $('#q').value.trim().toLowerCase();
   for (const c of $$('#content .group, #content .panel')) {
-    const rows = $$('.row, .faq, .release', c);
+    const rows = $$('.row, .level, .faq, .release', c);
     if (!rows.length) { c.hidden = !!q && !c.textContent.toLowerCase().includes(q); continue; }
+    const heading = !!q && !!$(':scope > h2', c)?.textContent.toLowerCase().includes(q);
     let any = false;
     for (const r of rows) {
-      const match = !q || r.textContent.toLowerCase().includes(q);
+      const match = !q || heading || r.textContent.toLowerCase().includes(q);
       r.hidden = !match;
       any = any || match;
     }
@@ -351,8 +353,13 @@ async function pickOutput(value) {
   else if (value === 'choose') { state = { ...state, settings: await api.chooseOutput() }; sync(); }
 }
 
+// Two quick presses send two saves. An older answer arriving late would set a slider back to the stop it has already left.
+let saves = 0;
 async function save(patch) {
-  state = { ...state, settings: await api.set(patch) };
+  const mine = ++saves;
+  const settings = await api.set(patch);
+  if (mine !== saves) return;
+  state = { ...state, settings };
   sync();
 }
 
