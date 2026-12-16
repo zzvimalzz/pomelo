@@ -51,19 +51,18 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
     if (files.every(compressible)) tools.push(COMPRESS);
     return tools;
   }
-  const explainNoTools = (files) => getJobs().addInfo(conversion.explainNoTools(files, conversion.canConvert));
   let showing = null;
 
   const flow = {
-    // The gesture, or the right-click menu (pick), opened on these files: offer the formats (or, for Shift, the tools), or say why there
-    // are none.
+    // The gesture, or the right-click menu (pick), opened on these files: offer the formats, or say why there are none. For Shift, offer
+    // the tools, and do nothing when there are none.
     async onOpen(files, pick = false, wheel = 'convert') {
       selection = files;
       showing = null;
       const info = describeSelection(files, conversion);
       if (wheel === 'open') {
         const tools = toolsFor(files);
-        if (tools.length) { showing = 'open'; getWheel().openWheel(info, tools, null, OPEN_VIEW); } else explainNoTools(files);
+        if (tools.length) { showing = 'open'; getWheel().openWheel(info, tools, null, OPEN_VIEW); }
         return;
       }
       const targets = conversion.targetsFor(files);
@@ -72,13 +71,13 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
       getJobs().addInfo(conversion.explainNoTargets(files));
     },
 
-    // The key of the other wheel was pressed: the wheel on show turns into it. It stays as it is when there is nothing to convert to or
-    // no tool to offer, and the reason is shown. A wheel that is showing is not drawn again, and Ctrl after a Shift that showed nothing
-    // opens the conversion wheel.
+    // The key of the other wheel was pressed: the wheel on show turns into it. It stays as it is when there is no tool to offer, and when
+    // there is nothing to convert to, which is explained. A wheel that is showing is not drawn again, and Ctrl after a Shift that showed
+    // nothing opens the conversion wheel.
     onSwitch(wheel) {
       if (wheel === 'open') {
         const tools = toolsFor(selection);
-        if (tools.length) { showing = 'open'; getWheel().switchWheel(tools, OPEN_VIEW); } else explainNoTools(selection);
+        if (tools.length) { showing = 'open'; getWheel().switchWheel(tools, OPEN_VIEW); }
         return;
       }
       if (showing === 'convert') return;

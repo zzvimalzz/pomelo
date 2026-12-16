@@ -21,7 +21,6 @@ const conversion = {
   checkPassword: async (file, password) => { const want = passwords[file]; if (want instanceof Error) throw want; return password.toString() === want; },
   targetsFor: (files) => (files.every((f) => extOf(f) === 'zzz') ? [] : formats.map((ext) => ({ id: ext, label: ext.toUpperCase() }))),
   explainNoTargets: (files) => ({ title: `nothing for ${files.length}` }),
-  explainNoTools: (files, canConvert) => ({ title: `no tools for ${files.length}`, engine: canConvert('pdf', 'compress') }),
   canConvert: (ext, to) => to === 'compress' && ['jpg', 'png', 'gif', 'pdf'].includes(ext),
 };
 let keys = true;
@@ -36,7 +35,6 @@ const flow = createDropFlow({
 const OPEN = [{ id: 'open', label: 'Open', icon: 'book' }];
 const EDIT = [{ id: 'edit', label: 'Edit', icon: 'pencil' }];
 const COMPRESS = [{ id: 'compress', label: 'Compress', icon: 'shrink' }];
-const NO_TOOLS = (n) => json([['addInfo', { title: `no tools for ${n}`, engine: true }]]);
 const targets = [{ id: 'pdf', label: 'PDF' }, { id: 'docx', label: 'DOCX' }];
 
 (async () => {
@@ -88,10 +86,10 @@ flow.onOpen(['C:\\a.pdf', 'C:\\b.PDF'], false, 'open');
 expect('Shift on PDFs shows Open above Compress', open[0] === 'openWheel' && json(open[2]) === json([...OPEN, ...COMPRESS]) && open[3] === null && json(open[4]) === json({ wheel: 'open', switchable: true }), json(open));
 for (const [what, files] of [['a document', ['C:\\a.docx']], ['a mix', ['C:\\a.pdf', 'C:\\b.docx']]]) {
   flow.onOpen(files, false, 'open');
-  expect(`Shift on ${what} shows no wheel, and says why`, json(take()) === NO_TOOLS(files.length));
+  expect(`Shift on ${what} does nothing`, take().length === 0);
 }
 flow.onOpen(['C:\\a.zzz'], false, 'open');
-expect('and on a file nothing handles it says why too', json(take()) === NO_TOOLS(1));
+expect('and on a file nothing handles it does nothing too', take().length === 0);
 
 console.log('the Edit wheel');
 flow.onOpen(['C:\\a.jpg', 'C:\\b.svg'], false, 'open');
@@ -107,7 +105,7 @@ flow.onOpen(['C:\\a.jpg', 'C:\\b.pdf'], false, 'open');
 [open] = take();
 expect('Shift on a picture and a PDF shows Compress alone', json(open[2]) === json(COMPRESS), json(open));
 flow.onOpen(['C:\\a.jpg', 'C:\\b.docx'], false, 'open');
-expect('Shift on a picture and a document shows no wheel, and says why', json(take()) === NO_TOOLS(2));
+expect('Shift on a picture and a document does nothing', take().length === 0);
 
 console.log('turning the wheel');
 flow.onOpen(['C:\\a.pdf'], false, 'open'); take();
@@ -122,10 +120,10 @@ flow.onSwitch('convert');
 expect('with nothing to convert to the wheel stays and the reason is shown', json(take()) === json([['addInfo', { title: 'nothing for 1' }]]));
 flow.onOpen(['C:\\a.docx']); take();
 flow.onSwitch('open');
-expect('Shift on a document that is showing its wheel turns nothing and says why', json(take()) === NO_TOOLS(1));
+expect('Shift on a document that is showing its wheel does nothing', take().length === 0);
 flow.onOpen(['C:\\a.pdf', 'C:\\b.docx']); take();
 flow.onSwitch('open');
-expect('and neither on a mix', json(take()) === NO_TOOLS(2));
+expect('and neither on a mix', take().length === 0);
 flow.onOpen(['C:\\a.docx'], false, 'open'); take();
 flow.onSwitch('convert');
 [turn] = take();
@@ -133,7 +131,7 @@ expect('Ctrl after a Shift that showed nothing opens the conversion wheel', turn
 flow.onSwitch('convert');
 expect('and Ctrl after that does not draw it again', take().length === 0);
 flow.onSwitch('open');
-expect('while Shift says again that there is no tool', json(take()) === NO_TOOLS(1));
+expect('and Shift then does nothing', take().length === 0);
 
 flow.onOpen(['C:\\a.jpg'], false, 'open'); take();
 flow.onSwitch('convert');
@@ -144,7 +142,7 @@ flow.onSwitch('open');
 expect('and Shift turns it back', turn[0] === 'switchWheel' && json(turn[1]) === json([...EDIT, ...COMPRESS]) && json(turn[2]) === json({ wheel: 'open', switchable: true }), json(turn));
 flow.onOpen(['C:\\a.jpg', 'C:\\b.docx']); take();
 flow.onSwitch('open');
-expect('Shift on a picture with a document turns nothing and says why', json(take()) === NO_TOOLS(2));
+expect('Shift on a picture with a document turns nothing', take().length === 0);
 
 console.log('dropping');
 await flow.onDrop(['C:\\a.pdf', 'C:\\b.PDF'], 'open');
@@ -257,7 +255,7 @@ expect('Ctrl on a file that needs a password opens the wheel too, which takes th
 await lockFlow.onOpen([PLAIN], false, 'convert');
 expect('and on one that does not', take()[0][0] === 'openWheel');
 await lockFlow.onOpen([B], false, 'open');
-expect('Shift on a file that needs a password and has no tools says why, and leaves the card', json(take()) === NO_TOOLS(1));
+expect('Shift on a file that needs a password and has no tools does nothing, and leaves the card', take().length === 0);
 await lockFlow.onOpen([B], true, 'convert');
 expect('and so does a pick from the right-click menu', take()[0][0] === 'openWheel');
 wheelState.asking = false;
