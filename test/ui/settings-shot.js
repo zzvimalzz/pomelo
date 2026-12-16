@@ -287,7 +287,7 @@ app.whenReady().then(async () => {
     check('End on Documents goes to Best quality and stores 5, and Images stays at 1', (await state('pdf')).name === 'Best quality' && current.settings.compressPdfLevel === 5 && current.settings.compressImageLevel === 1, JSON.stringify(await state('pdf')));
     check('the Documents slider shows the PDF picture quality, and at the far end the bubble is as far right as keeps a gap to the page edge', (await marks('pdf')).bubble === qualities.pdf[4] && await js(win, `(() => { const t = ${slider('pdf')}.parentElement; const b = t.querySelector('.bubble').getBoundingClientRect(), s = t.getBoundingClientRect(); return Math.abs(b.right - (s.right + 24)) < 2 && b.height < 28; })()`));
     for (const which of ['images', 'pdf', 'audio', 'video']) {
-      const rect = await js(win, `(() => { const r = ${slider(which)}.getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2, w: r.width }; })()`);
+      const rect = await js(win, `(() => { ${slider(which)}.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = ${slider(which)}.getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2, w: r.width }; })()`);
       for (const [fraction, level] of [[0.02, 1], [0.5, 3], [0.98, 5], [0.27, 2]]) {
         const x = Math.round(rect.x + rect.w * fraction), y = Math.round(rect.y);
         win.webContents.sendInputEvent({ type: 'mouseMove', x, y });
@@ -299,7 +299,7 @@ app.whenReady().then(async () => {
       }
     }
     check('the Audio slider shows the bit rate it aims at, and its last click left it on level 2', (await marks('audio')).bubble === qualities.audio[1] && /^about \d+ kbit\/s$/.test(qualities.audio[1]) && current.settings.compressAudioLevel === 2);
-    win.webContents.sendInputEvent({ type: 'mouseMove', x: 700, y: 520 });
+    win.webContents.sendInputEvent({ type: 'mouseMove', x: 700, y: 20 });
     await sleep(300);
     check('the Video slider shows the name of its stop', (await marks('video')).bubble === 'Smaller file' && current.settings.compressVideoLevel === 2);
     check('after a click, with the pointer moved away, the bubble is gone although the slider keeps focus', (await marks('video')).shown === 0 && (await js(win, `document.activeElement === ${slider('video')}`)), JSON.stringify(await marks('video')));
