@@ -149,8 +149,24 @@ app.whenReady().then(async () => {
   const texts = fs.readdirSync(outDir).sort().map((n) => fs.readFileSync(path.join(outDir, n), 'utf8').trim());
   expect('each has its own file and neither overwrote the other', both[0][0] !== both[1][0] && texts.length === 2 && texts.includes('first') && texts.includes('second'), JSON.stringify({ both, texts }));
 
-  console.log('an archive with too many files is refused before anything is written');
+  console.log('what is made from a downloaded file carries the downloaded-file mark, converted or unpacked');
   const JSZip = require('jszip');
+  const download = (file) => fs.writeFileSync(`${file}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n');
+  const marked = (file) => { try { return fs.readFileSync(`${file}:Zone.Identifier`, 'utf8').includes('ZoneId=3'); } catch { return false; } };
+  download(path.join(dir, 'one', 'same.docx'));
+  const [text] = await within(60000, convert.convertFile(path.join(dir, 'one', 'same.docx'), 'txt'));
+  expect('a converted copy is marked', marked(text));
+  const downloaded = new JSZip();
+  downloaded.file('unpacked/macro.docm', 'x');
+  downloaded.file('unpacked/deeper/notes.txt', 'y');
+  fs.writeFileSync(f('downloaded.zip'), await downloaded.generateAsync({ type: 'nodebuffer' }));
+  download(f('downloaded.zip'));
+  const [unpacked] = await within(60000, convert.convertFile(f('downloaded.zip'), 'folder'));
+  expect('every file that was unpacked is marked', marked(path.join(unpacked, 'macro.docm')) && marked(path.join(unpacked, 'deeper', 'notes.txt')));
+  const [repacked] = await within(60000, convert.convertFile(f('downloaded.zip'), '7z'));
+  expect('and so is an archive made from it', marked(repacked));
+
+  console.log('an archive with too many files is refused before anything is written');
   const many = new JSZip();
   for (let i = 0; i <= 100000; i++) many.file(`f${i}`, '');
   fs.writeFileSync(f('many.zip'), await many.generateAsync({ type: 'nodebuffer' }));

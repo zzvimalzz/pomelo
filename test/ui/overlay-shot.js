@@ -212,10 +212,7 @@ app.whenReady().then(async () => {
         idleFill, idleIcon: seen(css(idle.querySelector('.ticon path'), 'stroke'), \`rgb(\${idleFill})\`), idleLabel: seen(css(idle.querySelector('.label'), 'fill'), \`rgb(\${idleFill})\`) }; })()`);
     const shown = [contrast(tools.litIcon, tools.litFill), contrast(tools.litLabel, tools.litFill), contrast(tools.idleIcon, tools.idleFill), contrast(tools.idleLabel, tools.idleFill)].map((n) => +n.toFixed(2));
     check(`${theme}: the icons and words of the lit half and of the other half reach 4.5:1 (${shown.join(', ')})`, shown.every((n) => n >= 4.5), JSON.stringify(tools));
-    const desk = theme === 'dark' ? '#202020' : '#ffffff';
-    const rim = await page(`(() => { ${SEEN} return [seen(getComputedStyle(document.getElementById('plate')).stroke, '${desk}'), seen('${desk}')]; })()`);
-    const rimRatio = +contrast(...rim).toFixed(2);
-    check(`${theme}: on a ${desk} desktop the plate's rim shows at ${rimRatio}:1 (the plate alone is ${theme === 'dark' ? '1.06' : '1.10'}:1)`, rimRatio >= 1.5, JSON.stringify(rim));
+    check(`${theme}: the plate has no outline`, await page(`getComputedStyle(document.getElementById('plate')).stroke === 'none'`));
     await page(`window.dispatchEvent(new DragEvent('dragleave', { relatedTarget: document.body }))`);
     const stays = await page(`document.querySelectorAll('.seg.hot').length`);
     await page(`window.dispatchEvent(new DragEvent('dragleave'))`);

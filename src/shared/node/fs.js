@@ -102,6 +102,33 @@ async function fileIdentity(file) {
 
 const sameFile = (a, b) => a.ino === b.ino && a.size === b.size && a.mtimeMs === b.mtimeMs;
 
+// Windows notes that a file was downloaded in a stream beside its bytes, which a newly written file does not have: Office would run the macros of a
+// copy that it blocks in the original. Gives `written`, or every file in it when it is a folder, the note that `src` has, and keeps each file's date.
+function keepDownloadMark(src, written) {
+  let mark;
+  try { mark = fs.readFileSync(`${src}:Zone.Identifier`); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
+  // Not readdirSync with `recursive`, which follows links: an archive can hold one that points back at its own folder.
+  const filesIn = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) return filesIn(full);
+    return e.isFile() ? [full] : [];
+  });
+  const files = fs.statSync(written).isDirectory() ? filesIn(written) : [written];
+  let failed;
+  for (const file of files) {
+    try {
+      const { mode, atime, mtime } = fs.statSync(file);
+      const readOnly = !(mode & 0o200);      // an archive can hold read-only files, which refuse the write
+      if (readOnly) fs.chmodSync(file, 0o666);
+      try {
+        fs.writeFileSync(`${file}:Zone.Identifier`, mark);
+        fs.utimesSync(file, atime, mtime);
+      } finally { if (readOnly) fs.chmodSync(file, mode); }
+    } catch (e) { failed = e; }
+  }
+  if (failed) throw failed;
+}
+
 const POWERSHELL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 // The paths travel in the environment, never in the command text. Exit 3 is a sharing violation, which is worth another try.
 const REPLACE = "try { [IO.File]::Replace($env:POMELO_FROM, $env:POMELO_TO, [NullString]::Value) } catch [IO.IOException] { exit 3 } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }";
@@ -150,4 +177,4 @@ async function replaceFile(src, target, expected, complete = PDF_END) {
   }
 }
 
-module.exports = { sleep, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, dirBytes, removeDirReliably, renameReliably, fileIdentity, sameFile, replaceFile };
+module.exports = { sleep, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, dirBytes, removeDirReliably, renameReliably, fileIdentity, sameFile, keepDownloadMark, replaceFile };

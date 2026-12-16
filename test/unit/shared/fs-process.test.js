@@ -4,7 +4,7 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, dirBytes, removeDirReliably, fileIdentity, replaceFile } = require('../../../src/shared/node/fs');
+const { withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, dirBytes, removeDirReliably, fileIdentity, keepDownloadMark, replaceFile } = require('../../../src/shared/node/fs');
 const { runCapture, runStatus, lastMeaningfulLine, parsePercent, killAll } = require('../../../src/shared/node/process');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
@@ -196,6 +196,31 @@ ${text}
     expect('a file another program holds without sharing is not replaced, and that is known within 3 s', locked.stop === 'locked' && took < 3000 && fs.readFileSync(target).equals(pdf('old')) && listing() === 'Report.pdf|next.pdf', `${locked.stop} ${took} ms ${listing()}`);
     await new Promise((resolve) => holder.on('exit', resolve));
   }
+
+  console.log('the downloaded-file mark');
+  await withTempDir(async (dir) => {
+    const [source, plain, copy, folder] = ['from.zip', 'plain.zip', 'copy.txt', 'unpacked'].map((n) => path.join(dir, n));
+    const deep = path.join(folder, 'sub', 'locked.txt');
+    for (const file of [source, plain, copy]) fs.writeFileSync(file, 'x');
+    fs.mkdirSync(path.dirname(deep), { recursive: true });
+    fs.writeFileSync(deep, 'x');
+    const made = new Date('2020-01-02T03:04:05Z');
+    fs.utimesSync(deep, made, made);
+    fs.chmodSync(deep, 0o444);
+    const mark = (file) => { try { return fs.readFileSync(`${file}:Zone.Identifier`, 'utf8'); } catch { return null; } };
+    keepDownloadMark(plain, copy);
+    expect('a source without one gives a copy without one', mark(copy) === null);
+    fs.writeFileSync(`${source}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n');
+    keepDownloadMark(source, copy);
+    expect('a source with one gives a copy with one', mark(copy) === mark(source));
+    fs.symlinkSync(folder, path.join(folder, 'loop'), 'junction');
+    fs.symlinkSync(dir, path.join(folder, 'out'), 'junction');
+    keepDownloadMark(source, folder);
+    const after = fs.statSync(deep);
+    expect('every file in a folder gets it, a read-only one included, which stays read-only and keeps its date', mark(deep) === mark(source) && !(after.mode & 0o200) && after.mtimeMs === made.getTime());
+    expect('links in the folder are not followed, so nothing outside it is marked', mark(plain) === null);
+    fs.chmodSync(deep, 0o666);
+  });
 
   console.log('passwords from a page');
   {
