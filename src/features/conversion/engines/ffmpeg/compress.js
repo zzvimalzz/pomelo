@@ -43,6 +43,11 @@ const creationTime = (text) => {
   return date ? ['-metadata', `creation_time=${date}`] : [];
 };
 
+// The tags an M4A with a cover loses in audioPlan, to be written again once the file exists. Only top-level tags match: a stream's are indented more.
+const lateTags = (from, text) => (from === 'm4a' && parse(text)?.cover
+  ? Object.fromEntries([...text.matchAll(/^ {4}(replaygain_\w+) *: ([^\r\n]+)/gim)].map((m) => [m[1], m[2]]))
+  : {});
+
 // The FFmpeg options for one file, or null when it is already small. Throws the reason a file cannot be compressed. kbps is the rate of
 // two channels, so a file with one channel (speech) is asked for half of it and compared on the same footing.
 function audioPlan(from, text, size, level) {
@@ -59,8 +64,8 @@ function audioPlan(from, text, size, level) {
   const kbps = `${Math.round(pick(row, level) * share)}k`;
   switch (info.codec) {
     case 'mp3': return [...keep, '-c:a', 'libmp3lame', '-q:a', String(pick('mp3Quality', level)), '-id3v2_version', '3'];
-    // use_metadata_tags keeps a file's own tags such as ReplayGain, but the MP4 muxer then has no place for a cover. A file with a cover keeps the
-    // cover and the ordinary tags (title, artist, album, ...) instead.
+    // use_metadata_tags keeps a file's own tags such as ReplayGain, but the MP4 muxer then has no place for a cover. A file with a cover is written
+    // without it, keeps the cover and the ordinary tags (title, artist, album, ...), and gets its ReplayGain tags back from lateTags.
     case 'aac': return [...keep, '-c:a', 'aac', '-b:a', kbps, ...(from === 'm4a' ? [...(info.cover ? [] : ['-movflags', '+use_metadata_tags']), ...creationTime(text)] : [])];
     default: {
       // FFmpeg can read a picture from an Ogg file's comments but cannot write one back, so it would be lost without a word.
@@ -116,4 +121,4 @@ function videoPlan(from, text, size, level) {
   };
 }
 
-module.exports = { audioPlan, videoPlan, compressible: (ext) => Object.hasOwn(CODEC, ext) || Object.hasOwn(CONTAINER, ext) };
+module.exports = { audioPlan, lateTags, videoPlan, compressible: (ext) => Object.hasOwn(CODEC, ext) || Object.hasOwn(CONTAINER, ext) };
