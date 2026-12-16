@@ -10,7 +10,7 @@ const { scaled } = require('../engine-kit/progress');
 const { levelOf } = require('../catalog/compress-levels');
 const { getEngines } = require('../engines/registry');
 const { plansFor } = require('./plans');
-const { withTempDir, withTempFile } = require('#shared/node/fs');
+const { withTempDir, withTempFile, keepDownloadMark } = require('#shared/node/fs');
 const log = require('#shared/node/log');
 
 const MIN_SAVING = 0.05;
@@ -69,6 +69,9 @@ async function convertFile(src, to, { onProgress, signal, outDir, password, plai
     let outs = await withContext(ctx, () => (password && !compressing && unlocksToCopy(from)
       ? withTempFile(from, async (copy) => { await unlock(src, password, copy, getEngines()); return attempt(copy); })
       : attempt(src)));
+    for (const out of outs) {
+      try { keepDownloadMark(src, out); } catch (e) { log('could not keep the downloaded-file mark,', what, e.code); }   // the output is still wanted
+    }
     if (!compressing) {
       log('converted', what, 'with', used, 'in', log.took(started));
       return outs;

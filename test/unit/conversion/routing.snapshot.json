@@ -1,5 +1,5 @@
 {
-  "generatedFrom": "8ad4ca8",
+  "generatedFrom": "3002ed4",
   "note": "plans in the order convertFile tries them; a plan is its steps as engine:from>to",
   "cases": {
     "all": {
@@ -1947,6 +1947,16 @@
           "pdf",
           "gif"
         ],
+        "docm": [
+          "pdf",
+          "md",
+          "txt",
+          "html",
+          "epub",
+          "png",
+          "jpg",
+          "rtf"
+        ],
         "xlsm": [
           "pdf",
           "csv",
@@ -1955,6 +1965,12 @@
           "tsv",
           "html",
           "json"
+        ],
+        "pptm": [
+          "pdf",
+          "png",
+          "jpg",
+          "ppt"
         ],
         "text": [
           "pdf",
@@ -2788,6 +2804,15 @@
           "pdf",
           "gif"
         ],
+        "docm": [
+          "pdf",
+          "md",
+          "txt",
+          "html",
+          "epub",
+          "png",
+          "jpg"
+        ],
         "xlsm": [
           "pdf",
           "csv",
@@ -2797,6 +2822,7 @@
           "html",
           "json"
         ],
+        "pptm": [],
         "text": [
           "pdf",
           "docx",
@@ -4601,6 +4627,16 @@
           "pdf",
           "gif"
         ],
+        "docm": [
+          "pdf",
+          "md",
+          "txt",
+          "html",
+          "epub",
+          "png",
+          "jpg",
+          "rtf"
+        ],
         "xlsm": [
           "pdf",
           "csv",
@@ -4610,6 +4646,7 @@
           "html",
           "json"
         ],
+        "pptm": [],
         "text": [
           "pdf",
           "docx",
@@ -6562,6 +6599,16 @@
           "pdf",
           "gif"
         ],
+        "docm": [
+          "pdf",
+          "md",
+          "txt",
+          "html",
+          "epub",
+          "png",
+          "jpg",
+          "rtf"
+        ],
         "xlsm": [
           "pdf",
           "csv",
@@ -6570,6 +6617,12 @@
           "tsv",
           "html",
           "json"
+        ],
+        "pptm": [
+          "pdf",
+          "png",
+          "jpg",
+          "ppt"
         ],
         "text": [
           "pdf",
@@ -8566,6 +8619,16 @@
           "pdf",
           "gif"
         ],
+        "docm": [
+          "pdf",
+          "md",
+          "txt",
+          "html",
+          "epub",
+          "png",
+          "jpg",
+          "rtf"
+        ],
         "xlsm": [
           "pdf",
           "csv",
@@ -8574,6 +8637,12 @@
           "tsv",
           "html",
           "json"
+        ],
+        "pptm": [
+          "pdf",
+          "png",
+          "jpg",
+          "ppt"
         ],
         "text": [
           "pdf",
@@ -10585,6 +10654,16 @@
           "pdf",
           "gif"
         ],
+        "docm": [
+          "pdf",
+          "md",
+          "txt",
+          "html",
+          "epub",
+          "png",
+          "jpg",
+          "rtf"
+        ],
         "xlsm": [
           "pdf",
           "csv",
@@ -10593,6 +10672,12 @@
           "tsv",
           "html",
           "json"
+        ],
+        "pptm": [
+          "pdf",
+          "png",
+          "jpg",
+          "ppt"
         ],
         "text": [
           "pdf",
@@ -12568,6 +12653,16 @@
           "pdf",
           "gif"
         ],
+        "docm": [
+          "pdf",
+          "md",
+          "txt",
+          "html",
+          "epub",
+          "png",
+          "jpg",
+          "rtf"
+        ],
         "xlsm": [
           "pdf",
           "csv",
@@ -12576,6 +12671,12 @@
           "tsv",
           "html",
           "json"
+        ],
+        "pptm": [
+          "pdf",
+          "png",
+          "jpg",
+          "ppt"
         ],
         "text": [
           "pdf",
@@ -13824,6 +13925,16 @@
           "pdf",
           "gif"
         ],
+        "docm": [
+          "pdf",
+          "md",
+          "txt",
+          "html",
+          "epub",
+          "png",
+          "jpg",
+          "rtf"
+        ],
         "xlsm": [
           "pdf",
           "csv",
@@ -13832,6 +13943,12 @@
           "tsv",
           "html",
           "json"
+        ],
+        "pptm": [
+          "pdf",
+          "png",
+          "jpg",
+          "ppt"
         ],
         "text": [
           "pdf",
@@ -15704,6 +15821,16 @@
           "pdf",
           "gif"
         ],
+        "docm": [
+          "pdf",
+          "md",
+          "txt",
+          "html",
+          "epub",
+          "png",
+          "jpg",
+          "rtf"
+        ],
         "xlsm": [
           "pdf",
           "csv",
@@ -15712,6 +15839,12 @@
           "tsv",
           "html",
           "json"
+        ],
+        "pptm": [
+          "pdf",
+          "png",
+          "jpg",
+          "ppt"
         ],
         "text": [
           "pdf",
@@ -17715,6 +17848,16 @@
           "pdf",
           "gif"
         ],
+        "docm": [
+          "pdf",
+          "md",
+          "txt",
+          "html",
+          "epub",
+          "png",
+          "jpg",
+          "rtf"
+        ],
         "xlsm": [
           "pdf",
           "csv",
@@ -17723,6 +17866,12 @@
           "tsv",
           "html",
           "json"
+        ],
+        "pptm": [
+          "pdf",
+          "png",
+          "jpg",
+          "ppt"
         ],
         "text": [
           "pdf",

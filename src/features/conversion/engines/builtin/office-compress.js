@@ -42,7 +42,6 @@ async function check(zip, from, src, text) {
   if (!real) throw notReally(src);
   if (zip.entries.some((e) => e.flags & 1) || (names.includes('META-INF/manifest.xml') && /encryption-data/.test(await text('META-INF/manifest.xml')))) throw protectedFile();
   if (names.some((n) => /^_xmlsignatures\//.test(n) || /^META-INF\/(document)?signatures\.xml$/.test(n))) throw new Error('This file is signed, and compressing it would break the signature');
-  if (names.some((n) => /(^|\/)vbaProject\.bin$/i.test(n) || /^Basic\//.test(n))) throw new Error('Files with macros are left as they are');
 }
 
 async function compress({ src, from, dir, base, engines, onProgress }) {

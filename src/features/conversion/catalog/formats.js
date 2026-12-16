@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ALIASES = {
-  jpeg: 'jpg', htm: 'html', markdown: 'md', tif: 'tiff', xlsm: 'xlsx', text: 'txt', heif: 'heic', aif: 'aiff',
+  jpeg: 'jpg', htm: 'html', markdown: 'md', tif: 'tiff', docm: 'docx', xlsm: 'xlsx', pptm: 'pptx', text: 'txt', heif: 'heic', aif: 'aiff',
   oga: 'ogg', tgz: 'gz', mpeg: 'mpg', '3gp': 'mp4',
 };
 

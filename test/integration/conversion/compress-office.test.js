@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Compress for Word, Excel, PowerPoint, OpenDocument and EPUB files: every part is kept in its place and byte for byte, except the JPEG and PNG pictures,
-// which get smaller and are scaled down to the size the document shows them at; protected, signed, macro and damaged files are refused with a reason
-// and leave nothing behind.   node test/integration/conversion/compress-office.test.js
+// which get smaller and are scaled down to the size the document shows them at. Macros stay as they are, and protected, signed and damaged files are
+// refused with a reason and leave nothing behind.   node test/integration/conversion/compress-office.test.js
 const fs = require('fs');
 const path = require('path');
 const JSZip = require('jszip');
@@ -122,6 +122,22 @@ const entriesOf = (file) => { const z = openZip(file); const out = z.entries.map
   const [xlsxOut] = await squeeze(xlsx, { level: 3 });
   expect('the file is under a tenth of its size and its sheet is unchanged', fs.statSync(xlsxOut).size < fs.statSync(xlsx).size / 10 && (await read(xlsxOut)).parts['xl/worksheets/sheet1.xml'].equals(sheet));
 
+  console.log('a file with macros is compressed, its macros are not touched and a downloaded one stays marked');
+  const project = Buffer.alloc(30000, 7);
+  const macro = [
+    ['book.xlsm', { '[Content_Types].xml': '<Types/>', 'xl/worksheets/sheet1.xml': sheet, 'xl/vbaProject.bin': project }, 'xl/vbaProject.bin'],
+    ['letter.docm', { ...docx, 'word/vbaProject.bin': project }, 'word/vbaProject.bin'],
+    ['deck.pptm', { '[Content_Types].xml': '<Types/>', 'ppt/presentation.xml': sheet, 'ppt/vbaProject.bin': project }, 'ppt/vbaProject.bin'],
+    ['notes.odt', { mimetype: 'application/vnd.oasis.opendocument.text', 'content.xml': sheet, 'Basic/Standard/Module1.xml': '<script/>' }, 'Basic/Standard/Module1.xml'],
+  ];
+  for (const [name, parts, kept] of macro) {
+    await save(f(name), parts);
+    fs.writeFileSync(`${f(name)}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n');
+    const [made] = await squeeze(f(name), { level: 3 });
+    expect(`${name} is smaller, keeps its extension and its macros byte for byte`, fs.statSync(made).size < fs.statSync(f(name)).size && path.extname(made) === path.extname(name) && (await read(made)).parts[kept].equals(Buffer.from(parts[kept])));
+    expect('and the copy carries the downloaded-file mark', fs.readFileSync(`${made}:Zone.Identifier`, 'utf8').includes('ZoneId=3'));
+  }
+
   console.log('a file that is already small comes back as already small');
   const small = f('small.docx');
   await save(small, { '[Content_Types].xml': '<Types/>', 'word/document.xml': '<w:document/>' });
@@ -134,7 +150,7 @@ const entriesOf = (file) => { const z = openZip(file); const out = z.entries.map
   const cancelled = await reasonOf(squeeze(original, { level: 3, signal: controller.signal }));
   expect('a cancelled compress says so and leaves no file', cancelled === 'Cancelled' && fs.readdirSync(dir).length === files, String(cancelled));
 
-  console.log('protected, signed, macro and damaged files are refused');
+  console.log('protected, signed and damaged files are refused');
   const ole = f('encrypted.docx');
   fs.writeFileSync(ole, Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), Buffer.alloc(2000)]));
   await refused(ole, 'This file is protected. Pomelo does not compress protected files');
@@ -144,9 +160,6 @@ const entriesOf = (file) => { const z = openZip(file); const out = z.entries.map
   const signed = f('signed.docx');
   await save(signed, { ...docx, '_xmlsignatures/sig1.xml': '<Signature/>' });
   await refused(signed, 'This file is signed, and compressing it would break the signature');
-  const macros = f('macros.xlsx');
-  await save(macros, { '[Content_Types].xml': '<Types/>', 'xl/workbook.xml': '<x/>', 'xl/vbaProject.bin': Buffer.alloc(100) });
-  await refused(macros, 'Files with macros are left as they are');
   const text = f('notes.docx');
   fs.writeFileSync(text, 'just some text');
   await refused(text, 'This file is not really a .docx file');
