@@ -321,6 +321,8 @@ app.whenReady().then(async () => {
     const near = (angle, want) => Math.abs(((angle - want + 540) % 360) - 180) < 8;
     const at = (n) => 67.5 + 45 * (n - 1);
     const press = (keyCode) => { win.webContents.sendInputEvent({ type: 'keyDown', keyCode }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode }); };
+    win.webContents.debugger.attach('1.3');
+    await motion('no-preference');
     await js(win, `${slider('images')}.focus()`);
     press('Home');
     await sleep(700);
@@ -333,7 +335,6 @@ app.whenReady().then(async () => {
     await sleep(600);
     const settled = await green();
     check('the turn is eased: on its way the fruit passes angles between the two stops, then it settles on the new one', during.some((a) => !near(a, at(5)) && !near(a, at(4))) && near(settled, at(4)), `${during.map(Math.round).join(',')} then ${Math.round(settled)}`);
-    win.webContents.debugger.attach('1.3');
     await motion('reduce');
     press('Left');
     await sleep(40);

@@ -158,6 +158,8 @@ app.whenReady().then(async () => {
   const turnEnd = () => page(`Math.max(0, ...document.getAnimations().map((a) => a.effect.getComputedTiming().endTime))`);
   win.webContents.debugger.attach('1.3');
   const motion = (value) => win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+  // The CI runner has Windows animations turned off, which Chromium reports as reduced motion.
+  await motion('no-preference');
   for (const theme of ['light', 'dark']) {
     nativeTheme.themeSource = theme;
     await sleep(300);
