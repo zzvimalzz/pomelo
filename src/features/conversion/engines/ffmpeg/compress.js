@@ -1,14 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// What Compress does to an audio file, decided from what FFmpeg says about it: FLAC is written again at its highest level, a lossy file again
-// with the same codec at the rate the setting asks for, and only when the file is well above that rate. Nothing here starts a process.
+// What Compress does to an audio or video file, decided from what FFmpeg says about it. FLAC is written again at its highest level, a lossy
+// song with the same codec at the rate the setting asks for, and only when it is well above that rate. A video keeps its codec, size, frames and
+// sound, and only the picture is encoded again. Nothing here starts a process.
 const { pick } = require('../../catalog/compress-levels');
 
 const CODEC = { flac: 'flac', mp3: 'mp3', m4a: 'aac', aac: 'aac', ogg: 'vorbis', opus: 'opus' };
 const KBPS_ROW = { mp3: 'mp3Kbps', aac: 'aacKbps', vorbis: 'vorbisKbps', opus: 'opusKbps' };
 
+// The name FFmpeg gives the container of each video extension.
+const CONTAINER = { mp4: 'mov', mov: 'mov', m4v: 'mov', mkv: 'matroska', webm: 'matroska' };
+// The encoder that writes each codec again, and its row of CRF values.
+const ENCODER = { h264: ['libx264', 'x264'], hevc: ['libx265', 'x265'], vp9: ['libvpx-vp9', 'vp9'] };
+
 // A file at or below this multiple of the rate a setting aims at is left alone: a second encode would stack another loss on it for a small saving
 // or none. 1.25 leaves a 128 kbit/s MP3 as it is at every setting, and still takes a 256 kbit/s one down.
 const MARGIN = 1.25;
+
+const lengthOf = (text) => {
+  const m = /^ *Duration:\s*(\d+):(\d+):([\d.]+)/m.exec(text);
+  return m ? +m[1] * 3600 + +m[2] * 60 + parseFloat(m[3]) : 0;
+};
 
 // What FFmpeg prints for `-i file`: the first audio stream, whether a picture is attached, and the length.
 function parse(text) {
@@ -16,12 +27,11 @@ function parse(text) {
   if (!audio || !/\d+ Hz/.test(audio[2])) return null;                                // a damaged file can come back as a stream with no sample rate
   const layout = /, (mono|stereo|(\d)\.(\d)|(\d+) channels)/.exec(audio[2]);
   const channels = !layout ? 2 : layout[1] === 'mono' ? 1 : layout[1] === 'stereo' ? 2 : layout[4] ? +layout[4] : +layout[2] + +layout[3];
-  const length = /Duration:\s*(\d+):(\d+):([\d.]+)/.exec(text);
   return {
     codec: audio[1],
     channels,
     kbps: Number(/(\d+) kb\/s/.exec(audio[2])?.[1]) || 0,
-    seconds: length ? +length[1] * 3600 + +length[2] * 60 + parseFloat(length[3]) : 0,
+    seconds: lengthOf(text),
     cover: /Stream #\S+: Video: [^\n]*\(attached pic\)/.test(text),
   };
 }
@@ -51,4 +61,52 @@ function audioPlan(from, text, size, level) {
   }
 }
 
-module.exports = { audioPlan, compressible: (ext) => Object.hasOwn(CODEC, ext) };
+// How to encode one video again: options for the whole file, picture for a trial of the video stream alone, the length, the rate of the
+// video stream and the number of data tracks that are left behind. Throws the reason a file cannot be compressed. A line of FFmpeg's report
+// is matched from its start, because a tag can hold any text.
+function videoPlan(from, text, size, level) {
+  // The container is checked as well as the name: a playlist named .mp4 would have FFmpeg read the files it lists.
+  if (!new RegExp(`^Input #0, ${CONTAINER[from]},`, 'm').test(text)) throw new Error(`This file is not really a .${from} file`);
+  const video = [...text.matchAll(/^ *Stream #\S+: Video: (.*)$/gm)].map((m) => m[1]).find((line) => !line.includes('(attached pic)'));
+  if (!video) throw new Error('This file has no video');
+  const codec = /^\w+/.exec(video)[0];
+  const left = new Error('Videos in this format are left as they are');
+  if (!Object.hasOwn(ENCODER, codec)) throw left;
+  const [encoder, row] = ENCODER[codec];
+  // Profiles 5 and 7 carry their colour in the Dolby Vision layer, which a new encode drops.
+  if (/^ *DOVI configuration record:.*profile: [57],/m.test(text)) throw new Error('HDR videos are left as they are');
+  const [, pixels, colour = '', width, height] = /^\w+(?: \([^)]*\))*, (\w+)(\([^)]*\))?, (\d+)x(\d+)/.exec(video) || [];
+  const tenBit = pixels === 'yuv420p10le';
+  // A new encode would lose transparency and the order of interlaced fields, and 10-bit H.264 plays in very few places.
+  if (!['yuv420p', 'yuvj420p', 'yuv420p10le'].includes(pixels) || (tenBit && codec === 'h264') || /(top|bottom) first/.test(colour) || /^ *alpha_mode *: *1/im.test(text)) throw left;
+
+  // x265 at medium is too slow above 1080p; veryfast comes out about 5% bigger there.
+  const speed = {
+    h264: ['-preset', 'medium'],
+    hevc: ['-preset', width * height > 1920 * 1088 ? 'veryfast' : 'medium', '-x265-params', 'log-level=error'],
+    vp9: ['-b:v', '0', '-row-mt', '1', '-cpu-used', '4'],
+  }[codec];
+  // Encoder memory grows with the thread count: a 4K video took 3.6 GB with the default and 2.4 GB with 8.
+  const picture = ['-c:v:0', encoder, ...speed, '-crf', String(pick(row, level)), '-threads', '8', '-fps_mode:v:0', 'passthrough',
+    ...(tenBit ? ['-pix_fmt:v:0', 'yuv420p10le'] : [])];
+  const mp4 = CONTAINER[from] === 'mov';
+  const cover = /^ *Stream #\S+: Video: .*\(attached pic\)/m.test(text);
+  // FFmpeg writes a Matroska cover back as a second film track.
+  if (cover && !mp4) throw new Error("This file has cover art Pomelo can't keep");
+  const seconds = lengthOf(text);
+  // use_metadata_tags writes the date a second time as a tag, FFmpeg then reads both as "date;date", and encoding that loses the date.
+  const date = /^ {4}creation_time *: ([^;\r\n]+)/m.exec(text)?.[1];
+  return {
+    // Data tracks (a phone's motion readings) are not mapped: FFmpeg writes them broken or not at all.
+    options: ['-map', '0:V:0', '-map', '0:a?', '-map', '0:s?', '-map', '0:t?', '-map', '0:v:disp:attached_pic?', '-c', 'copy', ...picture,
+      // use_metadata_tags keeps a phone's own tags but has no place for a cover, and a file with a cover has ordinary tags.
+      ...(mp4 ? ['-movflags', cover ? '+faststart' : '+faststart+use_metadata_tags'] : []), ...(mp4 && codec === 'hevc' ? ['-tag:v:0', 'hvc1'] : []), ...(from === 'm4v' ? ['-f', 'mp4'] : []), ...(date ? ['-metadata', `creation_time=${date}`] : [])],
+    picture: ['-map', '0:V:0', ...picture],
+    seconds,
+    kbps: Number(/(\d+) kb\/s/.exec(video)?.[1]) || size * 8 / seconds / 1000,
+    // Chapters and a timecode show up as data tracks too, and both are written again.
+    dropped: (text.match(/^ *Stream #\S+: Data: (?!bin_data \(text|none \(tmcd)/gm) || []).length,
+  };
+}
+
+module.exports = { audioPlan, videoPlan, compressible: (ext) => Object.hasOwn(CODEC, ext) || Object.hasOwn(CONTAINER, ext) };

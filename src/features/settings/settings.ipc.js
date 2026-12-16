@@ -10,7 +10,7 @@ const SAMPLES = ['Report.docx', 'Budget.xlsx', 'Photo.png'];       // the files 
 // What a page may change, and the values it may give. A folder is only ever stored from the dialog below (or cleared with ''), so a page
 // cannot make Pomelo write somewhere it picked; the update checker's own keys are not the page's to set.
 const isBool = (v) => typeof v === 'boolean';
-const SETTABLE = { enabled: isBool, openAtLogin: isBool, autoUpdate: isBool, theme: (v) => ['system', 'light', 'dark'].includes(v), outputDir: (v) => v === '', compressImageLevel: isLevel, compressPdfLevel: isLevel, compressAudioLevel: isLevel };
+const SETTABLE = { enabled: isBool, openAtLogin: isBool, autoUpdate: isBool, theme: (v) => ['system', 'light', 'dark'].includes(v), outputDir: (v) => v === '', compressImageLevel: isLevel, compressPdfLevel: isLevel, compressAudioLevel: isLevel, compressVideoLevel: isLevel };
 
 // store: the settings store. getState(): the rest of what the page shows ({ engines, installing, pending, version, os, update, updated }),
 // which belongs to other parts of the app. onChange(patch): settings were changed from the page. logPath(): the debug log.

@@ -66,6 +66,7 @@ const SUITES = [
   { name: 'conversion-process', file: 'integration/conversion/process.test.js', tier: 'integration', electron: true, timeout: 120 },
   { name: 'compress', file: 'integration/conversion/compress.test.js', tier: 'integration', electron: true, timeout: 300 },
   { name: 'compress-audio', file: 'integration/conversion/compress-audio.test.js', tier: 'integration', timeout: 300 },
+  { name: 'compress-video', file: 'integration/conversion/compress-video.test.js', tier: 'integration', timeout: 600 },
   { name: 'compress-office', file: 'integration/conversion/compress-office.test.js', tier: 'integration', timeout: 300 },
   { name: 'compress-pdf', file: 'integration/conversion/compress-pdf.test.js', tier: 'pdf', timeout: 300 },
   { name: 'compress-heic', file: 'integration/conversion/compress-heic.test.js', tier: 'pdf', timeout: 300 },
