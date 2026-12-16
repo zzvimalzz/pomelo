@@ -36,6 +36,13 @@ function parse(text) {
   };
 }
 
+// use_metadata_tags writes the date a second time as a tag, FFmpeg then reads both as "date;date", and encoding that loses the date in the
+// movie header. The first value is passed by hand so a file that already holds two still comes out with one.
+const creationTime = (text) => {
+  const date = /^ {4}creation_time *: ([^;\r\n]+)/m.exec(text)?.[1];
+  return date ? ['-metadata', `creation_time=${date}`] : [];
+};
+
 // The FFmpeg options for one file, or null when it is already small. Throws the reason a file cannot be compressed. kbps is the rate of
 // two channels, so a file with one channel (speech) is asked for half of it and compared on the same footing.
 function audioPlan(from, text, size, level) {
@@ -52,7 +59,9 @@ function audioPlan(from, text, size, level) {
   const kbps = `${Math.round(pick(row, level) * share)}k`;
   switch (info.codec) {
     case 'mp3': return [...keep, '-c:a', 'libmp3lame', '-q:a', String(pick('mp3Quality', level)), '-id3v2_version', '3'];
-    case 'aac': return [...keep, '-c:a', 'aac', '-b:a', kbps, ...(from === 'm4a' ? ['-movflags', '+use_metadata_tags'] : [])];
+    // use_metadata_tags keeps a file's own tags such as ReplayGain, but the MP4 muxer then has no place for a cover. A file with a cover keeps the
+    // cover and the ordinary tags (title, artist, album, ...) instead.
+    case 'aac': return [...keep, '-c:a', 'aac', '-b:a', kbps, ...(from === 'm4a' ? [...(info.cover ? [] : ['-movflags', '+use_metadata_tags']), ...creationTime(text)] : [])];
     default: {
       // FFmpeg can read a picture from an Ogg file's comments but cannot write one back, so it would be lost without a word.
       if (info.cover) throw new Error("This file has cover art Pomelo can't keep");
@@ -94,13 +103,11 @@ function videoPlan(from, text, size, level) {
   // FFmpeg writes a Matroska cover back as a second film track.
   if (cover && !mp4) throw new Error("This file has cover art Pomelo can't keep");
   const seconds = lengthOf(text);
-  // use_metadata_tags writes the date a second time as a tag, FFmpeg then reads both as "date;date", and encoding that loses the date.
-  const date = /^ {4}creation_time *: ([^;\r\n]+)/m.exec(text)?.[1];
   return {
     // Data tracks (a phone's motion readings) are not mapped: FFmpeg writes them broken or not at all.
     options: ['-map', '0:V:0', '-map', '0:a?', '-map', '0:s?', '-map', '0:t?', '-map', '0:v:disp:attached_pic?', '-c', 'copy', ...picture,
       // use_metadata_tags keeps a phone's own tags but has no place for a cover, and a file with a cover has ordinary tags.
-      ...(mp4 ? ['-movflags', cover ? '+faststart' : '+faststart+use_metadata_tags'] : []), ...(mp4 && codec === 'hevc' ? ['-tag:v:0', 'hvc1'] : []), ...(from === 'm4v' ? ['-f', 'mp4'] : []), ...(date ? ['-metadata', `creation_time=${date}`] : [])],
+      ...(mp4 ? ['-movflags', cover ? '+faststart' : '+faststart+use_metadata_tags'] : []), ...(mp4 && codec === 'hevc' ? ['-tag:v:0', 'hvc1'] : []), ...(from === 'm4v' ? ['-f', 'mp4'] : []), ...creationTime(text)],
     picture: ['-map', '0:V:0', ...picture],
     seconds,
     kbps: Number(/(\d+) kb\/s/.exec(video)?.[1]) || size * 8 / seconds / 1000,

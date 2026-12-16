@@ -24,6 +24,7 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
   const hash = (file, ...select) => /=(\w+)/.exec(ff('-i', file, ...select, '-f', 'hash', '-hash', 'md5', '-').stdout)?.[1];
   const pcm = (file) => hash(file, '-map', '0:a:0');
   const cover = (file) => hash(file, '-map', '0:v:0', '-c', 'copy');
+  const created = (file) => { const d = fs.readFileSync(file); return d.readUInt32BE(d.indexOf('mvhd') + 8); };
   const seconds = (file) => { const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(probe(file)); return +m[1] * 3600 + +m[2] * 60 + parseFloat(m[3]); };
   const squeeze = (file, level = 3, extra = {}) => convert.convertFile(file, 'compress', { level, ...extra });
 
@@ -36,7 +37,7 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
   const make = (name, codecArgs, { art = false, chapters = false } = {}) => {
     const out = f(name);
     const result = ff('-i', song, ...(art ? ['-i', f('cover.jpg')] : []), ...(chapters ? ['-i', f('chapters.txt')] : []), '-map', '0:a',
-      ...(art ? ['-map', '1:v', '-c:v', 'mjpeg', '-disposition:v', 'attached_pic'] : []), ...(chapters ? ['-map_chapters', art ? '2' : '1'] : []), ...codecArgs, ...tags, ...(name.endsWith('.m4a') ? ['-movflags', '+use_metadata_tags'] : []), out);
+      ...(art ? ['-map', '1:v', '-c:v', 'mjpeg', '-disposition:v', 'attached_pic'] : []), ...(chapters ? ['-map_chapters', art ? '2' : '1'] : []), ...codecArgs, ...tags, ...(name.endsWith('.m4a') && !art ? ['-movflags', '+use_metadata_tags'] : []), out);
     expect(`${name} was made`, result.status === 0 && fs.existsSync(out), result.stderr.split('\n').slice(-3).join(' '));
     return out;
   };
@@ -70,12 +71,20 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
   }
   expect(`sizes fall from level 5 to level 1 (${sizes[5]}, ${sizes[3]}, ${sizes[1]})`, sizes[1] < sizes[3] && sizes[3] < sizes[5] && sizes[5] < size(mp3));
 
+  // The MP4 muxer writes a cover only without use_metadata_tags, so a source with a cover has ordinary tags and no ReplayGain.
   const m4a = make('phone.m4a', ['-c:a', 'aac', '-b:a', '256k'], { art: true, chapters: true });
+  expect('the M4A source carries a cover', !!cover(m4a));
   {
     const [out] = await squeeze(m4a);
     const text = probe(out);
     expect(`an M4A stays AAC in an M4A (${size(m4a)} to ${size(out)})`, path.extname(out) === '.m4a' && /Audio: aac/.test(text) && size(out) < size(m4a) * 0.95);
-    expect('and keeps tags, chapters and the cover', /title\s*: Test Song/.test(text) && /REPLAYGAIN_TRACK_GAIN/.test(text) && (text.match(/Chapter #/g) || []).length === 2 && cover(out) === cover(m4a));
+    expect('and keeps tags, chapters and the cover byte for byte', /title\s*: Test Song/.test(text) && /artist\s*: Test Artist/.test(text) && (text.match(/Chapter #/g) || []).length === 2 && cover(out) === cover(m4a));
+  }
+  const tagged = make('podcast.m4a', ['-c:a', 'aac', '-b:a', '256k', '-metadata', 'creation_time=2020-05-04T10:11:12Z']);
+  {
+    const [out] = await squeeze(tagged);
+    expect('an M4A with no cover keeps its custom tags', /REPLAYGAIN_TRACK_GAIN/.test(probe(out)));
+    expect('and its date in the movie header, even though the source holds the date twice', created(tagged) > 0 && created(out) === created(tagged));
   }
   const ogg = make('voice.ogg', ['-c:a', 'libvorbis', '-q:a', '8']);
   const opus = make('podcast.opus', ['-c:a', 'libopus', '-b:a', '192k']);
