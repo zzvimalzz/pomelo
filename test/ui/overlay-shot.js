@@ -79,6 +79,12 @@ app.whenReady().then(async () => {
   await sleep(700);
   check('a right-to-left name keeps its order when its middle is cut: its first letter is the rightmost (before, ".pdf" was)', await win.webContents.executeJavaScript(`(() => {
     const n = document.querySelector('#center .name'); const xs = Array.from({ length: n.getNumberOfChars() }, (_, i) => n.getStartPositionOfChar(i).x); return xs[0] === Math.max(...xs); })()`));
+  for (const name of ['A'.repeat(40) + '.pdf', '📄 Notes 🌸 2026 ✅.pdf']) {
+    win.webContents.send('wheel:open', { info: { name: middleEllipsis(name, 15), ext: 'pdf', group: 'pdf', count: 1 }, targets: targetsForFiles(['x.pdf'], everything) });
+    await sleep(700);
+    const fit = await win.webContents.executeJavaScript(`(() => { const n = document.querySelector('#center .name'); return { size: parseFloat(getComputedStyle(n).fontSize), width: n.getComputedTextLength(), text: n.textContent }; })()`);
+    check(`"${fit.text}": a name of wide letters or emoji stays at 10 px or more and fits by losing more of its middle (they shrank to 9.0 and 9.8 px)`, fit.size >= 10 && fit.width <= 84 && fit.text.includes('…') && fit.text.endsWith('.pdf'), JSON.stringify(fit));
+  }
   win.webContents.send('wheel:open', { info: { name: 'x', ext: 'folder', group: 'folder', count: 3 }, targets: targetsForFiles(['x.zip'], everything) });
   await sleep(700);
   check('several folders: the stack stays inside the disc', await insideDisc());
@@ -172,6 +178,7 @@ app.whenReady().then(async () => {
     await sleep(900);
     l = await look();
     check(`${theme}: the Open wheel is one ring with a book above the word Open, and names Ctrl`, l.wheel === 'open' && l.segs === 1 && l.rings === 1 && l.icon === 2 && l.label === 'Open' && l.pill === 'Ctrl Convert', JSON.stringify(l));
+    check(`${theme}: a screen reader hears the Open wheel as Tools (it said Formats for both)`, (await win.webContents.executeJavaScript(`document.getElementById('wheel').getAttribute('aria-label')`)) === 'Tools');
     await shot(`wheel-open-${theme}.png`);
     check(`${theme}: the whole ring takes a drop, the centre and the outside do not`, (await dragover(330, 205)) === 'copy' && (await dragover(200, 85)) === 'copy' && (await dragover(70, 250)) === 'copy' && (await dragover(200, 200)) === 'none' && (await dragover(5, 5)) === 'none');
     await dragover(330, 205);
@@ -244,6 +251,7 @@ app.whenReady().then(async () => {
     await shot(`wheel-turn-${theme}.png`);
     await sleep(800);
     l = await look();
+    check(`${theme}: after the turn the ring is called Formats again`, (await win.webContents.executeJavaScript(`document.getElementById('wheel').getAttribute('aria-label')`)) === 'Formats');
     check(`${theme}: then there are only the conversion wheel's segments, and the pill names Shift`, l.wheel === 'convert' && l.segs === docx.length && l.spins === docx.length && l.rings === 0 && l.pill === 'Shift Tools', JSON.stringify(l));
     win.webContents.send('wheel:switch', { targets: OPEN, wheel: 'open' });
     await sleep(900);

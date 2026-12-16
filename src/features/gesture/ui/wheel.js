@@ -33,12 +33,21 @@ const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DISC = R_IN - 8, NAME_MAX = 84;
 let centerName = null, centerText = '';
 
-// Shrinks a name that would reach past the disc at its height.
+// Shrinks a name that would reach past the disc at its height. Below 10 px it is hard to read, so a name of wide letters or emoji that
+// still does not fit loses more of its middle instead, from the longer side of the cut.
 function setName(text) {
   centerName.textContent = text;
   centerName.style.fontSize = '';
   const w = centerName.getComputedTextLength();
-  if (w > NAME_MAX) centerName.style.fontSize = `${Math.max(8, (11 * NAME_MAX) / w)}px`;
+  if (w <= NAME_MAX) return;
+  centerName.style.fontSize = `${Math.max(10, (11 * NAME_MAX) / w)}px`;
+  const chars = [...text];
+  while (centerName.getComputedTextLength() > NAME_MAX && chars.length > 5) {
+    const cut = chars.indexOf('…');
+    if (cut < 0) chars.splice(chars.length >> 1, 1, '…');
+    else chars.splice(cut >= chars.length - 1 - cut ? cut - 1 : cut + 1, 1);
+    centerName.textContent = chars.join('');
+  }
 }
 
 // The disc is opaque so the file's icon reads clearly over whatever is behind the wheel.
@@ -167,10 +176,15 @@ function turn(out, inn, dir) {
 
 // ---- show / hide -------------------------------------------------------------------------
 // The overlay only ever shows the wheel. Progress, results and errors live in the bottom-right toast.
+function showWheel(name) {
+  wheel = name;
+  stage.dataset.wheel = name;
+  wheelEl.setAttribute('aria-label', name === 'open' ? 'Tools' : 'Formats');
+}
+
 api.onOpen((data) => {
   picking = data.pick;
-  wheel = data.wheel || 'convert';
-  stage.dataset.wheel = wheel;
+  showWheel(data.wheel || 'convert');
   stage.classList.toggle('picking', picking);
   clearTimeout(busyTimer);
   stage.classList.remove('open', 'closing', 'busy');
@@ -188,8 +202,7 @@ api.onSwitch((data) => {
   if (!targets.length) return;        // folding away
   const out = targets;
   setHot(-1);
-  wheel = data.wheel;
-  stage.dataset.wheel = wheel;
+  showWheel(data.wheel);
   targets = addTargets(data.targets);
   turn(out, targets, wheel === 'open' ? 1 : -1);
   turnPill();

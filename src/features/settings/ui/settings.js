@@ -170,7 +170,7 @@ const about = () =>
 const SECTIONS = [
   { id: 'general', label: 'General', icon: 'sliders', group: 'Settings', title: 'General', render: general },
   { id: 'appearance', label: 'Appearance', icon: 'palette', group: 'Settings', title: 'Appearance', render: appearance },
-  { id: 'customize', label: 'Customize', icon: 'wand', group: 'Settings', title: 'Customize', render: customize },
+  { id: 'customize', label: 'Customise', icon: 'wand', group: 'Settings', title: 'Customise', render: customize },
   { id: 'engines', label: 'Engines', icon: 'cpu', group: 'Settings', title: 'Engines', render: engines },
   { id: 'updates', label: 'Updates', icon: 'refresh', group: 'Settings', title: 'Updates', render: () => `<div id="updateControls">${updates()}</div><div id="history"></div>` },
   { id: 'help', label: 'How Pomelo works', icon: 'help', group: 'Help', title: 'How Pomelo works', render: () => window.pomeloHelp.page() },
@@ -276,7 +276,7 @@ function paintLevel(slider, n) {
   slider.setAttribute('aria-valuetext', LEVELS[n - 1]);
   $(`#${slider.dataset.level}Name`).textContent = LEVELS[n - 1];
   $(`#${slider.dataset.level}Rec`).hidden = n !== BALANCED;
-  $('.bubble', track).textContent = state.compressQualities[track.dataset.kind]?.[n - 1] ?? LEVELS[n - 1];
+  $('.bubble', track).textContent = state.compressQualities[track.dataset.kind]?.[n - 1] ?? '';
   $$('.ticks i', track).forEach((tick, i) => { tick.classList.toggle('past', i < n - 1); tick.classList.toggle('at', i === n - 1); });
   placeBubble(track);
 }
@@ -353,8 +353,13 @@ async function pickOutput(value) {
   else if (value === 'choose') { state = { ...state, settings: await api.chooseOutput() }; sync(); }
 }
 
+// Two quick presses send two saves. An older answer arriving late would set a slider back to the stop it has already left.
+let saves = 0;
 async function save(patch) {
-  state = { ...state, settings: await api.set(patch) };
+  const mine = ++saves;
+  const settings = await api.set(patch);
+  if (mine !== saves) return;
+  state = { ...state, settings };
   sync();
 }
 

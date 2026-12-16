@@ -31,7 +31,7 @@ const isLevel = (value) => Number.isInteger(value) && value >= 1 && value <= 5;
 const levelOf = (value) => (isLevel(value) ? value : DEFAULT_LEVEL);
 const pick = (method, level) => LEVELS[method][levelOf(level) - 1];
 
-// What the Customize page's bubble says at each stop: the JPEG quality for images, the PDF's own pictures for PDFs, the MP3 rate for audio.
+// What the Customise page's bubble says at each stop: the JPEG quality for images, the PDF's own pictures for PDFs, the MP3 rate for audio.
 const shownQualities = () => ({
   images: LEVELS.jpg.map((q) => `${q}% quality`),
   pdf: LEVELS.pdfQuality.map((q) => `${q}% quality`),
