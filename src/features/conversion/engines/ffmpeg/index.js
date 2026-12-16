@@ -6,10 +6,13 @@ const path = require('path');
 const { spawn, execFile } = require('child_process');
 const { killOnCancel, currentContext, CancelledError } = require('../../engine-kit/context');
 const { uniquePath } = require('../../engine-kit/outputs');
+const { scaled } = require('../../engine-kit/progress');
 const { VIDEO, VIDEO_SOURCES, AUDIO, AUDIO_SOURCES } = require('../../catalog/formats');
 const { pick } = require('../../catalog/compress-levels');
-const { audioPlan, compressible } = require('./compress');
+const { audioPlan, videoPlan, compressible } = require('./compress');
 const { pictureMetadata } = require('../../lib/image-input');
+const { withTempDir } = require('#shared/node/fs');
+const log = require('#shared/node/log');
 const { track } = require('#shared/node/process');
 const { inApp } = require('#shared/node/paths');
 const { where } = require('#shared/node/which');
@@ -65,8 +68,8 @@ const probeDuration = async (bin, src) => {
   return m ? seconds(m[1], m[2], m[3]) : 0;
 };
 
-function encode(bin, src, options, out, onProgress) {
-  const args = ['-hide_banner', '-nostdin', '-y', ...LOCAL_ONLY, '-i', src, ...options, '-map_metadata', '0', '-progress', 'pipe:1', '-nostats', out];
+function encode(bin, src, options, out, onProgress, input = []) {
+  const args = ['-hide_banner', '-nostdin', '-y', ...LOCAL_ONLY, ...input, '-i', src, ...options, '-map_metadata', '0', '-progress', 'pipe:1', '-nostats', out];
   return new Promise((resolve, reject) => {
     const child = track(spawn(bin, args, { windowsHide: true }));
     const stopListening = killOnCancel(child);
@@ -121,6 +124,34 @@ async function compressAudio({ src, from, dir, base, engines, onProgress }) {
   return options ? encode(engines.ffmpeg, src, options, uniquePath(dir, base, path.extname(src).slice(1)), onProgress) : [];
 }
 
+// Turned pictures are stored as they are, with the note that says how to show them.
+const AS_STORED = ['-noautorotate'];
+
+// A video over a minute long is tried before it is encoded: five 2 s pieces spread over it are encoded at the setting, and a file that would
+// shrink by under 10% is left alone. A shorter one is quicker to encode whole.
+const TRIAL_ABOVE_SECONDS = 60;
+const PIECES = [0.1, 0.3, 0.5, 0.7, 0.9];
+const PIECE_SECONDS = 2;
+
+const worthEncoding = (bin, src, plan) => withTempDir(async (dir) => {
+  let bytes = 0;
+  for (const [i, at] of PIECES.entries()) {
+    const out = path.join(dir, `${i}.mkv`);
+    await encode(bin, src, plan.picture, out, undefined, [...AS_STORED, '-ss', String(plan.seconds * at - PIECE_SECONDS / 2), '-t', String(PIECE_SECONDS)]);
+    bytes += fs.statSync(out).size;
+  }
+  return bytes * 8 / (PIECES.length * PIECE_SECONDS * 1000) <= plan.kbps * 0.9;
+});
+
+async function compressVideo({ src, from, dir, base, engines, onProgress }) {
+  const plan = videoPlan(from, await probe(engines.ffmpeg, src), fs.statSync(src).size, currentContext().level);
+  const trial = plan.seconds > TRIAL_ABOVE_SECONDS;
+  if (trial && !await worthEncoding(engines.ffmpeg, src, plan)) return [];
+  if (plan.dropped) log('compress: data tracks not copied:', plan.dropped);
+  const out = uniquePath(dir, base, path.extname(src).slice(1));
+  return encode(engines.ffmpeg, src, plan.options, out, trial ? scaled(onProgress, 0.05, 0.95) : onProgress, AS_STORED);
+}
+
 module.exports = {
   name: 'ffmpeg',
   detect: () => ({ ffmpeg: detect() }),
@@ -133,7 +164,7 @@ module.exports = {
   },
   async run(job) {
     const { src, from, to, dir, base, engines, onProgress } = job;
-    if (to === 'compress') return from === 'gif' ? shrinkGif(job) : compressAudio(job);
+    if (to === 'compress') return from === 'gif' ? shrinkGif(job) : VIDEO_SOURCES.includes(from) ? compressVideo(job) : compressAudio(job);
     let extra = [];
     if (to === 'gif') {
       const length = await probeDuration(engines.ffmpeg, src);

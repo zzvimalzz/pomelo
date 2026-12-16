@@ -1,5 +1,5 @@
 {
-  "generatedFrom": "4545a5a",
+  "generatedFrom": "8ad4ca8",
   "note": "plans in the order convertFile tries them; a plan is its steps as engine:from>to",
   "cases": {
     "all": {
@@ -13,7 +13,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 450,
+      "pairs": 455,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -557,6 +557,9 @@
         "m4v>avi": [
           "ffmpeg:m4v>avi"
         ],
+        "m4v>compress": [
+          "ffmpeg:m4v>compress"
+        ],
         "m4v>flac": [
           "ffmpeg:m4v>flac"
         ],
@@ -641,6 +644,9 @@
         "mkv>avi": [
           "ffmpeg:mkv>avi"
         ],
+        "mkv>compress": [
+          "ffmpeg:mkv>compress"
+        ],
         "mkv>flac": [
           "ffmpeg:mkv>flac"
         ],
@@ -682,6 +688,9 @@
         ],
         "mov>avi": [
           "ffmpeg:mov>avi"
+        ],
+        "mov>compress": [
+          "ffmpeg:mov>compress"
         ],
         "mov>flac": [
           "ffmpeg:mov>flac"
@@ -748,6 +757,9 @@
         ],
         "mp4>avi": [
           "ffmpeg:mp4>avi"
+        ],
+        "mp4>compress": [
+          "ffmpeg:mp4>compress"
         ],
         "mp4>flac": [
           "ffmpeg:mp4>flac"
@@ -1261,6 +1273,9 @@
         ],
         "webm>avi": [
           "ffmpeg:webm>avi"
+        ],
+        "webm>compress": [
+          "ffmpeg:webm>compress"
         ],
         "webm>flac": [
           "ffmpeg:webm>flac"
@@ -2819,7 +2834,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 421,
+      "pairs": 426,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -3319,6 +3334,9 @@
         "m4v>avi": [
           "ffmpeg:m4v>avi"
         ],
+        "m4v>compress": [
+          "ffmpeg:m4v>compress"
+        ],
         "m4v>flac": [
           "ffmpeg:m4v>flac"
         ],
@@ -3395,6 +3413,9 @@
         "mkv>avi": [
           "ffmpeg:mkv>avi"
         ],
+        "mkv>compress": [
+          "ffmpeg:mkv>compress"
+        ],
         "mkv>flac": [
           "ffmpeg:mkv>flac"
         ],
@@ -3436,6 +3457,9 @@
         ],
         "mov>avi": [
           "ffmpeg:mov>avi"
+        ],
+        "mov>compress": [
+          "ffmpeg:mov>compress"
         ],
         "mov>flac": [
           "ffmpeg:mov>flac"
@@ -3502,6 +3526,9 @@
         ],
         "mp4>avi": [
           "ffmpeg:mp4>avi"
+        ],
+        "mp4>compress": [
+          "ffmpeg:mp4>compress"
         ],
         "mp4>flac": [
           "ffmpeg:mp4>flac"
@@ -3922,6 +3949,9 @@
         ],
         "webm>avi": [
           "ffmpeg:webm>avi"
+        ],
+        "webm>compress": [
+          "ffmpeg:webm>compress"
         ],
         "webm>flac": [
           "ffmpeg:webm>flac"
@@ -4655,7 +4685,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 450,
+      "pairs": 455,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -5171,6 +5201,9 @@
         "m4v>avi": [
           "ffmpeg:m4v>avi"
         ],
+        "m4v>compress": [
+          "ffmpeg:m4v>compress"
+        ],
         "m4v>flac": [
           "ffmpeg:m4v>flac"
         ],
@@ -5246,6 +5279,9 @@
         "mkv>avi": [
           "ffmpeg:mkv>avi"
         ],
+        "mkv>compress": [
+          "ffmpeg:mkv>compress"
+        ],
         "mkv>flac": [
           "ffmpeg:mkv>flac"
         ],
@@ -5287,6 +5323,9 @@
         ],
         "mov>avi": [
           "ffmpeg:mov>avi"
+        ],
+        "mov>compress": [
+          "ffmpeg:mov>compress"
         ],
         "mov>flac": [
           "ffmpeg:mov>flac"
@@ -5353,6 +5392,9 @@
         ],
         "mp4>avi": [
           "ffmpeg:mp4>avi"
+        ],
+        "mp4>compress": [
+          "ffmpeg:mp4>compress"
         ],
         "mp4>flac": [
           "ffmpeg:mp4>flac"
@@ -5846,6 +5888,9 @@
         ],
         "webm>avi": [
           "ffmpeg:webm>avi"
+        ],
+        "webm>compress": [
+          "ffmpeg:webm>compress"
         ],
         "webm>flac": [
           "ffmpeg:webm>flac"
@@ -6602,7 +6647,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 448,
+      "pairs": 453,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -7146,6 +7191,9 @@
         "m4v>avi": [
           "ffmpeg:m4v>avi"
         ],
+        "m4v>compress": [
+          "ffmpeg:m4v>compress"
+        ],
         "m4v>flac": [
           "ffmpeg:m4v>flac"
         ],
@@ -7230,6 +7278,9 @@
         "mkv>avi": [
           "ffmpeg:mkv>avi"
         ],
+        "mkv>compress": [
+          "ffmpeg:mkv>compress"
+        ],
         "mkv>flac": [
           "ffmpeg:mkv>flac"
         ],
@@ -7271,6 +7322,9 @@
         ],
         "mov>avi": [
           "ffmpeg:mov>avi"
+        ],
+        "mov>compress": [
+          "ffmpeg:mov>compress"
         ],
         "mov>flac": [
           "ffmpeg:mov>flac"
@@ -7337,6 +7391,9 @@
         ],
         "mp4>avi": [
           "ffmpeg:mp4>avi"
+        ],
+        "mp4>compress": [
+          "ffmpeg:mp4>compress"
         ],
         "mp4>flac": [
           "ffmpeg:mp4>flac"
@@ -7835,6 +7892,9 @@
         ],
         "webm>avi": [
           "ffmpeg:webm>avi"
+        ],
+        "webm>compress": [
+          "ffmpeg:webm>compress"
         ],
         "webm>flac": [
           "ffmpeg:webm>flac"
@@ -8591,7 +8651,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 450,
+      "pairs": 455,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -9135,6 +9195,9 @@
         "m4v>avi": [
           "ffmpeg:m4v>avi"
         ],
+        "m4v>compress": [
+          "ffmpeg:m4v>compress"
+        ],
         "m4v>flac": [
           "ffmpeg:m4v>flac"
         ],
@@ -9219,6 +9282,9 @@
         "mkv>avi": [
           "ffmpeg:mkv>avi"
         ],
+        "mkv>compress": [
+          "ffmpeg:mkv>compress"
+        ],
         "mkv>flac": [
           "ffmpeg:mkv>flac"
         ],
@@ -9260,6 +9326,9 @@
         ],
         "mov>avi": [
           "ffmpeg:mov>avi"
+        ],
+        "mov>compress": [
+          "ffmpeg:mov>compress"
         ],
         "mov>flac": [
           "ffmpeg:mov>flac"
@@ -9326,6 +9395,9 @@
         ],
         "mp4>avi": [
           "ffmpeg:mp4>avi"
+        ],
+        "mp4>compress": [
+          "ffmpeg:mp4>compress"
         ],
         "mp4>flac": [
           "ffmpeg:mp4>flac"
@@ -9839,6 +9911,9 @@
         ],
         "webm>avi": [
           "ffmpeg:webm>avi"
+        ],
+        "webm>compress": [
+          "ffmpeg:webm>compress"
         ],
         "webm>flac": [
           "ffmpeg:webm>flac"
@@ -10595,7 +10670,7 @@
         "sevenZip": true,
         "oxipng": true
       },
-      "pairs": 441,
+      "pairs": 446,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -11124,6 +11199,9 @@
         "m4v>avi": [
           "ffmpeg:m4v>avi"
         ],
+        "m4v>compress": [
+          "ffmpeg:m4v>compress"
+        ],
         "m4v>flac": [
           "ffmpeg:m4v>flac"
         ],
@@ -11208,6 +11286,9 @@
         "mkv>avi": [
           "ffmpeg:mkv>avi"
         ],
+        "mkv>compress": [
+          "ffmpeg:mkv>compress"
+        ],
         "mkv>flac": [
           "ffmpeg:mkv>flac"
         ],
@@ -11249,6 +11330,9 @@
         ],
         "mov>avi": [
           "ffmpeg:mov>avi"
+        ],
+        "mov>compress": [
+          "ffmpeg:mov>compress"
         ],
         "mov>flac": [
           "ffmpeg:mov>flac"
@@ -11315,6 +11399,9 @@
         ],
         "mp4>avi": [
           "ffmpeg:mp4>avi"
+        ],
+        "mp4>compress": [
+          "ffmpeg:mp4>compress"
         ],
         "mp4>flac": [
           "ffmpeg:mp4>flac"
@@ -11819,6 +11906,9 @@
         ],
         "webm>avi": [
           "ffmpeg:webm>avi"
+        ],
+        "webm>compress": [
+          "ffmpeg:webm>compress"
         ],
         "webm>flac": [
           "ffmpeg:webm>flac"
@@ -13786,7 +13876,7 @@
         "sevenZip": false,
         "oxipng": true
       },
-      "pairs": 425,
+      "pairs": 430,
       "plans": {
         "aac>aiff": [
           "ffmpeg:aac>aiff"
@@ -14294,6 +14384,9 @@
         "m4v>avi": [
           "ffmpeg:m4v>avi"
         ],
+        "m4v>compress": [
+          "ffmpeg:m4v>compress"
+        ],
         "m4v>flac": [
           "ffmpeg:m4v>flac"
         ],
@@ -14378,6 +14471,9 @@
         "mkv>avi": [
           "ffmpeg:mkv>avi"
         ],
+        "mkv>compress": [
+          "ffmpeg:mkv>compress"
+        ],
         "mkv>flac": [
           "ffmpeg:mkv>flac"
         ],
@@ -14419,6 +14515,9 @@
         ],
         "mov>avi": [
           "ffmpeg:mov>avi"
+        ],
+        "mov>compress": [
+          "ffmpeg:mov>compress"
         ],
         "mov>flac": [
           "ffmpeg:mov>flac"
@@ -14485,6 +14584,9 @@
         ],
         "mp4>avi": [
           "ffmpeg:mp4>avi"
+        ],
+        "mp4>compress": [
+          "ffmpeg:mp4>compress"
         ],
         "mp4>flac": [
           "ffmpeg:mp4>flac"
@@ -14971,6 +15073,9 @@
         ],
         "webm>avi": [
           "ffmpeg:webm>avi"
+        ],
+        "webm>compress": [
+          "ffmpeg:webm>compress"
         ],
         "webm>flac": [
           "ffmpeg:webm>flac"
@@ -15679,7 +15784,7 @@
         "sevenZip": true,
         "oxipng": false
       },
-      "pairs": 449,
+      "pairs": 454,
       "plans": {
         "7z>folder": [
           "archive:7z>folder"
@@ -16223,6 +16328,9 @@
         "m4v>avi": [
           "ffmpeg:m4v>avi"
         ],
+        "m4v>compress": [
+          "ffmpeg:m4v>compress"
+        ],
         "m4v>flac": [
           "ffmpeg:m4v>flac"
         ],
@@ -16307,6 +16415,9 @@
         "mkv>avi": [
           "ffmpeg:mkv>avi"
         ],
+        "mkv>compress": [
+          "ffmpeg:mkv>compress"
+        ],
         "mkv>flac": [
           "ffmpeg:mkv>flac"
         ],
@@ -16348,6 +16459,9 @@
         ],
         "mov>avi": [
           "ffmpeg:mov>avi"
+        ],
+        "mov>compress": [
+          "ffmpeg:mov>compress"
         ],
         "mov>flac": [
           "ffmpeg:mov>flac"
@@ -16414,6 +16528,9 @@
         ],
         "mp4>avi": [
           "ffmpeg:mp4>avi"
+        ],
+        "mp4>compress": [
+          "ffmpeg:mp4>compress"
         ],
         "mp4>flac": [
           "ffmpeg:mp4>flac"
@@ -16924,6 +17041,9 @@
         ],
         "webm>avi": [
           "ffmpeg:webm>avi"
+        ],
+        "webm>compress": [
+          "ffmpeg:webm>compress"
         ],
         "webm>flac": [
           "ffmpeg:webm>flac"

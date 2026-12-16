@@ -20,8 +20,8 @@ const out = path.join(__dirname, '..', 'shots');
 
 const LONG = 'C:\\Users\\someone-with-a-very-long-name\\OneDrive - Contoso Corporation\\Desktop\\Pomelo\\vendor\\pyenv\\Scripts\\python.exe';
 const scenarios = {
-  'all-ready': { settings: { enabled: true, openAtLogin: false, compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3 }, engines: { soffice: LONG, pandoc: LONG, pdf: LONG, ocr: LONG, heic: LONG, ffmpeg: LONG } },
-  'none-installed': { settings: { enabled: false, openAtLogin: true, compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3 }, engines: { soffice: null, pandoc: null, pdf: null, ocr: null, heic: null, ffmpeg: null } },
+  'all-ready': { settings: { enabled: true, openAtLogin: false, compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: LONG, pandoc: LONG, pdf: LONG, ocr: LONG, heic: LONG, ffmpeg: LONG } },
+  'none-installed': { settings: { enabled: false, openAtLogin: true, compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: null, pandoc: null, pdf: null, ocr: null, heic: null, ffmpeg: null } },
 };
 scenarios['old-pack'] = { ...scenarios['all-ready'], pending: ['pdf', 'ocr', 'heic'] };
 const SECTIONS = ['general', 'appearance', 'customize', 'engines', 'updates', 'help', 'diagnostics', 'about'];
@@ -254,16 +254,17 @@ app.whenReady().then(async () => {
   {
     const win = await fresh('all-ready', 'dark');
     await open(win, 'customize');
-    const KEYS = { images: 'compressImageLevel', pdf: 'compressPdfLevel', audio: 'compressAudioLevel' };
+    const KEYS = { images: 'compressImageLevel', pdf: 'compressPdfLevel', audio: 'compressAudioLevel', video: 'compressVideoLevel' };
     const slider = (which) => `document.querySelector('.slider[data-level="${KEYS[which]}"]')`;
     const state = (which) => js(win, `({ level: ${slider(which)}.value, text: ${slider(which)}.getAttribute('aria-valuetext'), name: document.getElementById('${KEYS[which]}Name').textContent })`);
     const key = async (keyCode) => { win.webContents.sendInputEvent({ type: 'keyDown', keyCode }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode }); await sleep(250); };
     const page = await js(win, `({ title: document.querySelector('.page:not([hidden]) h1').textContent, group: document.querySelector('.page:not([hidden]) h2').textContent,
       sliders: document.querySelectorAll('.slider').length, labels: [...document.querySelectorAll('.level-head b')].map((b) => b.textContent).join(), ends: [...document.querySelectorAll('.ends')].map((e) => e.textContent).join('|'),
       sentences: document.querySelectorAll('.page:not([hidden]) small, .page:not([hidden]) p, .page:not([hidden]) button').length, nav: document.querySelector('.nav[data-v="customize"] svg path')?.getAttribute('d') })`);
-    check('the page is three sliders, Images, Documents and Audio, with only their end names under them and no other text or buttons', page.title === 'Customize' && page.group === 'Compress' && page.sliders === 3 && page.labels === 'Images,Documents,Audio' && page.ends === 'Smallest fileBest quality|Smallest fileBest quality|Smallest fileBest quality' && page.sentences === 0, JSON.stringify(page));
+    check('the page is four sliders, Images, Documents, Audio and Video, with only their end names under them and no other text or buttons', page.title === 'Customize' && page.group === 'Compress' && page.sliders === 4 && page.labels === 'Images,Documents,Audio,Video' && page.ends === Array(4).fill('Smallest fileBest quality').join('|') && page.sentences === 0, JSON.stringify(page));
     check('its sidebar icon is the wand, not the sliders General uses', page.nav?.startsWith('m21.64 3.64') && !(await js(win, `document.querySelector('.nav[data-v="general"] svg').innerHTML`)).includes('m21.64 3.64'), String(page.nav));
-    check('with nothing stored all three sliders are on Balanced', JSON.stringify([await state('images'), await state('pdf'), await state('audio')]) === JSON.stringify(Array(3).fill({ level: '3', text: 'Balanced', name: 'Balanced' })), JSON.stringify([await state('images'), await state('pdf'), await state('audio')]));
+    const all = [await state('images'), await state('pdf'), await state('audio'), await state('video')];
+    check('with nothing stored all four sliders are on Balanced', JSON.stringify(all) === JSON.stringify(Array(4).fill({ level: '3', text: 'Balanced', name: 'Balanced' })), JSON.stringify(all));
     const marks = (which) => js(win, `(() => { const t = ${slider(which)}.parentElement; return { ticks: t.querySelectorAll('.ticks i').length, past: t.querySelectorAll('.ticks .past').length, at: t.querySelectorAll('.ticks .at').length, bubble: t.querySelector('.bubble').textContent, shown: +getComputedStyle(t.querySelector('.bubble')).opacity, rec: !document.getElementById('${KEYS[which]}Rec').hidden }; })()`);
     const qualities = shownQualities();
     const balanced = await marks('images');
@@ -285,7 +286,7 @@ app.whenReady().then(async () => {
     await key('End');
     check('End on Documents goes to Best quality and stores 5, and Images stays at 1', (await state('pdf')).name === 'Best quality' && current.settings.compressPdfLevel === 5 && current.settings.compressImageLevel === 1, JSON.stringify(await state('pdf')));
     check('the Documents slider shows the PDF picture quality, and at the far end the bubble is as far right as keeps a gap to the page edge', (await marks('pdf')).bubble === qualities.pdf[4] && await js(win, `(() => { const t = ${slider('pdf')}.parentElement; const b = t.querySelector('.bubble').getBoundingClientRect(), s = t.getBoundingClientRect(); return Math.abs(b.right - (s.right + 24)) < 2 && b.height < 28; })()`));
-    for (const which of ['images', 'pdf', 'audio']) {
+    for (const which of ['images', 'pdf', 'audio', 'video']) {
       const rect = await js(win, `(() => { const r = ${slider(which)}.getBoundingClientRect(); return { x: r.left, y: r.top + r.height / 2, w: r.width }; })()`);
       for (const [fraction, level] of [[0.02, 1], [0.5, 3], [0.98, 5], [0.27, 2]]) {
         const x = Math.round(rect.x + rect.w * fraction), y = Math.round(rect.y);
@@ -300,7 +301,8 @@ app.whenReady().then(async () => {
     check('the Audio slider shows the bit rate it aims at, and its last click left it on level 2', (await marks('audio')).bubble === qualities.audio[1] && /^about \d+ kbit\/s$/.test(qualities.audio[1]) && current.settings.compressAudioLevel === 2);
     win.webContents.sendInputEvent({ type: 'mouseMove', x: 700, y: 520 });
     await sleep(300);
-    check('after a click, with the pointer moved away, the bubble is gone although the slider keeps focus', (await marks('audio')).shown === 0 && (await js(win, `document.activeElement === ${slider('audio')}`)), JSON.stringify(await marks('audio')));
+    check('the Video slider shows the name of its stop', (await marks('video')).bubble === 'Smaller file' && current.settings.compressVideoLevel === 2);
+    check('after a click, with the pointer moved away, the bubble is gone although the slider keeps focus', (await marks('video')).shown === 0 && (await js(win, `document.activeElement === ${slider('video')}`)), JSON.stringify(await marks('video')));
     await js(win, `(() => { const q = document.getElementById('q'); q.value = 'compress'; q.dispatchEvent(new Event('input')); })()`);
     await sleep(150);
     check('searching for "compress" finds the section', (await visiblePage(win)) === 'customize', await visiblePage(win));

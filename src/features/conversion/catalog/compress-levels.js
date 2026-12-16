@@ -7,6 +7,7 @@ const DEFAULT_LEVEL = 3;
 // picture in a PDF is brought down to when the page shows it at more than that; 0 leaves every picture at its own size.
 // For audio, mp3Quality is LAME's -q:a (0 best, 9 worst) and vorbisQuality libvorbis's (10 best). The Kbps rows are the rate in kbit/s each stop aims at
 // for two channels: the AAC and Opus encoders are asked for it, and a file is encoded again only when it is well above it.
+// For video, x264, x265 and vp9 are the CRF of each encoder (lower keeps more).
 const LEVELS = {
   jpg: [50, 62, 72, 82, 90],
   webp: [50, 62, 72, 82, 90],
@@ -21,6 +22,9 @@ const LEVELS = {
   aacKbps: [96, 128, 160, 192, 256],
   vorbisKbps: [112, 128, 160, 192, 224],
   opusKbps: [64, 80, 96, 128, 160],
+  x264: [28, 26, 23, 20, 18],
+  x265: [30, 28, 25, 22, 20],
+  vp9: [43, 40, 36, 32, 28],
 };
 
 const isLevel = (value) => Number.isInteger(value) && value >= 1 && value <= 5;
