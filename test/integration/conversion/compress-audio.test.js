@@ -7,6 +7,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const convert = require('../../../src/features/conversion');
 const { audioPlan } = require('../../../src/features/conversion/engines/ffmpeg/compress');
+const { addTags } = require('../../../src/features/conversion/engines/ffmpeg/mp4-tags');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 const tmp = require('../../support/tmp');
@@ -71,15 +72,21 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
   }
   expect(`sizes fall from level 5 to level 1 (${sizes[5]}, ${sizes[3]}, ${sizes[1]})`, sizes[1] < sizes[3] && sizes[3] < sizes[5] && sizes[5] < size(mp3));
 
-  // The MP4 muxer writes a cover only without use_metadata_tags, so a source with a cover has ordinary tags and no ReplayGain.
+  // The MP4 muxer writes a cover only without use_metadata_tags, so ReplayGain is added by hand, as a tagging program does.
   const m4a = make('phone.m4a', ['-c:a', 'aac', '-b:a', '256k'], { art: true, chapters: true });
   expect('the M4A source carries a cover', !!cover(m4a));
+  expect('and ReplayGain tags that FFmpeg reads', addTags(m4a, { replaygain_track_gain: '-6.50 dB', replaygain_track_peak: '0.987654' }) && /replaygain_track_gain: -6.50 dB/.test(probe(m4a)));
   {
     const [out] = await squeeze(m4a);
     const text = probe(out);
     expect(`an M4A stays AAC in an M4A (${size(m4a)} to ${size(out)})`, path.extname(out) === '.m4a' && /Audio: aac/.test(text) && size(out) < size(m4a) * 0.95);
     expect('and keeps tags, chapters and the cover byte for byte', /title\s*: Test Song/.test(text) && /artist\s*: Test Artist/.test(text) && (text.match(/Chapter #/g) || []).length === 2 && cover(out) === cover(m4a));
+    expect('and its ReplayGain', /replaygain_track_gain: -6.50 dB/.test(text) && /replaygain_track_peak: 0.987654/.test(text));
+    expect('and decodes without a complaint', !ff('-v', 'error', '-i', out, '-f', 'null', '-').stderr.trim());
   }
+  const plain = make('plain.m4a', ['-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart'], { art: true });
+  const untouched = fs.readFileSync(plain);
+  expect('tags are not added to a layout that is not the one FFmpeg writes', !addTags(plain, { replaygain_track_gain: '-1 dB' }) && untouched.equals(fs.readFileSync(plain)));
   const tagged = make('podcast.m4a', ['-c:a', 'aac', '-b:a', '256k', '-metadata', 'creation_time=2020-05-04T10:11:12Z']);
   {
     const [out] = await squeeze(tagged);

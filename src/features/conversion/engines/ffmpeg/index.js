@@ -9,7 +9,8 @@ const { uniquePath } = require('../../engine-kit/outputs');
 const { scaled } = require('../../engine-kit/progress');
 const { VIDEO, VIDEO_SOURCES, AUDIO, AUDIO_SOURCES } = require('../../catalog/formats');
 const { pick } = require('../../catalog/compress-levels');
-const { audioPlan, videoPlan, compressible } = require('./compress');
+const { audioPlan, lateTags, videoPlan, compressible } = require('./compress');
+const { addTags } = require('./mp4-tags');
 const { pictureMetadata } = require('../../lib/image-input');
 const { withTempDir } = require('#shared/node/fs');
 const log = require('#shared/node/log');
@@ -120,8 +121,13 @@ async function shrinkGif({ src, dir, base, engines, onProgress }) {
 }
 
 async function compressAudio({ src, from, dir, base, engines, onProgress }) {
-  const options = audioPlan(from, await probe(engines.ffmpeg, src), fs.statSync(src).size, currentContext().level);
-  return options ? encode(engines.ffmpeg, src, options, uniquePath(dir, base, path.extname(src).slice(1)), onProgress) : [];
+  const text = await probe(engines.ffmpeg, src);
+  const options = audioPlan(from, text, fs.statSync(src).size, currentContext().level);
+  if (!options) return [];
+  const outs = await encode(engines.ffmpeg, src, options, uniquePath(dir, base, path.extname(src).slice(1)), onProgress);
+  const late = lateTags(from, text);
+  if (Object.keys(late).length && !addTags(outs[0], late)) log('compress: ReplayGain not kept, the tags are laid out in a way Pomelo does not edit');
+  return outs;
 }
 
 // Turned pictures are stored as they are, with the note that says how to show them.
