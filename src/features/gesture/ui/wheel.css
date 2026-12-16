@@ -12,14 +12,18 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 .stage.picking .seg { cursor: pointer; }
 .seg { opacity: 0; transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.3, 1.3); }
 .stage.open .seg { opacity: 1; transition: opacity 0.18s ease-out, transform 0.16s cubic-bezier(0.2, 0.8, 0.3, 1.3); }
+/* The darker end keeps the white label above 4.5:1; the plain accent would not. */
+.stage.busy .seg.hot path { --dim: color-mix(in srgb, var(--accent) 66%, #000); animation: busy 0.9s ease-in-out infinite alternate; }
+@keyframes busy { to { fill: var(--dim); stroke: var(--dim); } }
+@media (prefers-reduced-motion: reduce) { .stage.busy .seg.hot path { animation: none; fill: var(--dim); stroke: var(--dim); } }
 
 #center text { text-anchor: middle; pointer-events: none; }
-#center .name { font-size: 11px; font-weight: 600; fill: var(--txt); transition: fill 0.12s; }
+#center .name { font-size: 11px; font-weight: 600; fill: var(--txt); unicode-bidi: plaintext; transition: fill 0.12s; }
 #center .name.to { fill: var(--to); }
 #center .doc { filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.22)); transform: scale(0.7); transform-box: fill-box; transform-origin: 50% 70%;
   transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.25, 1.3); }
 .stage.open #center .doc { transform: none; }
-#center .count { fill: var(--accent); stroke: var(--center); stroke-width: 2.5; }
+#center .count { fill: var(--hot); stroke: var(--center); stroke-width: 2.5; }
 #center .countText { font-size: 9.5px; font-weight: 800; fill: #fff; }
 
 .spin, .seg.ring { transform-box: view-box; transform-origin: 200px 200px; }

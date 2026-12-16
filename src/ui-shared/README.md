@@ -13,7 +13,7 @@ What the wheel, toast, settings, downloader and PDF pages have in common. The pa
 | `tabs.js` | `window.pomeloTabs.create(strip)` draws a row of tabs in the element `strip` and returns `{ render(docs, active), bind({ select, close }) }`; it handles the click, the keys and the scrolling of a long row |
 | `card.js` | `window.pomeloCard`: `frame(host)` puts a card over a veil inside `host` and makes everything round it inert, returning `{ box, close }`; `loop(e, stops)` keeps Tab inside the card; `isOpen()` says whether a card is up |
 | `wheel-shapes.js` | `window.pomeloWheelShapes`: the wheel's size and radii, `segmentPath(mid, step)`, `ringPath()` (one target that fills the whole ring), `pt` and `svg(tag, attrs, parent)` for SVG elements |
-| `wheel-look.css` | How segments, the plate and the centre disc look, with the wheel's light and dark colours |
+| `wheel-look.css` | How segments, the plate and the centre disc look, with the wheel's light and dark colours. The plate has a 1 px rim, so the wheel shows on a desktop of its own tone |
 | `wheel-glyphs.js` | `window.pomeloGlyphs`: the small white picture of every format Pomelo reads |
 | `wheel-icons.js`, `wheel-icons.css` | `window.pomeloIcons.draw(el, parent, info, cx, cy)` draws the file or folder icon of a format (put `picon` on the parent group); `addDefs` adds the gradient it needs |
 
