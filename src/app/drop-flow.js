@@ -51,19 +51,18 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
     if (files.every(compressible)) tools.push(COMPRESS);
     return tools;
   }
-  const explainNoTools = (files) => getJobs().addInfo(conversion.explainNoTools(files, conversion.canConvert));
   let showing = null;
 
   const flow = {
-    // The gesture, or the right-click menu (pick), opened on these files: offer the formats (or, for Shift, the tools), or say why there
-    // are none.
+    // The gesture, or the right-click menu (pick), opened on these files: offer the formats, or say why there are none. For Shift, offer
+    // the tools, and do nothing when there are none.
     async onOpen(files, pick = false, wheel = 'convert') {
       selection = files;
       showing = null;
       const info = describeSelection(files, conversion);
       if (wheel === 'open') {
         const tools = toolsFor(files);
-        if (tools.length) { showing = 'open'; getWheel().openWheel(info, tools, null, { wheel: 'open', switchable: conversion.targetsFor(files).length > 0 }); } else explainNoTools(files);
+        if (tools.length) { showing = 'open'; getWheel().openWheel(info, tools, null, { wheel: 'open', switchable: conversion.targetsFor(files).length > 0 }); }
         return;
       }
       const targets = conversion.targetsFor(files);
@@ -72,14 +71,14 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
       getJobs().addInfo(conversion.explainNoTargets(files));
     },
 
-    // The key of the other wheel was pressed: the wheel on show turns into it. It stays as it is when there is nothing to convert to or
-    // no tool to offer, and the reason is shown. A wheel that is showing is not drawn again, and a key pressed after the other one showed
-    // nothing opens its own wheel.
+    // The key of the other wheel was pressed: the wheel on show turns into it. It stays as it is when there is no tool to offer, and when
+    // there is nothing to convert to, which is explained. A wheel that is showing is not drawn again, and a key pressed after the other
+    // one showed nothing opens its own wheel.
     onSwitch(wheel) {
       if (showing === null) { flow.onOpen(selection, false, wheel); return; }
       if (wheel === 'open') {
         const tools = toolsFor(selection);
-        if (tools.length) { showing = 'open'; getWheel().switchWheel(tools, OPEN_VIEW); } else explainNoTools(selection);
+        if (tools.length) { showing = 'open'; getWheel().switchWheel(tools, OPEN_VIEW); }
         return;
       }
       if (showing === 'convert') return;

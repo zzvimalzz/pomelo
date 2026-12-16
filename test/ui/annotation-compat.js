@@ -172,6 +172,9 @@ async function typeBox(win, click) {
   await type(win, 'Hello cafe');
 }
 
+// Saving over a file swaps it in with ReplaceFileW, and for a moment there can be nothing at its path.
+const rewritten = (file, mtimeMs) => () => { const now = fs.statSync(file, { throwIfNoEntry: false }); return !!now && now.mtimeMs !== mtimeMs; };
+
 // The floating option bar covers the lower part of a page that fits the window, where the first line of a page turned 180 lies; it is
 // let through for the drag over the text.
 // Highlights the first line, draws a stroke and types a text box, then saves over the file. Returns what was meant: the stroke and the click
@@ -193,7 +196,7 @@ async function mark(win, file, { turn = 0, text = true }) {
   await js(win, `document.getElementById('savebtn').click()`);
   await until('the question about the original', () => js(win, `!!document.querySelector('.card .btn.primary')`), 15000);
   await js(win, `[...document.querySelectorAll('.card .btn')].find((b) => b.textContent === 'Replace').click()`);
-  await until('the saved file', () => fs.statSync(file).mtimeMs !== before, 15000);
+  await until('the saved file', rewritten(file, before), 15000);
   await sleep(500);
   return { stroke, click, at };
 }
@@ -520,7 +523,7 @@ async function behaviour() {
   await js(win, `document.getElementById('savebtn').click()`);
   await until('the question about the original', () => js(win, `!!document.querySelector('.card .btn.primary')`), 15000);
   await js(win, `[...document.querySelectorAll('.card .btn')].find((b) => b.textContent === 'Replace').click()`);
-  await until('the saved file', () => fs.statSync(file).mtimeMs !== before2, 15000);
+  await until('the saved file', rewritten(file, before2), 15000);
   const saved = see(file);
   const note = saved.annots.find((a) => a.type === 'FreeText');
   check('the saved text box is in that font', !!note && note.da.includes('/TiRo '), note?.da);
