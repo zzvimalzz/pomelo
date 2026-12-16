@@ -2,7 +2,6 @@
 /* How the wheel's pieces look, for the wheel page and the animation in the guide. Each page adds the motion. */
 :root {
   --plate: rgba(255, 255, 255, 0.55);
-  --rim: rgba(0, 0, 0, 0.22);
   --seg: rgba(255, 255, 255, 0.94);
   --center: rgba(250, 250, 252, 0.98);
   --sub: rgba(0, 0, 0, 0.46);
@@ -13,7 +12,6 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --plate: rgba(28, 28, 30, 0.5);
-    --rim: rgba(255, 255, 255, 0.32);
     --seg: rgba(46, 46, 50, 0.95);
     --center: rgba(34, 34, 38, 0.98);
     --sub: rgba(255, 255, 255, 0.5);
@@ -22,7 +20,7 @@
   }
 }
 
-.plate { fill: var(--plate); stroke: var(--rim); stroke-width: 1; }    /* on a desktop of its own tone the plate alone is 1.1:1 */
+.plate { fill: var(--plate); }
 .seg path { fill: var(--seg); stroke: var(--seg); stroke-width: 10; stroke-linejoin: round; transition: fill 0.12s, stroke 0.12s; }
 .seg.hot path { fill: var(--hot); stroke: var(--hot); }
 .seg text { text-anchor: middle; pointer-events: none; fill: var(--txt); transition: fill 0.12s; }
