@@ -100,6 +100,59 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
     expect(`${path.basename(file)} is written again as ${codec} (${size(file)} to ${size(out)}) with its tags`, new RegExp(`Audio: ${codec}`).test(probe(out)) && size(out) < size(file) * 0.95 && /title\s*: Test Song/.test(probe(out)));
   }
 
+  console.log('an OGG or OPUS file keeps its cover with its type and description, and a Vorbis file keeps its chapters');
+  ff('-f', 'lavfi', '-i', 'testsrc2=size=1100x1100:rate=1', '-vf', 'noise=alls=60:allf=t', '-frames:v', '1', f('big.png'));
+  ff('-f', 'lavfi', '-i', 'aevalsrc=0.3*sin(2*PI*440*t)+0.1*(random(0)-0.5)|0.25*sin(2*PI*523*t)+0.1*(random(1)-0.5):d=40:s=44100', f('score.wav'));
+  ff('-f', 'lavfi', '-i', 'testsrc2=size=32x32:rate=1', '-frames:v', '1', f('tiny.jpg'));
+  const block = (file, mime, type, description) => {
+    const word = (n) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
+    const text = (s) => Buffer.concat([word(Buffer.byteLength(s)), Buffer.from(s)]);
+    const data = fs.readFileSync(file);
+    return Buffer.concat([word(type), text(mime), text(description), word(1), word(1), word(24), word(0), word(data.length), data]).toString('base64');
+  };
+  // A picture is too long for the command line, so the source gets it from a file. The second of two pictures is written under another name,
+  // because FFmpeg writes one comment of a name, and is renamed in the finished file.
+  const CRC = Array.from({ length: 256 }, (_, i) => { let r = i << 24; for (let k = 0; k < 8; k++) r = r & 0x80000000 ? (r << 1) ^ 0x04c11db7 : r << 1; return r >>> 0; });
+  const makeOgg = (name, codecArgs, pictures, { chapters = false } = {}) => {
+    fs.writeFileSync(f(`${name}.txt`), `;FFMETADATA1\n${pictures.map((p, i) => `METADATA_BLOCK_PICTUR${i ? 'X' : 'E'}=${block(...p)}\n`).join('')}`);
+    const out = f(name);
+    const result = ff('-i', f('score.wav'), '-f', 'ffmetadata', '-i', f(`${name}.txt`), ...(chapters ? ['-f', 'ffmetadata', '-i', f('chapters.txt'), '-map_chapters', '2'] : []), '-map', '0:a', '-map_metadata:g', '1:g', ...codecArgs, ...tags, out);
+    expect(`${name} was made`, result.status === 0 && fs.existsSync(out), result.stderr.split('\n').slice(-3).join(' '));
+    if (pictures.length > 1) {
+      const bytes = fs.readFileSync(out);
+      bytes[bytes.indexOf('METADATA_BLOCK_PICTURX') + 21] = 69;
+      for (let at = 0, length; at < bytes.length; at += length) {
+        const segments = bytes[at + 26];
+        length = 27 + segments + bytes.subarray(at + 27, at + 27 + segments).reduce((a, b) => a + b, 0);
+        bytes.writeUInt32LE(0, at + 22);
+        let crc = 0;
+        for (let i = at; i < at + length; i++) crc = ((crc << 8) ^ CRC[((crc >>> 24) ^ bytes[i]) & 255]) >>> 0;
+        bytes.writeUInt32LE(crc, at + 22);
+      }
+      fs.writeFileSync(out, bytes);
+    }
+    return out;
+  };
+  const sleeve = 'Back = of; the #1 sleeve';
+  const lines = ['-metadata', 'CHAPTER001=00:00:00.000', '-metadata', 'CHAPTER001NAME=One', '-metadata', 'CHAPTER002=00:00:03.000', '-metadata', 'CHAPTER002NAME=Two'];
+  const chapters = (text) => (text.match(/Chapter #/g) || []).length;
+  for (const [name, codecArgs] of [['sleeve.opus', ['-c:a', 'libopus', '-b:a', '192k']], ['sleeve.ogg', ['-c:a', 'libvorbis', '-q:a', '8', ...lines]]]) {
+    const source = makeOgg(name, codecArgs, [[f('big.png'), 'image/png', 4, sleeve]], { chapters: name.endsWith('opus') });
+    const [out] = await squeeze(source, 1);
+    const text = probe(out);
+    expect(`${name} comes out smaller (${size(source)} to ${size(out)}) with the cover byte for byte (3 MB)`, size(out) < size(source) * 0.95 && !!cover(source) && cover(out) === cover(source));
+    expect('the cover keeps its type and description, once', /comment\s*: Cover \(back\)/.test(text) && text.includes(`title           : ${sleeve}`) && (text.match(/\(attached pic\)/g) || []).length === 1);
+    expect('the title, artist, ReplayGain and decoding are as before', /title\s*: Test Song/.test(text) && /artist\s*: Test Artist/.test(text) && /REPLAYGAIN_TRACK_GAIN\s*: -6.50 dB/.test(text) && !ff('-v', 'error', '-i', out, '-f', 'null', '-').stderr.trim());
+    expect('and both chapters are there', chapters(text) === 2 && /title\s*: One/.test(text));
+    fs.rmSync(out);
+  }
+  const talk = make('talk.ogg', ['-c:a', 'libvorbis', '-q:a', '8', ...lines]);
+  expect('a Vorbis file with chapters and no cover reads as having them', chapters(probe(talk)) === 2);
+  {
+    const [out] = await squeeze(talk, 1);
+    expect('and still has both when it is written again', chapters(probe(out)) === 2 && /title\s*: One/.test(probe(out)));
+  }
+
   console.log('a file near the rate is left alone without encoding');
   const small = make('small.mp3', ['-c:a', 'libmp3lame', '-b:a', '128k']);
   for (const level of [1, 3, 5]) expect(`a 128 kbit/s MP3 is already small at level ${level}`, (await squeeze(small, level)).length === 0);
@@ -116,17 +169,9 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
     expect(`${path.basename(file)} is refused: "${reason}"`, said === reason, said);
     expect('and no file is left behind', fs.readdirSync(dir).length === before);
   };
-  ff('-f', 'lavfi', '-i', 'testsrc2=size=32x32:rate=1', '-frames:v', '1', f('tiny.jpg'));
-  const art = fs.readFileSync(f('tiny.jpg'));
-  const mime = 'image/jpeg';
-  const head = Buffer.alloc(8 + mime.length + 24);
-  head.writeUInt32BE(3, 0);
-  head.writeUInt32BE(mime.length, 4);
-  head.write(mime, 8);
-  head.writeUInt32BE(art.length, 8 + mime.length + 20);
-  const withCover = make('cover.opus', ['-c:a', 'libopus', '-b:a', '192k', '-metadata', `METADATA_BLOCK_PICTURE=${Buffer.concat([head, art]).toString('base64')}`]);
-  if (/attached pic/.test(probe(withCover))) await refused(withCover, "This file has cover art Pomelo can't keep");
-  else console.log('  skip cover art in an Opus file: FFmpeg did not read the picture back');
+  const twoCovers = makeOgg('two.opus', ['-c:a', 'libopus', '-b:a', '192k'], [[f('tiny.jpg'), 'image/jpeg', 3, ''], [f('tiny.jpg'), 'image/jpeg', 4, '']]);
+  expect('an Opus file with two covers is read as having two', (probe(twoCovers).match(/\(attached pic\)/g) || []).length === 2);
+  await refused(twoCovers, "This file has cover art Pomelo can't keep");
   fs.copyFileSync(flac, f('wrong.mp3'));
   await refused(f('wrong.mp3'), 'This file is not really a .mp3 file');
   fs.writeFileSync(f('text.flac'), 'not audio at all');

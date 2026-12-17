@@ -104,6 +104,21 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
     expect('an MP4 keeps its cover byte for byte', !!cover(art) && cover(out) === cover(art), probe(out));
   }
 
+  console.log('an MKV keeps its covers, their names, types and titles, and the files attached beside them');
+  make('sleeve.png', ['-f', 'lavfi', '-i', 'testsrc2=size=600x400:rate=1', '-frames:v', '1']);
+  const covered = make('covered.mkv', ['-i', phone, '-map', '0', '-c', 'copy', '-attach', f('lines.srt'), '-metadata:s:t:0', 'mimetype=text/plain', '-metadata:s:t:0', 'filename=lines.srt',
+    '-attach', f('cover.jpg'), '-metadata:s:t:1', 'mimetype=image/jpeg', '-metadata:s:t:1', 'filename=cover.jpg',
+    '-attach', f('sleeve.png'), '-metadata:s:t:2', 'mimetype=image/png', '-metadata:s:t:2', 'filename=jaquette \u00e9.png', '-metadata:s:t:2', 'title=Back sleeve']);
+  {
+    const [out] = await squeeze(covered);
+    const pictures = (file) => [...probe(file).matchAll(/Stream #0:(\d+)[^\n]*\(attached pic\)/g)].map((m) => /=(\w+)/.exec(ff('-i', file, '-map', `0:${m[1]}`, '-c', 'copy', '-f', 'hash', '-hash', 'md5', '-').stdout)?.[1]);
+    const text = probe(out);
+    same(covered, out);
+    expect('both pictures are covers again, byte for byte', pictures(covered).length === 2 && pictures(out).join() === pictures(covered).join());
+    expect('with their names, types and title', ['cover.jpg', 'jaquette \u00e9.png'].every((name) => text.includes(`filename        : ${name}`)) && /mimetype {8}: image\/png/.test(text) && /title {11}: Back sleeve/.test(text));
+    expect('and the text file is still an attachment of its own', (text.match(/^ {2}Stream #\S+: Attachment:/gm) || []).length === 1 && text.includes('filename        : lines.srt'));
+  }
+
   console.log('a video over a minute long is tried first');
   const efficient = make('long.mp4', [...clip(65, '320x180'), '-c:v', 'libx264', '-preset', 'medium', '-crf', '32', '-pix_fmt', 'yuv420p', '-c:a', 'aac']);
   {
@@ -129,7 +144,7 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
   await refused(short('full-colour.mp4', ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv444p', '-c:a', 'aac']), left);
   await refused(short('interlaced.mp4', ['-vf', 'setfield=tff', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-flags', '+ildct+ilme', '-c:a', 'aac']), left);
   await refused(short('see-through.webm', ['-vf', 'format=yuva420p', '-c:v', 'libvpx-vp9', '-cpu-used', '8', '-c:a', 'libopus']), left);
-  await refused(make('art.mkv', ['-i', phone, '-map', '0', '-c', 'copy', '-attach', f('cover.jpg'), '-metadata:s:t', 'mimetype=image/jpeg']), "This file has cover art Pomelo can't keep");
+  await refused(make('art.webm', ['-i', phone, '-map', '0', '-c', 'copy', '-f', 'matroska', '-attach', f('cover.jpg'), '-metadata:s:t', 'mimetype=image/jpeg', '-metadata:s:t', 'filename=cover.jpg']), "This file has cover art Pomelo can't keep");
   await refused(make('sound.mp4', ['-f', 'lavfi', '-i', 'sine=duration=1', '-c:a', 'aac']), 'This file has no video');
   fs.copyFileSync(mkv, f('wrong.mp4'));
   await refused(f('wrong.mp4'), 'This file is not really a .mp4 file');
