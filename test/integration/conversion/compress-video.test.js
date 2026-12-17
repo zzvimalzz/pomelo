@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Compress for video: the codec, size, frames, length, rotation, sound, subtitles and tags survive, a long video that would not shrink is
-// left alone after a trial of a few pieces, and what cannot be kept is refused with a reason.
+// left alone after a trial of a few pieces, and what cannot be kept is refused with a reason. 10-bit H.264, interlaced H.264 and VP9 with an
+// alpha plane are written again as they were.
 //   node test/integration/conversion/compress-video.test.js
 const fs = require('fs');
 const path = require('path');
@@ -119,6 +120,34 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
     expect('and the text file is still an attachment of its own', (text.match(/^ {2}Stream #\S+: Attachment:/gm) || []).length === 1 && text.includes('filename        : lines.srt'));
   }
 
+  console.log('10-bit H.264, interlaced H.264 and see-through VP9 are written again as they were');
+  const tenBit = make('tenbit.mp4', [...clip(3), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '12', '-pix_fmt', 'yuv420p10le', '-c:a', 'aac']);
+  {
+    const [out] = await squeeze(tenBit);
+    same(tenBit, out);
+    expect('the ten bits stay', /h264 yuv420p10le/.test(picture(out)), picture(out));
+  }
+  const fieldOrder = (file) => /(top|bottom) first/.exec(probe(file))?.[0];
+  const woven = (order) => [...clip(3), '-vf', `interlace=scan=${order}:lowpass=0`, ...x264, '-x264-params', `${order}=1`];
+  const interlaced = {};
+  for (const [order, said] of [['tff', 'top first'], ['bff', 'bottom first']]) {
+    interlaced[order] = make(`${order}.mp4`, woven(order));
+    const [out] = await squeeze(interlaced[order]);
+    same(interlaced[order], out);
+    expect(`a ${said} video is still ${said}`, fieldOrder(interlaced[order]) === said && fieldOrder(out) === said, probe(out));
+  }
+  const alpha = make('alpha.webm', [...clip(2), '-vf', "format=yuva420p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='if(gt(X,W/2),255,0)'", '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', '8',
+    '-cpu-used', '6', '-row-mt', '1', '-c:a', 'libopus']);
+  const clear = (file) => {
+    const means = [...ff('-c:v', 'libvpx-vp9', '-i', file, '-vf', 'alphaextract,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-', '-f', 'null', '-').stdout.matchAll(/YAVG=([\d.]+)/g)].map((m) => +m[1]);
+    return means.length ? means.reduce((a, b) => a + b) / means.length : NaN;
+  };
+  for (const source of [alpha, make('alpha.mkv', ['-i', alpha, '-c', 'copy'])]) {
+    const [out] = await squeeze(source);
+    same(source, out);
+    expect(`${path.basename(source)} keeps its alpha plane, flagged and the same on average (${clear(source).toFixed(1)}, ${clear(out).toFixed(1)})`, /alpha_mode\s*: 1/i.test(probe(out)) && Math.abs(clear(out) - clear(source)) < 1);
+  }
+
   console.log('a video over a minute long is tried first');
   const efficient = make('long.mp4', [...clip(65, '320x180'), '-c:v', 'libx264', '-preset', 'medium', '-crf', '32', '-pix_fmt', 'yuv420p', '-c:a', 'aac']);
   {
@@ -129,6 +158,9 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
   }
   const fat = make('fat.mp4', [...clip(65, '320x180'), ...x264]);
   expect('one that would shrink is encoded', (await squeeze(fat)).length === 1);
+  const fatFields = make('fat-fields.mp4', [...clip(65, '320x180'), '-vf', 'interlace=scan=bff:lowpass=0', ...x264, '-x264-params', 'bff=1']);
+  const [tried] = await squeeze(fatFields);
+  expect('and an interlaced one is tried and encoded with its field order', !!tried && fieldOrder(tried) === 'bottom first');
 
   console.log('what cannot be kept or is not what it says is refused and leaves nothing');
   const refused = async (file, reason) => {
@@ -140,10 +172,10 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
   const left = 'Videos in this format are left as they are';
   const short = (name, args) => make(name, [...clip(1), ...args]);
   await refused(short('old.mp4', ['-c:v', 'mpeg4', '-c:a', 'aac']), left);
-  await refused(short('tenbit.mp4', ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p10le', '-c:a', 'aac']), left);
   await refused(short('full-colour.mp4', ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv444p', '-c:a', 'aac']), left);
-  await refused(short('interlaced.mp4', ['-vf', 'setfield=tff', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-flags', '+ildct+ilme', '-c:a', 'aac']), left);
-  await refused(short('see-through.webm', ['-vf', 'format=yuva420p', '-c:v', 'libvpx-vp9', '-cpu-used', '8', '-c:a', 'libopus']), left);
+  await refused(make('interlaced.mkv', woven('tff')), left);
+  await refused(make('interlaced-copy.mkv', ['-i', interlaced.tff, '-c', 'copy']), left);
+  await refused(short('interlaced-hevc.mp4', ['-vf', 'interlace=scan=tff', '-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params', 'log-level=error:interlace=tff', '-c:a', 'aac']), left);
   await refused(make('art.webm', ['-i', phone, '-map', '0', '-c', 'copy', '-f', 'matroska', '-attach', f('cover.jpg'), '-metadata:s:t', 'mimetype=image/jpeg', '-metadata:s:t', 'filename=cover.jpg']), "This file has cover art Pomelo can't keep");
   await refused(make('sound.mp4', ['-f', 'lavfi', '-i', 'sine=duration=1', '-c:a', 'aac']), 'This file has no video');
   fs.copyFileSync(mkv, f('wrong.mp4'));
@@ -151,8 +183,20 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
   fs.writeFileSync(f('list.mov'), '#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nphone.mp4\n#EXT-X-ENDLIST\n');
   await refused(f('list.mov'), 'This file is not really a .mov file');
   const dolby = (profile) => `Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'x.mp4':\n  Duration: 00:00:05.00\n  Stream #0:0: Video: hevc (Main 10), yuv420p10le(tv), 1920x1080, 9000 kb/s\n      DOVI configuration record: version: 1.0, profile: ${profile}, level: 6\n`;
-  const planned = (text) => { try { videoPlan('mp4', text, 1000000, 3); return 'planned'; } catch (e) { return e.message; } };
+  const planned = (text, from = 'mp4') => { try { videoPlan(from, text, 1000000, 3); return 'planned'; } catch (e) { return e.message; } };
   expect('Dolby Vision profiles 5 and 7 are refused and profile 8 is not', planned(dolby(5)) === 'HDR videos are left as they are' && planned(dolby(7)) === planned(dolby(5)) && planned(dolby(8)) === 'planned');
+  const report = (container, video, extra = '') => `Input #0, ${container}, from 'x':\n  Duration: 00:00:05.00\n  Stream #0:0: Video: ${video}, 1920x1080, 9000 kb/s\n${extra}`;
+  const mov = 'mov,mp4,m4a,3gp,3g2,mj2';
+  const web = 'matroska,webm';
+  const alphaTag = '    Metadata:\n      ALPHA_MODE      : 1\n';
+  expect('the fields of an H.264 video in MP4 are planned, in either order', planned(report(mov, 'h264 (High), yuv420p(top first)')) === 'planned' && planned(report(mov, 'h264 (High), yuv420p(tv, bottom first)')) === 'planned');
+  expect('a swapped order, another codec, another container, and 10-bit or other see-through video are refused', [
+    planned(report(mov, 'h264 (High), yuv420p(tv, top coded first (swapped))')),
+    planned(report(mov, 'hevc (Main), yuv420p(tv, top first)')),
+    planned(report(web, 'h264 (High), yuv420p(top first)'), 'mkv'),
+    planned(report(web, 'vp9 (Profile 2), yuv420p10le(tv)', alphaTag), 'webm'),
+    planned(report(web, 'hevc (Main), yuv420p(tv)', alphaTag), 'mkv'),
+  ].every((reason) => reason === left));
 
   console.log('what is offered');
   for (const ext of ['mp4', 'mov', 'm4v', 'mkv', 'webm']) expect(`${ext} can be compressed`, convert.canConvert(ext, 'compress'));

@@ -155,7 +155,7 @@ const worthEncoding = (bin, src, plan) => withTempDir(async (dir) => {
   let bytes = 0;
   for (const [i, at] of PIECES.entries()) {
     const out = path.join(dir, `${i}.mkv`);
-    await encode(bin, src, plan.picture, out, undefined, [...AS_STORED, '-ss', String(plan.seconds * at - PIECE_SECONDS / 2), '-t', String(PIECE_SECONDS)]);
+    await encode(bin, src, plan.picture, out, undefined, [...AS_STORED, ...plan.input, '-ss', String(plan.seconds * at - PIECE_SECONDS / 2), '-t', String(PIECE_SECONDS)]);
     bytes += fs.statSync(out).size;
   }
   return bytes * 8 / (PIECES.length * PIECE_SECONDS * 1000) <= plan.kbps * 0.9;
@@ -170,7 +170,7 @@ async function compressVideo({ src, from, dir, base, engines, onProgress }) {
   const out = uniquePath(dir, base, path.extname(src).slice(1));
   return withTempDir(async (tmp) => {
     const put = attachments(text, plan.covers, await takeCovers(engines.ffmpeg, src, plan.covers, tmp));
-    return encode(engines.ffmpeg, src, [...plan.options, ...put], out, trial ? scaled(onProgress, 0.05, 0.95) : onProgress, AS_STORED);
+    return encode(engines.ffmpeg, src, [...plan.options, ...put], out, trial ? scaled(onProgress, 0.05, 0.95) : onProgress, [...AS_STORED, ...plan.input]);
   });
 }
 
