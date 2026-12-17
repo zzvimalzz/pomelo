@@ -76,9 +76,9 @@ function audioPlan(from, text, size, level) {
   }
 }
 
-// How to encode one video again: options for the whole file, picture for a trial of the video stream alone, the length, the rate of the
-// video stream and the number of data tracks that are left behind. Throws the reason a file cannot be compressed. A line of FFmpeg's report
-// is matched from its start, because a tag can hold any text.
+// How to encode one video again: options for the whole file, picture for a trial of the video stream alone, the decoder options both need, the
+// length, the rate of the video stream and the number of data tracks that are left behind. Throws the reason a file cannot be compressed. A
+// line of FFmpeg's report is matched from its start, because a tag can hold any text.
 function videoPlan(from, text, size, level) {
   // The container is checked as well as the name: a playlist named .mp4 would have FFmpeg read the files it lists.
   if (!new RegExp(`^Input #0, ${CONTAINER[from]},`, 'm').test(text)) throw new Error(`This file is not really a .${from} file`);
@@ -90,21 +90,26 @@ function videoPlan(from, text, size, level) {
   const [encoder, row] = ENCODER[codec];
   // Profiles 5 and 7 carry their colour in the Dolby Vision layer, which a new encode drops.
   if (/^ *DOVI configuration record:.*profile: [57],/m.test(text)) throw new Error('HDR videos are left as they are');
-  const [, pixels, colour = '', width, height] = /^\w+(?: \([^)]*\))*, (\w+)(\([^)]*\))?, (\d+)x(\d+)/.exec(video) || [];
+  const [, pixels, colour = '', width, height] = /^\w+(?: \([^)]*\))*, (\w+)(\(.*?\))?, (\d+)x(\d+)/.exec(video) || [];
   const tenBit = pixels === 'yuv420p10le';
-  // A new encode would lose transparency and the order of interlaced fields, and 10-bit H.264 plays in very few places.
-  if (!['yuv420p', 'yuvj420p', 'yuv420p10le'].includes(pixels) || (tenBit && codec === 'h264') || /(top|bottom) first/.test(colour) || /^ *alpha_mode *: *1/im.test(text)) throw left;
+  const mp4 = CONTAINER[from] === 'mov';
+  // Only H.264 in MP4, MOV and M4V can be written again with its field order. FFmpeg's Matroska muxer writes the order of a stream it encoded
+  // swapped ("top coded first"), which a player that trusts the file could show reversed, so interlaced MKV is left alone.
+  const fields = /(top|bottom) (coded )?first/.exec(colour);
+  const field = fields && codec === 'h264' && mp4 && !fields[2] ? { top: 'tff', bottom: 'bff' }[fields[1]] : null;
+  // Only libvpx-vp9 decodes the alpha plane of a VP9 video, and it writes it again at 8 bits.
+  const seeThrough = /^ *alpha_mode *: *1/im.test(text);
+  if (!['yuv420p', 'yuvj420p', 'yuv420p10le'].includes(pixels) || (fields && !field) || (seeThrough && (codec !== 'vp9' || pixels !== 'yuv420p'))) throw left;
 
   // x265 at medium is too slow above 1080p; veryfast comes out about 5% bigger there.
   const speed = {
-    h264: ['-preset', 'medium'],
+    h264: ['-preset', 'medium', ...(field ? ['-x264-params', `${field}=1`] : [])],
     hevc: ['-preset', width * height > 1920 * 1088 ? 'veryfast' : 'medium', '-x265-params', 'log-level=error'],
     vp9: ['-b:v', '0', '-row-mt', '1', '-cpu-used', '4'],
   }[codec];
   // Encoder memory grows with the thread count: a 4K video took 3.6 GB with the default and 2.4 GB with 8.
   const picture = ['-c:v:0', encoder, ...speed, '-crf', String(pick(row, level)), '-threads', '8', '-fps_mode:v:0', 'passthrough',
-    ...(tenBit ? ['-pix_fmt:v:0', 'yuv420p10le'] : [])];
-  const mp4 = CONTAINER[from] === 'mov';
+    ...(tenBit ? ['-pix_fmt:v:0', 'yuv420p10le'] : []), ...(seeThrough ? ['-pix_fmt:v:0', 'yuva420p'] : [])];
   const covers = coverStreams(text);
   // FFmpeg leaves a WEBM's attachments out without a word.
   if (covers.length && from === 'webm') throw new Error("This file has cover art Pomelo can't keep");
@@ -115,6 +120,7 @@ function videoPlan(from, text, size, level) {
       // use_metadata_tags keeps a phone's own tags but has no place for a cover, and a file with a cover has ordinary tags.
       ...(mp4 ? ['-movflags', covers.length ? '+faststart' : '+faststart+use_metadata_tags'] : []), ...(mp4 && codec === 'hevc' ? ['-tag:v:0', 'hvc1'] : []), ...(from === 'm4v' ? ['-f', 'mp4'] : []), ...creationTime(text)],
     picture: ['-map', '0:V:0', ...picture],
+    input: seeThrough ? ['-c:v', 'libvpx-vp9'] : [],
     covers: mp4 ? [] : covers,
     seconds,
     kbps: Number(/(\d+) kb\/s/.exec(video)?.[1]) || size * 8 / seconds / 1000,
