@@ -88,7 +88,8 @@ def open_upright(src):
 
 
 def convert(src, dst, progress=lambda f: None, log=lambda m: None, original=None):
-    """original: the PDF that src was made from when src is a copy with the text of scanned pages added (pdf_ocr.prepare); its pages are the pictures of the scans."""
+    """original: the PDF that src was made from when src is a copy with the text of scanned pages added (pdf_ocr.prepare); its pages are the pictures of the scans.
+    -> False, and nothing is written, when no page has any text, table or drawing."""
     doc, work_all, work_keep, turns = open_upright(src)
     scans = pymupdf.open(original) if original and original != src else None
     meter = FontMeter(doc)
@@ -142,6 +143,8 @@ def convert(src, dst, progress=lambda f: None, log=lambda m: None, original=None
             final = body.find(qn("w:sectPr"))
             body.replace(final, parse_xml(sect))
         log("page %d took %.1f s" % (pno + 1, time.perf_counter() - started))
+    if not any(map("".join, states)) and not any((t.text or "").strip() for t in body.iter(qn("w:t"))) and next(body.iter(qn("w:drawing"), qn("w:tbl")), None) is None:
+        return False
     set_styles(out, font, half, lists.looks, meter.hyphenating)
     even_spacing(out)
     add_notes(out, lists.notes)
@@ -157,6 +160,7 @@ def convert(src, dst, progress=lambda f: None, log=lambda m: None, original=None
     out.save(dst)
     if scans is not None:
         scans.close()
+    return True
 
 
 def light_text_check(P, lines, containers, elements, owner):
@@ -690,6 +694,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
             P.floaters.append(i)
     # rotated text: a text box, rotated
     B = Builder(out, P, meter, lists)
+    B.turn = 0 if framed else turn
     B.columns_ok = not (safe or scan or turn)
     if flow:
         x0 = max(0.0, min(getattr(i, "left", i.x0) for i in flow))
@@ -716,8 +721,6 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
     feet = [l.y0 for l in framed + taken["footer"] if l.y0 > 0.8 * P.h]
     if notes and not scan and feet:
         bottom_margin = max(bottom_margin, P.h - min(feet) + 2)       # Word stands a footnote at the foot of the text area, which must end above the page's own footer
-    turned = bool(turn) and not framed
-    B.turn = turn if turned else 0
     floats = ""
     # larger pictures go underneath; pictures of about the same size are stacked as the PDF painted them
     for it in sorted(P.floaters, key=lambda i: (-round(math.log(max(area(i.bbox), 1.0)) / 0.1), getattr(i, "order", 0))):
@@ -727,19 +730,21 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
         floats += B.shape_xml(*((a, pos, b - a, 0) if o == "h" else (pos, a, 0, b - a)), "line", None, (width, color, dash))
     for r, _, border, _ in P.field_boxes:
         floats += B.shape_xml(r.x0, r.y0, r.width, r.height, "rect", None, (border[0], border[1], None))
+    for shape in reversed(B.on_sheet):                                 # a box is written after what stands in it
+        floats += B.shape_xml(*shape)
     # the pictures are anchored in the page's first paragraph: when the text runs a line over, the closing paragraph moves
     # to the next sheet, and the background would go with it. A page that starts with something else keeps them in the closing one.
-    if floats and not turned and xml.startswith("<w:p><w:pPr>") and not re.match(r"<w:p><w:pPr>(<w:pStyle [^>]*/>)?<w:framePr", xml):
+    if floats and not B.turn and xml.startswith("<w:p><w:pPr>") and not re.match(r"<w:p><w:pPr>(<w:pStyle [^>]*/>)?<w:framePr", xml):
         cut = xml.index("</w:pPr>") + len("</w:pPr>")
         xml, floats = xml[:cut] + floats + xml[cut:], ""
-    elif floats and not turned and xml.startswith("<w:tbl>"):
+    elif floats and not B.turn and xml.startswith("<w:tbl>"):
         # a shaded cell would hide pictures that sit behind the text in the same cell, so only a plain first cell is used
         cell = re.search(r"<w:tc><w:tcPr>(.*?)</w:tcPr><w:p><w:pPr>.*?</w:pPr>", xml)
         if cell and cell.start() == xml.index("<w:tc>") and "<w:shd" not in cell.group(1):
             xml, floats = xml[:cell.end()] + floats.replace('layoutInCell="1"', 'layoutInCell="0"') + xml[cell.end():], ""
     xml += B.hidden(P.hidden_lines)          # after the pictures are anchored: a paragraph of hidden text would hide them in LibreOffice
     margins = (top_margin, max(0.0, P.w - x1 - B.slack), bottom_margin, x0)
-    if turned:
+    if B.turn:
         xml = B.turned_page(xml, margins)
         sheet_w, sheet_h, margins = (P.w, P.h, (0.0,) * 4) if turn == 180 else (P.h, P.w, (0.0,) * 4)
     else:

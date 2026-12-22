@@ -19,25 +19,20 @@ import pillow_heif  # noqa: E402
 PRESET = "slow"
 
 
-def refuse(message):
-    sys.stderr.write(message + "\n")
-    sys.exit(1)
-
-
 def compress(src, dst, quality):
     if pillow_heif.get_file_mimetype(src) not in ("image/heic", "image/heif"):
-        refuse("This file is not really a %s file" % os.path.splitext(src)[1].lower())
+        helper.refuse("This file is not really a %s file" % os.path.splitext(src)[1].lower())
     try:
         heif = pillow_heif.open_heif(src, depth_images=True, aux_images=False)
     except Exception:
-        refuse("This file is damaged or cannot be read")
+        helper.refuse("This file is damaged or cannot be read")
     if len(heif) > 1:
-        refuse("Pictures with several pages or frames are left as they are")
+        helper.refuse("Pictures with several pages or frames are left as they are")
     picture = heif[0]
     if picture.info.get("bit_depth", 8) > 8:
-        refuse("HDR photos are left as they are")
+        helper.refuse("HDR photos are left as they are")
     if picture.info.get("depth_images"):
-        refuse("Portrait photos with depth are left as they are")
+        helper.refuse("Portrait photos with depth are left as they are")
     helper.progress(0.1)
     # to_pillow turns the picture upright and sets the EXIF orientation to 1, which is what is saved. Copying the old EXIF by hand
     # would turn it a second time.

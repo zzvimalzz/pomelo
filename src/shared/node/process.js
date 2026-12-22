@@ -69,7 +69,7 @@ function runCapture(cmd, args, { timeout = 180000, cwd, env, onLine, signal, inp
     let stop = () => {};
     const child = execFile(cmd, args, { windowsHide: true, timeout, cwd, env: env && { ...process.env, ...env }, maxBuffer }, (err, stdout, stderr) => {
       stop();
-      if (err) return reject(new Error(lastMeaningfulLine(stderr || stdout || err.message, err.message)));   // pdf2docx and friends log progress to stderr
+      if (err) return reject(Object.assign(new Error(lastMeaningfulLine(stderr || stdout || err.message, err.message)), { exitCode: err.code }));   // pdf2docx and friends log progress to stderr
       resolve(stdout.toString());
     });
     track(child);

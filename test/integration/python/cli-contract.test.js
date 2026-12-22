@@ -33,13 +33,17 @@ const withText = make('text.pdf', 'p = d.new_page()\np.insert_text((72, 100), "H
 const commented = make('commented.pdf', 'p = d.new_page()\np.add_text_annot((72, 100), "A note")');
 const broken = path.join(dir, 'broken.pdf');
 fs.writeFileSync(broken, 'this is not a pdf at all');
+const unreadable = {
+  'a web page named .pdf': '<html><body>a web page</body></html>',
+  'a PDF whose pages cannot be found': '%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[]/Count 0>> endobj\ntrailer <</Root 1 0 R>>\n%%EOF\n',
+};
 const missing = path.join(dir, 'missing.pdf');
 const out = (name) => path.join(dir, name);
 
 const DAMAGED = 'This file is damaged or is not a PDF';
 const cases = [
   // helper, output arguments, what a PDF with no text should do
-  { script: 'pdf_to_docx.py', args: (src, n) => [src, out(`${n}.docx`)], made: (n) => out(`${n}.docx`), empty: null },
+  { script: 'pdf_to_docx.py', args: (src, n) => [src, out(`${n}.docx`)], made: (n) => out(`${n}.docx`), empty: { code: 3, message: 'This PDF has no text or pictures to convert' } },
   { script: 'pdf_to_text.py', args: (src, n) => [src, out(`${n}.txt`), 'txt'], made: (n) => out(`${n}.txt`), empty: { code: 3, message: 'This PDF has no text to convert' } },
   { script: 'pdf_to_tables.py', args: (src, n) => [src, out(`${n}.json`)], made: (n) => out(`${n}.json`), empty: { code: 3, message: 'This PDF has no text to put in a spreadsheet' } },
   { script: 'pdf_to_layout.py', args: (src, n) => [src, (fs.mkdirSync(out(n), { recursive: true }), out(n))], made: (n) => out(`${n}/layout.json`), empty: null },
@@ -51,12 +55,24 @@ for (const c of cases) {
   expect('a missing file fails with exit 1 and a reason', r.code === 1 && lastLine(r) === DAMAGED, `${r.code} ${lastLine(r)}`);
   r = run(py, c.script, c.args(broken, `${c.script}-broken`));
   expect('a damaged PDF fails with exit 1 and says so', r.code === 1 && lastLine(r) === DAMAGED && !r.out.includes('OK'), `${r.code} ${lastLine(r)}`);
+  for (const [what, text] of Object.entries(unreadable)) {
+    fs.writeFileSync(out('unreadable.pdf'), text);
+    r = run(py, c.script, c.args(out('unreadable.pdf'), `${c.script}-unreadable`));
+    expect(`${what} says so too`, r.code === 1 && lastLine(r) === DAMAGED && !r.out.includes('OK'), `${r.code} ${lastLine(r)}`);
+  }
   r = run(py, c.script, c.args(withText, `${c.script}-text`));
   expect('a PDF with text succeeds: exit 0, OK, the output exists, progress lines', r.code === 0 && /^OK$/m.test(r.out) && fs.existsSync(c.made(`${c.script}-text`)) && /POMELO_PROGRESS [01]\.\d{3}/.test(r.out), `${r.code} ${lastLine(r)}`);
   if (c.empty) {
     r = run(py, c.script, c.args(blank, `${c.script}-blank`));
     expect(`a PDF with no text exits ${c.empty.code} with "${c.empty.message}"`, r.code === c.empty.code && lastLine(r) === c.empty.message && !r.out.includes('OK'), `${r.code} ${lastLine(r)}`);
   }
+}
+
+console.log('an error the helpers do not know');
+{
+  const r = spawnSync(py, ['-W', 'ignore', '-c', ['import sys', `sys.path.insert(0, r"${path.dirname(scriptPath('helper.py'))}")`, 'import helper',
+    'def work(path, progress): raise KeyError("secret words from " + path)', 'helper.run_pdf_job(sys.argv[1], work)'].join('\n'), withText], { encoding: 'utf8', windowsHide: true });
+  expect('its type goes to the debug log, its own words nowhere, and a person gets a plain sentence', r.status === 1 && r.stderr.trim().split(/\r?\n/).join('|') === 'POMELO_LOG failed (KeyError)|The PDF could not be converted', JSON.stringify(r.stderr));
 }
 
 console.log('which text becomes editable text on a PowerPoint slide');
@@ -131,10 +147,25 @@ console.log('a Python without the packages');
   }
 }
 
-// runHelper clears PYTHONSAFEPATH, which would keep a script's own folder off sys.path (Python 3.11 and later)
-console.log('the scripts find their neighbours however Python is configured');
-process.env.PYTHONSAFEPATH = '1';
-const target = out('safe-path.txt');
-runHelper(py, 'pdf_to_text.py', [withText, target, 'txt'], { src: withText })
-  .then(() => expect('with PYTHONSAFEPATH set, the helper still runs', fs.existsSync(target)), (e) => expect('with PYTHONSAFEPATH set, the helper still runs', false, e.message))
-  .finally(() => { delete process.env.PYTHONSAFEPATH; finish(); });
+(async () => {
+  // runHelper clears PYTHONSAFEPATH, which would keep a script's own folder off sys.path (Python 3.11 and later)
+  console.log('the scripts find their neighbours however Python is configured');
+  const target = out('safe-path.txt');
+  const text = (options) => runHelper(py, 'pdf_to_text.py', [withText, target, 'txt'], { src: withText, ...options }).then(() => '', (e) => e.message);
+  process.env.PYTHONSAFEPATH = '1';
+  const said = await text();
+  delete process.env.PYTHONSAFEPATH;
+  expect('with PYTHONSAFEPATH set, the helper still runs', !said && fs.existsSync(target), said);
+
+  console.log('a helper that ends without a reason');
+  const slow = await text({ timeout: 1 });
+  expect('one stopped at its time limit says so, without its command line', slow === 'This file took too long and was stopped', slow);
+  fs.mkdirSync(out('crash'));
+  // Python runs this before the script; the exit code is the one Windows gives for a corrupted heap
+  fs.writeFileSync(path.join(out('crash'), 'sitecustomize.py'), 'import os\nprint("MuPDF error: syntax error: invalid key in dict", flush=True)\nos._exit(0xC0000374 - 2 ** 32)\n');
+  process.env.PYTHONPATH = out('crash');
+  const crashed = await text();
+  delete process.env.PYTHONPATH;
+  expect('one that crashed gives a plain sentence, not the last thing it printed', crashed === 'This file could not be processed', crashed);
+  finish();
+})();

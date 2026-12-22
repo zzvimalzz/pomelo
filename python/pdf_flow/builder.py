@@ -36,6 +36,7 @@ class Builder:
         self.page_x1 = None
         self.slack = 0.0
         self.turn = 0
+        self.on_sheet = []                # shapes of a turned page, as arguments of shape_xml: they stand on the sheet, not in the page's text box
         self.placed = False               # text boxes at fixed places: a line ends where the PDF's does, unless the paragraph is justified
         self.depth = 0
         self.titled = False
@@ -773,7 +774,15 @@ class Builder:
     def shape_xml(self, x, y, w, h, prst, fill=None, line=None, adj=None, flow=None):
         """A shape without text behind the text: a rule (`line`, as wide or as tall as it is long) or a rounded box (`roundRect`, `adj` the corner radius as a share of the
         shorter side in 1/100000). It is anchored to the sheet, or with `flow` to the paragraph that holds it (`x` from the column, `y` from the paragraph's top), so that
-        it moves with the text. fill: hex or None; line: (width in points, hex, dash name or None) or None."""
+        it moves with the text; `flow` is where that column and top are on the sheet. fill: hex or None; line: (width in points, hex, dash name or None) or None."""
+        if flow and self.turn:                              # Word never finishes saving as PDF a document with a floating drawing inside a text box
+            self.on_sheet.append((flow[0] + x, flow[1] + y, w, h, prst, fill, line, adj))
+            return ""
+        if self.turn:
+            cx, cy = self.turned_centre(x + w / 2, y + h / 2)
+            if self.turn != 180:
+                w, h = h, w
+            x, y = cx - w / 2, cy - h / 2
         pid = self.next_id()
         ln = '<a:ln><a:noFill/></a:ln>'
         if line:
@@ -1194,7 +1203,7 @@ class Builder:
             lead = max(before, 1.0)
             w, h = bx.x1 - bx.x0, bx.y1 - bx.y0
             shape = self.shape_xml(bx.x0 - x0, lead, w, h, "roundRect", bx.fill, (bx.border[0], bx.border[1], "dash" if bx.dashed else None) if bx.border else None,
-                                   min(50000, round(bx.radius / min(w, h) * 100000)), flow=True)
+                                   min(50000, round(bx.radius / min(w, h) * 100000)), flow=(x0, bx.y0 - lead))
             xml = f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="{tw(lead)}" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr>{shape}</w:p>'
             sides, shd = {}, ""
         height = max(0.0, self.above_foot(bx.y1) - bx.y0)
@@ -1267,7 +1276,7 @@ class Builder:
                     elif not inner.rstrip().endswith("</w:p>"):
                         inner += self.spacer(1)
                     if c.get("ticks") and not placed:                 # a placed table lies on the page picture, which has them
-                        marks = "".join(self.shape_xml(box[0] - cx0 - pad / 20, box[1] - cy0, box[2] - box[0], box[3] - box[1], "rect", None, (width, color, None), flow=True)
+                        marks = "".join(self.shape_xml(box[0] - cx0 - pad / 20, box[1] - cy0, box[2] - box[0], box[3] - box[1], "rect", None, (width, color, None), flow=(cx0 + pad / 20, cy0))
                                         for box, width, color in c["ticks"])
                         inner = inner.replace("</w:pPr>", "</w:pPr>" + marks, 1)
                 else:

@@ -43,8 +43,13 @@ def exit_no_text(message):
     sys.exit(3)
 
 
-def reason(exc):
-    """One short sentence a person can act on."""
+def refuse(message):
+    sys.stderr.write(message + "\n")
+    sys.exit(1)
+
+
+def reason(exc, other="The PDF could not be converted"):
+    """One short sentence a person can act on; `other` for an exception it does not know, whose own message is for programmers and can hold a path."""
     from pdf_ocr import OcrUnavailable
     msg = str(exc).replace("\n", " ").strip()
     low = msg.lower()
@@ -59,7 +64,7 @@ def reason(exc):
         return "This file is damaged or is not a PDF"
     if "page tree" in low or "no pages" in low or "zero pages" in low:
         return "This PDF has no pages"
-    return msg[:200] or "The PDF could not be converted"
+    return other
 
 
 def _remove(path):
@@ -89,6 +94,7 @@ def run_pdf_job(src, work):
     except SystemExit:
         raise
     except Exception as e:
+        log("failed (%s)" % type(e).__name__)
         failure = (reason(e), 2 if isinstance(e, OcrUnavailable) else 1)       # strings only: the exception would keep its documents open
     finally:
         if temp:

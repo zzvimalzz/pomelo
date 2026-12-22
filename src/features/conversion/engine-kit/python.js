@@ -79,9 +79,17 @@ function timeoutFor(src) {
 }
 
 // Runs python/<script> with `python`. The time limit comes from the size of `src`, unless `timeout` is given. input: written to the script's standard input.
-function runHelper(python, script, args, { src, onProgress, timeout, input } = {}) {
+async function runHelper(python, script, args, { src, onProgress, timeout, input } = {}) {
   // PYTHONSAFEPATH (Python 3.11+) would keep the script's own folder off sys.path, and the scripts import their neighbours from it.
-  return run(python, ['-W', 'ignore', scriptPath(script), ...args], { timeout: timeout ?? timeoutFor(src), onLine: outputReader(script, onProgress), env: { PYTHONSAFEPATH: '' }, input });
+  const options = { timeout: timeout ?? timeoutFor(src), onLine: outputReader(script, onProgress), env: { PYTHONSAFEPATH: '' }, input };
+  try {
+    return await run(python, ['-W', 'ignore', scriptPath(script), ...args], options);
+  } catch (e) {
+    // The scripts end with a small exit code and a reason. A crash has a large one and a time limit none, and what was printed last is then no reason.
+    if (!('exitCode' in e) || (e.exitCode !== null && e.exitCode < 256)) throw e;
+    log(`${script} stopped:`, e.exitCode ?? 'time limit');
+    throw new Error(e.exitCode === null ? 'This file took too long and was stopped' : 'This file could not be processed', { cause: e });
+  }
 }
 
 module.exports = { findPython, forgetPythons, runHelper, outputReader, timeoutFor };

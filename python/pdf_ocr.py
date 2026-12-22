@@ -133,6 +133,8 @@ def prepare(src, progress=lambda f: None):
     doc = pymupdf.open(src)
     if doc.needs_pass:
         raise RuntimeError("This PDF is password-protected. Remove the password and try again")
+    if not doc.is_pdf or not len(doc):                        # PyMuPDF also opens a web page or a picture that is named .pdf
+        raise ValueError("not a PDF")
     scans = [i for i in range(len(doc)) if page_needs_ocr(doc[i])]
     if not scans:
         return src, False
