@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Saving from the page: Save, Save a copy, the question before a file is written over, and the one before changes are given up. A
+// classic script that adds window.editorSaving.
+(() => {
+  const { choose, saveCopy } = window.editorDialogs;
+
+  // piece: the most bytes in one message. qualities: the default quality of each format that has one. tabs: the open tabs. active(): the
+  // one on show. settleEdits(): finish a drag or a slider before the picture is read. saved(tab): the file now holds the tab's edit.
+  // close(token): close a tab whose copy is open in its place.
+  function create({ piece, qualities, tabs, active, settleEdits, saved, close }) {
+    const savedNote = document.getElementById('imgsaved');
+    let savedTimer = 0;
+
+    // Saves the tab's picture over its file, or as a copy, and always as a copy when something is redacted. The first save over a file asks
+    // once whether to replace it. Resolves true when what was asked is done, false when it was not (the user said no, or the main process
+    // said why in the corner notice).
+    async function save(tab, copy = !tab.writable) {
+      if (tab.saving || !tab.texture || window.pomeloCard.isOpen()) return false;
+      settleEdits();
+      const redacted = tab.edit.redact.length > 0;
+      copy ||= redacted;
+      if (!copy && !tab.replaceAsked) {
+        const answer = await choose('Replace the original?', `Save over ${tab.name}, or keep it as it is and save a copy.`, [{ label: 'Cancel', value: null }, { label: 'Save a copy', value: 'copy' }, { label: 'Replace', value: 'replace', primary: true }]);
+        if (!answer) return false;
+        if (answer === 'copy') return save(tab, true);
+        tab.replaceAsked = true;
+      }
+      const [width, height] = window.editorGeometry.outputSize(tab.edit.geometry, tab.width, tab.height);
+      const options = copy ? await saveCopy({ ext: tab.ext, writable: tab.writable, width, height, redacted }, qualities) : { format: 'same', quality: null, longEdge: null };
+      if (!options) return false;
+      tab.saving = true;
+      document.body.classList.add('busy');
+      let result;
+      try {
+        const started = performance.now();
+        const { rgba, ...picture } = window.editorRender.exportPixels({ width: tab.width, height: tab.height, pixels: tab.pixels }, tab.edit);
+        const rendered = Math.round(performance.now() - started);
+        // slice, not subarray: a view would carry its whole buffer with every piece.
+        for (let at = 0; at < rgba.length; at += piece) await window.editorApi.savePixels(tab.token, rgba.length, at, rgba.slice(at, at + piece));
+        result = await window.editorApi.save(tab.token, { mode: copy ? 'copy' : 'replace', ...options, width: picture.width, height: picture.height, redacted, rendered });
+      } catch {
+        result = { stop: 'failed' };
+      } finally {
+        tab.saving = false;
+        document.body.classList.remove('busy');
+      }
+      if (result.stop === 'changed') {
+        const answer = await choose(`${tab.name} was changed by another program.`, '', [{ label: 'Cancel', value: null }, { label: 'Save a copy', value: 'copy', primary: true }]);
+        return answer === 'copy' ? save(tab, true) : false;
+      }
+      if (!result.ok) return false;
+      // A copy that opened is already on show, in the edited picture's place.
+      if (result.copy === 'opened') close(tab.token);
+      else if (!result.copy) saved(tab);
+      if ((tab === active() || result.copy === 'opened') && tabs.length === 1) {
+        savedNote.textContent = 'Saved';
+        savedNote.classList.add('on');
+        clearTimeout(savedTimer);
+        savedTimer = setTimeout(() => savedNote.classList.remove('on'), 1400);
+      }
+      return true;
+    }
+
+    // Resolves true when the tab's changes are saved or given up, false when the user cancels or saving fails.
+    async function settle(tab) {
+      const answer = await choose(`Save changes to ${tab.name}?`, '', [{ label: 'Cancel', value: null }, { label: "Don't save", value: 'discard' }, { label: tab.edit.redact.length ? 'Save a copy' : 'Save', value: 'save', primary: true }]);
+      return answer === 'discard' || (answer === 'save' && save(tab));
+    }
+
+    return { save, settle };
+  }
+
+  window.editorSaving = { create };
+})();

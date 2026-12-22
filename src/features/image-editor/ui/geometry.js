@@ -37,6 +37,26 @@
     return Float32Array.from([0, 3, 6, 1, 4, 7, 2, 5, 8].map((i) => rows[i]));
   }
 
+  // Between pixels of the source and pixels of the picture as it is shown: { toSource, toShown }, each from [x, y] to [x, y].
+  function places(g, width, height) {
+    const m = matrix(g, width, height), [w, h] = outputSize(g, width, height);
+    const [a, b, c, d, e, f] = [m[0] * width / w, m[1] * height / w, m[3] * width / h, m[4] * height / h, m[6] * width, m[7] * height];
+    const size = a * d - b * c;
+    return {
+      toSource: ([x, y]) => [a * x + c * y + e, b * x + d * y + f],
+      toShown: ([x, y]) => [(d * (x - e) - c * (y - f)) / size, (a * (y - f) - b * (x - e)) / size],
+    };
+  }
+  // A box { cx, cy, w, h, angle } taken to where `to` sends its points. Its angle stays within 45 degrees, so after a quarter turn it is a
+  // level box with its sides swapped.
+  function carry(box, to) {
+    const turn = box.angle * Math.PI / 180;
+    const [cx, cy] = to([box.cx, box.cy]), [x, y] = to([box.cx + Math.cos(turn), box.cy + Math.sin(turn)]);
+    const angle = Math.atan2(y - cy, x - cx) * 180 / Math.PI, quarters = Math.round(angle / 90);
+    const [w, h] = quarters % 2 ? [box.h, box.w] : [box.w, box.h];
+    return { ...box, cx, cy, w, h, angle: angle - quarters * 90 };
+  }
+
   // A frame is kept to a millionth, so a turn or a flip done twice gives back exactly what it started with and Undo sees no change.
   const tidy = (c) => ({ x: Math.round(c.x * 1e6) / 1e6, y: Math.round(c.y * 1e6) / 1e6, w: Math.round(c.w * 1e6) / 1e6, h: Math.round(c.h * 1e6) / 1e6 });
   const turnRight = (c) => tidy({ x: 1 - c.y - c.h, y: c.x, w: c.h, h: c.w });
@@ -165,5 +185,5 @@
     return { x: x0 / w, y: y0 / h, w: width / w, h: height / h };
   }
 
-  window.editorGeometry = { neutral, isNeutral, isWhole, tidy, turnedSize, cutSize, outputSize, matrix, rotate, flip, inside, between, limit, shrinkInside, ratioOf, fitRatio, moveFrame, zoomFrame, resizeFrame };
+  window.editorGeometry = { neutral, isNeutral, isWhole, tidy, turnedSize, cutSize, outputSize, matrix, places, carry, rotate, flip, inside, between, limit, shrinkInside, ratioOf, fitRatio, moveFrame, zoomFrame, resizeFrame };
 })();

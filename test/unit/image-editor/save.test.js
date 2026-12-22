@@ -19,6 +19,22 @@ const pixels = (r, g, b, a = 255) => { const data = new Uint8Array(W * H * 4); f
 const sizes = { width: W, height: H };
 const threw = async (fn) => { try { await fn(); return false; } catch { return true; } };
 
+const entry = (tag, type, count, value) => { const e = Buffer.alloc(12); e.writeUInt16LE(tag, 0); e.writeUInt16LE(type, 2); e.writeUInt32LE(count, 4); e.writeUInt32LE(value, 8); return e; };
+const ifd = (next, ...entries) => { const head = Buffer.alloc(2); head.writeUInt16LE(entries.length); const tail = Buffer.alloc(4); tail.writeUInt32LE(next); return Buffer.concat([head, ...entries, tail]); };
+
+// A JPG as a camera writes it: a make, a preview in the maker's own note, and a thumbnail in the second directory.
+async function cameraPhoto(file, preview) {
+  const exif = 50, thumb = 68, text = 98;
+  const note = text + 8, small = note + preview.length;
+  const block = Buffer.concat([Buffer.from('Exif\0\0II*\0\x08\0\0\0', 'latin1'),
+    ifd(thumb, entry(0x10f, 2, 7, text), entry(0x112, 3, 1, 1), entry(0x8769, 4, 1, exif)), ifd(0, entry(0x927c, 7, preview.length, note)),
+    ifd(0, entry(0x201, 4, 1, small), entry(0x202, 4, 1, preview.length)), Buffer.from('Camera\0\0'), preview, preview]);
+  const length = Buffer.alloc(2);
+  length.writeUInt16BE(block.length + 2);
+  const plain = await sharp({ create: { width: W, height: H, channels: 3, background: '#0ac85a' } }).jpeg().toBuffer();
+  fs.writeFileSync(file, Buffer.concat([plain.subarray(0, 2), Buffer.from([0xff, 0xe1]), length, block, plain.subarray(2)]));
+}
+
 (async () => {
   const notices = [];
   let nextPath = null;
@@ -84,6 +100,32 @@ const threw = async (fn) => { try { await fn(); return false; } catch { return t
   const reread = fs.statSync(file).mtimeMs;
   expect('a copy chosen over the original itself is a save over it, so a second one works', (await save(token, pixels(5, 5, 200), { mode: 'copy', format: 'jpg', ...sizes }))?.copy === undefined && (await save(token, pixels(5, 200, 5), { mode: 'replace', format: 'same', ...sizes }))?.ok === true && fs.statSync(file).mtimeMs !== reread);
 
+  console.log('the small pictures a camera hides in a photo');
+  const camera = path.join(root, 'camera.jpg');
+  const preview = await sharp({ create: { width: 16, height: 12, channels: 3, background: '#c81414' } }).jpeg().toBuffer();
+  await cameraPhoto(camera, preview);
+  expect('the photo to save has both of them', (await sharp(camera).metadata()).exif.toString('latin1').split(preview.toString('latin1')).length === 3);
+  for (const to of ['jpg', 'png', 'webp', 'avif']) {
+    const out = path.join(root, `camera-out.${to}`);
+    await writeImage(pixels(20, 20, 200), out, to, { ...sizes, metadataFrom: camera });
+    const { exif } = await sharp(out).metadata();
+    expect(`a ${to} saved from it has neither, and still names the camera`, !!exif && !exif.includes(Buffer.from([0xff, 0xd8, 0xff])) && exif.includes('Camera'), `${exif?.length} bytes`);
+  }
+  const broken = fs.readFileSync(camera);
+  broken.writeUInt32LE(0xffffffff, 92);
+  fs.writeFileSync(camera, broken);
+  const plain = path.join(root, 'camera-out.jpg');
+  await writeImage(pixels(20, 20, 200), plain, 'jpg', { ...sizes, metadataFrom: camera });
+  expect('a photo whose thumbnail points outside its tags is saved without them', !(await sharp(plain).metadata()).exif?.includes('Camera'));
+  const xmp = (value) => `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/" dc:source="${value}"/></rdf:RDF></x:xmpmeta>`;
+  const kept = [];
+  for (const value of ['Pomelo test', preview.toString('base64')]) {
+    await sharp({ create: { width: W, height: H, channels: 3, background: '#0ac85a' } }).withXmp(xmp(value)).jpeg().toFile(camera);
+    await writeImage(pixels(20, 20, 200), plain, 'jpg', { ...sizes, metadataFrom: camera });
+    kept.push(!!(await sharp(plain).metadata()).xmp);
+  }
+  expect('an XMP description is kept, and one with a picture in it is not', kept.join() === 'true,false', kept.join());
+
   console.log('what the page may not do');
   expect('pixels of the wrong length are refused', await threw(() => save(token, new Uint8Array(10), { mode: 'copy', format: 'png', ...sizes })));
   expect('so is something that is not a byte array', await threw(() => save(token, [1, 2, 3], { mode: 'copy', format: 'png', ...sizes })));
@@ -95,6 +137,23 @@ const threw = async (fn) => { try { await fn(); return false; } catch { return t
   expect('a HEIC file cannot be written over, nor saved as "same"', await threw(() => save(phone, pixels(1, 2, 3), { mode: 'replace', format: 'same', ...sizes })) && await threw(() => save(phone, pixels(1, 2, 3), { mode: 'copy', format: 'same', ...sizes })));
   nextPath = path.join(root, 'phone.jpg');
   expect('but a copy of it as a JPG is fine', (await save(phone, pixels(1, 2, 3), { mode: 'copy', format: 'jpg', ...sizes }))?.ok === true && (await look(nextPath)).format === 'jpeg');
+
+  console.log('a redacted picture');
+  const secret = await photo('secret.jpg'), untouched = fs.readFileSync(secret.file), lines = [];
+  let offered = null;
+  const guarded = createSave({ images, writeImage, uniquePath, notify: (m) => notices.push(m), log: (...args) => lines.push(args.join(' ')), chooseSavePath: async (suggested) => { offered = suggested; return nextPath ?? suggested; }, show: async () => true });
+  const copy = { mode: 'copy', format: 'same', redacted: true, ...sizes };
+  expect('it cannot be saved over the original', await threw(() => guarded.save(secret.token, pixels(1, 2, 3), { ...copy, mode: 'replace' })));
+  nextPath = path.join(root, 'SECRET.JPG');
+  expect('nor by choosing the original in the Save dialog', (await guarded.save(secret.token, pixels(1, 2, 3), copy)).stop === 'redacted' && /original stays as it is/.test(notices.at(-1)?.detail));
+  nextPath = path.join(root, 'another-name.jpg');
+  fs.linkSync(secret.file, nextPath);
+  expect('nor through a second name of the same file', (await guarded.save(secret.token, pixels(1, 2, 3), copy)).stop === 'redacted');
+  expect('and the original is as it was', fs.readFileSync(secret.file).equals(untouched));
+  nextPath = null;
+  expect('a copy is written, under a name that says so', (await guarded.save(secret.token, pixels(1, 2, 3), { ...copy, rendered: 41 })).ok === true && path.basename(offered) === 'secret (redacted).jpg', offered);
+  expect('with none of the details of the original', (await look(offered)).exif === false && !fs.readFileSync(offered).includes('Pomelo test'));
+  expect('the log says how long it took and never what the file is called', lines.length === 1 && /^image saved in \d+ ms, drawn in 41 ms: 40x30 jpg redacted$/.test(lines[0]), JSON.stringify(lines));
 
   console.log('HEIC without its engine');
   const noEngine = createSave({ images, writeImage: async () => { throw Object.assign(new Error('missing'), { code: 'NO_ENGINE' }); }, uniquePath, notify: (m) => notices.push(m), log: () => {}, chooseSavePath: async () => path.join(root, 'none.heic'), show: async () => true });
