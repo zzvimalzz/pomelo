@@ -1377,7 +1377,7 @@ if kind == "wordbox":                               # a one-cell box as Word pri
         page.insert_text((61 + dx, 500 + i * 14), t, fontname="helv", fontsize=10)
     page.insert_text((61, 580), "Before you start", fontname="hebo", fontsize=13)
     doc.save(sys.argv[1]); sys.exit()
-if kind == "tagged":                                # a page saved with tags, as Word writes it: short lines that are paragraphs of their own, a heading in body size, a paragraph of three lines, a table with no rules, closing paragraphs; extra: the text size
+if kind == "tagged":                                # a page saved with tags, as Word writes it: short lines that are paragraphs of their own, a heading in body size, a paragraph of three lines, a table with no rules, closing paragraphs; extra: the text size, more: a tag that says what its text reads as
     fs = float(sys.argv[3])
     page = doc.new_page(width=612, height=792)
     page.insert_font(fontname="helv")
@@ -1404,6 +1404,8 @@ if kind == "tagged":                                # a page saved with tags, as
         if tag != "Table":
             ks = [mark(el, *ln) for ln in lines]
             doc.update_object(el, "<</Type/StructElem/S/%s/P %d 0 R/Pg %d 0 R/K[%s]>>" % (tag, top, page.xref, " ".join(map(str, ks))))
+            if len(sys.argv) > 4 and lines[0][0] == "Overview":
+                doc.xref_set_key(el, "ActualText", "(Summary)")
             continue
         rows = []
         for row in lines:
@@ -2940,6 +2942,11 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
       && /<w:pStyle w:val="BodyText"\/>(?:(?!<\/w:p>).)*Orders go through the office/s.test(d.xml), (styles.match(/w:styleId="BodyText">.{0,160}/s) || [''])[0]);
     fs.rmSync(docx);
   }
+
+  [docx] = await convert.convertFile(draw('tagged-replaced', 'tagged', '10', 'replaced'), 'docx');
+  d = await read(docx);
+  expect('a line whose tag says it reads as something else is written so', parasOf(d.xml).includes('Summary') && !d.text.includes('Overview'), parasOf(d.xml).slice(0, 5).join(' | '));
+  fs.rmSync(docx);
 
   console.log('numbered clauses whose numbers stand left of their text');
   for (const [labels, at] of [['1.,2.,3.', '60:74'], ['(a),(b),(c)', '90:112']]) {

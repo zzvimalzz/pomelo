@@ -125,14 +125,18 @@ HEADINGS = {"Title": 0, "H": 1, "H1": 1, "H2": 2, "H3": 3, "H4": 3, "H5": 3, "H6
 PARAGRAPHS = {"P", "LI", "TD", "TH", "Caption", "TOCI", "BlockQuote", *HEADINGS}
 
 
+def is_tagged(doc):
+    return doc.xref_get_key(doc.pdf_catalog(), "StructTreeRoot")[0] != "null"
+
+
 def struct_tags(page, clip=None):
     """{where a span starts: the elements it is tagged with, outermost first} for a tagged PDF, as Word, Google Docs and most office programs write them; {} for any other.
     The tags say which lines make one paragraph, which are headings and which are the cells of a table, where the page itself only says where each letter stands."""
-    doc = page.parent
+    doc = getattr(page.parent, "tagged", page.parent)                # the copy that kept its tags (open_upright)
     try:
-        if doc.xref_get_key(doc.pdf_catalog(), "StructTreeRoot")[0] == "null":
+        if not is_tagged(doc):
             return {}
-        blocks = page.get_text("dict", flags=TEXT_FLAGS | pymupdf.TEXT_COLLECT_STRUCTURE, clip=clip)["blocks"]
+        blocks = doc[page.number].get_text("dict", flags=TEXT_FLAGS | pymupdf.TEXT_COLLECT_STRUCTURE, clip=clip)["blocks"]
     except Exception:
         return {}
     out = {}

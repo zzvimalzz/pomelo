@@ -18,7 +18,7 @@ from pdf_spans import dominant_size, hexcolor, redact_text
 from .builder import Builder
 from .common import HI_DPI, NS, area, inside, overlap, tw
 from .fonts import FontMeter
-from .lines import HEADINGS, attach_markers, even_sizes, merge_rows, para_tag, read_lines
+from .lines import HEADINGS, attach_markers, even_sizes, is_tagged, merge_rows, para_tag, read_lines
 from .lists import Lists
 from .maths import equations
 from .page import Page, flat_colour, page_kind
@@ -50,6 +50,15 @@ def fit_sheets(doc):
         doc.delete_page(n + 1)
 
 
+def tags_only_sort(doc):
+    """True when the document is tagged and its tags only say what each piece of text is. A tag with an ActualText changes what the text reads as; in a document with a
+    damaged object that cannot be ruled out."""
+    try:
+        return is_tagged(doc) and not any("/ActualText" in doc.xref_object(xref, compressed=True) for xref in range(1, doc.xref_length()))
+    except Exception:
+        return False
+
+
 def open_upright(src):
     """The document and two working copies, with /Rotate pages turned upright, and the rotation each page had: the text
     coordinates of a rotated page are those of the unrotated sheet, so reading them as they are scatters the page."""
@@ -58,13 +67,22 @@ def open_upright(src):
         raise RuntimeError("This PDF is password-protected")
     turns = {p.number: p.rotation for p in doc if p.rotation}
     if not turns and max(max(p.rect.width, p.rect.height) for p in doc) <= SHEET_MAX:
-        return doc, pymupdf.open(src), pymupdf.open(src), turns
-    for p in doc:
-        p.set_rotation(0)
-    fit_sheets(doc)
-    blob = doc.tobytes()
-    doc.close()
-    return (*(pymupdf.open("pdf", blob) for _ in range(3)), turns)
+        copy = lambda: pymupdf.open(src)
+    else:
+        for p in doc:
+            p.set_rotation(0)
+        fit_sheets(doc)
+        blob = doc.tobytes()
+        doc.close()
+        copy = lambda: pymupdf.open("pdf", blob)
+        doc = copy()
+    copies = doc, copy(), copy()
+    if tags_only_sort(doc):
+        # MuPDF looks up the tag of every piece of text each time it goes through a page, over a second for a long list of references; only struct_tags needs them
+        doc.tagged = copy()
+        for d in copies:
+            d.xref_set_key(d.pdf_catalog(), "StructTreeRoot", "null")
+    return (*copies, turns)
 
 
 def convert(src, dst, progress=lambda f: None, log=lambda m: None, original=None):
