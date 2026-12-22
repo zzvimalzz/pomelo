@@ -30,6 +30,7 @@ const SUITES = [
   { name: 'routing', file: 'unit/conversion/routing.test.js', tier: 'unit' },
   { name: 'kit-and-catalog', file: 'unit/conversion/kit-and-catalog.test.js', tier: 'unit' },
   { name: 'registry', file: 'unit/conversion/registry.test.js', tier: 'unit' },
+  { name: 'to-xlsx', file: 'unit/conversion/to-xlsx.test.js', tier: 'unit' },
   { name: 'tray', file: 'unit/app/tray.test.js', tier: 'unit' },
   { name: 'drop-flow', file: 'unit/app/drop-flow.test.js', tier: 'unit' },
   { name: 'trigger', file: 'unit/gesture/trigger.test.js', tier: 'unit' },

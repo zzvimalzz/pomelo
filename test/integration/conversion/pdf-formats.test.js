@@ -97,6 +97,8 @@ const fresh = (name, ext) => path.join(os.tmpdir(), `pomelo-fmt-${process.pid}-$
   let wb = XLSX.readFile(out);
   const cells = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
   expect('the ruled table is a sheet with real numbers', cells.length === 4 && cells[1][0] === 'Asia' && cells[1][2] === 52, JSON.stringify(cells[1]));
+  const sheet1 = await (await JSZip.loadAsync(fs.readFileSync(out))).file('xl/worksheets/sheet1.xml').async('string');
+  expect('Excel may mark a number that stayed text', !sheet1.includes('ignoredErrors'));
   out = await to(plain, 'xlsx');
   wb = XLSX.readFile(out);
   expect('a PDF without a table still gives its text, not an error', wb.SheetNames.length === 1 && JSON.stringify(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 })).includes('Just a short note'));
