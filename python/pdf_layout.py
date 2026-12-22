@@ -10,7 +10,7 @@ import os
 import pymupdf
 
 from pdf_fonts import word_family
-from pdf_spans import BAD_XML, RTL, TEXT_FLAGS, has_unmapped_symbols, hexcolor
+from pdf_spans import BAD_XML, RTL, TEXT_FLAGS, has_unmapped_symbols, hexcolor, redact_text
 
 PUA_OK = {chr(c) for c in (0xF0B7, 0xF0A7, 0xF0D8, 0xF076, 0xF0FC, 0xF06E, 0xF0A8, 0xF06F)}   # the bullets Word itself writes in Symbol/Wingdings
 BG_DPI = 200
@@ -86,12 +86,12 @@ def export_layout(src, outdir, progress=lambda f: None):
         page, wpage = doc[pno], work[pno]
         segments = collect(page)
         kept = [s for seg in segments for s in seg]
+        rects = []
         for s in kept:
             r = pymupdf.Rect(s["bbox"])
             inset = r.height * 0.2
-            wpage.add_redact_annot(pymupdf.Rect(r.x0, r.y0 + inset, r.x1, r.y1 - inset), fill=False)
-        if kept:
-            wpage.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE, text=pymupdf.PDF_REDACT_TEXT_REMOVE)
+            rects.append(pymupdf.Rect(r.x0, r.y0 + inset, r.x1, r.y1 - inset))
+        redact_text(wpage, rects)
         links = links_of(page)
         texts = []
         for seg in segments:

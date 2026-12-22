@@ -9,6 +9,7 @@ const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 const JSZip = require('jszip');
 const convert = require('../../../src/features/conversion');
+const log = require('../../../src/shared/node/log');
 
 const { expect, failed } = require('../../support/expect');
 const finish = require('../../support/finish');
@@ -24,6 +25,11 @@ if kind == "text":                                  # many pages of nothing but 
         page = doc.new_page(width=595, height=842)
         for i in range(40):
             page.insert_text((60, 70 + i * 18), "Page %d line %d: plain text on a white page, the most common kind of PDF." % (n + 1, i + 1), fontname="helv", fontsize=10)
+    doc.save(sys.argv[1]); sys.exit()
+if kind == "dense":                                 # 2,000 small pieces of text on one page, as a paper's formulas and tables draw them
+    page = doc.new_page(width=595, height=842)
+    for n in range(2000):
+        page.insert_text((30 + n % 20 * 27, 30 + n // 20 * 7.9), str(1000 + n), fontname=("helv", "tibo")[n % 2], fontsize=4)
     doc.save(sys.argv[1]); sys.exit()
 if kind == "edge":                                  # text that starts left of the sheet
     page = doc.new_page(width=595, height=842)
@@ -2783,6 +2789,22 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     d = await read(docx);
     expect('converted in well under a minute (a blank-page check used to cost seconds a page)', seconds < 60, `${seconds.toFixed(1)} s`);
     expect('every page is a page of the Word file', (d.xml.match(/<w:pgSz /g) || []).length === 40);
+    fs.rmSync(docx);
+  }
+
+  console.log('speed: one page of 2,000 pieces of text');
+  {
+    const lines = [];
+    log.forwardTo((line) => lines.push(line));
+    const t0 = Date.now();
+    [docx] = await convert.convertFile(draw('dense', 'dense'), 'docx');
+    const seconds = (Date.now() - t0) / 1000;
+    log.forwardTo(null);
+    d = await read(docx);
+    const found = new Set(d.text.match(/\d{4}/g));
+    expect('converted without the time growing with the square of the pieces', seconds < 25, `${seconds.toFixed(1)} s`);
+    expect('every piece is text in the Word file', Array.from({ length: 2000 }, (_, n) => String(1000 + n)).every((n) => found.has(n)), `${found.size} found`);
+    expect('the time the page took is in the debug log', lines.some((l) => /^pdf_to_docx\.py: page 1 took \d+\.\d s$/.test(l)), lines.join(' | '));
     fs.rmSync(docx);
   }
 

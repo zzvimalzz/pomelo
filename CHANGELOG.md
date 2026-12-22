@@ -7,6 +7,7 @@ Every entry starts with a bold headline, then the detail. The release history in
 ## [Unreleased]
 ### Changed
 - **PDF to Excel makes one sheet per page.** Each sheet, `Page 1` and so on, now holds all the text of its page in reading order, with the tables in place. There used to be a sheet for each table found, and the text around the tables was left out. A cell that spans columns is a merged cell.
+- **PDF to Word and PowerPoint is much faster on pages full of text.** Papers with formulas and dense tables took minutes, because PyMuPDF looks through every redaction on a page each time one is added. `redact_text` in `python/pdf_spans.py` now puts all the text to remove in one redaction, and the files come out the same. `pdf_to_docx.py` writes the time each page took to the debug log.
 
 ### Fixed
 - **PDF to Excel reads tables without lines.** Bank statements, price lists and timetables without drawn rules came out with their columns run together, or not at all. The columns are now found from the gaps that the lines of a table share. A ruled column that holds several columns of figures is split, a small raised note number after an amount no longer becomes one of its digits, and a page that is turned is read upright.

@@ -24,7 +24,7 @@ An entry point is run with `python -W ignore <script> <arguments>`. Libraries ar
 | `image_to_heic.py` | entry | An image to HEIC: `<in image> <out.heic>` |
 | `helper.py` | library | `require()`, `progress()`, `exit_no_text()` and `run_pdf_job()` |
 | `pdf_ocr.py` | library | Reads scanned pages with RapidOCR (the PP-OCR models its package ships, so nothing is downloaded) into a temporary PDF with real text; the faint show-through of the other side of a sheet is not written, and a line slanted against the others (a stamp) is written invisibly |
-| `pdf_spans.py` | library | What the readers share: `hexcolor`, `BAD_XML`, `TEXT_FLAGS`, `has_unmapped_symbols`, `dominant_size`, `dedupe` |
+| `pdf_spans.py` | library | What the readers share: `hexcolor`, `BAD_XML`, `TEXT_FLAGS`, `has_unmapped_symbols`, `dominant_size`, `redact_text`, `dedupe` |
 | `pdf_fonts.py` | library | PostScript font names to Word font families, the fonts Windows has installed (`installed()`), the installed family closest in width to a font it lacks (`stand_in()`), and which spans are mathematics (`math_font()`) |
 | `pdf_flow/` | library | PDF to Word (see below) |
 | `pdf_structure.py` | library | Reading order, headings, lists and tables, written as Markdown, HTML or text |
