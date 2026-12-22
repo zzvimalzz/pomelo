@@ -25,6 +25,7 @@ class FontMeter:
         self.xref = {}
         self.families = {}
         self.stretches = {}
+        self.letters = {}                 # font -> {letter: its width per point of size}
         self.hyphenated = set()           # the words the text spells with a hyphen, as "three-year"
         self.hyphenating = False          # the PDF breaks words at the end of its justified lines
         self.headed = False               # the PDF tags its headings
@@ -102,25 +103,27 @@ class FontMeter:
         h = line_height(self.family(s), is_bold(s), is_italic(s))
         return h and h * self.shrink(s)
 
-    def advance(self, s, letter, size):
-        """The width of one letter in the font Word draws it in: the installed family when there is one, since the widths of an embedded subset cannot be trusted, else as `width`."""
-        f = installed_font(self.family(s), is_bold(s), is_italic(s))
-        if f is None:
-            return self.width(s, letter, size)
-        try:
-            return f.text_length(letter, fontsize=size) * self.stretch(s) / 100 or None
-        except Exception:
-            return None
-
-    def width(self, s, text, size):
-        """Natural width in the font Word will use, or None when it cannot be measured."""
+    def widths(self, s, texts, size):
+        """{text: its natural width in the font Word will use, or None when it cannot be measured}."""
         family = self.family(s)
         # the installed family is what Word draws, and the widths of an embedded subset can be wrong (a subset of Arial Narrow that measures as wide as Arial)
         f = installed_font(family, is_bold(s), is_italic(s)) or (self.font(s["font"]) if norm(family) == norm(word_family(s["font"]) or "Arial") or not installed() else None)
         if f is None:
-            return None
-        try:
-            w = f.text_length(text, fontsize=size) * self.stretch(s) / 100
-        except Exception:
-            return None
-        return w if w > 0 else None
+            return dict.fromkeys(texts)
+        stretch, known = self.stretch(s), self.letters.setdefault(f, {})
+        out = {}
+        for text in texts:
+            total = 0
+            try:
+                for c in text:
+                    if c not in known:
+                        known[c] = f.text_length(c, fontsize=1)       # slow, and a page of text asks for thousands
+                    total += known[c]
+            except Exception:
+                total = 0
+            w = total * size * stretch / 100
+            out[text] = w if w > 0 else None
+        return out
+
+    def width(self, s, text, size):
+        return self.widths(s, (text,), size)[text]

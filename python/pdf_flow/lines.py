@@ -181,8 +181,9 @@ def read_lines(page, clip=None, hidden_ok=False):
     r = page.rect
     off = lambda c: c["bbox"][0] < r.x0 or c["bbox"][1] < r.y0 or c["bbox"][2] > r.x1 or c["bbox"][3] > r.y1
     chars = lambda bs, keep: {(round(c["origin"][0], 2), round(c["origin"][1], 2)) for b in bs for ln in b.get("lines", ()) for s in ln["spans"] for c in s["chars"] if keep(c)}
-    # the sheet's own edge cuts letters too, and those are left as they are
-    seen = chars(page.get_text("rawdict", flags=TEXT_FLAGS | pymupdf.TEXT_CLIP, clip=clip)["blocks"], lambda c: True) | chars(blocks, off)
+    shown = page.get_text("rawdict", flags=TEXT_FLAGS | pymupdf.TEXT_CLIP, clip=clip)["blocks"]
+    # None when no letter is cut away; the sheet's own edge cuts letters too, and those are left as they are
+    seen = None if shown == blocks else chars(shown, lambda c: True) | chars(blocks, off)
     recover_symbols(page, blocks)
     for block in blocks:
         for ln in block.get("lines", ()):
@@ -203,7 +204,8 @@ def read_lines(page, clip=None, hidden_ok=False):
             continue
         for ln in block["lines"]:
             spans = [s for s in ln["spans"] if s["text"] != ""]
-            spans = clipped_runs(spans, seen, abs(ln["dir"][1]) <= 0.02 and ln["dir"][0] >= 0.98)
+            if seen is not None:
+                spans = clipped_runs(spans, seen, abs(ln["dir"][1]) <= 0.02 and ln["dir"][0] >= 0.98)
             if not any(s["text"].strip() for s in spans):
                 continue
             dx, dy = ln["dir"]
@@ -283,7 +285,10 @@ def stretched_row(r, shapes=(), others=()):
 
 
 def mostly_rtl(lines):
-    letters = [c for l in lines for c in l.text if c.isalpha()]
+    text = "".join(l.text for l in lines)
+    if not RTL.search(text):
+        return False
+    letters = [c for c in text if c.isalpha()]
     return sum(bool(RTL.match(c)) for c in letters) * 2 > len(letters)
 
 

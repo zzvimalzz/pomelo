@@ -73,6 +73,7 @@ const SUITES = [
   { name: 'compress-heic', file: 'integration/conversion/compress-heic.test.js', tier: 'pdf', timeout: 300 },
   { name: 'protected', file: 'integration/conversion/protected.test.js', tier: 'pdf', timeout: 300 },
   { name: 'python-cli', file: 'integration/python/cli-contract.test.js', tier: 'pdf' },
+  { name: 'read-ahead', file: 'integration/python/read-ahead.test.js', tier: 'pdf' },
   { name: 'edit-helper', file: 'integration/pdf-workspace/edit-helper.test.js', tier: 'pdf', timeout: 300 },
   { name: 'signatures', file: 'integration/pdf-workspace/signatures.test.js', tier: 'pdf', timeout: 300 },
   { name: 'sanitise', file: 'integration/pdf-workspace/sanitise.test.js', tier: 'pdf', timeout: 300 },
