@@ -49,6 +49,31 @@ if kind == "turned":                                # the second sheet is stored
         page.insert_text((60, 100 + i * 20), "Second sheet line %d" % (i + 1), fontname="helv", fontsize=11)
     page.set_rotation(90)
     doc.save(sys.argv[1]); sys.exit()
+if kind == "turnedform":                            # a landscape sheet stored turned: a rounded box, a picture that a paragraph runs round, a ruled table with boxes to tick, a rule at the foot; extra: the turn
+    page = doc.new_page(width=842, height=595)
+    page.draw_rect(pymupdf.Rect(60, 40, 360, 90), color=(0.2, 0.3, 0.5), fill=(0.9, 0.93, 1), width=1, radius=0.2)
+    page.insert_text((76, 70), "Fill in every part of this form", fontname="helv", fontsize=11)
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 60, 60)); pix.set_rect(pix.irect, (200, 60, 40))
+    page.insert_image(pymupdf.Rect(60, 120, 180, 200), pixmap=pix)
+    words = ("The office reads every form twice before the panel meets and writes to the applicant within a week of that day whether or not a meeting is needed " * 6).split()
+    y, line = 130, []
+    for w in words:
+        x = 192 if y < 205 else 60
+        if pymupdf.get_text_length(" ".join(line + [w]), fontname="helv", fontsize=10) > 780 - x:
+            page.insert_text((x, y), " ".join(line), fontname="helv", fontsize=10); y += 13; line = []
+        line.append(w)
+    page.insert_text((x, y), " ".join(line), fontname="helv", fontsize=10)
+    for r in range(4):
+        page.draw_line((60, 320 + r * 40), (780, 320 + r * 40), color=(0, 0, 0), width=0.8)
+    for c in range(4):
+        page.draw_line((60 + c * 240, 320), (60 + c * 240, 440), color=(0, 0, 0), width=0.8)
+    for r in range(3):
+        for c in range(3):
+            page.draw_rect(pymupdf.Rect(70 + c * 240, 334 + r * 40, 80 + c * 240, 344 + r * 40), color=(0, 0, 0), width=0.8)
+            page.insert_text((88 + c * 240, 343 + r * 40), "Choice %d%d" % (r, c), fontname="helv", fontsize=10)
+    page.draw_line((60, 540), (360, 540), color=(0, 0, 0), width=1)
+    page.set_rotation(int(sys.argv[3]))
+    doc.save(sys.argv[1]); sys.exit()
 if kind == "stretched":                             # a justified paragraph drawn word by word, and a row of figures
     page = doc.new_page(width=595, height=842)
     rows = ["Every request is read by two people before the", "panel decides whether a meeting will be needed for it", "and the applicant hears from the office within a week"]
@@ -1994,6 +2019,26 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
   expect('its text is real text in a box turned a quarter, in reading order, none of it a picture', /<a:xfrm rot="5400000">/.test(d.xml) && order[0] >= 0 && order[0] < order[1] && order[1] < order[2] && !/<pic:pic>/.test(d.xml), box.slice(0, 200));
   fs.rmSync(docx);
 
+  console.log('a form on a sheet stored turned');
+  for (const angle of [90, 180, 270]) {
+    [docx] = await convert.convertFile(draw(`turnedform-${angle}`, 'turnedform', String(angle)), 'docx');
+    d = await read(docx);
+    const [, sheet, rest] = /^(.*<w:txbxContent>.*<\/w:txbxContent>)(.*)$/s.exec(d.xml) || [];
+    expect(`${angle}: no drawing floats inside the turned text box (Word never finishes saving such a file as PDF)`, !!sheet && !sheet.slice(sheet.indexOf('<w:txbxContent>')).includes('<wp:anchor'));
+    // where the middle of a point of the upright sheet of 842 by 595 is shown
+    const shown = (x, y) => ({ 90: [595 - y, x], 180: [842 - x, 595 - y], 270: [y, 842 - x] })[angle];
+    const shapes = [...rest.matchAll(/<wp:posOffset>(-?\d+)<.*?<wp:posOffset>(-?\d+)<.*?<wp:extent cx="(\d+)" cy="(\d+)".*?prst="(\w+)"/gs)].map((m) => ({ kind: m[5], w: m[3] / 12700, h: m[4] / 12700, x: (+m[1] + m[3] / 2) / 12700, y: (+m[2] + m[4] / 2) / 12700 }));
+    const at = (kind, x, y) => shapes.find((s) => s.kind === kind && Math.hypot(s.x - shown(x, y)[0], s.y - shown(x, y)[1]) < 1.5);
+    const ticks = [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => at('rect', 75 + c * 240, 339 + r * 40)));
+    expect(`${angle}: the nine boxes to tick are on the sheet where the PDF shows them`, ticks.every(Boolean), JSON.stringify(shapes));
+    const round = at('roundRect', 210, 65);
+    const upright = angle !== 180;
+    expect(`${angle}: so is the rounded box, on its side when the sheet is`, !!round && (round.h > round.w) === upright, JSON.stringify(round));
+    expect(`${angle}: so is the rule at the foot`, !!at('line', 210, 540), JSON.stringify(shapes));
+    expect(`${angle}: all the text is there, and the picture`, !missingFrom(d.text, ['Fill in every part of this form', 'The office reads every form twice', 'Choice 00', 'Choice 22']).length && /<pic:pic>/.test(d.xml));
+    fs.rmSync(docx);
+  }
+
   console.log('a justified paragraph drawn word by word');
   [docx] = await convert.convertFile(draw('stretched', 'stretched'), 'docx');
   d = await read(docx);
@@ -2820,6 +2865,11 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     message = '';
     try { await convert.convertFile(bad, 'docx'); } catch (e) { message = e.message; }
     expect('a damaged file says so, without a path or a stack trace', /damaged|not a PDF/i.test(message) && !/[A-Z]:\\/.test(message), message);
+    const empty = path.join(dir, 'empty.pdf');
+    execFileSync(engines.pdf, ['-W', 'ignore', '-c', 'import pymupdf, sys\nd = pymupdf.open(); d.new_page(); d.save(sys.argv[1])', empty], { windowsHide: true });
+    message = '';
+    try { await convert.convertFile(empty, 'docx'); } catch (e) { message = e.message; }
+    expect('a PDF with nothing on its pages says so, and no empty Word file is left', message === 'This PDF has no text or pictures to convert' && !fs.existsSync(path.join(dir, 'empty.docx')), message);
   }
 
   console.log('a scanned PDF (a picture of a page)');

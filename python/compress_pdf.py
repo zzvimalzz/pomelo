@@ -31,11 +31,6 @@ STANDARD_SUM = 3688
 PROFILES = {b"GRAY": "L", b"RGB ": "RGB"}
 
 
-def refuse(message):
-    sys.stderr.write(message + "\n")
-    sys.exit(1)
-
-
 def colour_mode(doc, xref):
     """The Pillow mode ('L' or 'RGB') that the picture's own colour space asks for, or None for any other colour space."""
     kind, value = doc.xref_get_key(xref, "ColorSpace")
@@ -132,19 +127,19 @@ def unseal(doc, signed, archive):
 def compress(src, dst, password, plain, quality, dpi):
     with pymupdf.open(src) as doc:
         if not doc.is_pdf:
-            refuse("This file is not really a PDF")
+            helper.refuse("This file is not really a PDF")
         locked = doc.needs_pass
         rights = doc.authenticate(password) if locked else 0
         if locked and not rights:
-            refuse("Wrong password")
+            helper.refuse("Wrong password")
         if not locked and doc.metadata["encryption"]:
-            refuse("This PDF limits printing or editing, and Pomelo does not compress such files")
+            helper.refuse("This PDF limits printing or editing, and Pomelo does not compress such files")
         signed = signatures.signed(doc)
         archive = "pdfaid:" in doc.get_xml_metadata()
         if not plain and signed:
-            refuse("POMELO_SEALED signed This PDF is signed, and compressing it would break the signature")
+            helper.refuse("POMELO_SEALED signed This PDF is signed, and compressing it would break the signature")
         if not plain and archive:
-            refuse("POMELO_SEALED pdfa This PDF is an archive copy (PDF/A), which compressing would change")
+            helper.refuse("POMELO_SEALED pdfa This PDF is an archive copy (PDF/A), which compressing would change")
         unseal(doc, signed, archive)
         shrink_pictures(doc, quality, dpi)
         helper.progress(0.7)
@@ -165,8 +160,7 @@ def main(src, dst, quality, dpi, plain):
     except SystemExit:
         raise
     except Exception as e:
-        sys.stderr.write(helper.reason(e) + "\n")
-        sys.exit(1)
+        helper.refuse(helper.reason(e, "The PDF could not be compressed"))
     print("OK")
 
 

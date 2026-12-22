@@ -3,7 +3,7 @@
 
 usage: python pdf_to_docx.py <input.pdf> <output.docx>
 Prints POMELO_PROGRESS lines and OK on success; a one-line reason on stderr otherwise
-(exit 1 failed, 2 a component is not installed).
+(exit 1 failed, 2 a component is not installed, 3 the PDF is empty).
 """
 import sys
 
@@ -14,7 +14,9 @@ import pdf_flow  # noqa: E402
 
 
 def main(src, dst):
-    helper.run_pdf_job(src, lambda path, progress: pdf_flow.convert(path, dst, progress, helper.log, original=src))
+    written = helper.run_pdf_job(src, lambda path, progress: pdf_flow.convert(path, dst, progress, helper.log, original=src))
+    if not written:
+        helper.exit_no_text("This PDF has no text or pictures to convert")
     print("OK")
 
 

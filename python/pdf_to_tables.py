@@ -159,7 +159,7 @@ def read_pages(path, progress):
             widths = [max(row) + 1 for row in rows]
             cells += sum(widths)
             if cells > MAX_CELLS or len(rows) > MAX_ROWS or max(widths) > MAX_COLUMNS:
-                raise ValueError("This PDF is too large to put in a spreadsheet")
+                helper.refuse("This PDF is too large to put in a spreadsheet")
             pages.append({"page": n + 1, "rows": [[row.get(c, "") for c in range(w)] for row, w in zip(rows, widths)], "merges": merges})
     return pages
 

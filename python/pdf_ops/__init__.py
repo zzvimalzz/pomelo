@@ -58,7 +58,8 @@ def read_secrets():
 
 
 def fail(exc, secrets):
-    reason = helper.reason(exc)
+    # the refusals of these modules are plain ValueErrors in words for the person
+    reason = helper.reason(exc, str(exc)[:200] if type(exc) is ValueError else "The PDF could not be changed")
     for value in [v for k, v in secrets.items() if k != "sources"] + list(secrets.get("sources", {}).values()):
         if value:
             reason = reason.replace(value, "***")
