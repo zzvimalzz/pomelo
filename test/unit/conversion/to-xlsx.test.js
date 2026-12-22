@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// PDF to Excel: which printed numbers become number cells, how they look, and how a document's decimal mark is found.
+// PDF to Excel: which printed numbers become number cells, how they look, how a document's decimal mark is found, and the workbook.
 const XLSX = require('xlsx');
-const { decimalMark, toCell } = require('../../../src/features/conversion/engines/pdf-python/to-xlsx');
+const { decimalMark, toCell, workbook } = require('../../../src/features/conversion/engines/pdf-python/to-xlsx');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
@@ -62,5 +62,17 @@ expect('repeated thousands', markOf('12,345,678') === '.' && markOf('12.345.678'
 expect('no evidence, or both kinds, gives none', markOf('1,234', '1.234', '42') === null && markOf('12.5', '7,25') === null);
 expect('a number inside a sentence is no evidence', markOf('see (10,11) above', '31.12 of them') === null);
 expect('a section number in the first column is no evidence', decimalMark([{ rows: [['2.1', '1.234']] }]) === null);
+
+console.log('the workbook');
+const book = XLSX.read(workbook([
+  { page: 1, rows: [['A title that is much wider than the column'], ['', 'Budget', '1,234.50']], merges: [[1, 1, 1, 3]] },
+  { page: 3, rows: [['a'.repeat(32766) + '\u{1F34A}', 'b'.repeat(32767)]], merges: [] },
+]), { cellStyles: true });
+const [first, third] = Object.values(book.Sheets);
+expect('a sheet is named after its page', book.SheetNames.join() === 'Page 1,Page 3', book.SheetNames.join());
+expect('an empty cell is not in the sheet, the others keep their place', !first.A2 && first.B2.v === 'Budget' && first.C2.v === 1234.5);
+expect('merged cells stay merged', XLSX.utils.encode_range(first['!merges'][0]) === 'B2:D2');
+expect('a line on its own does not widen the first column of a table', first['!cols'][0].width < 12 && third['!cols'][0].width > 60, JSON.stringify([first['!cols'], third['!cols']]));
+expect('a text too long for a cell is cut at the limit, never through a character', third.A1.v === 'a'.repeat(32766) && third.B1.v.length === 32767);
 
 finish();

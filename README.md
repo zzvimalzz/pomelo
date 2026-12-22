@@ -133,7 +133,7 @@ The wheel offers up to 8 targets per file.
 | Images | JPG PNG WEBP HEIC TIFF AVIF BMP GIF SVG | JPG PNG WEBP HEIC TIFF AVIF BMP GIF PDF (SVG is input only; animated GIF and WebP keep their animation when converted to each other) |
 | Video | MP4 MOV MKV WEBM AVI WMV M4V MPG FLV | MP4 MOV MKV WEBM AVI WMV, GIF (whole clip, frame rate and size scale down for longer clips, up to 5 minutes), MP3 (audio only) |
 | Audio | MP3 WAV OGG M4A FLAC OPUS AIFF WMA AAC | MP3 WAV OGG M4A FLAC OPUS AIFF WMA |
-| PDF | PDF | DOCX PPTX XLSX (tables) PNG/JPG (every page) TXT MD EPUB HTML DOC |
+| PDF | PDF | DOCX PPTX XLSX (one sheet per page) PNG/JPG (every page) TXT MD EPUB HTML DOC |
 | Documents | DOCX DOC RTF ODT MD TXT HTML EPUB | PDF DOCX MD TXT HTML EPUB RTF DOC ODT, PNG/JPG (every page) |
 | Slides | PPTX PPT | PDF PNG JPG PPT/PPTX |
 | Spreadsheets | XLSX XLS ODS CSV TSV | XLSX XLS ODS CSV TSV HTML JSON PDF |
@@ -145,7 +145,7 @@ The wheel offers up to 8 targets per file.
 
 **Choose DOCX over DOC.** DOC is the older Word format. Pomelo makes it by converting the DOCX again with LibreOffice, and that step loses some of the layout: positioned text boxes, pictures behind text and page breaks can move, so a page may run onto the next one or text may drop out. Pick DOC only for a program that cannot open DOCX.
 
-**PDF to Markdown, HTML, text and EPUB** read the PDF once and agree: all of the text in reading order (columns one after the other, a title and its date on one line), headings, bullet and numbered lists, tables, links, bold and italic, code, and pictures (saved next to the Markdown, embedded in HTML and EPUB). Headers, footers and page numbers that repeat on every page are left out. **PDF to Excel** takes ruled tables as they are drawn, finds the aligned rows of borderless ones, and for a PDF with no table at all gives each page's text lines. **PDF to PowerPoint** puts text boxes at the original places on a picture of everything else, links kept.
+**PDF to Markdown, HTML, text and EPUB** read the PDF once and agree: all of the text in reading order (columns one after the other, a title and its date on one line), headings, bullet and numbered lists, tables, links, bold and italic, code, and pictures (saved next to the Markdown, embedded in HTML and EPUB). Headers, footers and page numbers that repeat on every page are left out. **PDF to Excel** makes one sheet per page with everything the page says, from top to bottom: ruled tables as they are drawn, tables without rules by their columns, and any other line as a row. **PDF to PowerPoint** puts text boxes at the original places on a picture of everything else, links kept.
 
 Not supported: Apple Pages (`.pages`) and RTFD, because Apple's own software is the only thing that can write them reliably. RAR is input only: creating RAR needs WinRAR's closed-source compressor.
 
@@ -186,7 +186,7 @@ npm run setup:pdf                                  # developer setup: PDF to Wor
 | [Pandoc](https://pandoc.org) (optional) | GPL-2.0-or-later, separate process | Markdown / HTML / RTF / ODT / DOCX / EPUB |
 | [python-docx](https://github.com/python-openxml/python-docx) (optional, Python) | MIT | Writes the Word file for PDF to DOCX (`python/pdf_flow/`) |
 | [RapidOCR](https://github.com/RapidAI/RapidOCR) with ONNX Runtime (optional, Python) | Apache-2.0 / MIT | Reads scanned PDF pages (`python/pdf_ocr.py`); its PP-OCR models are fetched once when the engine is installed |
-| [PyMuPDF](https://pymupdf.readthedocs.io) (optional, Python) | AGPL-3.0-or-later or Artifex commercial; separate process | Reads every PDF: PDF to Word (`python/pdf_flow/`), PowerPoint, Markdown, HTML, text, EPUB and Excel (`python/pdf_to_text.py`, `pdf_structure.py`, `pdf_layout.py`, `pdf_to_tables.py`). Makes the PDF window's page, comment and clean-up changes (`python/pdf_edit.py`) |
+| [PyMuPDF](https://pymupdf.readthedocs.io) (optional, Python) | AGPL-3.0-or-later or Artifex commercial; separate process | Reads every PDF: PDF to Word (`python/pdf_flow/`), PowerPoint, Markdown, HTML, text, EPUB and Excel (`python/pdf_to_text.py`, `pdf_structure.py`, `pdf_layout.py`, `pdf_to_tables.py`, `pdf_grid.py`). Makes the PDF window's page, comment and clean-up changes (`python/pdf_edit.py`) |
 | [msoffcrypto-tool](https://github.com/nolze/msoffcrypto-tool) (optional, Python) | MIT | Opens password-protected Word, Excel and PowerPoint files (`python/unlock.py`) |
 | [pillow-heif](https://github.com/bigcat88/pillow_heif) (optional, Python) | BSD-3 (bundles libheif and the GPL x265 encoder) | Writing HEIC. Reading HEIC works without it |
 

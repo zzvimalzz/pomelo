@@ -52,6 +52,51 @@ p.insert_text((60, 100), "Just a short note with no table at all.", fontname="he
 doc.save(sys.argv[1])
 `;
 
+// Three pages without a rule on them: a statement (one amount in "Paid in", a raised note mark after a number, a heading printed twice for
+// weight), the same table on a page that is stored on its side and shown turned, and two sentences. Then a ruled table
+// whose heading is ruled in part, with a last row that is one cell.
+const MAKE_STATEMENT = `
+import sys, pymupdf
+doc = pymupdf.open()
+def right(p, x, y, t):
+    p.insert_text((x - pymupdf.get_text_length(t, "helv", 10), y), t, fontname="helv", fontsize=10)
+rows = [["01/03/2026", "Opening balance", "", "", "$12,500.00"], ["04/03/2026", "Office rent", "$1,234", "", "$11,266.00"],
+        ["09/03/2026", "Client payment", "", "$8,010.50", "$19,276.50"], ["15/03/2026", "Paper and ink", "$86.40", "", "$19,190.10"],
+        ["28/03/2026", "Card fees", "$24.91", "", "$19,165.19"]]
+def table(p, note=""):
+    p.insert_text((60, 100), "Date", fontname="helv", fontsize=10)
+    p.insert_text((150, 100), "Details", fontname="helv", fontsize=10)
+    for x, t in [(340, "Paid out"), (430, "Paid in"), (530, "Balance")]:
+        right(p, x, 100, t)
+    for r, (date, what, *amounts) in enumerate(rows):
+        y = 118 + 18 * r
+        p.insert_text((60, y), date, fontname="helv", fontsize=10)
+        p.insert_text((150, y), what, fontname="helv", fontsize=10)
+        for x, t in zip((340, 430, 530), amounts):
+            right(p, x, y, t)
+            if t == "$24.91":
+                p.insert_text((x, y - 3), note, fontname="helv", fontsize=6)
+p = doc.new_page(width=595, height=842)
+for shift in (0, 0.4):
+    p.insert_text((60, 60 + shift), "Statement of account", fontname="helv", fontsize=16)
+table(p, "2")
+p.insert_text((60, 260), "Interest is worked out every day and added at the end of the month, and this line is much wider than half the page.", fontname="helv", fontsize=9)
+upright = pymupdf.open()
+table(upright.new_page(width=842, height=595))
+p = doc.new_page(width=595, height=842)
+p.show_pdf_page(p.rect, upright, 0, rotate=90)
+p.set_rotation(90)
+p = doc.new_page(width=595, height=842)
+p.insert_text((60, 100), "Thank you for banking with us.", fontname="helv", fontsize=11)
+p.insert_text((60, 118), "Call 555 0100 with any question.", fontname="helv", fontsize=11)
+p = doc.new_page(width=595, height=842)
+for x0, y0, x1, y1, t in [(60, 100, 230, 134, "Measure"), (230, 100, 460, 117, "Full year"), (230, 117, 345, 134, "2026"), (345, 117, 460, 134, "2025"), (460, 100, 555, 134, "Change"),
+                          (60, 134, 230, 151, "Revenue"), (230, 134, 345, 151, "1,198.5"), (345, 134, 460, 151, "1,079.1"), (460, 134, 555, 151, "11%"), (60, 151, 555, 168, "In millions")]:
+    p.draw_rect(pymupdf.Rect(x0, y0, x1, y1), color=(0, 0, 0), width=0.5)
+    p.insert_text((x0 + 6, (y0 + y1) / 2 + 3), t, fontname="helv", fontsize=9)
+doc.save(sys.argv[1])
+`;
+
 const fresh = (name, ext) => path.join(os.tmpdir(), `pomelo-fmt-${process.pid}-${name}.${ext}`);
 
 (async () => {
@@ -95,13 +140,39 @@ const fresh = (name, ext) => path.join(os.tmpdir(), `pomelo-fmt-${process.pid}-$
   console.log('Excel');
   out = await to(pdf, 'xlsx');
   let wb = XLSX.readFile(out);
-  const cells = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
-  expect('the ruled table is a sheet with real numbers', cells.length === 4 && cells[1][0] === 'Asia' && cells[1][2] === 52, JSON.stringify(cells[1]));
+  const grid = (n) => XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[n]], { header: 1 }).map((row) => Array.from(row, (c) => c ?? ''));
+  let cells = grid(0);
+  const region = cells.findIndex((row) => row[0] === 'Region');
+  expect('one sheet per page, named after it', wb.SheetNames.join() === 'Page 1,Page 2', wb.SheetNames.join());
+  expect('the text above the ruled table is above it in the sheet', cells[0][0] === 'Quarterly Report' && cells.findIndex((row) => row.join(' ').includes('Shipped the new console')) < region);
+  expect('the ruled table keeps its cells, with real numbers', JSON.stringify(cells.slice(region + 1)) === '[["Asia",41,52],["Europe",29,33],["Americas",12,19]]', JSON.stringify(cells.slice(region)));
   const sheet1 = await (await JSZip.loadAsync(fs.readFileSync(out))).file('xl/worksheets/sheet1.xml').async('string');
   expect('Excel may mark a number that stayed text', !sheet1.includes('ignoredErrors'));
-  out = await to(plain, 'xlsx');
-  wb = XLSX.readFile(out);
-  expect('a PDF without a table still gives its text, not an error', wb.SheetNames.length === 1 && JSON.stringify(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 })).includes('Just a short note'));
+
+  const statement = path.join(dir, 'statement.pdf');
+  py(MAKE_STATEMENT, statement);
+  wb = XLSX.readFile(await to(statement, 'xlsx'));
+  cells = grid(0);
+  const amounts = [
+    ['01/03/2026', 'Opening balance', '', '', 12500],
+    ['04/03/2026', 'Office rent', 1234, '', 11266],
+    ['09/03/2026', 'Client payment', '', 8010.5, 19276.5],
+    ['15/03/2026', 'Paper and ink', 86.4, '', 19190.1],
+    ['28/03/2026', 'Card fees', 24.91, '', 19165.19],
+  ];
+  const marked = amounts.map((row) => row.map((c) => (c === 24.91 ? '$24.91\u00b2' : c)));
+  expect('a table without rules keeps its columns, an almost empty one too', JSON.stringify(cells.slice(1, 7)) === JSON.stringify([['Date', 'Details', 'Paid out', 'Paid in', 'Balance'], ...marked]), JSON.stringify(cells));
+  expect('an amount is shown as it is printed', wb.Sheets['Page 1'].C4.w === '$1,234' && wb.Sheets['Page 1'].D5.w === '$8,010.50');
+  expect('a raised note mark does not become a digit of the number before it', cells[6][2] === '$24.91\u00b2', String(cells[6][2]));
+  expect('a word drawn twice is there once', cells[0].join('|') === 'Statement of account', cells[0].join('|'));
+  expect('a sentence is one cell below the table', cells.length === 8 && cells[7].length === 1 && cells[7][0].startsWith('Interest is worked out'));
+  expect('a page that is turned gives the same table', JSON.stringify(grid(1).slice(1)) === JSON.stringify(amounts), JSON.stringify(grid(1)));
+  expect('a page of text only has a sheet with a row for each line', JSON.stringify(grid(2)) === '[["Thank you for banking with us."],["Call 555 0100 with any question."]]', JSON.stringify(grid(2)));
+  cells = grid(3);
+  expect('no merged cell covers another cell with text', ['Measure', 'Full year', '2026', '2025', 'Change'].every((t) => JSON.stringify(cells).includes(t)) && JSON.stringify(wb.Sheets['Page 4']['!merges'].map((m) => XLSX.utils.encode_range(m))) === `["A${cells.length}:D${cells.length}"]`, JSON.stringify([cells, wb.Sheets['Page 4']['!merges']]));
+
+  wb = XLSX.readFile(await to(plain, 'xlsx'));
+  expect('a PDF without a table still gives its text, not an error', JSON.stringify(grid(0)) === '[["Just a short note with no table at all."]]');
 
   console.log('PowerPoint');
   out = await to(pdf, 'pptx');

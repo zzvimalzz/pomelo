@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// PDF to Excel through the Python helper: the tables it finds, or the text as rows, one sheet each. A printed number becomes a number
-// cell only when its value is certain, with a format that shows it as printed; anything else stays text.
+// PDF to Excel through the Python helper: one sheet per page. A printed number becomes a number cell only when its value is certain,
+// with a format that shows it as printed; anything else stays text.
 const fs = require('fs');
 const { uniquePath } = require('../../engine-kit/outputs');
 const { runHelper } = require('../../engine-kit/python');
@@ -20,9 +20,9 @@ const possibleMarks = (digits) => Object.keys(SHAPES).filter((mark) => SHAPES[ma
 
 // 1,234 is a thousand in one country and a decimal in another, so the numbers that can be read only one way decide for the whole
 // document. The first column has no say: section numbers such as 2.1 stand there.
-function decimalMark(tables) {
+function decimalMark(pages) {
   const seen = new Set();
-  for (const cell of tables.flatMap((t) => t.rows.flatMap((r) => r.slice(1)))) {
+  for (const cell of pages.flatMap((p) => p.rows.flatMap((r) => r.slice(1)))) {
     const marks = possibleMarks(parse(cell)?.[5] || '');
     if (marks.length === 1) seen.add(marks[0]);
   }
@@ -54,28 +54,40 @@ function toCell(text, documentMark) {
   return z === '0' ? { t: 'n', v } : { t: 'n', v, z };
 }
 
-async function pdfToXlsx({ src, dir, base, engines, onProgress }) {
+const MAX_TEXT = 32767;       // UTF-16 units in an Excel cell
+const cut = (text) => (text.length > MAX_TEXT ? text.slice(0, MAX_TEXT).replace(/[\uD800-\uDBFF]$/, '') : text);
+
+// `pages` are { page, rows, merges } from pdf_to_tables.py; a merge is [first row, first column, last row, last column].
+function workbook(pages) {
   const XLSX = require('xlsx');
+  const mark = decimalMark(pages);
+  const wb = XLSX.utils.book_new();
+  for (const { page, rows, merges } of pages) {
+    const sheet = XLSX.utils.aoa_to_sheet(rows.map((r) => r.map((c) => (c ? toCell(cut(c), mark) : null))));
+    // a line on its own runs on over the empty cells beside it, so it does not widen the first column of a table
+    const shared = rows.filter((r) => r.length > 1);
+    const widths = [];
+    for (const r of shared.length ? shared : rows) r.forEach((c, i) => { widths[i] = Math.max(widths[i] || 8, Math.min(60, c.length)); });
+    sheet['!cols'] = widths.map((w) => ({ wch: w + 2 }));
+    sheet['!merges'] = merges.map(([r0, c0, r1, c1]) => ({ s: { r: r0, c: c0 }, e: { r: r1, c: c1 } }));
+    XLSX.utils.book_append_sheet(wb, sheet, `Page ${page}`);
+  }
+  // ignoreEC hides Excel's "number stored as text" mark, the only sign that SUM will skip a cell that stayed text
+  return XLSX.write(wb, { bookType: 'xlsx', type: 'buffer', ignoreEC: false });
+}
+
+async function pdfToXlsx({ src, dir, base, engines, onProgress }) {
   return withTempFile('json', async (tmp) => {
     const reading = Date.now();
     await runHelper(engines.pdf, 'pdf_to_tables.py', [src, tmp], { src, onProgress });
     log('pdf to xlsx: read the pages in', log.took(reading));
     const building = Date.now();
-    const tables = JSON.parse(fs.readFileSync(tmp, 'utf8'));
-    if (!tables.length) throw new Error('This PDF has no text to put in a spreadsheet');
-    const mark = decimalMark(tables);
-    const wb = XLSX.utils.book_new();
-    for (const t of tables) {
-      const sheet = XLSX.utils.aoa_to_sheet(t.rows.map((r) => r.map((c) => toCell(c, mark))));
-      sheet['!cols'] = Array.from({ length: Math.max(...t.rows.map((r) => r.length)) }, (_, i) => ({ wch: Math.min(60, Math.max(8, ...t.rows.map((r) => (r[i] ?? '').length)) + 2) }));
-      XLSX.utils.book_append_sheet(wb, sheet, t.kind === 'text' ? `P${t.page} text` : `P${t.page} T${t.index}`);
-    }
+    const pages = JSON.parse(fs.readFileSync(tmp, 'utf8'));
     const out = uniquePath(dir, base, 'xlsx');
-    // ignoreEC hides Excel's "number stored as text" mark, the only sign that SUM will skip a cell that stayed text
-    fs.writeFileSync(out, XLSX.write(wb, { bookType: 'xlsx', type: 'buffer', ignoreEC: false }));
-    log('pdf to xlsx: built', tables.length, 'sheets in', log.took(building));
+    fs.writeFileSync(out, workbook(pages));
+    log('pdf to xlsx: built', pages.length, 'sheets in', log.took(building));
     return [out];
   });
 }
 
-module.exports = { pdfToXlsx, decimalMark, toCell };
+module.exports = { pdfToXlsx, workbook, decimalMark, toCell };
