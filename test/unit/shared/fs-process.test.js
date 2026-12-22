@@ -85,6 +85,7 @@ const rejection = async (p) => { try { await p; return null; } catch (e) { retur
   console.log('reading program output');
   {
     expect('lastMeaningfulLine takes the last line with words', lastMeaningfulLine('Starting up\n  42%\nValueError: bad page\n---\n') === 'ValueError: bad page');
+    expect('a note for the debug log is not the reason a program failed', lastMeaningfulLine('No text\nPOMELO_LOG page 2 took 40 ms\n') === 'No text' && lastMeaningfulLine('POMELO_LOG page 2 took 40 ms\n', 'stopped') === 'stopped');
     expect('and skips logger chatter', lastMeaningfulLine('Real problem here\n[INFO] still going\n[WARNING] careful') === 'Real problem here');
     expect('and has a fallback', lastMeaningfulLine('12\n34', 'nothing') === 'nothing' && lastMeaningfulLine('') === 'unknown error');
     expect('parsePercent reads 45% as 0.45', parsePercent('  45% 3 + file.txt') === 0.45);

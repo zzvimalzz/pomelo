@@ -47,8 +47,9 @@ function watchLines(stream, onLine) {
   });
 }
 
-// The last line of a program's output that says something: words, not a progress bar, and not a logger's [INFO] chatter.
-const lastMeaningfulLine = (text, fallback = 'unknown error') => String(text).split(/\r?\n/).map((l) => l.trim()).filter((l) => /[A-Za-z]{3}/.test(l) && !/^\[(INFO|WARNING)\]/.test(l)).pop() || fallback;
+// The last line of a program's output that says something: words, not a progress bar, not a logger's [INFO] chatter,
+// and not a note one of Pomelo's scripts wrote for the debug log.
+const lastMeaningfulLine = (text, fallback = 'unknown error') => String(text).split(/\r?\n/).map((l) => l.trim()).filter((l) => /[A-Za-z]{3}/.test(l) && !/^(\[(INFO|WARNING)\]|POMELO_LOG )/.test(l)).pop() || fallback;
 
 // How far a job is, from "45%" or "123 MB / 359 MB" (0..1), or undefined when the line says nothing about it.
 function parsePercent(line) {

@@ -4,7 +4,8 @@ on a PDF (scans are read with OCR first, a failure gets a plain-language reason,
 
 Every entry point starts with `import helper` and calls helper.require() before it imports anything that needs a package.
 Exit codes: 0 done, 1 failed, 2 a component is not installed, 3 the PDF has no text to convert (exit_no_text).
-Output: POMELO_PROGRESS <0..1> lines while it works, OK at the end, a one-line reason on stderr when it fails.
+Output: POMELO_PROGRESS <0..1> lines while it works, OK at the end, a one-line reason on stderr when it fails, and POMELO_LOG lines on
+stderr for the debug log.
 """
 import gc
 import importlib
@@ -29,6 +30,12 @@ def require(what, *modules):
 
 def progress(f):
     print("POMELO_PROGRESS %.3f" % min(0.99, f), flush=True)
+
+
+def log(message):
+    """A line for Pomelo's debug log. Never text or a path from the user's file, so an exception goes in by its type only."""
+    sys.stderr.write("POMELO_LOG %s\n" % message)
+    sys.stderr.flush()
 
 
 def exit_no_text(message):
