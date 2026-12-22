@@ -11,8 +11,9 @@ from types import SimpleNamespace
 from pdf_fonts import latin
 from pdf_spans import hexcolor
 
+from .bidi import kind, reading_order
 from .common import NUMBER, TW, cluster, inside, tw
-from .lines import HEADINGS, end_figures, is_bold, is_letter, mostly_rtl, para_tag
+from .lines import HEADINGS, end_figures, is_bold, is_letter, mostly_rtl, para_tag, rtl_item
 from .page import Para, runs_xml, tracking
 from .shapes import Box, SIDES, Tbl, rule_key, table_look
 
@@ -257,7 +258,7 @@ class Builder:
 
     def joins(self, cur, l, rx0, width, nxt=None):
         prev = cur.lines[-1]
-        if l.marker or l.leader or prev.leader:
+        if l.marker or l.leader or prev.leader or rtl_item(l):
             return False
         a, b = para_tag(prev), para_tag(l)
         if a and b:
@@ -279,8 +280,8 @@ class Builder:
             pitch = (cur.lines[-1].base - cur.lines[0].base) / (len(cur.lines) - 1)
             if abs(dy - pitch) > 0.3 * pitch:
                 return False
-        if abs(l.x1 - prev.x1) <= 2 + 0.3 * s and mostly_rtl([prev, l]):
-            return True                                              # a right-to-left paragraph is flush at its right edge and its last line is short
+        if mostly_rtl([prev, l]) and (abs(l.x1 - prev.x1) <= 2 + 0.3 * s or rtl_item(prev) and 0 < prev.x1 - l.x1 <= 4.5 * s):
+            return True                                              # a right-to-left paragraph is flush at its right edge, or at the text after its bullet, and its last line is short
         cx_prev, cx = (prev.x0 + prev.x1) / 2, (l.x0 + l.x1) / 2
         wide, narrow = max(prev.x1 - prev.x0, l.x1 - l.x0), min(prev.x1 - prev.x0, l.x1 - l.x0)
         if abs(cx - cx_prev) <= 2.5 and abs(l.x0 - prev.x0) > 3 and not (wide >= 0.92 * width and narrow <= 0.8 * width):
@@ -350,8 +351,10 @@ class Builder:
             elif x1 - lines[0].x1 <= max(2.5, 0.012 * w) and (lines[0].left - L) > 0.12 * w:
                 jc = "right"
         rtl = not marker and mostly_rtl(lines)
-        if rtl and n == 1 and jc == "left" and x1 - right_edge < ref - L:
+        if rtl and jc == "left" and (n >= 2 or x1 - right_edge < ref - L):
             jc = "right"                      # held at its farther end, the indent leaves the line no room to spare and Word breaks it inside a word
+        elif rtl and n == 1 and jc == "left" and ref - L < first.size < x1 - right_edge and any(kind(c) == "L" for c in first.text):
+            rtl = False                       # a word beside its translation, at the left of a page that is read from the left
         if (first.leader or any(s.get("pic") for s in first.spans) and any(s["text"] == "\t" for s in first.spans)) and n == 1:
             jc = "left"
         # which line ends are the text wrapping (it may reflow) and which are the author's own line breaks
@@ -386,7 +389,8 @@ class Builder:
         jc_word = jc
         if rtl:
             jc_word = {"left": "right", "right": "left"}.get(jc, jc)          # in a right-to-left paragraph Word's left is the start of the line, which is the right
-            ind_left, ind_right, first_line = ind_right, ind_left, 0.0
+            hang = right_edge - xs1[1] if n >= 2 and jc == "right" else 0.0   # the first line of a list item reaches further right, by its bullet
+            ind_left, ind_right, first_line = ind_right + hang, ind_left, -hang
         if ind_right > 0 or jc != "left" or reflow:
             ind_right += self.room(x1)
         gap = x1 - right_edge if self.depth else None                 # a line that fills its cell wraps on any rounding in Word, and a cell clips what overhangs it, so it is set 1 twip a character narrower
@@ -463,7 +467,7 @@ class Builder:
         justified = jc == "both"
         body = ""
         for i, l in enumerate(lines):
-            spans = [dict(s) for s in l.spans]
+            spans = [dict(s) for s in reading_order(l.spans, rtl)]
             last_line = i == n - 1
             if not last_line and not breaks[i] and spans:
                 last = spans[-1]
@@ -471,6 +475,8 @@ class Builder:
                 nxt = lines[i + 1].text.lstrip()
                 if t.rstrip().endswith("-") and len(t.rstrip()) > 2 and t.rstrip()[-2].isalpha() and nxt[:1].islower():
                     last["text"] = t.rstrip() if self.compound(t, nxt) or right_edge - l.x1 > 0.35 * l.size else t.rstrip()[:-1]
+                elif last.get("rtl", False) != rtl:
+                    spans.append(dict(last, text=" ", rtl=rtl))       # in a run of the other direction the blank would stand on the wrong side of it
                 elif not t.endswith(" "):
                     last["text"] = t + " "
             for s_ in spans:
@@ -660,7 +666,7 @@ class Builder:
         The last mark is not hidden: LibreOffice joins a paragraph with a hidden mark to the next one, and then hides the drawings anchored there as well."""
         lines = sorted(lines, key=lambda l: l.seq)
         return "".join(f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>{"" if l is lines[-1] else "<w:rPr><w:vanish/></w:rPr>"}</w:pPr>'
-                       f'{runs_xml(self.P, l.spans, False, self.doc.part, self.meter)}</w:p>' for l in lines)
+                       f'{runs_xml(self.P, reading_order(l.spans, mostly_rtl([l])), False, self.doc.part, self.meter)}</w:p>' for l in lines)
 
     def text_boxes(self, lines, tables=()):
         """The text of a design page: every paragraph a text box anchored to the sheet at its PDF position, still real text. -> (the tables, each after the text boxes that
@@ -735,8 +741,9 @@ class Builder:
         thick = (l.asc - l.desc) * l.size
         along = lambda b: (b[2] - b[0]) * abs(dx) + (b[3] - b[1]) * abs(dy) - 2 * thick * abs(dx) * abs(dy)
         long = along(l.bbox)
-        spans = [dict(s, bbox=(0.0, 0.0, along(s["bbox"]), thick)) for s in l.spans]
-        content = (f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="{tw(thick)}" w:lineRule="exact"/><w:jc w:val="left"/></w:pPr>'
+        rtl = mostly_rtl([l])
+        spans = reading_order([dict(s, bbox=(0.0, 0.0, along(s["bbox"]), thick)) for s in l.spans], rtl)
+        content = (f'<w:p><w:pPr>{"<w:bidi/>" if rtl else ""}<w:spacing w:before="0" w:after="0" w:line="{tw(thick)}" w:lineRule="exact"/><w:jc w:val="left"/></w:pPr>'
                    f'{runs_xml(self.P, spans, False, self.doc.part, self.meter)}</w:p>')
         # the text's first letter is where the PDF's is, and a box two points taller than the text turns about a point one point off the middle of the text
         cx, cy = (l.x0 + l.x1) / 2 + 1.5 * dx - dy, (l.y0 + l.y1) / 2 + dx + 1.5 * dy
@@ -827,7 +834,7 @@ class Builder:
                 body += "<w:r><w:tab/></w:r>"
             if l.leader:
                 stops += f'<w:tab w:val="right" w:leader="{l.leader[0]}" w:pos="{tw(min(l.leader[1], x1) - x0)}"/>'
-            body += runs_xml(P, l.spans, False, self.doc.part, self.meter)
+            body += runs_xml(P, reading_order(l.spans, False), False, self.doc.part, self.meter)
         rule, line = self.line_rule(lines, pitch, size)
         ppr = (f'<w:pPr><w:tabs>{stops}</w:tabs><w:spacing w:before="{tw(before)}" w:after="0" w:line="{line}" w:lineRule="{rule}"/>'
                f'<w:ind w:left="{tw(first.x0 - x0)}"/></w:pPr>')

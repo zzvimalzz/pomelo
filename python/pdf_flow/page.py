@@ -11,8 +11,9 @@ from docx.opc.constants import RELATIONSHIP_TYPE
 import pymupdf
 
 from pdf_fonts import latin
-from pdf_spans import RTL, dedupe, hexcolor
+from pdf_spans import dedupe, hexcolor
 
+from .bidi import reading_order
 from .common import HI_DPI, area, cluster, esc, inside, is_white, nearest, overlap, rgb_hex, tw
 from .lines import attach_markers, cut_at_cells, cut_at_rects, even_sizes, field_marks, hangs, is_bold, is_italic, merge_rows, read_lines, split_leader, split_marker
 from .maths import inline_run
@@ -312,7 +313,7 @@ class Page:
             for s in spans:
                 s.pop("link", None)
             lists.notes.append(f'<w:footnote w:id="{nid}"><w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>{ref}<w:r><w:t xml:space="preserve"> </w:t></w:r>'
-                               f'{runs_xml(self, spans, False, doc_part, self.meter)}</w:p></w:footnote>')
+                               f'{runs_xml(self, reading_order(spans, False), False, doc_part, self.meter)}</w:p></w:footnote>')
         gone = {id(l) for n in notes for l in n[1]}
         self.upright = [l for l in self.upright if id(l) not in gone]
 
@@ -1124,7 +1125,7 @@ def span_run(page, s, justified, meter, gap=None, last=False):
         rpr += f'<w:shd w:val="clear" w:color="auto" w:fill="{s["hl"]}"/>'
     if s["flags"] & 1 and size < 0.95 * (s.get("bsize") or size):
         rpr += '<w:vertAlign w:val="superscript"/>'
-    if RTL.search(text):
+    if s.get("rtl"):
         rpr += "<w:rtl/>"
     if 0 < s.get("alpha", 255) < 250:
         rpr += f'<w14:textFill><w14:solidFill><w14:srgbClr w14:val="{hexcolor(s["color"])}"><w14:alpha w14:val="{round((1 - s["alpha"] / 255) * 100000)}"/></w14:srgbClr></w14:solidFill></w14:textFill>'

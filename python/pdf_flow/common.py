@@ -69,5 +69,9 @@ def cluster(values, tol=1.6):
     return [sum(c) / len(c) for c in out]
 
 
+def spot(origin):
+    return round(origin[0], 1), round(origin[1], 1)
+
+
 def nearest(xs, v):
     return min(range(len(xs)), key=lambda i: abs(xs[i] - v))

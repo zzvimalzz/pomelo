@@ -10,6 +10,7 @@ const { execFileSync, spawnSync } = require('child_process');
 const JSZip = require('jszip');
 const convert = require('../../../src/features/conversion');
 const log = require('../../../src/shared/node/log');
+const { scriptPath } = require('../../../src/shared/node/paths');
 
 const { expect, failed } = require('../../support/expect');
 const finish = require('../../support/finish');
@@ -957,6 +958,26 @@ if kind == "rtl":                                   # an Arabic paragraph of two
     page.insert_text((72, 90), "A sentence of running text above the right-to-left paragraphs.", fontname="helv", fontsize=11)
     page.insert_htmlbox(pymupdf.Rect(300, 120, 540, 260), '<p dir="rtl">%s</p>' % arabic, css=css, archive=fonts)
     page.insert_htmlbox(pymupdf.Rect(300, 280, 540, 460), '<p dir="rtl">%s</p>' % hebrew, css=css, archive=fonts)
+    doc.save(sys.argv[1]); sys.exit()
+if kind == "rtlorder":                              # an Arabic, a Hebrew and an English line, each letter where it stands, with names, brackets, a time and a date, and an Arabic list item of two lines (with an extra argument: brackets and a lam-alef glyph stored as Word stores them)
+    word = len(sys.argv) > 3
+    page = doc.new_page(width=595, height=842)
+    turned = lambda t: t[::-1] if word else t[::-1].translate(str.maketrans("()", ")("))
+    font = pymupdf.Font(fontfile="C:/Windows/Fonts/arial.ttf")
+    tw = pymupdf.TextWriter(page.rect)
+    tw.append((200, 100), turned(") 08:15 \u0633\u064e\u0639\u0631").replace(turned("08:15"), "08:15") + "Ramses" + turned("\u0627\u0644\u0633\ufefb\u0645 ("), font=font, fontsize=14)
+    tw.append((200, 200), turned("\u05d4\u05e8\u05db\u05d1\u05ea (\u05e7\u05d5 4) \u05e9\u05dc 10/12 \u05e1\u05d5\u05e3").replace(turned("10/12"), "10/12"), font=font, fontsize=14)
+    tw.append((72, 300), "The sign reads " + turned("\u05e9\u05dc\u05d5\u05dd \u05e2\u05d5\u05dc\u05dd") + " and ends in English words", font=font, fontsize=14)
+    item = ("\u0627\u0644\u0628\u0646\u062f 45% \u0645\u0646" + " \u0639\u062f\u062f \u0627\u0644\u0637\u0644\u0627\u0628 \u0641\u064a \u0627\u0644\u0645\u062f\u0631\u0633\u0629" * 2, "\u0641\u064a \u0627\u0644\u0645\u062f\u064a\u0646\u0629")
+    for y, t in zip((400, 418), item):
+        tw.append((500 - font.text_length(t, 14), y), turned(t).replace("%54", "%45"), font=font, fontsize=14)
+    tw.append((510, 400), ".1", font=font, fontsize=14)
+    tw.append((72, 500), turned("\u0627\u0644\u0639\u0631\u0628\u064a\u0629") + " (Arab)", font=font, fontsize=14)
+    tw.write_text(page)
+    if word:
+        xref = page.get_fonts()[0][0]
+        cmap = int(doc.xref_get_key(xref, "ToUnicode")[1].split()[0])
+        doc.update_stream(cmap, doc.xref_stream(cmap).replace(b"endcmap", b"1 beginbfchar <%04x> <06440627> endbfchar endcmap" % font.has_glyph(0xfefb)))
     doc.save(sys.argv[1]); sys.exit()
 if kind == "rtlshort":                              # one short Arabic line that ends a little before the right edge of the text
     page = doc.new_page(width=595, height=842)
@@ -2668,6 +2689,30 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     expect(`${name}: so are the words of the Hebrew paragraph${extra ? ', with a Latin word and a number inside the line and a Hebrew word after them' : ''}`, inOrder(hebrew, extra ? ['שלום', 'לבדיקה', 'PDF', '123', 'בסוף'] : ['שלום', 'פסקה', 'לבדיקה']), hebrew.replace(/<[^>]+>/g, '').slice(0, 120));
     fs.rmSync(docx);
   }
+
+  for (const [name, extra] of [['rtlorder', ''], ['rtlorder-word', 'word']]) {
+    [docx] = await convert.convertFile(draw(name, 'rtlorder', extra), 'docx');
+    d = await read(docx);
+    // a run laid out from right to left in <>
+    const lines = (d.xml.match(/<w:p[ >].*?<\/w:p>/gs) || []).map((p) => (p.match(/<w:r>.*?<\/w:r>/gs) || [])
+      .map((r) => { const t = r.replace(/<[^>]+>/g, ''); return t && r.includes('<w:rtl/>') ? `<${t}>` : t; }).join('').replaceAll('><', '').replace(/\u00a0/g, ' ')).filter(Boolean);
+    expect(`${name}: letters, names, brackets and numbers come in the order they are read, and Latin words, a time and a date stay out of the right-to-left runs`,
+      lines.slice(0, 3).join('|') === '<السلام (>Ramses<) >08:15< سَعر>|<הרכבת (קו 4) של >10/12< סוף>|The sign reads <שלום עולם> and ends in English words', lines.join('|'));
+    expect(`${name}: a word beside its translation at the left edge is read from the left`, lines.at(-1) === '<العربية> (Arab)', lines.at(-1));
+    const item = (d.xml.match(/<w:p[ >].*?<\/w:p>/gs) || []).find((p) => p.includes('البند')) || '';
+    expect(`${name}: a list item starts with its number, a percentage has its sign after it, and the second line starts under the text`,
+      /^<1\. البند 45% من/.test(lines[3] || '') && /w:hanging="\d{3}"/.test(item), `${lines[3]} ${item.slice(0, 400)}`);
+    fs.rmSync(docx);
+  }
+  const cut = execFileSync(engines.pdf, ['-W', 'ignore', '-c', [
+    'import sys; sys.path.insert(0, sys.argv[1])', 'from pdf_flow.bidi import left_to_right, reading_order',
+    'letter = lambda c, x: dict(c=c, origin=(x, 10), bbox=(x, 0, x + 5, 12))',
+    'line = dict(dir=(1, 0), bbox=(20, 0, 105, 12), spans=[dict(size=10, chars=[letter("\\u05d1", 25), letter("\\u05d0", 20), letter("b", 33), letter("a", 100)])])',
+    'print([ascii("".join(s["text"] for s in l["spans"])) for l in left_to_right(line, {})])',
+    'print(*(ascii("".join(s["text"] for s in reading_order([dict(text=t)], True))) for t in ("PDF 12 \\u05d0", "PDF \\u0661\\u0662 \\u05d0")))',
+  ].join('\n'), path.dirname(scriptPath('pdf_to_docx.py'))], { encoding: 'utf8', windowsHide: true }).trim().split(/\r?\n/);
+  expect('two texts of one line with a hole between them, where a table has another cell, are two lines, and a gap as wide as a blank is a blank', cut[0] === `["'\\\\u05d0\\\\u05d1 b'", "'a'"]`, cut[0]);
+  expect('a number belongs to the Latin word before it, and one in Arabic digits stands by itself', cut[1] === "'\\u05d0 PDF 12' '\\u05d0 \\u0661\\u0662 PDF'", cut[1]);
 
   [docx] = await convert.convertFile(draw('rtlshort', 'rtlshort'), 'docx');
   d = await read(docx);
