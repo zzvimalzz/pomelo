@@ -14,6 +14,9 @@ const bundled = (p) => p.replace(/app\.asar(?!\.unpacked)/, 'app.asar.unpacked')
 const inApp = (...parts) => bundled(path.join(APP_ROOT, ...parts));
 const scriptPath = (name) => inApp('python', name);
 
+// Where Windows keeps its own programs. An ordinary user cannot put a file there.
+const SYSTEM32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+
 // vendor/ is where a developer's `npm run setup:pdf` puts the Python environment and where a release can ship portable tools.
 const vendorRoots = () => [path.join(APP_ROOT, 'vendor'), process.resourcesPath && path.join(process.resourcesPath, 'vendor')].filter(Boolean);
 
@@ -24,4 +27,4 @@ const pyenvPython = (root = enginesRoot()) => path.join(root, 'pyenv', 'Scripts'
 // URL with a raw space in it, which a Windows user name can have.
 const profileUrl = (slot, root = enginesRoot()) => pathToFileURL(path.join(root, `lo-profile-${slot}`)).href;
 
-module.exports = { APP_ROOT, bundled, inApp, scriptPath, vendorRoots, enginesRoot, pyenvPython, profileUrl };
+module.exports = { APP_ROOT, SYSTEM32, bundled, inApp, scriptPath, vendorRoots, enginesRoot, pyenvPython, profileUrl };

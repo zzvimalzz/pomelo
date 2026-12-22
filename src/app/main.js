@@ -12,7 +12,7 @@ const parts = [`before main.js ${Math.round(process.uptime() * 1000)} ms`];
 let partStart = Date.now();
 const timed = (part) => { parts.push(`${part} ${log.took(partStart)}`); partStart = Date.now(); };
 
-const { APP_ROOT } = require('#shared/node/paths');
+const { APP_ROOT, SYSTEM32 } = require('#shared/node/paths');
 const conversion = require('../features/conversion');
 const { createStore, openSettingsWindow, getSettingsWindow, registerSettingsIpc } = require('../features/settings');
 const { InputHelper, Trigger, WheelWindow } = require('../features/gesture');
@@ -33,6 +33,10 @@ timed('modules loaded in');
 
 const cli = engineSetup.parseCommandLine(process.argv);     // --install-engines / --uninstall-engines: run by the installer, no window, no tray
 if (!cli && !app.requestSingleInstanceLock()) app.exit(0);
+// Windows looks for a program in the current folder before PATH, and Python looks there for modules, so a file planted in the folder
+// Pomelo was started from would run. The lock above tells the running Pomelo this folder, so leave it only afterwards.
+const startDir = process.cwd();
+process.chdir(SYSTEM32);
 app.on('window-all-closed', () => { /* tray app: keep running */ });
 // Explorer's right-click menu starts Pomelo once per selected file: the primary instance gathers them and opens one wheel.
 let flow;
@@ -202,9 +206,9 @@ app.whenReady().then(async () => {
     .catch((e) => log('right-click menu not written:', e.message));
   const toConvert = convertPathsFromArgv(process.argv);
   if (toConvert.length) convertBatch.add(toConvert);
-  const toOpen = openPathsFromArgv(process.argv, process.cwd());
+  const toOpen = openPathsFromArgv(process.argv, startDir);
   if (toOpen.length) openBatch.add(toOpen);
-  const toEdit = editPathsFromArgv(process.argv, process.cwd());
+  const toEdit = editPathsFromArgv(process.argv, startDir);
   if (toEdit.length) editBatch.add(toEdit);
   // started again by an in-app update: bring the engines to what the new version pins, then say it is done
   updates.reportUpdate({

@@ -61,6 +61,7 @@ Engines and what they do:
 - `electron` is required only inside a function, and only in the adapter `lib/print-pdf.js`. `test/integration/conversion/pdf-layout.test.js` and `pdf-formats.test.js` load this code under plain Node.
 - Heavy libraries (`sharp`, `docx`, `xlsx`, `pptxgenjs` and so on) are required inside the function that uses them, so start-up stays fast.
 - The engine `name` strings and the engines-map keys appear in `routing.snapshot.json`, in logs and in the settings window. Changing one is a visible change.
+- A document is untrusted. `worker.js` cannot open a network connection, and `lib/print-pdf.js` lets a page load only pictures, fonts and style sheets, from this PC or from the share the document (`src`) is on. A helper that runs with the document's folder as its current folder gets `NoDefaultCurrentDirectoryInExePath`, as Pandoc does, if it starts programs of its own.
 
 ## Contracts
 

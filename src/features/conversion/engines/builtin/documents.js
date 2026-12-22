@@ -62,7 +62,7 @@ async function run({ src, from, to, dir, base }) {
   else if (to === 'md') fs.writeFileSync(out, htmlToMd(html), 'utf8');
   else if (to === 'txt') fs.writeFileSync(out, htmlToTxt(html), 'utf8');
   else if (to === 'docx') fs.writeFileSync(out, await htmlToDocx(html));
-  else if (to === 'pdf') await htmlToPdf(from === 'txt' ? html.replace('<style>', '<style>body{font-family:Consolas,monospace;font-size:10pt}') : html, out);
+  else if (to === 'pdf') await htmlToPdf(from === 'txt' ? html.replace('<style>', '<style>body{font-family:Consolas,monospace;font-size:10pt}') : html, out, { src });
   return [out];
 }
 

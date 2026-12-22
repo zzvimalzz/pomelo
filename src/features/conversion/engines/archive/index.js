@@ -17,9 +17,9 @@ const { sevenZip: runSevenZip } = require('../../engine-kit/seven-zip');
 const { scaled } = require('../../engine-kit/progress');
 const { uniquePath } = require('../../engine-kit/outputs');
 const { withTempDir, withTempFile } = require('#shared/node/fs');
-const { inApp } = require('#shared/node/paths');
+const { SYSTEM32, inApp } = require('#shared/node/paths');
 
-const BSDTAR = path.join(process.env.SystemRoot || 'C:/Windows', 'System32', 'tar.exe');
+const BSDTAR = path.join(SYSTEM32, 'tar.exe');
 const FROM = new Set(['zip', '7z', 'tar', 'gz', 'rar']);
 const TO = new Set(['zip', '7z', 'tar', 'gz']);
 const MAX_ENTRIES = 100000;

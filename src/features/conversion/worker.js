@@ -6,12 +6,16 @@
 // pdf.js takes an Electron process other than the main one for a web page, and then looks for a browser's worker and canvas.
 delete process.type;
 
+const net = require('net');
 const path = require('path');
 const conversion = require('./index');
 const { useEngines } = require('./engines/registry');
 const { printWith } = require('./lib/print-pdf');
 const { isLevel } = require('./catalog/compress-levels');
 const log = require('#shared/node/log');
+
+// No library in this process can open a connection, whatever a document's links make it try.
+net.Socket.prototype.connect = () => { throw new Error('Pomelo converts files offline'); };
 
 const port = process.parentPort;
 const isPath = (value) => typeof value === 'string' && path.isAbsolute(value);

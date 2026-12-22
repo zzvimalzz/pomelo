@@ -152,7 +152,7 @@ Not supported: Apple Pages (`.pages`) and RTFD, because Apple's own software is 
 ## Privacy and security
 
 - **On your device.** Files are converted, read and edited locally and nothing is uploaded. There is no telemetry and no account.
-- **No remote fetches while working.** The PDF window, the image editor, the PDF print window and Pandoc are blocked from loading remote resources, so a document that links to an online image does not make a request. LibreOffice can still fetch linked content in some Office files.
+- **No remote fetches while working.** The PDF window, the image editor, the conversion process, the PDF print window and Pandoc are blocked from loading remote resources, so a document that links to an online image does not make a request. LibreOffice can still fetch linked content in some Office files.
 - **Network use is your choice.** The only requests Pomelo makes itself are installing an engine from Settings and the update check, which runs when you click **Check for updates** or, only if you turn it on, once a day (**Check automatically**, off by default; it only tells you, the download starts when you press the button, and goes straight to GitHub; an engine that the new version changes is downloaded as part of the update).
 - **No keylogging.** Drag detection uses a Windows input hook in a small helper, `pomelo-input.exe` ([source](native/pomelo-input.cs), one short file, no network code). It reports only the left mouse button and the mouse position while that button is held, plus Ctrl, Shift and Esc while that button is held. Other keys are never recorded, and nothing it sees is stored or logged.
 

@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { SYSTEM32 } = require('./paths');
 const { runStatus } = require('./process');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -129,7 +130,7 @@ function keepDownloadMark(src, written) {
   if (failed) throw failed;
 }
 
-const POWERSHELL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const POWERSHELL = path.join(SYSTEM32, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 // The paths travel in the environment, never in the command text. Exit 3 is a sharing violation, which is worth another try.
 const REPLACE = "try { [IO.File]::Replace($env:POMELO_FROM, $env:POMELO_TO, [NullString]::Value) } catch [IO.IOException] { exit 3 } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }";
 const RETRY_MS = [50, 100, 200];
