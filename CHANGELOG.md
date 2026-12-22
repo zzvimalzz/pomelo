@@ -5,7 +5,11 @@ All notable changes to Pomelo are listed here. The format follows [Keep a Change
 Every entry starts with a bold headline, then the detail. The release history in Pomelo's Settings is read from this file: it shows the headlines and leaves out the **Internal** section, so write the headline for a user and keep the detail for developers.
 
 ## [Unreleased]
+### Changed
+- **PDF to Excel makes one sheet per page.** Each sheet, `Page 1` and so on, now holds all the text of its page in reading order, with the tables in place. There used to be a sheet for each table found, and the text around the tables was left out. A cell that spans columns is a merged cell.
+
 ### Fixed
+- **PDF to Excel reads tables without lines.** Bank statements, price lists and timetables without drawn rules came out with their columns run together, or not at all. The columns are now found from the gaps that the lines of a table share. A ruled column that holds several columns of figures is split, a small raised note number after an amount no longer becomes one of its digits, and a page that is turned is read upright.
 - **PDF to Excel keeps numbers exact.** A printed `1,234` became 1.234. The numbers that can be read only one way (`1,234.56`, `12.5`, `7,25`) now decide the decimal mark of the whole document, and where they give no answer a value such as `1,234` stays text, with Excel's "number stored as text" mark beside it. Amounts with a currency sign, percentages, `(1,234)` and `323.35-` become numbers too, shown with the thousands marks and decimals that were printed. `to-xlsx.js` logs how long reading the pages and building the workbook took.
 
 ## [0.2.2] - 21-12-2026
