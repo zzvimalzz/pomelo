@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """PDF -> DOCX, page by page; the entry point is convert()."""
 
+import itertools
 import math
 import os
 import re
@@ -15,6 +16,7 @@ import pymupdf
 from pdf_ocr import lean, page_needs_ocr
 from pdf_spans import dominant_size, hexcolor, redact_text
 
+from .ahead import read_ahead, readers
 from .builder import Builder
 from .common import HI_DPI, NS, area, inside, overlap, tw
 from .fonts import FontMeter
@@ -115,13 +117,17 @@ def convert(src, dst, progress=lambda f: None, log=lambda m: None, original=None
     n = len(doc)
     furniture = Furniture(doc, turns) if n > 1 else None
     states = []
-    for pno in range(n):
+    count = 0 if scans is not None else readers(src, n)
+    if count:
+        log("%d processes read the pages" % count)
+    for pno, ahead in enumerate(read_ahead(count, n, open_reader, (src, body_pt), read_plain)):
         progress(0.97 * pno / max(1, n))
         started = time.perf_counter()
         page = doc[pno]
+        meter.register(page)
         source = scans[pno] if scans is not None and page_needs_ocr(scans[pno]) else None
         try:
-            xml, sect, furn = convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt, n, log, furniture, turn=turns.get(pno, 0), source=source)
+            xml, sect, furn = convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt, n, log, furniture, turn=turns.get(pno, 0), source=source, ahead=ahead)
         except Exception as e:                                         # one odd page must not lose the document: its text is kept
             log("page %d could not be rebuilt in full (%s); kept as text" % (pno + 1, type(e).__name__))
             xml, sect, furn = convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt, n, log, None, safe=True, turn=turns.get(pno, 0), source=source)
@@ -131,7 +137,7 @@ def convert(src, dst, progress=lambda f: None, log=lambda m: None, original=None
             furn = (list(furn) + list(furn[-1:]) * sections)[:sections]
         states.extend(furn)
         for el in list(parse_xml(f'<w:body {NS}>{xml}</w:body>')):
-            body.insert(len(body) - 1, el)
+            body.insert(-1, el)
         if pno == n - 1:
             final = body.find(qn("w:sectPr"))
             body.replace(final, parse_xml(sect))
@@ -381,13 +387,9 @@ def scan_page(P, source):
     return fig
 
 
-def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt, n_pages, log, furniture, safe=False, turn=0, source=None, notes_ok=True):
-    """-> (the page's XML, its section's properties, the XML of the header and of the footer of each of its sections).
-    safe: only the text, as paragraphs (what a page falls back to when something exotic in it cannot be rebuilt).
-    turn: the /Rotate of the page; it is built upright and shown turned, in a text box the size of the sheet.
-    source: the page of the original PDF whose picture is the scan this page's text was read from."""
+def read_page(doc, work_all, work_keep, page, pno, meter, body_pt, part, ids, safe=False, turn=0, source=None, notes_ok=True):
+    """The page with all that is on it found and sorted out, before any of it is written; the arguments are those of convert_page. `part` and `ids` take the pictures of equations."""
     P = Page(doc, work_all[pno], work_keep[pno], page, pno, meter, body_pt)
-    given = source
     P.read()
     if turn and P.layer:
         keep_in_picture(P, P.upright + P.rotated)
@@ -397,22 +399,21 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
         P.tables()
     P.decorate()
     if not (safe or turn):
-        equations(P, out.part, lists.drawing_ids)
-    notes = P.find_notes() if notes_ok and not (safe or turn) else []
-    first_note = len(lists.notes)
+        equations(P, part, ids)
+    P.notes = P.find_notes() if notes_ok and not (safe or turn) else []
     # a page that is one big picture with a text layer is a scan, and so is a page whose text was read from a picture (source)
-    scan = source is not None or P.layer
+    P.scan = source is not None or P.layer
     source = source or page
-    P.pictures(ocr_scan=scan)
+    P.pictures(ocr_scan=P.scan)
     P.boxes()
     if safe:
         P.imgs, P.box_items = [], []
     # a colour that covers the whole page is the page's background: a one-pixel picture stretched behind everything
     P.page_fills = []
-    background = []
-    scanned = scan and not (safe or turn)
+    P.background = []
+    scanned = P.scan and not (safe or turn)
     if scanned:
-        background.append(scan_page(P, source))
+        P.background.append(scan_page(P, source))
     for b in list(P.box_items):
         if area(b.bbox) >= 0.9 * P.w * P.h and b.fill:
             P.box_items.remove(b)
@@ -423,8 +424,8 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
             for xx in range(2):
                 for yy in range(2):
                     px.set_pixel(xx, yy, rgb)
-            background.append(Fig((0.0, 0.0, P.w, P.h), px.tobytes("png"), "png", floating=True))
-            background[-1].overlay = True
+            P.background.append(Fig((0.0, 0.0, P.w, P.h), px.tobytes("png"), "png", floating=True))
+            P.background[-1].overlay = True
 
     # redact the text we recreate from two copies of the page: one with all of it gone (to find leftovers), one that
     # keeps the text that belongs to a chart or a logo (to cut pictures from)
@@ -438,21 +439,48 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
         else:
             rot_boxes.append(b)
     P.rot_boxes = [tuple(b) for b in rot_boxes]
-    rot_boxes = P.rot_boxes
-    all_lines = list(P.upright)
-    redact_text(P.work_all, text_rects(all_lines, upright=True))
+    redact_text(P.work_all, text_rects(P.upright, upright=True))
     if safe or scanned:
         P.figs = []
     else:
         P.leftovers()
     P.figs = [f for f in P.figs if not any(overlap(f, r) > 0.8 * area(f) for r, _ in P.imgs)]
-    kind, why = page_kind(P)
+    P.kind, P.why = page_kind(P)
+    return P
+
+
+def open_reader(src, body_pt):
+    """What a process that only reads pages (read_ahead) keeps from page to page."""
+    global reading
+    reading = (*open_upright(src), body_pt, Document().part, itertools.count())
+
+
+def read_plain(pno):
+    """The page for the process that writes the file, or None when it has something that is cut from the PDF, which that process does from its own copies."""
+    doc, work_all, work_keep, turns, body_pt, part, ids = reading
+    P = read_page(doc, work_all, work_keep, doc[pno], pno, None, body_pt, part, ids)
+    if pno in turns or P.scan or P.kind == "design" or P.imgs or P.figs or P.rot_boxes or P.maths or P.page_fills:
+        return None
+    P.doc = P.page = P.work_all = P.work_keep = P.ground = None
+    return P
+
+
+def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt, n_pages, log, furniture, safe=False, turn=0, source=None, notes_ok=True, ahead=None):
+    """-> (the page's XML, its section's properties, the XML of the header and of the footer of each of its sections).
+    safe: only the text, as paragraphs (what a page falls back to when something exotic in it cannot be rebuilt).
+    turn: the /Rotate of the page; it is built upright and shown turned, in a text box the size of the sheet.
+    source: the page of the original PDF whose picture is the scan this page's text was read from.
+    ahead: the page as read_plain gave it, when another process has read it."""
+    P = ahead or read_page(doc, work_all, work_keep, page, pno, meter, body_pt, out.part, lists.drawing_ids, safe, turn, source, notes_ok)
+    P.meter = meter
+    notes, scan, all_lines = P.notes, P.scan, list(P.upright)
+    first_note = len(lists.notes)
     if os.environ.get("POMELO_DEBUG"):
-        sys.stderr.write("page %d: %s page (%s)\n" % (pno + 1, kind, why))
+        sys.stderr.write("page %d: %s page (%s)\n" % (pno + 1, P.kind, P.why))
         for f in P.figs:
             if any(inside(f, t.bbox, 0) for t in P.tbls):
                 sys.stderr.write("page %d: figure inside a table at %s\n" % (pno + 1, tuple(round(v) for v in f)))
-    if kind == "design" and not (safe or scan):
+    if P.kind == "design" and not (safe or scan):
         return (*design_page(P, out, meter, lists, pno, n_pages, turn), [("", "")])
     if notes and not scan:
         P.apply_notes(notes, lists, out.part)
@@ -491,7 +519,8 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
         stacked = any(sum(1 for m in ticks if abs(m.x0 - n.x0) <= 2 or abs(m.x1 - n.x1) <= 2) >= 3 for n in ticks)
         if labelled or (inside_lines and stacked and 8000 < area(zone) <= 0.35 * P.w * P.h):
             chart.update(id(l) for l in inside_lines + (ticks if stacked else []))
-    redact_text(P.work_keep, text_rects(all_lines, upright=True) + text_rects(P.rotated))
+    if P.imgs or P.figs or P.rot_boxes:                             # what is cut from this copy
+        redact_text(P.work_keep, text_rects(all_lines, upright=True) + text_rects(P.rotated))
 
     text_lines = list(P.upright)
     # elements
@@ -541,7 +570,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
     for a in pics:
         if any(b is not a and overlap((a.x0 - 3, a.y0 - 3, a.x1 + 3, a.y1 + 3), b.bbox) > 0 for b in layered):
             a.floating = True                                       # so does a strip against it (the colour scale of a figure), which set in the line would stand under the figure's room
-    elements += background
+    elements += P.background
     for b in P.rot_boxes:                                           # what surrounds turned text (a stamp's frame and colour) stays a picture
         data = P.render_clip(pymupdf.Rect(b) + (-2, -2, 2, 2))
         if data:
@@ -674,7 +703,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
     xml, cursor = B.emit(flow, x0, x1, None)
     if notes and not scan and "<w:cols" in xml:
         del lists.notes[first_note:]                                   # Word lays a footnote out badly under columns: the page is written again with its notes as text
-        return convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt, n_pages, log, furniture, safe, turn, given, notes_ok=False)
+        return convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt, n_pages, log, furniture, safe, turn, source, notes_ok=False)
     furn = tuple("".join(ONE_POINT % B.picture_xml(Img(r, b"", "png", floating=True), floating=True, name="Logo", rid=f"\x02{xref}", pid=furniture.pictures[xref][1]) for band, r, xref in logos if band == k)
                  + "".join(B.frames([l], 1.2 * l.size if any(sp.get("field") for sp in l.spans) else 0.0) for l in taken[k]) for k in ("header", "footer"))
     if os.environ.get("POMELO_DEBUG"):

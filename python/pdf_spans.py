@@ -7,6 +7,7 @@ from collections import Counter
 import pymupdf
 
 BAD_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f" + chr(0xD800) + "-" + chr(0xDFFF) + chr(0xFFFE) + chr(0xFFFF) + "]")          # characters an XML file cannot hold
+PRIVATE = re.compile("[\ue000-\uf8ff]")
 TEXT_FLAGS = pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_PRESERVE_LIGATURES
 RTL = re.compile(r"[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]")      # Hebrew, Arabic, Syriac, Thaana and their presentation forms
 
@@ -19,7 +20,7 @@ def hexcolor(c):
 def has_unmapped_symbols(text, allowed):
     """True when the text holds a Private Use Area glyph (a symbol font's picture of a bullet or an arrow) that is not one of
     the `allowed` characters: it has no Unicode meaning, so re-typing it would show the wrong thing."""
-    return any(0xE000 <= ord(c) <= 0xF8FF and c not in allowed for c in text)
+    return any(c not in allowed for c in PRIVATE.findall(text))
 
 
 def dominant_size(items, default=10.0):
@@ -51,6 +52,6 @@ def dedupe(lines, tolerance):
     """Text drawn twice at the same spot (a drop shadow, a fake bold) is one line. `lines` have .text, .x0 and .y0."""
     out = []
     for l in lines:
-        if not any(o.text == l.text and abs(o.x0 - l.x0) < tolerance and abs(o.y0 - l.y0) < tolerance for o in out):
+        if not any(abs(o.y0 - l.y0) < tolerance and abs(o.x0 - l.x0) < tolerance and o.text == l.text for o in out):
             out.append(l)
     return out

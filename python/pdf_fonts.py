@@ -2,6 +2,7 @@
 """PostScript font names -> the family names Word knows (Cambria-Bold -> Cambria, ArialMT -> Arial, ...)."""
 import re
 import struct
+from functools import cache
 
 KNOWN = {
     "TIMESNEWROMAN": "Times New Roman", "TIMESNEWROMANPS": "Times New Roman", "TIMESNEWROMANPSMT": "Times New Roman",
@@ -30,6 +31,7 @@ _heights = {}
 _symbols = {}
 
 
+@cache
 def norm(family):
     return re.sub(r"[^a-z0-9]", "", family.lower())
 
@@ -43,13 +45,14 @@ def latin(text):
 
 
 MATH_ITALIC = re.compile(r"(?:CMMI|LMMathItalic|[tp]xmi)", re.I)
+MATH_LETTERS = re.compile("[\U0001d400-\U0001d7ff]")
 MATH_SYMBOLS = re.compile(r"CMSY|CMEX|MSAM|MSBM|rsfs|Math", re.I)
 
 
 def math_font(font, text):
     """True when Word sets the span in Cambria Math: mathematical letters, or the symbols of a mathematics font. Plain letters in an italic mathematics font are not
     (Cambria Math sets ASCII letters upright outside an equation), they are italic text in the serif stand-in."""
-    if any(0x1D400 <= ord(c) <= 0x1D7FF for c in text):
+    if MATH_LETTERS.search(text):
         return True
     name = re.sub(r"^[A-Z]{6}\+", "", font)
     if MATH_ITALIC.match(name):
@@ -218,6 +221,7 @@ def stand_in(font, flags, bold, italic, measured):
     return min(pool, key=lambda f: abs(widths[f] - want))
 
 
+@cache
 def word_family(name: str) -> str:
     base = (name or "").split("+")[-1].strip()
     if not base:

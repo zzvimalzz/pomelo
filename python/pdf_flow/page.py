@@ -33,7 +33,7 @@ class Page:
         self.textboxes = []               # rotated lines
         self.used_segments = set()
         self.xml_id = 0
-        self.ground_pix = None
+        self.ground = None
         self.layer = False
         self.fig_ink = {}
         self.maths = []                   # boxes of the built-up equations, which are pictures
@@ -42,8 +42,8 @@ class Page:
     # -- reading
     def read(self):
         page = self.page
-        self.meter.register(page)
         links = [(pymupdf.Rect(l["from"]), l["uri"]) for l in page.get_links() if l.get("uri")]
+        self.infos = page.get_image_info(xrefs=True)
         try:
             self.drawings = page.get_drawings()
         except Exception:
@@ -59,8 +59,8 @@ class Page:
                 self.used_segments.add(i)
         self.blend(faint, page)
         self.radii = {tuple(round(v) for v in d["rect"]): corner_radius(d["items"]) for d in self.drawings if "c" in {it[0] for it in d["items"]}}
-        self.layer = self.text_layer(page)
-        scan = self.layer or any(area(tuple(i["bbox"])) > 0.85 * self.w * self.h for i in page.get_image_info())     # the invisible text layer of a scan is not hidden text
+        self.layer = bool(self.infos) and self.text_layer(page)
+        scan = self.layer or any(area(tuple(i["bbox"])) > 0.85 * self.w * self.h for i in self.infos)     # the invisible text layer of a scan is not hidden text
         lines = read_lines(page, hidden_ok=not scan or self.layer)
         if self.layer:
             even_sizes(lines)
@@ -109,21 +109,23 @@ class Page:
     def blend(self, faint, page):
         """A translucent fill is the colour it makes with what is under it when that is flat (paper or a flat colour round the shape), because Word's shading has no
         transparency. Under a picture or a gradient it stays in the picture. Below a quarter it is a shadow or a glow, which stays in the picture too."""
-        images = [tuple(i["bbox"]) for i in page.get_image_info()]
+        images = [tuple(i["bbox"]) for i in self.infos]
         for index, fill, opacity in faint:
             r, _, border, dashed = self.shapes[index]
             if opacity < 0.25 or any(overlap(tuple(r), ib) >= 0.5 * area(tuple(r)) for ib in images):
                 continue
-            ground = ground_colour(self.render72(), pymupdf.Rect(r))
+            ground = ground_colour(self.render72(), tuple(r))
             if ground:
                 rgb = [int(fill[i:i + 2], 16) for i in (0, 2, 4)]
                 self.shapes[index] = (r, "%02X%02X%02X" % tuple(round(opacity * c + (1 - opacity) * g) for c, g in zip(rgb, ground)), border, dashed)
         self.shapes = [sh for sh in self.shapes if sh[1] or sh[2]]
 
     def render72(self):
-        if self.ground_pix is None:
-            self.ground_pix = self.page.get_pixmap(dpi=72, alpha=False)
-        return self.ground_pix
+        """The page at 72 dpi: (width, height, bytes a pixel, the pixels). As bytes, since Pixmap.pixel is slow and a page of text asks for thousands."""
+        if self.ground is None:
+            pix = self.page.get_pixmap(dpi=72, alpha=False)
+            self.ground = pix.width, pix.height, pix.n, pix.samples
+        return self.ground
 
     def page_span_starts(self):
         """Where each span of the page's text starts and ends without its stamps, or None when the page has none. A stamp is a picture, and redaction cannot take
@@ -151,7 +153,7 @@ class Page:
         for t in trace:
             if t.get("chars"):
                 o = t["chars"][0][2]
-                starts.setdefault(round(o[1]), []).append((o[0], t["seqno"], t["type"], pymupdf.Rect(t["bbox"])))
+                starts.setdefault(round(o[1]), []).append((o[0], t["seqno"], t["type"], t["bbox"]))
         covers = {}
         for d in self.drawings:
             f, r = d.get("fill"), d["rect"]
@@ -172,20 +174,20 @@ class Page:
                         continue
                 oy = round(s["origin"][1])
                 near = [e for k in (oy - 1, oy, oy + 1) for e in starts.get(k, ()) if s["bbox"][0] - 1 <= e[0] <= s["bbox"][2] + 1]
-                box = pymupdf.Rect(s["bbox"])
-                for e in near:
-                    box = pymupdf.Rect(e[3]) if e is near[0] else box | e[3]
+                box = near[0][3] if near else s["bbox"]
+                for e in near[1:]:
+                    box = tuple(pymupdf.Rect(box) | e[3])
                 if s.get("alpha", 255) == 0:
                     if near:
                         s["hidden"] = True
                     else:
                         s["clip"] = True                                  # clip render modes are not in the text trace and paint nothing: the picture shows through the letters, so they stay in the picture
-                elif near and area(tuple(box)) > 0 and any(sq > max(e[1] for e in near) and overlap(tuple(box), r) >= 0.9 * area(tuple(box))
-                                  for sq, r in covers.get((int((box.x0 + box.x1) // 64), int((box.y0 + box.y1) // 64)), ())):
+                elif near and area(box) > 0 and any(sq > max(e[1] for e in near) and overlap(box, r) >= 0.9 * area(box)
+                                  for sq, r in covers.get((int((box[0] + box[2]) // 64), int((box[1] + box[3]) // 64)), ())):
                     s["hidden"] = True
                 elif not l.rot and not any(e[2] != 0 for e in near):          # outlined letters show whatever their fill is
                     if same_colour(ground_colour(self.render72(), box), s["color"]):
-                        maybe.append((s, box))
+                        maybe.append((s, pymupdf.Rect(box)))
         for l in lines:
             l.spans = [s for s in l.spans if not s.get("clip")]
         if maybe:
@@ -639,7 +641,7 @@ class Page:
             if any(overlap(rr, ib) >= 0.8 * area(rr) and area(ib) > area(rr) * 1.05 for ib in self.picture_boxes):
                 continue                                              # a colour a picture lies on: the picture shows it
             n = sum(1 for l in self.upright if inside(l.bbox, rr))
-            holds_image = any(inside(tuple(i["bbox"]), rr) for i in self.page.get_image_info())
+            holds_image = any(inside(tuple(i["bbox"]), rr) for i in self.infos)
             if n or holds_image:
                 cands.append(Box(rr, fill, border, dashed))
                 cands[-1].radius = self.radii.get(tuple(round(v) for v in rr), 0.0)
@@ -700,12 +702,12 @@ class Page:
     def pictures(self, ocr_scan=False):
         self.imgs = []
         page = self.page
-        infos = page.get_image_info(xrefs=True)
+        infos = self.infos
         ellipses = self.ellipse_clips() if infos else []
         uses = Counter(i.get("xref") for i in infos)
         # a picture clipped by the page (a photo cropped to a panel or a circle) shows less than its own rectangle: the text layer reports the shown part
         visible = {b["number"]: tuple(b["bbox"]) for b in page.get_text("dict")["blocks"] if b["type"] == 1} if infos else {}
-        over = self.overdrawn()
+        over = self.overdrawn() if infos else ()
         covered = []
         for info in infos:
             r = tuple(info["bbox"])
@@ -777,11 +779,9 @@ class Page:
         pix = self.work_all.get_pixmap(dpi=48, alpha=False)
         w, h, n = pix.width, pix.height, pix.n
         s = pix.samples
-        mask = bytearray(w * h)
-        for i in range(w * h):
-            j = i * n
-            if s[j] < 238 or s[j + 1] < 238 or s[j + 2] < 238:
-                mask[i] = 1
+        dark = s.translate(bytes(v < 238 for v in range(256)))
+        red, green, blue = (int.from_bytes(dark[i::n], "little") for i in range(3))
+        mask = bytearray((red | green | blue).to_bytes(w * h, "little"))
 
         def blended(p, a, b):
             d = [y - x for x, y in zip(a, b)]
@@ -842,6 +842,8 @@ class Page:
         cells = bytearray(cw * ch)
         for y in range(h):
             row = y * w
+            if 1 not in mask[row:row + w]:
+                continue
             cr = (y // 3) * cw
             for x in range(w):
                 if mask[row + x]:
@@ -1016,18 +1018,22 @@ def flat_colour(seen):
     """The median of the colours when most of them are within a small distance of it; None when the ground is not flat."""
     if len(seen) < 8:
         return None
+    if len(set(seen)) == 1:
+        return seen[0][:3]
     mid = tuple(sorted(c[i] for c in seen)[len(seen) // 2] for i in range(3))
     flat = sum(abs(c[0] - mid[0]) + abs(c[1] - mid[1]) + abs(c[2] - mid[2]) <= 30 for c in seen)
     return mid if flat >= 0.7 * len(seen) else None
 
 
-def ground_colour(pix, box):
-    """The flat colour of the ring 2.5 pt outside `box` in a 72 dpi render, or None."""
-    x0, y0, x1, y1 = box.x0 - 2.5, box.y0 - 2.5, box.x1 + 2.5, box.y1 + 2.5
+def ground_colour(render, box):
+    """The flat colour of the ring 2.5 pt outside `box` in a 72 dpi render (render72), or None."""
+    w, h, n, pixels = render
+    x0, y0, x1, y1 = box[0] - 2.5, box[1] - 2.5, box[2] + 2.5, box[3] + 2.5
     xs = [x0 + 4 * i for i in range(int((x1 - x0) / 4) + 1)]
     ys = [y0 + 4 * i for i in range(int((y1 - y0) / 4) + 1)]
     ring = [(x, y) for x in xs for y in (y0, y1)] + [(x, y) for y in ys for x in (x0, x1)]
-    return flat_colour([pix.pixel(int(x), int(y)) for x, y in ring if 0 <= x < pix.width and 0 <= y < pix.height])
+    at = [(int(y) * w + int(x)) * n for x, y in ring if 0 <= x < w and 0 <= y < h]
+    return flat_colour([pixels[i:i + 3] for i in at])
 
 
 def same_colour(ground, color):
@@ -1043,10 +1049,11 @@ def letter_step(whole, size, meter):
     if start < 0 or len(text) < 3:
         return None
     steps = []
+    widths = meter.widths(whole, set(text), size)
     for k in range(len(text) - 1):
         if text[k].isspace() or text[k + 1].isspace():
             continue
-        advance = meter.advance(whole, text[k], size)
+        advance = widths[text[k]]
         if advance:
             (x0, y0), (x1, y1) = org[start + k], org[start + k + 1]
             steps.append(math.hypot(x1 - x0, y1 - y0) - advance)
