@@ -26,14 +26,15 @@
         </div>
         <div class="gpu" id="gpu" hidden><span id="gpuicon"></span><b>Can't show this image</b><span>Editing needs graphics acceleration, which is off on this PC.</span></div>
         <div class="pill" id="pill">
-          <button class="ib" id="cropbtn" type="button"></button><button class="ib" id="compare" type="button" disabled></button><i class="sep"></i>
+          <button class="ib" id="cropbtn" type="button"></button><button class="ib" id="redactbtn" type="button"></button><button class="ib" id="compare" type="button" disabled></button><i class="sep"></i>
           <button class="ib" id="zoomout" type="button"></button><button class="zv" id="zoomval" type="button" title="Zoom" aria-haspopup="menu"></button><button class="ib" id="zoomin" type="button"></button><i class="sep"></i>
           <button class="ib" id="fullscreen" type="button"></button>
         </div>
         <div class="zmenu" id="zmenu" role="menu" aria-label="Zoom" hidden></div>
-        <div class="cropdock cropui away" id="cropdock" role="toolbar" aria-label="Crop" inert></div>
-        <div class="corner l cropui away" inert><button class="pillbtn" id="cropreset" type="button">Reset</button></div>
-        <div class="corner r cropui away" inert><button class="pillbtn" id="cropcancel" type="button">Cancel</button><button class="pillbtn go" id="cropdone" type="button">Done</button></div>
+        <div class="cropdock toolui away" id="cropdock" data-for="crop" role="toolbar" aria-label="Crop" inert></div>
+        <div class="dockcard toolui away" id="redactdock" data-for="redact" role="toolbar" aria-label="Redact" inert></div>
+        <div class="corner l toolui away" data-for="crop" inert><button class="pillbtn" id="cropreset" type="button">Reset</button></div>
+        <div class="corner r toolui away" data-for="crop redact" inert><button class="pillbtn" id="toolcancel" type="button">Cancel</button><button class="pillbtn go" id="tooldone" type="button">Done</button></div>
       </main>
       <aside class="panel" id="panel"><div class="inner" id="inner">
         <div class="seg3" id="tools" role="radiogroup" aria-label="Tool">
@@ -57,11 +58,15 @@
   <script src="model.js"></script>
   <script src="curves.js"></script>
   <script src="shaders.js"></script>
+  <script src="burn.js"></script>
   <script src="render.js"></script>
   <script src="zoom-menu.js"></script>
   <script src="view.js"></script>
+  <script src="drag.js"></script>
   <script src="crop.js"></script>
   <script src="sliders.js"></script>
+  <script src="brush-size.js"></script>
+  <script src="redact.js"></script>
   <script src="histogram.js"></script>
   <script src="grading.js"></script>
   <script src="curve-editor.js"></script>

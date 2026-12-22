@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { fileIdentity, replaceFile, withTempFile } = require('#shared/node/fs');
+const { took } = require('#shared/node/log');
 const { WRITABLE, editable } = require('./limits');
 const { check } = require('./save-options');
 
@@ -14,6 +15,7 @@ const WHY_NOT_SAVED = {
   locked: ({ name }) => `${name} is open in another program. Close it there, or save a copy.`,
   'read-only': ({ name }) => `${name} is read-only. Save a copy instead.`,
   'no-space': ({ name, drive }) => `There is not enough free space on ${drive} to save ${name}.`,
+  redacted: () => 'A redacted picture is saved as a copy, so the original stays as it is. Choose another name.',
   engine: () => 'Saving as HEIC needs the PDF, OCR and HEIC components, which can be installed in Settings.',
 };
 
@@ -32,7 +34,7 @@ function createSave({ images, writeImage, uniquePath, chooseSavePath, show, noti
     if (!(rgba instanceof Uint8Array) || rgba.length !== options.width * options.height * 4) throw new Error('bad pixels');
     const format = options.format === 'same' ? image.ext : options.format;
     const replacing = options.mode === 'replace';
-    if ((options.format === 'same' && !WRITABLE.includes(image.ext)) || (replacing && (options.format !== 'same' || options.longEdge))) throw new Error('cannot save that way');
+    if ((options.format === 'same' && !WRITABLE.includes(image.ext)) || (replacing && (options.format !== 'same' || options.longEdge || options.redacted))) throw new Error('cannot save that way');
     if (image.saving) return { stop: 'busy' };
     image.saving = true;
     try {
@@ -50,7 +52,7 @@ function createSave({ images, writeImage, uniquePath, chooseSavePath, show, noti
   async function write(image, rgba, options, format, replacing) {
     let target = image.file;
     if (!replacing) {
-      const suggested = uniquePath(path.dirname(image.file), `${path.basename(image.file, path.extname(image.file))} (edited)`, format);
+      const suggested = uniquePath(path.dirname(image.file), `${path.basename(image.file, path.extname(image.file))} (${options.redacted ? 'redacted' : 'edited'})`, format);
       target = await chooseSavePath(suggested, format);
       if (!target) return { stop: 'cancelled' };
       if (!(SPELLINGS[format] ?? [format]).includes(path.extname(target).slice(1).toLowerCase())) target = uniquePath(path.dirname(target), path.basename(target), format);
@@ -61,12 +63,16 @@ function createSave({ images, writeImage, uniquePath, chooseSavePath, show, noti
     if (free.bavail * free.bsize < rgba.length + FREE_MARGIN) return stopped('no-space', name, target);
 
     const expected = original ? image.identity : await fileIdentity(target).catch((e) => { if (e.code === 'ENOENT') return null; throw e; });
-    const metadataFrom = await fs.promises.access(image.file).then(() => image.file, () => undefined);
+    // The original can also be chosen through another path to the same file.
+    if (options.redacted && (original || expected?.ino === image.identity.ino)) return stopped('redacted', name, target);
+    const metadataFrom = options.redacted ? undefined : await fs.promises.access(image.file).then(() => image.file, () => undefined);
+    const started = Date.now();
     const result = await withTempFile(format, async (temp) => {
       await writeImage(rgba, temp, format, { width: options.width, height: options.height, quality: options.quality ?? undefined, longEdge: options.longEdge, metadataFrom });
       return replaceFile(temp, target, expected, () => true);
     });
     if (result.stop) return stopped(result.stop, name, target);
+    log(`image saved in ${took(started)}, drawn in ${options.rendered ?? '?'} ms:`, `${options.width}x${options.height} ${format}${options.redacted ? ' redacted' : ''}`);
     if (original) { image.identity = result.identity; return { ok: true }; }
     if (replacing) return { ok: true };
     return { ok: true, copy: editable(format) && await show(target) ? 'opened' : 'written' };

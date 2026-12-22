@@ -7,7 +7,7 @@ const finish = require('../../support/finish');
 const good = { mode: 'copy', format: 'jpg', quality: 80, longEdge: 1000, width: 4000, height: 3000 };
 const threw = (raw) => { try { check(raw); return false; } catch { return true; } };
 
-expect('valid options come back as they are', JSON.stringify(check(good)) === JSON.stringify(good));
+expect('valid options come back as they are', JSON.stringify(check({ ...good, redacted: true, rendered: 9 })) === JSON.stringify({ ...good, redacted: true, rendered: 9 }));
 expect('a missing quality or long edge is null', (() => { const c = check({ mode: 'replace', format: 'same', width: 3, height: 2 }); return c.quality === null && c.longEdge === null; })());
 expect('a field that is not asked for is dropped', !('path' in check({ ...good, path: 'C:\\x' })));
 expect('every format the card offers is accepted', ['same', 'jpg', 'png', 'webp', 'avif', 'heic', 'tiff', 'bmp', 'gif', 'pdf'].every((format) => !threw({ ...good, format })));
@@ -17,5 +17,7 @@ expect('quality is a whole number from 1 to 100', [0, 101, 1.5, '80', NaN].every
 expect('the long edge is a whole number from 16 up to the picture\'s own long edge', [15, 4001, 1.5, '100'].every((longEdge) => threw({ ...good, longEdge })) && [16, 4000].every((longEdge) => !threw({ ...good, longEdge })));
 expect('width and height are whole numbers up to 16384', [0, -1, 16385, 2.5, '3'].every((width) => threw({ ...good, width })) && !threw({ ...good, width: 16384, height: 3000 }));
 expect('and a picture of 16384 pixels square is accepted', !threw({ ...good, width: 16384, height: 16384, longEdge: null }));
+expect('whether it is redacted is yes or no, and no unless said', ['yes', 1, {}].every((redacted) => threw({ ...good, redacted })) && check({ ...good, redacted: true }).redacted === true && check(good).redacted === false);
+expect('the time it took to draw is a whole number', [-1, 1.5, '12'].every((rendered) => threw({ ...good, rendered })) && check({ ...good, rendered: 12 }).rendered === 12);
 expect('anything that is not an object is refused', [null, undefined, 'x', 5].every(threw));
 finish();

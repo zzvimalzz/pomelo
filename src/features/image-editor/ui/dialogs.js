@@ -61,10 +61,11 @@
     return row;
   };
 
-  // The picture is { ext, writable, width, height }: its format, whether Save can write that format, and the size it will have. `qualities`
+  // The picture is { ext, writable, width, height, redacted }: its format, whether Save can write that format, the size it will have, and
+  // whether the card says that a redacted picture keeps no details. `qualities`
   // is the default quality of each format that has one. Resolves { format, quality, longEdge } (null where it does not apply), or null
   // when the user cancels.
-  function saveCopy({ ext, writable, width, height }, qualities) {
+  function saveCopy({ ext, writable, width, height, redacted }, qualities) {
     const { box, close } = frame();
     heading(box, 'Save a copy');
     const long = Math.max(width, height);
@@ -91,7 +92,14 @@
     const save = el('button', 'btn primary', 'Save…');
     const row = el('div', 'row');
     row.append(cancel, save);
-    box.append(field('Format', format.group), quality, field('Size', size.group), custom, row);
+    box.append(field('Format', format.group), quality, field('Size', size.group), custom);
+    if (redacted) {
+      const none = el('span', 'locked');
+      none.innerHTML = window.pomeloUi.icon('lock');
+      none.append('None, because it is redacted');
+      box.append(field('Details', none));
+    }
+    box.append(row);
 
     const edgeValue = () => Number(chosen.edge);
     const edgeOk = () => Number.isInteger(edgeValue()) && edgeValue() >= MIN_EDGE && edgeValue() <= long;

@@ -7,7 +7,7 @@ const vm = require('vm');
 
 function loadPageScripts(...files) {
   const window = {};
-  for (const file of files) vm.runInNewContext(fs.readFileSync(path.resolve(file), 'utf8'), { window, JSON, Array, Float32Array, Number, Math });
+  for (const file of files) vm.runInNewContext(fs.readFileSync(path.resolve(file), 'utf8'), { window, JSON, Array, Float32Array, Uint8Array, Uint32Array, Map, Number, Math });
   return window;
 }
 

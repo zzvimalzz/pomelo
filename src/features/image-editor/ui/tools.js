@@ -1,31 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The tool that works on the picture itself: opening it from the pill or with its key, its dock under the picture, and Cancel, Done and
-// Reset in the corners. A classic script that adds window.editorTools.
+// The tools that work on the picture itself, Crop and Redact, one at a time: opening one from the pill or with its key, and Cancel and
+// Done in the corner. It also fills the dock of the Crop tool. A classic script that adds window.editorTools.
 (() => {
   const { bind, fill, label } = window.editorKeys;
   const { el } = window.pomeloUi;
   const $ = (id) => document.getElementById(id);
 
-  // crop: the Crop tool (crop.js). tab(): the tab on show. turn(dir), flip(axis), resetCrop(): the changes the buttons of the crop dock
-  // make. closeMenu(): close the More menu.
-  function create({ crop, tab, turn, flip, resetCrop, closeMenu }) {
-    const view = window.editorView;
-    let cropping = false;
+  // crop, redact: the tools (crop.js, redact.js), each with begin(), end(), apply() and cancel(). tab(): the tab on show. turn(dir),
+  // flip(axis), resetCrop(): the changes the buttons of the crop dock make. closeMenu(): close the More menu.
+  function create({ crop, redact, tab, turn, flip, resetCrop, closeMenu }) {
+    const all = { crop, redact };
+    let open = null;
 
-    function start() {
-      if (cropping || !tab()?.texture) return;
+    function start(id) {
+      if (open === id || !tab()?.texture) return;
+      end(true);
       closeMenu();
-      cropping = true;
-      crop.begin();
-      view.setCropping(true);
+      open = id;
+      window.editorView.setTool(id);
+      all[id].begin();
     }
     function end(keep) {
-      if (!cropping) return;
-      if (keep) crop.apply();
-      else crop.cancel();
-      cropping = false;
-      crop.end();
-      view.setCropping(false);
+      if (!open) return;
+      const tool = all[open];
+      if (keep) tool.apply();
+      else tool.cancel();
+      open = null;
+      tool.end();
+      window.editorView.setTool(null);
     }
 
     const four = [];
@@ -41,26 +43,28 @@
     dockRow.append(group(four[0], four[1]), crop.aspect, group(four[2], four[3]));
     $('cropdock').append(crop.main, dockRow);
 
-    fill($('cropbtn'), 'crop', 'Crop', 'crop');
-    $('cropbtn').onclick = start;
+    for (const [id, text] of [['crop', 'Crop'], ['redact', 'Redact']]) {
+      fill($(`${id}btn`), id, text, id);
+      $(`${id}btn`).onclick = () => start(id);
+      bind(id, () => (open === id ? false : start(id)));
+    }
     $('cropreset').title = 'Reset';
     $('cropreset').onclick = resetCrop;
-    $('cropcancel').title = `Cancel (${label('escape')})`;
-    $('cropcancel').onclick = () => end(false);
-    $('cropdone').title = `Done (${label('apply')})`;
-    $('cropdone').onclick = () => end(true);
-    bind('crop', () => (cropping ? false : start()));
+    $('toolcancel').title = `Cancel (${label('escape')})`;
+    $('toolcancel').onclick = () => end(false);
+    $('tooldone').title = `Done (${label('apply')})`;
+    $('tooldone').onclick = () => end(true);
     bind('escape', () => {
-      if (!cropping) return false;
+      if (!open) return false;
       end(false);
     });
     bind('apply', (e) => {
-      if (!cropping || e.target.closest?.('button')) return false;
+      if (!open || e.target.closest?.('button')) return false;
       end(true);
     });
 
     // end(keep) leaves the tool, with its changes kept or given up. begin() starts it again for another tab.
-    return { end, begin: () => { if (cropping) crop.begin(); } };
+    return { end, begin: () => { if (open) all[open].begin(); } };
   }
 
   window.editorTools = { create };

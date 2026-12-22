@@ -40,7 +40,7 @@
     let entry = null;
     let gliding = null;
     let glideFrame = 0;
-    let endDrag = null;
+    const drag = window.editorDrag.create(tab);
 
     const sizes = (t) => geo.turnedSize(t.edit.geometry, t.width, t.height);
     // A key per visit to the tool, so the steps of one visit never fold into those of an earlier one.
@@ -136,24 +136,8 @@
     // Finishes whatever is under way, a drag, a glide or a slider moved with the keys, before something else changes the picture.
     function settle() {
       slider.flush();
-      endDrag?.();
+      drag.end();
       settleGlide();
-    }
-
-    // Follows the pointer from the press `e` on `target`. `done` runs once, when the pointer lets go (or its capture is lost some other
-    // way) or `settle` ends the drag first; it is told whether the same picture is still on show.
-    function drag(target, e, move, done) {
-      const picture = tab();
-      const end = () => {
-        endDrag = null;
-        target.removeEventListener('pointermove', move);
-        target.removeEventListener('lostpointercapture', end);
-        done(tab() === picture);
-      };
-      target.setPointerCapture(e.pointerId);
-      target.addEventListener('pointermove', move);
-      target.addEventListener('lostpointercapture', end);
-      endDrag = end;
     }
 
     // The frame goes to the geometry `next` in `ms` along `curve`, and the change is committed when it arrives.
@@ -183,7 +167,7 @@
     }
 
     well.addEventListener('pointerdown', (e) => {
-      if (!layout.on || !tab() || e.button !== 0 || e.target.closest('.pill, .cropui, .veil, .gpu')) return;
+      if (!layout.on || !tab() || e.button !== 0 || e.target.closest('.pill, .toolui, .veil, .gpu')) return;
       e.preventDefault();
       settle();
       const handle = e.target.dataset.h;
@@ -193,7 +177,7 @@
       if (handle) window.editorView.holdView();
       else well.classList.add('panning');
       frame.classList.add('dragging');
-      drag(e.target, e, (m) => {
+      drag.start(e.target, e, (m) => {
         const dx = (m.clientX - e.clientX) * perPixel, dy = (m.clientY - e.clientY) * perPixel;
         // The picture follows the pointer, so the frame goes the other way across it.
         const next = handle
@@ -212,7 +196,7 @@
     // picture growing or shrinking around that point.
     well.addEventListener('wheel', (e) => {
       if (!e.ctrlKey || !layout.on || !tab()) return;
-      endDrag?.();
+      drag.end();
       // A turn of the wheel during a glide builds on where that glide was going.
       const aim = gliding?.picture === tab() ? gliding.next : tab().edit.geometry;
       cancelAnimationFrame(glideFrame);

@@ -138,6 +138,23 @@ async function cameraPhoto(file, preview) {
   nextPath = path.join(root, 'phone.jpg');
   expect('but a copy of it as a JPG is fine', (await save(phone, pixels(1, 2, 3), { mode: 'copy', format: 'jpg', ...sizes }))?.ok === true && (await look(nextPath)).format === 'jpeg');
 
+  console.log('a redacted picture');
+  const secret = await photo('secret.jpg'), untouched = fs.readFileSync(secret.file), lines = [];
+  let offered = null;
+  const guarded = createSave({ images, writeImage, uniquePath, notify: (m) => notices.push(m), log: (...args) => lines.push(args.join(' ')), chooseSavePath: async (suggested) => { offered = suggested; return nextPath ?? suggested; }, show: async () => true });
+  const copy = { mode: 'copy', format: 'same', redacted: true, ...sizes };
+  expect('it cannot be saved over the original', await threw(() => guarded.save(secret.token, pixels(1, 2, 3), { ...copy, mode: 'replace' })));
+  nextPath = path.join(root, 'SECRET.JPG');
+  expect('nor by choosing the original in the Save dialog', (await guarded.save(secret.token, pixels(1, 2, 3), copy)).stop === 'redacted' && /original stays as it is/.test(notices.at(-1)?.detail));
+  nextPath = path.join(root, 'another-name.jpg');
+  fs.linkSync(secret.file, nextPath);
+  expect('nor through a second name of the same file', (await guarded.save(secret.token, pixels(1, 2, 3), copy)).stop === 'redacted');
+  expect('and the original is as it was', fs.readFileSync(secret.file).equals(untouched));
+  nextPath = null;
+  expect('a copy is written, under a name that says so', (await guarded.save(secret.token, pixels(1, 2, 3), { ...copy, rendered: 41 })).ok === true && path.basename(offered) === 'secret (redacted).jpg', offered);
+  expect('with none of the details of the original', (await look(offered)).exif === false && !fs.readFileSync(offered).includes('Pomelo test'));
+  expect('the log says how long it took and never what the file is called', lines.length === 1 && /^image saved in \d+ ms, drawn in 41 ms: 40x30 jpg redacted$/.test(lines[0]), JSON.stringify(lines));
+
   console.log('HEIC without its engine');
   const noEngine = createSave({ images, writeImage: async () => { throw Object.assign(new Error('missing'), { code: 'NO_ENGINE' }); }, uniquePath, notify: (m) => notices.push(m), log: () => {}, chooseSavePath: async () => path.join(root, 'none.heic'), show: async () => true });
   expect('a missing HEIC engine stops the save with a sentence that says what to install', (await noEngine.save(token, pixels(1, 2, 3), { mode: 'copy', format: 'heic', ...sizes }))?.stop === 'engine' && /HEIC components/.test(notices.at(-1)?.detail) && !fs.existsSync(path.join(root, 'none.heic')));

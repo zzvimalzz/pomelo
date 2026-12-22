@@ -20,6 +20,8 @@
     adjust: { keys: ['a', 'A'], label: 'A' },
     presets: { keys: ['p', 'P'], label: 'P' },
     crop: { keys: ['c', 'C'], label: 'C' },
+    redact: { keys: ['x', 'X'], label: 'X' },
+    remove: { keys: ['Delete', 'Backspace'], label: 'Delete' },
     panel: { keys: ['Ctrl+b', 'Ctrl+B'], label: 'Ctrl+B' },
     fullScreen: { keys: ['F11'], label: 'F11' },
     escape: { keys: ['Escape'], label: 'Esc' },

@@ -124,6 +124,16 @@ expect('no values at all are the look\'s own', JSON.stringify(model.cleanValues(
 h = pushed(chosen);
 expect('a chosen look makes the picture changed', h.dirty() && !h.isNeutral());
 
+console.log('redactions');
+const hidden = { ...base, redact: [{ kind: 'box', cx: 5, cy: 5, w: 4, h: 4, angle: 0, style: 'solid', colour: '#17171a' }] };
+expect('they are a change, but not an adjustment', JSON.stringify(hidden) !== JSON.stringify(model.neutral()) && !model.adjusted(hidden));
+expect('Copy edits leaves them on their own picture, and Paste edits keeps the ones there', !model.copy(hidden).includes('redact') && JSON.stringify(model.paste(hidden, model.copy(base))) === JSON.stringify(hidden));
+const drawn = model.createHistory();
+drawn.commit(hidden, null, true);
+drawn.commit(model.neutral(), null, true);
+drawn.undo();
+expect('one that is drawn and deleted comes back with Undo', JSON.stringify(drawn.current()) === JSON.stringify(hidden));
+
 console.log('copy and paste edits');
 const from = { ...base, exposure: 1, preset: { id: 'warm', amount: 40 }, geometry: g.rotate(g.neutral(), 1) };
 const onto = { ...base, contrast: 30, geometry: g.flip(g.neutral(), 'h') };

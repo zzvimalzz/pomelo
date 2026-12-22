@@ -10,6 +10,8 @@
   const BLUR = { longest: 256, sigma: 0.03 };
   const { BANDS, REGIONS, neutral, adjusted, effective } = window.editorModel;
   const { lut } = window.editorCurves;
+  const { changed } = window.editorBurn;
+  const PATCH_BYTES = 16 * 1048576;
   const NEUTRAL_CURVE = JSON.stringify(neutral().curve);
   const luma = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
   const hueColour = (hue) => [5, 3, 1].map((n) => { const k = (n + hue / 60) % 6; return 1 - Math.max(0, Math.min(k, 4 - k, 1)); });
@@ -40,6 +42,7 @@
     const uniform = locate(prog, ['uSource', 'uCanvas', 'uOrigin', 'uOut', 'uZoom', 'uGeom', 'uFlip', 'uVeil', 'uOn', 'uGain', 'uTone', 'uContrast', 'uColour', 'uUse', 'uLut', 'uMixer', 'uShade', 'uBalance', 'uWide', 'uLocal', 'uFinish']);
     const blurUniform = locate(blurProg, ['uSize', 'uStep', 'uSigma', 'uFromPicture']);
     const blurred = new Map();
+    const burned = new Map();
     const maxSide = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
@@ -86,24 +89,54 @@
       return done;
     }
 
-    // Mipmaps are built once; below 50 % zoom plain linear filtering aliases badly, above it the mipmaps only blur. The blurred copy
-    // depends on the source alone, so it is made here and no slider ever blurs again.
-    function upload(width, height, pixels) {
+    // Below 50 % zoom plain linear filtering aliases badly; above it the mipmaps only blur. The mipmaps and the blurred copy depend on the
+    // source and its redactions alone, so no slider ever makes them again.
+    function derive(texture, width, height) {
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.deleteTexture(blurred.get(texture) ?? null);
+      blurred.set(texture, soften(texture, width, height));
+    }
+
+    // Replaces the pixels that change when the redactions go from the ones in the texture to `redact`. Everything the shader reads comes
+    // from the texture, so nothing drawn or saved has seen what is under them. Returns whether there was anything to replace.
+    function burn(texture, { width, height, pixels }, redact) {
+      const boxes = changed(burned.get(texture), redact, width, height);
+      burned.set(texture, redact);
+      if (!boxes.length) return false;
+      const layer = window.editorBurn.create({ width, height, pixels }, redact);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      for (const { x, y, w, h } of boxes) {
+        const rows = Math.max(1, Math.floor(PATCH_BYTES / (w * 4)));
+        for (let top = y; top < y + h; top += rows) {
+          const tall = Math.min(rows, y + h - top);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, x, top, w, tall, gl.RGBA, gl.UNSIGNED_BYTE, layer.patch({ x, y: top, w, h: tall }));
+        }
+      }
+      return true;
+    }
+    function follow(picture, redact) {
+      if (burned.get(picture.texture) !== redact && burn(picture.texture, picture, redact)) derive(picture.texture, picture.width, picture.height);
+    }
+
+    function upload(picture, redact) {
       const texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, picture.width, picture.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, picture.pixels);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      blurred.set(texture, soften(texture, width, height));
+      burned.set(texture, []);
+      burn(texture, picture, redact);
+      derive(texture, picture.width, picture.height);
       return texture;
     }
 
     function drop(texture) {
       gl.deleteTexture(blurred.get(texture) ?? null);
       blurred.delete(texture);
+      burned.delete(texture);
       gl.deleteTexture(texture);
     }
 
@@ -153,11 +186,12 @@
       gl.uniform3f(uniform.uFinish, edit.fade / 100, edit.vignette / 100, edit.grain / 100);
     }
 
-    // picture: { texture, width, height }; edit: the picture's turn, flips, level and crop (its geometry) and its adjustments; zoom: target
-    // pixels for each picture pixel; x, y: the shown picture's top-left corner on the target; flip: draw the rows from the bottom, for
-    // reading the pixels back; veil: how much of what the crop leaves out is drawn round it, darkened (0 to 1); size: the target, the
-    // canvas unless given. A null picture clears the canvas.
+    // picture: { texture, width, height, pixels }; edit: the picture's redactions, its turn, flips, level and crop (its geometry) and its
+    // adjustments; zoom: target pixels for each picture pixel; x, y: the shown picture's top-left corner on the target; flip: draw the rows
+    // from the bottom, for reading the pixels back; veil: how much of what the crop leaves out is drawn round it, darkened (0 to 1); size:
+    // the target, the canvas unless given. A null picture clears the canvas.
     function draw(picture, { edit, zoom, x, y, flip = false, veil = 0, size = [canvas.width, canvas.height] }) {
+      if (picture) follow(picture, edit.redact);
       gl.viewport(0, 0, size[0], size[1]);
       gl.clear(gl.COLOR_BUFFER_BIT);
       if (!picture) return;
@@ -189,6 +223,8 @@
     // side of a copy of the whole picture, or [width, height] of a box the picture fills, cut about its middle. It is drawn off screen,
     // so the canvas is left as it was.
     function sample(picture, edit, size) {
+      // Before the target is bound: the blurred copy is made with a target of its own.
+      follow(picture, edit.redact);
       const [w, h] = geometryOf.outputSize(edit.geometry, picture.width, picture.height);
       const [width, height] = Array.isArray(size) ? size : [w, h].map((side) => Math.max(1, Math.round(side * Math.min(1, size / Math.max(w, h)))));
       const zoom = Math.max(width / w, height / h);
@@ -218,8 +254,8 @@
     const renderer = create(new OffscreenCanvas(width, height));
     if (!renderer) throw new Error('no WebGL2');
     try {
-      const texture = renderer.upload(picture.width, picture.height, picture.pixels);
-      renderer.draw({ texture, width: picture.width, height: picture.height }, { edit, zoom: 1, x: 0, y: 0, flip: true });
+      const texture = renderer.upload(picture, edit.redact);
+      renderer.draw({ ...picture, texture }, { edit, zoom: 1, x: 0, y: 0, flip: true });
       return { width, height, rgba: renderer.read(width, height) };
     } finally {
       renderer.release();

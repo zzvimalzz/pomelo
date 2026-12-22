@@ -36,6 +36,13 @@
     commit: (g, key) => commit(edited(g), key),
   });
 
+  const redact = window.editorRedact.create({
+    tab: () => active,
+    live: (items) => { active.edit = { ...active.edit, redact: items }; view.redraw(); },
+    commit: (items, key) => commit({ ...active.edit, redact: items }, key, null, true),
+    restore: (items) => commit({ ...active.edit, redact: items }, null),
+  });
+
   const adjust = window.editorAdjust.create({
     tab: () => active,
     live: (patch) => { active.edit = { ...active.edit, ...patch }; view.redraw(); adjust.paint(); },
@@ -53,7 +60,7 @@
     kept: { ...state.view.looks },
     remember: (looks) => api.setView({ looks }),
   });
-  const settleEdits = () => { crop.settle(); adjust.settle(); presets.settle(); };
+  const settleEdits = () => { crop.settle(); redact.settle(); adjust.settle(); presets.settle(); };
 
   function paintGeometry() {
     resetButton.disabled = !active || geometry.isNeutral(active.edit.geometry);
@@ -66,10 +73,13 @@
     redoButton.disabled = !history?.canRedo();
     compare.disabled = !history || history.isNeutral();
     paintGeometry();
+    redact.paint();
     adjust.paint();
     presets.paint();
     const changed = !!history?.dirty();
     dot.hidden = saveButton.hidden = !changed;
+    saveButton.textContent = active?.edit.redact.length ? 'Save a copy' : 'Save';
+    saveButton.title = `${saveButton.textContent} (${label('save')})`;
     line.hidden = tabs.length > 1;
     name.textContent = active?.name ?? '';
     tabStrip.render(tabs.map((t) => ({ token: t.token, name: t.name, dirty: t.history.dirty() })), active?.token);
@@ -136,8 +146,8 @@
   const ready = () => { settleEdits(); return !!active?.texture && !window.pomeloCard.isOpen(); };
 
   // Changes with the same key in a row fold into one undo step.
-  function commit(edit, key, how) {
-    view.change(() => { active.history.commit(edit, key); active.edit = active.history.current(); }, how);
+  function commit(edit, key, how, keep) {
+    view.change(() => { active.history.commit(edit, key, keep); active.edit = active.history.current(); }, how);
     refresh();
   }
   const turn = (dir) => { if (ready()) commit({ ...active.edit, geometry: geometry.rotate(active.edit.geometry, dir) }, 'rotate', { turn: dir }); };
@@ -167,7 +177,7 @@
   window.addEventListener('keyup', (e) => { if (e.key === '\\') view.setCompare(false); });
 
   const resetCrop = () => { if (ready()) commit({ ...active.edit, geometry: geometry.neutral() }, null); };
-  const tools = window.editorTools.create({ crop, tab: () => active, turn, flip, resetCrop, closeMenu: () => closeMenu() });
+  const tools = window.editorTools.create({ crop, redact, tab: () => active, turn, flip, resetCrop, closeMenu: () => closeMenu() });
 
   const { save, settle } = window.editorSaving.create({
     piece, qualities: state.quality, tabs, active: () => active, settleEdits, close,
@@ -181,7 +191,6 @@
 
   tabStrip.bind({ select: (token) => { const tab = find(token); if (tab && tab !== active) activate(tab); }, close: closeTab });
 
-  saveButton.title = `Save (${label('save')})`;
   saveButton.onclick = () => active && save(active);
   bind('save', () => (active?.history.dirty() ? save(active) : false));
   bind('saveCopy', () => (active ? save(active, true) : false));

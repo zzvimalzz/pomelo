@@ -4,50 +4,22 @@
 // notice when graphics acceleration is gone; then edits, undo, Compare and saving over a file or as a copy, and the Crop tool: the
 // frame, the aspect chips, Straighten, Esc and Enter. Saves light and dark screenshots.
 //   npx electron test/ui/editor-shot.js
-const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron');
+const { app, nativeTheme } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
-const { createEditor } = require('../../src/features/image-editor');
-const { readImage, writeImage, uniquePath, QUALITY, extOf } = require('../../src/features/conversion');
+const { readImage } = require('../../src/features/conversion');
 const { expect: check, failed } = require('../support/expect');
 const finish = require('../support/finish');
+const { stored, notices, fresh, closeAll, windowOf, js, key, until, firstShown, pixelsOf, sleep } = require('../support/editor-window');
 const { dir: tmpDir } = require('../support/tmp');
 
 app.on('window-all-closed', () => {});
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const asset = (n) => path.join(__dirname, '..', '..', 'assets', n);
 const out = path.join(__dirname, '..', 'shots');
 const root = tmpDir('editor');
 
-let settings = { imageView: { window: null } };
-const notices = [];
-const channels = ['state', 'pixels', 'pixels-done', 'close', 'drop', 'show', 'view', 'full-screen', 'save-pixels', 'save', 'dirty', 'close-window', 'timings'].map((c) => `imged:${c}`);
-
-// One editor per scenario: the IPC handlers belong to one at a time.
-const fresh = (chooseSavePath = async () => null, read = readImage) => {
-  for (const channel of channels) ipcMain.removeHandler(channel);
-  notices.length = 0;
-  const editor = createEditor({ asset, getSettings: () => settings, setSettings: (patch) => { settings = { ...settings, ...patch }; }, notify: (m) => notices.push(m), log: () => {}, readImage: read, writeImage, uniquePath, qualities: QUALITY, showInFolder: () => {}, extOf, solid: true, chooseSavePath });
-  editor.registerIpc();
-  return editor;
-};
-const windowOf = () => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed());
-const js = (win, code) => win.webContents.executeJavaScript(code);
 const shot = async (win, name) => fs.writeFileSync(path.join(out, name), (await win.webContents.capturePage()).toPNG());
-const until = async (what, fn, ms = 20000) => {
-  for (let waited = 0; waited < ms; waited += 100) { if (await fn()) return true; await sleep(100); }
-  console.log(`  (gave up waiting for ${what})`);
-  return false;
-};
-const key = (win, k, ctrl = false, shift = false) => js(win, `window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, ctrlKey: ${ctrl}, shiftKey: ${shift}, bubbles: true, cancelable: true }))`);
-const closeAll = async (editor) => {
-  editor.closeAll();
-  for (const w of BrowserWindow.getAllWindows()) w.destroy();
-  await sleep(200);
-};
-
 const put = (name, buffer) => { const file = path.join(root, name); fs.writeFileSync(file, buffer); return file; };
 
 async function makePictures() {
@@ -93,13 +65,6 @@ async function makePictures() {
 
 const { contrast, luminance } = require('../support/contrast');
 
-// The window's pixels, for reading colours at device pixel positions.
-async function pixelsOf(win) {
-  const image = await win.webContents.capturePage();
-  const { width, height } = image.getSize();
-  const bitmap = image.toBitmap();
-  return { width, height, at: (x, y) => { const i = (Math.round(y) * width + Math.round(x)) * 4; return [bitmap[i + 2], bitmap[i + 1], bitmap[i]]; } };
-}
 const near = (c, [r, g, b], tolerance = 24) => Math.abs(c[0] - r) <= tolerance && Math.abs(c[1] - g) <= tolerance && Math.abs(c[2] - b) <= tolerance;
 
 // The box that the picture's colour covers in the well.
@@ -112,7 +77,6 @@ async function boxOf(win, colour) {
   return { width: x1 - x0, height: y1 - y0 };
 }
 
-const firstShown = (win) => until('the first picture', () => js(win, `document.getElementById('stage').classList.contains('first') && document.getElementById('zoomval').textContent !== ''`));
 const tabNames = (win) => js(win, `[...document.querySelectorAll('#tabs .tab')].map((t) => t.title + (t.classList.contains('on') ? '*' : '')).join()`);
 
 app.whenReady().then(async () => {
@@ -275,7 +239,7 @@ app.whenReady().then(async () => {
   await sleep(700);
   const [shut, panelOff] = await widths();
   check('Ctrl+B hides the panel and the well takes its place', panelOff === false && Math.round(shut - open) === 320, `${open} ${shut}`);
-  check('the choice is remembered', settings.imageView.panel === false, JSON.stringify(settings.imageView));
+  check('the choice is remembered', stored.settings.imageView.panel === false, JSON.stringify(stored.settings.imageView));
   await key(win, 'b', true);
   await sleep(700);
   check('and Ctrl+B shows it again', (await widths())[1] === true && Math.round((await widths())[0] - open) === 0);
@@ -582,7 +546,7 @@ app.whenReady().then(async () => {
   await flatEditor(files.flat);
   check('Crop shows the frame, and the aspect strip starts on Free', (await js(win, `document.getElementById('frame').classList.contains('on')`)) === true && (await chipsOf()) === 'Free*,Original,Square,9:16,16:9,4:5,5:4,3:4,4:3,2:3,3:2,5:7,7:5,1:2,2:1', await chipsOf());
   check('the frame starts on the whole picture, and the crop bar takes the place of the pill', (await js(win, `document.getElementById('pill').classList.contains('away')`)) === true && (await cropOn()) === true && (await state()).dot === false);
-  const plain = await js(win, `[...document.querySelectorAll('.cropui .ib, .cropui .pillbtn:not(.go)')].filter((b) => getComputedStyle(b).backgroundColor !== 'rgba(0, 0, 0, 0)').map((b) => b.title)`);
+  const plain = await js(win, `[...document.querySelectorAll('.toolui .ib, .toolui .pillbtn:not(.go)')].filter((b) => getComputedStyle(b).backgroundColor !== 'rgba(0, 0, 0, 0)').map((b) => b.title)`);
   check('the icon buttons of the crop dock have no background of their own', plain.length === 0, plain.join());
   const ruler0 = await js(win, `(() => { const r = document.querySelector('.srow.ticks'), t = r.querySelector('.track'); return [!r.hidden, t.getAttribute('aria-label'), r.querySelectorAll('.mark').length, r.querySelectorAll('.mark.major').length]; })()`);
   check('the Straighten ruler is in the dock with no button to press', is(ruler0, [true, 'Straighten', 91, 19]), JSON.stringify(ruler0));
@@ -816,10 +780,10 @@ app.whenReady().then(async () => {
   check('a picture nobody touched shows every slider at its neutral value', (await js(win, `[...document.querySelectorAll('#view-adjust .val')].map((v) => v.textContent).join()`)) === ['0.00', ...Array(20).fill('0')].join());
   await js(win, `document.querySelector('#view-adjust .sec .tog').click()`);
   await sleep(200);
-  check('closing a section is remembered', JSON.stringify(settings.imageView.sections) === '["colour"]', JSON.stringify(settings.imageView));
+  check('closing a section is remembered', JSON.stringify(stored.settings.imageView.sections) === '["colour"]', JSON.stringify(stored.settings.imageView));
   await js(win, `document.querySelector('#view-adjust .sec .tog').click()`);
   await sleep(200);
-  check('and opening it again', settings.imageView.sections.includes('light') && settings.imageView.sections.includes('colour'), JSON.stringify(settings.imageView));
+  check('and opening it again', stored.settings.imageView.sections.includes('light') && stored.settings.imageView.sections.includes('colour'), JSON.stringify(stored.settings.imageView));
 
   check('a mid grey starts at 128', near(await centre(), [128, 128, 128], 2));
   await typeValue('Exposure', '1');
@@ -1075,7 +1039,7 @@ app.whenReady().then(async () => {
   }
   check('with every effect on, the screen and the file saved agree to within 3 of 255', apart <= 3, `worst ${apart}`);
   await closeAll(editor);
-  settings = { imageView: { window: null } };
+  stored.settings = { imageView: { window: null } };
 
   console.log('presets');
   const lookNamed = (name) => `[...document.querySelectorAll('.look')].find((b) => b.textContent === ${JSON.stringify(name)})`;
@@ -1182,7 +1146,7 @@ app.whenReady().then(async () => {
   await closeAll(editor);
 
   console.log('the parts of a preset');
-  settings = { imageView: { window: null } };
+  stored.settings = { imageView: { window: null } };
   await adjustEditor(files.square);
   await key(win, 'p');
   await tilesReady();
@@ -1202,7 +1166,7 @@ app.whenReady().then(async () => {
   const cooled = await centre();
   check('a part changes the picture', cooled[2] > defaults[2] + 8 && cooled[0] < defaults[0] - 8, `${defaults} then ${cooled}`);
   check('and moves no slider of Adjust', (await valueOf('Temperature')) === '0');
-  check('it is remembered', settings.imageView.looks?.warm?.temperature === -60, JSON.stringify(settings.imageView));
+  check('it is remembered', stored.settings.imageView.looks?.warm?.temperature === -60, JSON.stringify(stored.settings.imageView));
   check('and can be reverted', !(await revertOff()));
   await sleep(500);
   check('the tile of the look is drawn with it', (await tileMiddle('Warm'))[0] < warmTile[0] - 8, `${warmTile} then ${await tileMiddle('Warm')}`);
@@ -1224,14 +1188,14 @@ app.whenReady().then(async () => {
   await typeStrength('80');
   await revert();
   check('Revert brings the look back to its own values, leaving the Strength', (await tuned('Temperature')) === '+28' && (await strengthValue()) === '80' && (await revertOff()));
-  check('and forgets the ones kept', !settings.imageView.looks?.warm, JSON.stringify(settings.imageView));
+  check('and forgets the ones kept', !stored.settings.imageView.looks?.warm, JSON.stringify(stored.settings.imageView));
   await tuneOf('Warm');
   check('the button closes the card again', (await cardHeight()) === closed);
   await choose('Cinematic');
   await tuneOf('Cinematic');
   check('a look with tints offers their strength', (await tuneLabels()) === 'Contrast,Saturation,Shadows tint,Highlights tint', await tuneLabels());
   await closeAll(editor);
-  settings = { imageView: { window: null } };
+  stored.settings = { imageView: { window: null } };
 
   console.log('copy and paste edits');
   editor = fresh();
@@ -1263,7 +1227,7 @@ app.whenReady().then(async () => {
   await sleep(500);
   check('Ctrl+Shift+V pastes too', (await valueOf('Exposure')) === '+1.00' && (await chosenLook()) === 'Warm');
   await closeAll(editor);
-  settings = { imageView: { window: null } };
+  stored.settings = { imageView: { window: null } };
 
   console.log('reduced motion');
   editor = fresh();
@@ -1304,7 +1268,7 @@ app.whenReady().then(async () => {
   await key(win, 'Escape');
   await sleep(900);
   await closeAll(editor);
-  settings = { imageView: { window: null } };
+  stored.settings = { imageView: { window: null } };
 
   for (const theme of ['light', 'dark']) {
     console.log(`${theme} screenshots`);
@@ -1420,7 +1384,7 @@ app.whenReady().then(async () => {
     await sleep(900);
     const spotOf = (selector, dx = 6) => js(win, `(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return [r.left + ${dx}, r.top + r.height / 2, devicePixelRatio]; })()`);
     const cornerSpot = await spotOf('.corner.r', 1);
-    const doneSpot = await spotOf('#cropdone', 5);
+    const doneSpot = await spotOf('#tooldone', 5);
     const markSpot = await js(win, `(() => { const r = document.querySelectorAll('.srow.ticks .mark.major')[6].getBoundingClientRect(); return [r.left, r.top + 3, r.top - 8, devicePixelRatio]; })()`);
     const saveSpot = await spotOf('#savebtn', 6);
     const cropPixels = await pixelsOf(win);

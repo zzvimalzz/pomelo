@@ -10,7 +10,7 @@
   const geometryOf = window.editorGeometry;
   const $ = (id) => document.getElementById(id);
   const well = $('well'), canvas = $('canvas'), snap = $('snap'), stage = $('stage'), checker = $('checker');
-  const body = document.body, panel = $('panel'), panelButton = $('panelbtn'), pill = $('pill'), cropUi = document.querySelectorAll('.cropui');
+  const body = document.body, panel = $('panel'), panelButton = $('panelbtn'), pill = $('pill'), toolUi = document.getElementsByClassName('toolui');
 
   const AIR = 32;
   const CROP_AIR = 48;
@@ -30,7 +30,9 @@
   let frame = 0;
   let tween = 0;
   let comparing = false;
+  let tool = null;
   let cropping = false;
+  let tucked = false;
   let cropK = 0;
   let cropGlide = 0;
   let held = null;
@@ -152,7 +154,7 @@
     frame = 0;
     const tab = shown;
     if (!renderer || lost || !tab?.texture) { checker.hidden = true; zoomMenu.paint(); return; }
-    let layout = { on: false };
+    let layout;
     if (cropping || cropK > 0) layout = drawCrop(tab);
     else {
       const zoom = zoomOf(tab);
@@ -162,6 +164,7 @@
       const x = Math.round((canvas.width - w) / 2 + tab.view.panX), y = Math.round((canvas.height - h) / 2 + tab.view.panY);
       renderer.draw(tab, { edit: shownEdit(tab), zoom, x, y });
       place(tab, x, y, w, h);
+      layout = { on: false, x: x / dpr(), y: y / dpr(), zoom: zoom / dpr() };
     }
     for (const listener of drawn) listener(layout);
     zoomMenu.paint();
@@ -180,12 +183,9 @@
     well.classList.toggle('gpu-off', off);
     $('gpu').hidden = !off;
     panel.classList.toggle('off', off || cropping);
-    pill.classList.toggle('away', off || cropping);
-    pill.inert = off || cropping;
-    for (const part of cropUi) {
-      part.classList.toggle('away', off || !cropping);
-      part.inert = off || !cropping;
-    }
+    pill.classList.toggle('away', off || !!tool);
+    pill.inert = off || !!tool;
+    for (const part of toolUi) part.inert = part.classList.toggle('away', off || !part.dataset.for.split(' ').includes(tool));
     panel.inert = off || cropping || !panelOpen();
   }
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; gpuState(); });
@@ -199,7 +199,7 @@
     held = null;
     if (tab && cropping) Object.assign(tab.view, { fit: true, panX: 0, panY: 0 });
     if (tab && !tab.texture && !tab.gpu) {
-      if (renderer && !lost && renderer.fits(tab.width, tab.height)) tab.texture = renderer.upload(tab.width, tab.height, tab.pixels);
+      if (renderer && !lost && renderer.fits(tab.width, tab.height)) tab.texture = renderer.upload(tab, tab.edit.redact);
       else tab.gpu = true;
     }
     zoomMenu.close();
@@ -228,7 +228,7 @@
 
   const compare = $('compare');
   function setCompare(on) {
-    if (comparing === on || !shown?.texture || cropping) return;
+    if (comparing === on || !shown?.texture || tool) return;
     crossfade(120);
     comparing = on;
     compare.classList.toggle('held', on);
@@ -302,19 +302,24 @@
   const aboutPointer = (e) => { const b = well.getBoundingClientRect(), d = dpr(); return [(e.clientX - b.left - b.width / 2) * d, (e.clientY - b.top - b.height / 2) * d]; };
 
   well.addEventListener('wheel', (e) => {
-    if (!e.ctrlKey || !shown?.texture) return;
+    if (!shown?.texture || (!e.ctrlKey && tool !== 'redact')) return;
     e.preventDefault();
     if (cropping) return;
-    zoomNow(here() * wheelZoom(e), ...aboutPointer(e));
+    if (e.ctrlKey) { zoomNow(here() * wheelZoom(e), ...aboutPointer(e)); return; }
+    // Redact draws with the drag that pans outside it, so there the wheel pans.
+    cancelAnimationFrame(tween);
+    shown.view.panX -= e.deltaX * dpr();
+    shown.view.panY -= e.deltaY * dpr();
+    want();
   }, { passive: false });
 
   well.addEventListener('dblclick', (e) => {
-    if (e.target.closest('.pill, .zmenu, .veil') || !shown?.texture || cropping) return;
+    if (e.target.closest('.pill, .zmenu, .veil') || !shown?.texture || tool) return;
     zoomTo(shown.view.fit ? 1 : 'fit', ...aboutPointer(e));
   });
 
   well.addEventListener('pointerdown', (e) => {
-    if (!well.classList.contains('pan') || cropping || e.button !== 0 || e.target.closest('.pill, .zmenu, .veil')) return;
+    if (!well.classList.contains('pan') || tool || e.button !== 0 || e.target.closest('.pill, .zmenu, .veil')) return;
     cancelAnimationFrame(tween);
     well.setPointerCapture(e.pointerId);
     well.classList.add('panning');
@@ -369,7 +374,7 @@
   bind('zoomOut', zoomOut);
   bind('escape', () => {
     if (zoomMenu.isOpen()) zoomMenu.close();
-    else if (cropping) return false;
+    else if (tool) return false;
     else if (isFull()) api.fullScreen(false);
     else return false;
     return true;
@@ -380,10 +385,8 @@
   function setCropping(on) {
     if (cropping === on) return;
     cropping = on;
-    zoomMenu.close();
     cancelAnimationFrame(cropGlide);
     if (!on) held = null;
-    gpuState();
     const settle = () => {
       cropK = on ? 1 : 0;
       if (on && shown) Object.assign(shown.view, { fit: true, panX: 0, panY: 0 });
@@ -401,9 +404,23 @@
     cropGlide = requestAnimationFrame(step);
   }
 
+  // Gives the well to a tool ('crop' or 'redact'), or back to the picture with null. Crop dims the panel. Redact slides it away, which is
+  // not remembered, and gives it back.
+  function setTool(next) {
+    const was = tool;
+    tool = next;
+    well.dataset.tool = next ?? '';
+    zoomMenu.close();
+    if (next === 'redact') tucked = panelOpen();
+    setCropping(next === 'crop');
+    gpuState();
+    if (next === 'redact') setPanel(false, { remember: false });
+    else if (was === 'redact' && tucked) setPanel(true, { remember: false });
+  }
+
   // A small copy of the picture on show as `edit` shows it, for the histogram and the preset tiles; null while there is no picture to
   // read.
   const sample = (edit, size) => (renderer && !lost && shown?.texture ? renderer.sample(shown, edit, size) : null);
 
-  window.editorView = { show, dispose, change, crossfade, sample, setCompare, setPanel, setCropping, holdView, releaseView, cropFloor, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, onDraw: (listener) => drawn.push(listener), showPanel: () => { if (!panelOpen()) setPanel(true); } };
+  window.editorView = { show, dispose, change, crossfade, sample, setCompare, setPanel, setTool, holdView, releaseView, cropFloor, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, onDraw: (listener) => drawn.push(listener), showPanel: () => { if (!panelOpen()) setPanel(true); } };
 })();

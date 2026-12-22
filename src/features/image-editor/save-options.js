@@ -11,12 +11,14 @@ const whole = (value, low, high) => Number.isInteger(value) && value >= low && v
 
 function check(raw) {
   if (!raw || typeof raw !== 'object') throw new Error('bad save options');
-  const { mode, format, quality, longEdge, width, height } = raw;
+  const { mode, format, quality, longEdge, width, height, redacted, rendered } = raw;
   if (!MODES.includes(mode) || !FORMATS.includes(format)) throw new Error('bad save options');
   if (!whole(width, 1, MAX_EDGE) || !whole(height, 1, MAX_EDGE)) throw new Error('bad picture size');
   if (quality != null && !whole(quality, 1, 100)) throw new Error('bad quality');
   if (longEdge != null && !whole(longEdge, MIN_LONG_EDGE, Math.max(width, height))) throw new Error('bad long edge');
-  return { mode, format, quality: quality ?? null, longEdge: longEdge ?? null, width, height };
+  if (redacted != null && typeof redacted !== 'boolean') throw new Error('bad save options');
+  if (rendered != null && !whole(rendered, 0, Number.MAX_SAFE_INTEGER)) throw new Error('bad save options');
+  return { mode, format, quality: quality ?? null, longEdge: longEdge ?? null, width, height, redacted: redacted === true, rendered: rendered ?? null };
 }
 
 module.exports = { check };

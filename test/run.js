@@ -61,10 +61,12 @@ const SUITES = [
   { name: 'editor-geometry', file: 'unit/image-editor/geometry.test.js', tier: 'unit' },
   { name: 'editor-model', file: 'unit/image-editor/model.test.js', tier: 'unit' },
   { name: 'editor-curves', file: 'unit/image-editor/curves.test.js', tier: 'unit' },
+  { name: 'editor-burn', file: 'unit/image-editor/burn.test.js', tier: 'unit' },
   { name: 'app-start', file: 'integration/app/start.test.js', tier: 'integration', timeout: 120 },
   { name: 'matrix', file: 'integration/conversion/matrix.test.js', tier: 'integration', electron: true, timeout: 600 },
   { name: 'edge-cases', file: 'integration/conversion/edge-cases.test.js', tier: 'integration', electron: true, timeout: 300 },
   { name: 'conversion-process', file: 'integration/conversion/process.test.js', tier: 'integration', electron: true, timeout: 120 },
+  { name: 'redact-proof', file: 'integration/image-editor/redact.test.js', tier: 'integration', electron: true },
   { name: 'compress', file: 'integration/conversion/compress.test.js', tier: 'integration', electron: true, timeout: 300 },
   { name: 'compress-audio', file: 'integration/conversion/compress-audio.test.js', tier: 'integration', timeout: 300 },
   { name: 'compress-video', file: 'integration/conversion/compress-video.test.js', tier: 'integration', timeout: 600 },
@@ -94,6 +96,7 @@ const SUITES = [
   { name: 'annotation-compat', file: 'ui/annotation-compat.js', tier: 'ui', electron: true, timeout: 600 },
   { name: 'workspace-offline', file: 'ui/workspace-offline.js', tier: 'ui', electron: true, timeout: 600 },
   { name: 'editor-shot', file: 'ui/editor-shot.js', tier: 'ui', electron: true, timeout: 300 },
+  { name: 'redact-shot', file: 'ui/redact-shot.js', tier: 'ui', electron: true },
   { name: 'downloader-shot', file: 'ui/downloader-shot.js', tier: 'ui', electron: true },
 ];
 const DEFAULT_TIMEOUT = 120;

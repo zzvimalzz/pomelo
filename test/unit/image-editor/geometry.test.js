@@ -111,4 +111,15 @@ const levelled = zoom(frame(0.4, 0.4, 0.2, 0.2), 20, 0.9, 0.9, 10);
 expect('on a levelled picture it stops where it fills the tilted picture', g.inside(levelled, 10, 1000, 1000) && near(levelled.w, 1 / (Math.cos(Math.PI / 18) + Math.sin(Math.PI / 18))) && near(levelled.w, levelled.h), JSON.stringify(levelled));
 expect('it shrinks no further than 40 pixels a side, nor past the floor on both sides', near(zoom(box, 0.001, 0.4, 0.4).w * 1000, 40) && near(zoom(frame(0.2, 0.2, 0.4, 0.2), 0.001, 0.4, 0.3, 0, [100, 80]).w * 1000, 100));
 expect('a frame already under the floor is not made larger by zooming in', zoom(frame(0.4, 0.4, 0.05, 0.05), 0.5, 0.42, 0.42, 0, [100, 100]).w === 0.05);
+
+console.log('from the shown picture to the source and back');
+const posed = { rotate: 270, flipH: false, flipV: true, angle: 12, aspect: 'free', portrait: false, crop: { x: 0.2, y: 0.25, w: 0.5, h: 0.4 } };
+const there = g.places(posed, 4000, 3000), spot = there.toShown([1800, 1300]);
+expect('the two undo one another', there.toSource(spot).every((v, i) => near(v, [1800, 1300][i], 0.01)));
+expect('and agree with the matrix the shader uses', source(posed, spot[0] / g.outputSize(posed, 4000, 3000)[0], spot[1] / g.outputSize(posed, 4000, 3000)[1]).every((v, i) => near(v * [4000, 3000][i], [1800, 1300][i], 0.1)));
+const level = { cx: 300, cy: 200, w: 80, h: 20, angle: 0 };
+const upright = g.carry(level, g.places(at(90), 4000, 3000).toShown);
+expect('after a quarter turn a box is level, with its sides swapped', near(upright.w, 20) && near(upright.h, 80) && near(upright.angle, 0) && near(upright.cx, 2800) && near(upright.cy, 300), JSON.stringify(upright));
+const slanted = g.carry(level, there.toSource), back = g.carry(slanted, there.toShown);
+expect('a level box on a levelled picture is slanted on the source, and comes back level', near(Math.abs(slanted.angle), 12, 0.01) && ['cx', 'cy', 'w', 'h', 'angle'].every((k) => near(back[k], level[k], 0.01)), JSON.stringify([slanted, back]));
 finish();
