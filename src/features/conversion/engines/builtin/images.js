@@ -7,6 +7,7 @@ const { promisify } = require('util');
 const { uniquePath } = require('../../engine-kit/outputs');
 const { extsInGroup, extOf } = require('../../catalog/formats');
 const { sharpFrom, pictureMetadata } = require('../../lib/image-input');
+const { tagCarrier, cleanXmp } = require('../../lib/picture-tags');
 const { currentContext } = require('../../engine-kit/context');
 const { pick } = require('../../catalog/compress-levels');
 const { optimisePng } = require('../../lib/oxipng');
@@ -228,8 +229,8 @@ async function readImage(src, { maxEdge }) {
 const EXIF_FORMATS = ['jpg', 'png', 'webp', 'avif'];
 
 // Writes the editor's RGBA pixels (width x height, straight alpha) as `to`, scaled so the long edge is `longEdge` when that is smaller.
-// When `metadataFrom` is a picture that can carry EXIF the tags are copied from it and the orientation is set upright: the pixels go
-// over an 8 x 8 corner of the original, which keeps the original's metadata without decoding all of it.
+// When `metadataFrom` is a picture that can carry EXIF its tags are copied and the orientation is set upright: the pixels go over a
+// blank picture that holds those tags.
 async function writeImage(rgba, out, to, { width, height, quality, longEdge, metadataFrom }) {
   let pixels = rgba;
   let raw = { width, height, channels: 4 };
@@ -245,10 +246,11 @@ async function writeImage(rgba, out, to, { width, height, quality, longEdge, met
       pixels = flat.data;
       raw = { ...raw, channels: flat.info.channels };
     }
-    const { width: sw, height: sh } = await sharpFrom(metadataFrom, extOf(metadataFrom)).metadata();
-    img = sharpFrom(metadataFrom, extOf(metadataFrom)).extract({ left: 0, top: 0, width: Math.min(8, sw), height: Math.min(8, sh) })
-      .resize(raw.width, raw.height, { fit: 'fill', kernel: 'nearest' }).ensureAlpha()
-      .composite([{ input: pixels, raw, blend: 'source', limitInputPixels: false }]).keepExif().withMetadata({ orientation: 1 });
+    const original = await sharpFrom(metadataFrom, extOf(metadataFrom)).metadata();
+    const xmp = cleanXmp(original);
+    img = sharpFrom(await tagCarrier(original), 'png').resize(raw.width, raw.height, { fit: 'fill', kernel: 'nearest' }).ensureAlpha()
+      .composite([{ input: pixels, raw, blend: 'source', limitInputPixels: false }]).withMetadata({ orientation: 1, density: original.density });
+    if (xmp) img = img.withXmp(xmp);
   }
   await encode(img, to, out, { quality, mozjpeg: false });
 }
