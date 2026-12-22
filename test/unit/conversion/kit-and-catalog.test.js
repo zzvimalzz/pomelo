@@ -5,11 +5,12 @@
 const fs = require('fs');
 const path = require('path');
 const { scaled } = require('../../../src/features/conversion/engine-kit/progress');
-const { timeoutFor, progressReader } = require('../../../src/features/conversion/engine-kit/python');
+const { timeoutFor, outputReader } = require('../../../src/features/conversion/engine-kit/python');
 const { assertProduced, uniquePath, removeOutputs, releaseOutputs } = require('../../../src/features/conversion/engine-kit/outputs');
 const { withContext, currentContext, killOnCancel } = require('../../../src/features/conversion/engine-kit/context');
 const { explainNoTargets } = require('../../../src/features/conversion/catalog/explain');
 const { levelOf, pick } = require('../../../src/features/conversion/catalog/compress-levels');
+const log = require('../../../src/shared/node/log');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 const tmp = require('../../support/tmp');
@@ -21,10 +22,14 @@ console.log('progress');
   expect('scaled maps a step onto its share of the whole job', Math.abs(seen[0] - 0.6) < 1e-9, String(seen));
   expect('and gives nothing when nobody is listening', scaled(undefined, 0, 1) === undefined);
   const lines = [];
-  const read = progressReader((f) => lines.push(f));
+  const read = outputReader('script.py', (f) => lines.push(f));
   ['POMELO_PROGRESS 0.4', 'chatter', 'POMELO_PROGRESS 1.5'].forEach(read);
   expect('the helper scripts\' POMELO_PROGRESS lines are read and capped below 1', lines.join() === '0.4,0.99', lines.join());
-  expect('no listener, no reader', progressReader(undefined) === undefined);
+  const logged = [];
+  log.forwardTo((line) => logged.push(line));
+  ['POMELO_LOG page 2: kept as text', 'POMELO_PROGRESS 0.4', 'chatter'].forEach(outputReader('script.py'));
+  log.forwardTo(null);
+  expect('their POMELO_LOG lines, and only those, reach the debug log, with or without a progress listener', logged.join('|') === 'script.py: page 2: kept as text', logged.join('|'));
 }
 
 console.log('time limit for a helper');

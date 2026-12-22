@@ -103,7 +103,7 @@ def convert(src, dst, progress=lambda f: None, log=lambda m: None, original=None
         try:
             xml, sect, furn = convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt, n, log, furniture, turn=turns.get(pno, 0), source=source)
         except Exception as e:                                         # one odd page must not lose the document: its text is kept
-            log("page %d could not be rebuilt in full (%s); kept as text" % (pno + 1, e))
+            log("page %d could not be rebuilt in full (%s); kept as text" % (pno + 1, type(e).__name__))
             xml, sect, furn = convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt, n, log, None, safe=True, turn=turns.get(pno, 0), source=source)
         sections = xml.count("<w:sectPr>") + (pno == n - 1)
         if len(furn) != sections:

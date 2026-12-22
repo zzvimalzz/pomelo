@@ -49,6 +49,7 @@ The Node side depends on these (`test/integration/python/cli-contract.test.js` c
 
 - Arguments as in the table.
 - `POMELO_PROGRESS <0..1>` lines on stdout while it works, and `OK` at the end.
+- `POMELO_LOG <text>` lines on stderr (`helper.log`) go to the debug log. They hold page numbers, times and fixed reasons, never text or a path from the file; an exception is named by its type.
 - On failure, one line on stderr and an exit code: 1 failed, 2 a component is not installed, 3 the PDF has no text to convert.
 - `unlock.py` adds exit codes 4 and 5 and takes the password on standard input, never as an argument.
 - `pdf_edit.py`, `pdf_margin.py` and `pdf_info.py` read one line of standard input first, unless it is a terminal: a JSON object with the `password` of the PDF to open, at most 64 KiB. Nothing secret goes in an argument, the environment, `ops.json` or a file, and a reason that would repeat one prints `***` instead. The operations list is `{"version": 1, "ops": [...]}`, with an optional `"accept"` list of `changed`, `forbidden` and `rewrite` for a signed file; a page number is counted in the document as the operations before it left it. A save always keeps the encryption of the file it started from, and refuses to leave a protected file without its password. A full save uses `garbage=1`: it drops what a deleted page no longer refers to and leaves every other page's content as it was. `garbage=4` on its own took 17 minutes on a file of 10 000 small pages, and deflating images that are stored raw took 86 seconds on 95 MB.

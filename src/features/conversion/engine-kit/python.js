@@ -62,12 +62,12 @@ function findPython(modules) {
   return pythons().find((py) => wanted.every((m) => packagesOf(py)[m])) ?? null;
 }
 
-// Turns a script's output into a 0..1 progress figure: the scripts print "POMELO_PROGRESS 0.4" as they go.
-function progressReader(onProgress) {
-  if (!onProgress) return undefined;
+// Reads a script's output as it runs: "POMELO_PROGRESS 0.4" becomes a 0..1 progress figure, "POMELO_LOG <text>" a line in the debug log.
+function outputReader(script, onProgress) {
   return (line) => {
-    const own = /^POMELO_PROGRESS ([0-9.]+)/.exec(line);
-    if (own) onProgress(Math.min(0.99, +own[1]));
+    const [, kind, text] = /^POMELO_(PROGRESS|LOG) (.+)/.exec(line) ?? [];
+    if (kind === 'LOG') log(`${script}:`, text);
+    else if (kind) onProgress?.(Math.min(0.99, parseFloat(text)));
   };
 }
 
@@ -81,7 +81,7 @@ function timeoutFor(src) {
 // Runs python/<script> with `python`. The time limit comes from the size of `src`, unless `timeout` is given. input: written to the script's standard input.
 function runHelper(python, script, args, { src, onProgress, timeout, input } = {}) {
   // PYTHONSAFEPATH (Python 3.11+) would keep the script's own folder off sys.path, and the scripts import their neighbours from it.
-  return run(python, ['-W', 'ignore', scriptPath(script), ...args], { timeout: timeout ?? timeoutFor(src), onLine: progressReader(onProgress), env: { PYTHONSAFEPATH: '' }, input });
+  return run(python, ['-W', 'ignore', scriptPath(script), ...args], { timeout: timeout ?? timeoutFor(src), onLine: outputReader(script, onProgress), env: { PYTHONSAFEPATH: '' }, input });
 }
 
-module.exports = { findPython, forgetPythons, runHelper, progressReader, timeoutFor };
+module.exports = { findPython, forgetPythons, runHelper, outputReader, timeoutFor };
