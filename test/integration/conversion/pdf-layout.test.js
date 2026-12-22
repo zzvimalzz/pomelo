@@ -9,6 +9,7 @@ const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 const JSZip = require('jszip');
 const convert = require('../../../src/features/conversion');
+const log = require('../../../src/shared/node/log');
 
 const { expect, failed } = require('../../support/expect');
 const finish = require('../../support/finish');
@@ -24,6 +25,11 @@ if kind == "text":                                  # many pages of nothing but 
         page = doc.new_page(width=595, height=842)
         for i in range(40):
             page.insert_text((60, 70 + i * 18), "Page %d line %d: plain text on a white page, the most common kind of PDF." % (n + 1, i + 1), fontname="helv", fontsize=10)
+    doc.save(sys.argv[1]); sys.exit()
+if kind == "dense":                                 # 2,000 small pieces of text on one page, as a paper's formulas and tables draw them
+    page = doc.new_page(width=595, height=842)
+    for n in range(2000):
+        page.insert_text((30 + n % 20 * 27, 30 + n // 20 * 7.9), str(1000 + n), fontname=("helv", "tibo")[n % 2], fontsize=4)
     doc.save(sys.argv[1]); sys.exit()
 if kind == "edge":                                  # text that starts left of the sheet
     page = doc.new_page(width=595, height=842)
@@ -1371,7 +1377,7 @@ if kind == "wordbox":                               # a one-cell box as Word pri
         page.insert_text((61 + dx, 500 + i * 14), t, fontname="helv", fontsize=10)
     page.insert_text((61, 580), "Before you start", fontname="hebo", fontsize=13)
     doc.save(sys.argv[1]); sys.exit()
-if kind == "tagged":                                # a page saved with tags, as Word writes it: short lines that are paragraphs of their own, a heading in body size, a paragraph of three lines, a table with no rules, closing paragraphs; extra: the text size
+if kind == "tagged":                                # a page saved with tags, as Word writes it: short lines that are paragraphs of their own, a heading in body size, a paragraph of three lines, a table with no rules, closing paragraphs; extra: the text size, more: a tag that says what its text reads as
     fs = float(sys.argv[3])
     page = doc.new_page(width=612, height=792)
     page.insert_font(fontname="helv")
@@ -1398,6 +1404,8 @@ if kind == "tagged":                                # a page saved with tags, as
         if tag != "Table":
             ks = [mark(el, *ln) for ln in lines]
             doc.update_object(el, "<</Type/StructElem/S/%s/P %d 0 R/Pg %d 0 R/K[%s]>>" % (tag, top, page.xref, " ".join(map(str, ks))))
+            if len(sys.argv) > 4 and lines[0][0] == "Overview":
+                doc.xref_set_key(el, "ActualText", "(Summary)")
             continue
         rows = []
         for row in lines:
@@ -2786,6 +2794,22 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     fs.rmSync(docx);
   }
 
+  console.log('speed: one page of 2,000 pieces of text');
+  {
+    const lines = [];
+    log.forwardTo((line) => lines.push(line));
+    const t0 = Date.now();
+    [docx] = await convert.convertFile(draw('dense', 'dense'), 'docx');
+    const seconds = (Date.now() - t0) / 1000;
+    log.forwardTo(null);
+    d = await read(docx);
+    const found = new Set(d.text.match(/\d{4}/g));
+    expect('converted without the time growing with the square of the pieces', seconds < 25, `${seconds.toFixed(1)} s`);
+    expect('every piece is text in the Word file', Array.from({ length: 2000 }, (_, n) => String(1000 + n)).every((n) => found.has(n)), `${found.size} found`);
+    expect('the time the page took is in the debug log', lines.some((l) => /^pdf_to_docx\.py: page 1 took \d+\.\d s$/.test(l)), lines.join(' | '));
+    fs.rmSync(docx);
+  }
+
   console.log('PDFs that cannot be read: a reason a person can act on');
   {
     let message = '';
@@ -2918,6 +2942,11 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
       && /<w:pStyle w:val="BodyText"\/>(?:(?!<\/w:p>).)*Orders go through the office/s.test(d.xml), (styles.match(/w:styleId="BodyText">.{0,160}/s) || [''])[0]);
     fs.rmSync(docx);
   }
+
+  [docx] = await convert.convertFile(draw('tagged-replaced', 'tagged', '10', 'replaced'), 'docx');
+  d = await read(docx);
+  expect('a line whose tag says it reads as something else is written so', parasOf(d.xml).includes('Summary') && !d.text.includes('Overview'), parasOf(d.xml).slice(0, 5).join(' | '));
+  fs.rmSync(docx);
 
   console.log('numbered clauses whose numbers stand left of their text');
   for (const [labels, at] of [['1.,2.,3.', '60:74'], ['(a),(b),(c)', '90:112']]) {

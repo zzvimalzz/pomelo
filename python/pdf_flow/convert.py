@@ -5,6 +5,7 @@ import math
 import os
 import re
 import sys
+import time
 
 from docx import Document
 from docx.oxml import parse_xml
@@ -12,12 +13,12 @@ from docx.oxml.ns import nsdecls, qn
 import pymupdf
 
 from pdf_ocr import lean, page_needs_ocr
-from pdf_spans import dominant_size, hexcolor
+from pdf_spans import dominant_size, hexcolor, redact_text
 
 from .builder import Builder
 from .common import HI_DPI, NS, area, inside, overlap, tw
 from .fonts import FontMeter
-from .lines import HEADINGS, attach_markers, even_sizes, merge_rows, para_tag, read_lines
+from .lines import HEADINGS, attach_markers, even_sizes, is_tagged, merge_rows, para_tag, read_lines
 from .lists import Lists
 from .maths import equations
 from .page import Page, flat_colour, page_kind
@@ -49,6 +50,15 @@ def fit_sheets(doc):
         doc.delete_page(n + 1)
 
 
+def tags_only_sort(doc):
+    """True when the document is tagged and its tags only say what each piece of text is. A tag with an ActualText changes what the text reads as; in a document with a
+    damaged object that cannot be ruled out."""
+    try:
+        return is_tagged(doc) and not any("/ActualText" in doc.xref_object(xref, compressed=True) for xref in range(1, doc.xref_length()))
+    except Exception:
+        return False
+
+
 def open_upright(src):
     """The document and two working copies, with /Rotate pages turned upright, and the rotation each page had: the text
     coordinates of a rotated page are those of the unrotated sheet, so reading them as they are scatters the page."""
@@ -57,13 +67,22 @@ def open_upright(src):
         raise RuntimeError("This PDF is password-protected")
     turns = {p.number: p.rotation for p in doc if p.rotation}
     if not turns and max(max(p.rect.width, p.rect.height) for p in doc) <= SHEET_MAX:
-        return doc, pymupdf.open(src), pymupdf.open(src), turns
-    for p in doc:
-        p.set_rotation(0)
-    fit_sheets(doc)
-    blob = doc.tobytes()
-    doc.close()
-    return (*(pymupdf.open("pdf", blob) for _ in range(3)), turns)
+        copy = lambda: pymupdf.open(src)
+    else:
+        for p in doc:
+            p.set_rotation(0)
+        fit_sheets(doc)
+        blob = doc.tobytes()
+        doc.close()
+        copy = lambda: pymupdf.open("pdf", blob)
+        doc = copy()
+    copies = doc, copy(), copy()
+    if tags_only_sort(doc):
+        # MuPDF looks up the tag of every piece of text each time it goes through a page, over a second for a long list of references; only struct_tags needs them
+        doc.tagged = copy()
+        for d in copies:
+            d.xref_set_key(d.pdf_catalog(), "StructTreeRoot", "null")
+    return (*copies, turns)
 
 
 def convert(src, dst, progress=lambda f: None, log=lambda m: None, original=None):
@@ -98,6 +117,7 @@ def convert(src, dst, progress=lambda f: None, log=lambda m: None, original=None
     states = []
     for pno in range(n):
         progress(0.97 * pno / max(1, n))
+        started = time.perf_counter()
         page = doc[pno]
         source = scans[pno] if scans is not None and page_needs_ocr(scans[pno]) else None
         try:
@@ -115,6 +135,7 @@ def convert(src, dst, progress=lambda f: None, log=lambda m: None, original=None
         if pno == n - 1:
             final = body.find(qn("w:sectPr"))
             body.replace(final, parse_xml(sect))
+        log("page %d took %.1f s" % (pno + 1, time.perf_counter() - started))
     set_styles(out, font, half, lists.looks, meter.hyphenating)
     even_spacing(out)
     add_notes(out, lists.notes)
@@ -157,16 +178,18 @@ def boxes_of(l):
     return out
 
 
-def mark_text(work, lines):
-    """Queue the lines of text on a copy of the page for removal. A line's box is cut short on its thin side, so that the next line's letters are not taken with it."""
+def text_rects(lines, upright=False):
+    """What to redact to remove the lines of text. A line's box is cut short on its thin side, so that the next line's letters are not taken with it; in lines known to be
+    upright that is always its top and bottom, also for a letter taller than it is wide."""
+    rects = []
     for l in lines:
         for bb in boxes_of(l):
             r = pymupdf.Rect(bb)
-            if r.width >= r.height:
-                r = pymupdf.Rect(r.x0, r.y0 + 0.18 * r.height, r.x1, r.y1 - 0.18 * r.height)
+            if upright or r.width >= r.height:
+                rects.append(pymupdf.Rect(r.x0, r.y0 + 0.18 * r.height, r.x1, r.y1 - 0.18 * r.height))
             else:
-                r = pymupdf.Rect(r.x0 + 0.18 * r.width, r.y0, r.x1 - 0.18 * r.width, r.y1)
-            work.add_redact_annot(r, fill=False)
+                rects.append(pymupdf.Rect(r.x0 + 0.18 * r.width, r.y0, r.x1 - 0.18 * r.width, r.y1))
+    return rects
 
 
 def ring(pix, box):
@@ -417,13 +440,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
     P.rot_boxes = [tuple(b) for b in rot_boxes]
     rot_boxes = P.rot_boxes
     all_lines = list(P.upright)
-    for l in all_lines:
-        for bb in boxes_of(l):
-            r = pymupdf.Rect(bb)
-            inset = r.height * 0.18
-            P.work_all.add_redact_annot(pymupdf.Rect(r.x0, r.y0 + inset, r.x1, r.y1 - inset), fill=False)
-    if all_lines:
-        P.work_all.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE, text=pymupdf.PDF_REDACT_TEXT_REMOVE)
+    redact_text(P.work_all, text_rects(all_lines, upright=True))
     if safe or scanned:
         P.figs = []
     else:
@@ -474,14 +491,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
         stacked = any(sum(1 for m in ticks if abs(m.x0 - n.x0) <= 2 or abs(m.x1 - n.x1) <= 2) >= 3 for n in ticks)
         if labelled or (inside_lines and stacked and 8000 < area(zone) <= 0.35 * P.w * P.h):
             chart.update(id(l) for l in inside_lines + (ticks if stacked else []))
-    for l in all_lines:
-        for bb in boxes_of(l):
-            r = pymupdf.Rect(bb)
-            inset = r.height * 0.18
-            P.work_keep.add_redact_annot(pymupdf.Rect(r.x0, r.y0 + inset, r.x1, r.y1 - inset), fill=False)
-    mark_text(P.work_keep, P.rotated)
-    if all_lines or P.rotated:
-        P.work_keep.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE, text=pymupdf.PDF_REDACT_TEXT_REMOVE)
+    redact_text(P.work_keep, text_rects(all_lines, upright=True) + text_rects(P.rotated))
 
     text_lines = list(P.upright)
     # elements
@@ -745,8 +755,7 @@ def design_page(P, out, meter, lists, pno, n_pages, turn=0):
     paragraph of text is a text box at its place on the sheet. Nothing flows, so the page cannot spill onto a second sheet.
     A line turned at any angle is a turned text box. A page the PDF stores sideways (`turn`) is read upright and shown turned: its picture is turned, and each line is a
     turned text box of its own; its tables stay in the picture."""
-    mark_text(P.work_all, P.upright + P.rotated)
-    P.work_all.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE, text=pymupdf.PDF_REDACT_TEXT_REMOVE)
+    redact_text(P.work_all, text_rects(P.upright + P.rotated))
     for t in P.tbls:
         for l in P.upright:
             cell = next((c for c in t.cells if inside(l.bbox, c["bbox"], 1.0)), None)

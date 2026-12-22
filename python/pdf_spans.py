@@ -31,6 +31,22 @@ def dominant_size(items, default=10.0):
     return sizes.most_common(1)[0][0] if sizes else default
 
 
+def redact_text(page, rects):
+    """Remove the text under the rectangles from the page, and nothing else. They go in as the areas of one redaction, because PyMuPDF looks through the names of all the
+    page's redactions each time one is added: a page with thousands took minutes. Applying them in batches is no way out, since text that stays can shift each time."""
+    if not rects:
+        return
+    redaction = page.add_redact_annot(rects[0], fill=False)
+    rotation = page.rotation
+    page.set_rotation(0)                          # as add_redact_annot does; the matrix of a turned page leaves out its crop box
+    to_pdf = ~page.transformation_matrix
+    page.set_rotation(rotation)
+    quads = [(r * to_pdf).quad for r in rects]
+    points = " ".join("%.6f %.6f" % (p.x, p.y) for q in quads for p in (q.ul, q.ur, q.ll, q.lr))
+    page.parent.xref_set_key(redaction.xref, "QuadPoints", "[%s]" % points)
+    page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE, text=pymupdf.PDF_REDACT_TEXT_REMOVE)
+
+
 def dedupe(lines, tolerance):
     """Text drawn twice at the same spot (a drop shadow, a fake bold) is one line. `lines` have .text, .x0 and .y0."""
     out = []
