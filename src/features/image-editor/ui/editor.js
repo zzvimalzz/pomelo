@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The editor page: asks the main process which pictures the window was opened for, reads the pixels of each, keeps one tab for each and
-// shows the tab on show in the well. It also runs the tool switch of the panel, the edits and their history, and saving.
+// shows the tab on show in the well. It also runs the tool switch of the panel, and the edits and their history.
 (async () => {
   performance.mark('scripts');
   if (new URLSearchParams(location.search).has('solid')) document.documentElement.classList.add('solid');
   const api = window.editorApi;
   const view = window.editorView;
   const geometry = window.editorGeometry;
-  const { bind, label } = window.editorKeys;
-  const { choose, saveCopy } = window.editorDialogs;
-  const { icon, el } = window.pomeloUi;
+  const { bind, fill, label } = window.editorKeys;
+  const { el } = window.pomeloUi;
   const $ = (id) => document.getElementById(id);
   const name = $('imgname');
   const line = $('nameline');
@@ -22,23 +21,13 @@
   const tabStrip = window.pomeloTabs.create($('tabs'));
   const tabs = [];
   let active = null;
-  let savedTimer = 0;
 
   const state = await api.state();
   const piece = state.piece;
-  const qualities = state.quality;
 
   const find = (token) => tabs.find((t) => t.token === token);
 
-  function fill(button, glyph, text, keyId) {
-    button.innerHTML = icon(glyph);
-    button.title = keyId ? `${text} (${label(keyId)})` : text;
-    button.setAttribute('aria-label', text);
-  }
-
   const resetButton = $('cropreset');
-  resetButton.title = 'Reset';
-  let cropping = false;
 
   const edited = (g) => ({ ...active.edit, geometry: { ...g, crop: geometry.tidy(g.crop) } });
   const crop = window.editorCrop.create({
@@ -100,7 +89,7 @@
     settleEdits();
     active = tab;
     $('inner').inert = false;
-    if (cropping) crop.begin();
+    tools.begin();
     savedNote.classList.remove('on');
     refresh();
     await tab.loading;
@@ -177,95 +166,13 @@
   bind('compare', () => { if (compare.disabled) return false; view.setCompare(true); });
   window.addEventListener('keyup', (e) => { if (e.key === '\\') view.setCompare(false); });
 
-  const cropButton = $('cropbtn');
-  fill(cropButton, 'crop', 'Crop', 'crop');
-  const four = [];
-  for (const [glyph, text, keyId, run] of [['rotl', 'Rotate left', 'rotateLeft', () => turn(-1)], ['rotr', 'Rotate right', 'rotateRight', () => turn(1)], ['fliph', 'Flip horizontal', null, () => flip('h')], ['flipv', 'Flip vertical', null, () => flip('v')]]) {
-    const button = el('button', 'ib tbtn');
-    button.type = 'button';
-    fill(button, glyph, text, keyId);
-    button.onclick = run;
-    four.push(button);
-  }
-  resetButton.onclick = () => { if (ready()) commit({ ...active.edit, geometry: geometry.neutral() }, null); };
-  const cancelButton = $('cropcancel');
-  const doneButton = $('cropdone');
-  cancelButton.title = `Cancel (${label('escape')})`;
-  doneButton.title = `Done (${label('apply')})`;
-  const group = (...buttons) => { const box = el('div', 'dgroup'); box.append(...buttons); return box; };
-  const dockRow = el('div', 'dockrow');
-  dockRow.append(group(four[0], four[1]), crop.aspect, group(four[2], four[3]));
-  $('cropdock').append(crop.main, dockRow);
+  const resetCrop = () => { if (ready()) commit({ ...active.edit, geometry: geometry.neutral() }, null); };
+  const tools = window.editorTools.create({ crop, tab: () => active, turn, flip, resetCrop, closeMenu: () => closeMenu() });
 
-  function startCrop() {
-    if (cropping || !active?.texture) return;
-    closeMenu();
-    cropping = true;
-    crop.begin();
-    view.setCropping(true);
-  }
-  function endCrop(keep) {
-    if (!cropping) return;
-    if (keep) crop.apply();
-    else crop.cancel();
-    cropping = false;
-    crop.end();
-    view.setCropping(false);
-  }
-  cropButton.onclick = startCrop;
-  cancelButton.onclick = () => endCrop(false);
-  doneButton.onclick = () => endCrop(true);
-
-  // Saves the tab's picture over its file, or as a copy. The first save over a file asks once whether to replace it. Resolves true when
-  // what was asked is done, false when it was not (the user said no, or the main process said why in the corner notice).
-  async function save(tab, copy = !tab.writable) {
-    if (tab.saving || !tab.texture || window.pomeloCard.isOpen()) return false;
-    settleEdits();
-    if (!copy && !tab.replaceAsked) {
-      const answer = await choose('Replace the original?', `Save over ${tab.name}, or keep it as it is and save a copy.`, [{ label: 'Cancel', value: null }, { label: 'Save a copy', value: 'copy' }, { label: 'Replace', value: 'replace', primary: true }]);
-      if (!answer) return false;
-      if (answer === 'copy') return save(tab, true);
-      tab.replaceAsked = true;
-    }
-    const [width, height] = geometry.outputSize(tab.edit.geometry, tab.width, tab.height);
-    const options = copy ? await saveCopy({ ext: tab.ext, writable: tab.writable, width, height }, qualities) : { format: 'same', quality: null, longEdge: null };
-    if (!options) return false;
-    tab.saving = true;
-    document.body.classList.add('busy');
-    let result;
-    try {
-      const { rgba, ...picture } = window.editorRender.exportPixels({ width: tab.width, height: tab.height, pixels: tab.pixels }, tab.edit);
-      // slice, not subarray: a view would carry its whole buffer with every piece.
-      for (let at = 0; at < rgba.length; at += piece) await api.savePixels(tab.token, rgba.length, at, rgba.slice(at, at + piece));
-      result = await api.save(tab.token, { mode: copy ? 'copy' : 'replace', ...options, width: picture.width, height: picture.height });
-    } catch {
-      result = { stop: 'failed' };
-    } finally {
-      tab.saving = false;
-      document.body.classList.remove('busy');
-    }
-    if (result.stop === 'changed') {
-      const answer = await choose(`${tab.name} was changed by another program.`, '', [{ label: 'Cancel', value: null }, { label: 'Save a copy', value: 'copy', primary: true }]);
-      return answer === 'copy' ? save(tab, true) : false;
-    }
-    if (!result.ok) return false;
-    // A copy that opened is already on show, in the edited picture's place.
-    if (result.copy === 'opened') close(tab.token);
-    else if (!result.copy) { tab.history.markSaved(); refresh(); }
-    if ((tab === active || result.copy === 'opened') && tabs.length === 1) {
-      savedNote.textContent = 'Saved';
-      savedNote.classList.add('on');
-      clearTimeout(savedTimer);
-      savedTimer = setTimeout(() => savedNote.classList.remove('on'), 1400);
-    }
-    return true;
-  }
-
-  // Resolves true when the tab's changes are saved or given up, false when the user cancels or saving fails.
-  async function settle(tab) {
-    const answer = await choose(`Save changes to ${tab.name}?`, '', [{ label: 'Cancel', value: null }, { label: "Don't save", value: 'discard' }, { label: 'Save', value: 'save', primary: true }]);
-    return answer === 'discard' || (answer === 'save' && save(tab));
-  }
+  const { save, settle } = window.editorSaving.create({
+    piece, qualities: state.quality, tabs, active: () => active, settleEdits, close,
+    saved: (tab) => { tab.history.markSaved(); refresh(); },
+  });
 
   async function closeTab(token) {
     const tab = find(token);
@@ -332,32 +239,23 @@
     e.preventDefault();
   });
 
-  const TOOLS = ['adjust', 'presets'];
-  const tools = $('tools');
+  const PANEL_TOOLS = ['adjust', 'presets'];
+  const switcher = $('tools');
   const views = $('views');
   let tool = 'adjust';
   function setTool(next) {
-    endCrop(true);
+    tools.end(true);
     view.showPanel();
     if (next === tool) return;
-    views.dataset.turn = TOOLS.indexOf(next) > TOOLS.indexOf(tool) ? 'next' : 'prev';
+    views.dataset.turn = PANEL_TOOLS.indexOf(next) > PANEL_TOOLS.indexOf(tool) ? 'next' : 'prev';
     tool = next;
-    for (const button of tools.children) button.setAttribute('aria-checked', String(button.dataset.tool === tool));
-    for (const t of TOOLS) $(`view-${t}`).hidden = t !== tool;
+    for (const button of switcher.children) button.setAttribute('aria-checked', String(button.dataset.tool === tool));
+    for (const t of PANEL_TOOLS) $(`view-${t}`).hidden = t !== tool;
     if (tool === 'adjust') adjust.edited();
     presets.paint();
   }
-  tools.addEventListener('click', (e) => { const button = e.target.closest('button'); if (button) setTool(button.dataset.tool); });
-  for (const id of TOOLS) bind(id, () => setTool(id));
-  bind('crop', () => (cropping ? false : startCrop()));
-  bind('escape', () => {
-    if (!cropping) return false;
-    endCrop(false);
-  });
-  bind('apply', (e) => {
-    if (!cropping || e.target.closest?.('button')) return false;
-    endCrop(true);
-  });
+  switcher.addEventListener('click', (e) => { const button = e.target.closest('button'); if (button) setTool(button.dataset.tool); });
+  for (const id of PANEL_TOOLS) bind(id, () => setTool(id));
 
   view.setPanel(state.view.panel !== false, { remember: false, still: true });
   // A new window comes up before its first picture has been read, so there may be none yet, and the panel has nothing to change.

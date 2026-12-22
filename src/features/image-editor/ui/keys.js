@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Every keyboard shortcut of the editor in one table, so a tooltip and the key that does the job cannot drift apart. A classic script
-// that adds window.editorKeys: label(id) for tooltips and bind(id, fn) to give a shortcut its action.
+// that adds window.editorKeys: label(id) for tooltips, bind(id, fn) to give a shortcut its action, and fill(button, glyph, text, id) to
+// give an icon button its icon, name and tooltip.
 (() => {
   const TABLE = {
     redo: { keys: ['Ctrl+y', 'Ctrl+Y', 'Ctrl+Shift+Z'], label: 'Ctrl+Y' },
@@ -33,6 +34,12 @@
     return e.ctrlKey === wants('Ctrl') && e.altKey === wants('Alt') && (!wants('Shift') || e.shiftKey) && !e.metaKey && e.key === key;
   };
 
+  function fill(button, glyph, text, id) {
+    button.innerHTML = window.pomeloUi.icon(glyph);
+    button.title = id ? `${text} (${label(id)})` : text;
+    button.setAttribute('aria-label', text);
+  }
+
   function bind(id, fn) {
     (actions[id] ??= []).push(fn);
   }
@@ -45,5 +52,5 @@
     if (actions[id]?.some((fn) => fn(e) !== false)) e.preventDefault();
   });
 
-  window.editorKeys = { label, bind };
+  window.editorKeys = { label, bind, fill };
 })();
