@@ -6,9 +6,10 @@ const fs = require('fs');
 const path = require('path');
 const { githubUrl } = require('#shared/node/download');
 const log = require('#shared/node/log');
+const { SYSTEM32 } = require('#shared/node/paths');
 const { lastMeaningfulLine } = require('#shared/node/process');
 
-const TAR = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+const TAR = path.join(SYSTEM32, 'tar.exe');
 const mb = (bytes) => Math.round(bytes / 1048576);
 const duration = (seconds) => (seconds > 90 ? `${Math.round(seconds / 60)} min` : `${seconds} s`);
 

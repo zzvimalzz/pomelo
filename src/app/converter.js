@@ -15,7 +15,7 @@ function createConverter({ fork, getEngines, print, log }) {
     let error;
     try {
       if (typeof html !== 'string' || typeof out !== 'string' || !path.isAbsolute(out)) throw new Error('bad request');
-      await print(html, out, { landscape: options?.landscape === true });
+      await print(html, out, { landscape: options?.landscape === true, src: typeof options?.src === 'string' ? options.src : undefined });
     } catch (e) {
       error = e.message;
     }

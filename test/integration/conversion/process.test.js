@@ -4,6 +4,7 @@
 //   npx electron test/integration/conversion/process.test.js
 const { app, utilityProcess } = require('electron');
 const fs = require('fs');
+const http = require('http');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const conversion = require('../../../src/features/conversion');
@@ -69,6 +70,36 @@ app.whenReady().then(async () => {
   expect('and which needs no password', await converter.probeLocked(printed) === null);
   expect('one process serves them all', forks === 1);
   expect('its log lines arrive', lines.some((l) => l.startsWith('converted bmp to png')) && lines.some((l) => l.startsWith('conversion process ready after')));
+
+  console.log('a document cannot call out or show another file');
+  let calls = 0;
+  const server = http.createServer((_req, res) => { calls++; res.end(); }).listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  const web = `http://127.0.0.1:${server.address().port}`;
+  const page = (name, html) => { fs.writeFileSync(f(name), `<h1>Mine</h1>${html}`); return f(name); };
+  const convert = async (src, to) => (await converter.convertFile(src, to, { outDir: dir }))[0];
+  for (const [what, img] of [['no quotes', `<img src=${web}/a.png>`], ['a space first', `<img src=" ${web}/a.png">`], ['a tag that seems to end early', `<img alt=">" src="${web}/a.png">`]]) {
+    await failure(convert(page('web.html', img), 'docx'));
+    expect(`html -> docx, a web picture with ${what}: no request`, calls === 0, `${calls} request(s)`);
+  }
+  const { files } = await require('jszip').loadAsync(fs.readFileSync(await convert(page('inline.html', `<img src="data:image/png;base64,${fs.readFileSync(png, 'base64')}">`), 'docx')));
+  expect('html -> docx keeps a picture that is part of the page', Object.keys(files).some((name) => /^word\/media\/.+/.test(name)));
+  fs.writeFileSync(f('other.txt'), 'OTHERFILE');
+  for (const [what, html] of [['a frame', '<iframe src="other.txt"></iframe>'], ['an object', '<object data="other.txt"></object>'], ['a page that moves on', '<meta http-equiv="refresh" content="0;url=other.txt">']]) {
+    const text = fs.readFileSync(await convert(await convert(page('other.html', html), 'pdf'), 'txt'), 'utf8');
+    expect(`html -> pdf, ${what} does not show another file`, text.includes('Mine') && !text.includes('OTHERFILE'), text.trim());
+  }
+  await convert(page('web.html', `<meta http-equiv="refresh" content="0;url=${web}/"><img src="${web}/a.png"><link rel="stylesheet" href="${web}/a.css">`), 'pdf');
+  expect('html -> pdf: no request', calls === 0, `${calls} request(s)`);
+  server.close();
+  const pictures = async (src) => fs.readFileSync(await convert(src, 'pdf'), 'latin1').split('/Width 60').length - 1;          // the BMP's width: the icon for a missing picture is an image too
+  expect('html -> pdf shows a picture next to the page', await pictures(page('near.html', `<img src="${path.basename(png)}">`)) === 1);
+  const share = `\\\\127.0.0.1\\${dir[0]}$${dir.slice(2)}`;
+  if (fs.existsSync(share)) {
+    page('far.html', `<img src="${share}\\${path.basename(png)}">`);
+    expect('but not one on a network share', await pictures(f('far.html')) === 0);
+    expect('unless the page is on that share too', await pictures(path.join(share, 'far.html')) === 1);
+  } else console.log('  this PC does not share its own drive: skipped');
 
   console.log('failures keep their words');
   const empty = await failure(converter.convertFile(f('empty.txt'), 'pdf'));

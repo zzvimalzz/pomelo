@@ -25,6 +25,7 @@ The entry point and the wiring. `main.js` (package.json `"main"`) creates every 
 - Command-line switches: `--install-engines=`, `--uninstall-engines`, `--progress-file=`, `--hidden`, `--updated[=version]`, `--open=<path>`, which shows a PDF in the PDF workspace (a relative path starts from the folder the command was run in; a start with it opens no Settings window), `--edit=<path>`, which does the same for a picture in the image editor (anything the editor does not open gets its `Images only` notice), and `--convert=<path>`, which the right-click menu starts Pomelo with (the path is part of the switch, because Electron moves switches in front of other arguments when it hands a second start to the running Pomelo). A running Pomelo gathers the `--convert` starts of one selection for 400 ms and opens one wheel, and the `--open` or `--edit` starts of one selection for 400 ms and opens them as tabs of the PDF window or the image editor. The menu's version mark ends in `open|edit`, so a menu written before either entry existed is written again.
 - The log line `ready` appears once everything is wired; `test/integration/app/start.test.js` waits for it.
 - `app.setLoginItemSettings` is called with `--hidden` (and the app folder when run from source).
+- `main.js` makes the Windows system folder its current folder once it has the single-instance lock, so nothing it starts looks for programs or Python modules in the folder of the start. Take a relative path in a switch from `startDir`, not from `process.cwd()`.
 
 ## Testing
 

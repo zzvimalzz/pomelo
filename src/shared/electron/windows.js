@@ -84,4 +84,4 @@ function createAppWindow({ asset, solid = Number(os.release().split('.')[2]) < W
   return win;
 }
 
-module.exports = { createAppWindow, createFloatingWindow, lockNavigation, blockNetwork };
+module.exports = { createAppWindow, createFloatingWindow, lockNavigation };

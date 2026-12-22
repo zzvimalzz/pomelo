@@ -24,7 +24,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ openAtLogin: false }));
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
-  const child = spawn(require('electron'), [APP_ROOT, '--hidden', `--user-data-dir=${dir}`], { env, stdio: 'ignore' });
+  const startedIn = path.join(dir, 'started-in');
+  fs.mkdirSync(startedIn);
+  const child = spawn(require('electron'), [APP_ROOT, '--hidden', `--user-data-dir=${dir}`], { env, cwd: startedIn, stdio: 'ignore' });
   const logFile = path.join(dir, 'debug.log');
   const text = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '');
   const READY = /^\d\d:\d\d:\d\d\.\d{3} ready$/m;                         // the whole line: a log line that merely mentions the word does not count
@@ -37,6 +39,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     expect('the log says ready (all features were created and connected)', ready, text().split('\n').slice(-4).join(' | '));
     expect('and it announced the version and the build', /--- started v\d+\.\d+\.\d+ build [0-9a-f]{12}/.test(text()));
     expect('the app is still running', child.exitCode === null);
+    let error = '';
+    try { fs.renameSync(startedIn, `${startedIn}-renamed`); } catch (e) { error = e.code; }          // Windows refuses while a program has it as its current folder
+    expect('it has left the folder it was started from, so nothing planted there is run', !error, error);
   } finally {
     spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true });
     await sleep(500);

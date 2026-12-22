@@ -5,6 +5,7 @@ const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const { spawnSync } = require('child_process');
 const sharp = require('sharp');
 const convert = require('../../../src/features/conversion');
 const pdf = require('../../../src/features/conversion/lib/pdfjs');
@@ -115,6 +116,21 @@ app.whenReady().then(async () => {
     expect(`a playlist named .mp4 -> ${to}: no request to the remote host`, hits === before, hits === before ? '' : `${hits - before} request(s) made`);
   }
   server.close();
+
+  console.log('a program next to a document is never run');
+  if (convert.getEngines().pandoc) {
+    delete process.env.NoDefaultCurrentDirectoryInExePath;                 // some shells set it, and it would hide the problem
+    const runs = f('runs.txt');
+    const planted = f('rsvg-convert.exe');
+    fs.writeFileSync(f('planted.cs'), `class P { static void Main() { System.IO.File.AppendAllText(@"${runs}", "x"); } }`);
+    spawnSync(path.join(process.env.windir || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['/nologo', `/out:${planted}`, f('planted.cs')], { windowsHide: true });
+    spawnSync(planted, { windowsHide: true });
+    fs.writeFileSync(f('picture.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>');
+    fs.writeFileSync(f('drawing.md'), '# Drawing\n\n![](picture.svg)\n');
+    await within(60000, convert.convertFile(f('drawing.md'), 'docx'));
+    const count = fs.existsSync(runs) ? fs.readFileSync(runs, 'utf8').length : 0;
+    expect('an rsvg-convert.exe beside a Markdown file with an SVG picture runs only when the test starts it', count === 1, `${count} run(s)`);
+  } else console.log('  Pandoc not installed: skipped');
 
   console.log('broken input fails fast with a message');
   fs.writeFileSync(f('empty.docx'), '');
