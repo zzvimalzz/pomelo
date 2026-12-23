@@ -49,7 +49,6 @@
     live: (marks) => { active.edit = { ...active.edit, marks }; view.redraw(); },
     commit: (marks, key) => commit({ ...active.edit, marks }, key, null, true),
     restore: (marks) => commit({ ...active.edit, marks }, null),
-    emojiPanel: api.emojiPanel,
   });
 
   const adjust = window.editorAdjust.create({

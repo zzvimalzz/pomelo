@@ -6,26 +6,27 @@
 (() => {
   const geo = window.editorGeometry;
   const shaping = window.editorShaping;
-  const { isLine, isLetters, covers } = window.editorMarks;
-  const { HIGHLIGHT, INK } = window.pomeloMarkupBar;
+  const { isLine, isLetters, bounds, covers } = window.editorMarks;
+  const { isBox, lookOf: shapeLook, ratioOf } = window.editorShapes;
+  const { panelOpen, setPanel, setContent } = window.editorPanel;
+  const { INK } = window.pomeloMarkupBar;
   const { el } = window.pomeloUi;
   const { bind } = window.editorKeys;
   const { pointAt } = window.editorView;
   const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
-  // What Size at 100 is, as a share of the short side of the shown picture. The size of a new emoji is a share of it too.
-  const LARGEST = { pen: 0.06, marker: 0.15, shapes: 0.06, text: 0.3 };
-  const EMOJI_SIZE = 0.16;
+  // The size of a new emoji, as a share of the short side of the shown picture.
+  const EMOJI_SIZE = 0.18;
   // In CSS pixels on screen: a press takes a mark within GRAB, the eraser reaches as far as ERASER, and a mark being moved is drawn to a
   // middle or an edge within SNAP.
   const GRAB = 6, ERASER = 10, SNAP = 6;
   const FREEHAND = ['pen', 'marker'];
+  const isShape = (mark) => isLine(mark) || isBox(mark.kind);
   const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
 
   // tab(): the tab on show. live(marks): shows the marks for the tab without a history step. commit(marks, key): makes them a step.
-  // restore(marks): goes back to the marks there were. emojiPanel(): opens the emoji picker of Windows.
-  function create({ tab, live, commit, restore, emojiPanel }) {
+  // restore(marks): goes back to the marks there were.
+  function create({ tab, live, commit, restore }) {
     const well = document.getElementById('well'), stage = document.getElementById('stage'), clear = document.getElementById('markupclear');
-    const now = { tool: 'pen', shape: 'arrow', filled: false, ink: INK.defaults[1][1], marker: HIGHLIGHT.defaults[0][1], sizes: { pen: 15, marker: 30, shapes: 15, text: 27 }, font: 'Segoe UI', bold: true, align: 'left', style: 'plain' };
     const drag = window.editorDrag.create(tab);
     const guides = ['x', 'y'].map((axis) => { const line = el('i', `guide ${axis}`); line.hidden = true; stage.append(line); return line; });
     let lined = null, layout = null;
@@ -33,6 +34,7 @@
     let session = 0;
     let entry = [];
     let chosen = null;
+    let shapesUp = false;
 
     const marks = () => tab()?.edit.marks ?? [];
     const places = () => geo.places(tab().edit.geometry, tab().width, tab().height);
@@ -42,16 +44,13 @@
     const keyed = (name) => `markup-${name}${session}-${chosen}`;
     const typingKey = () => keyed('typing');
 
-    // Which size a mark or a tool has: every shape shares one.
-    const sizeOf = (kind) => (kind in LARGEST ? kind : 'shapes');
-    const width = (kind) => Math.max(1, short() * LARGEST[sizeOf(kind)] * now.sizes[sizeOf(kind)] / 100);
-    // The mark a tool makes next, without its place.
-    function lookOf(tool) {
-      const kind = tool === 'shapes' ? now.shape : tool, look = { kind, size: width(kind), colour: kind === 'marker' ? now.marker : now.ink };
-      if (kind === 'rect' || kind === 'ellipse') return { ...look, filled: now.filled };
-      return kind === 'text' ? { ...look, text: '', font: now.font, bold: now.bold, align: now.align, style: now.style } : look;
-    }
-    const emojiLook = (text) => ({ kind: 'emoji', text, size: short() * EMOJI_SIZE, colour: INK.all[0][1] });
+    const { now, of: lookOf, sliders, flush } = window.editorMarkupLook.create({
+      mark: () => marks()[chosen],
+      short,
+      change: (mark) => live(swap(chosen, mark)),
+      sizing: (on) => brush.changing(on),
+      done() { if (chosen !== null) commit(marks(), typing.isOpen() ? typingKey() : null); typing.focus(); },
+    });
     const draws = () => now.tool !== 'select' && now.tool !== 'eraser';
     const look = () => marks()[chosen] ?? (draws() ? lookOf(now.tool) : null);
 
@@ -64,31 +63,17 @@
         const mark = marks()[chosen];
         if (!mark) return;
         const empty = !mark.text.trim(), key = typingKey(), rest = empty ? marks().filter((other) => other !== mark) : marks();
-        if (empty) { chosen = null; if (mark.kind === 'text') now.tool = 'text'; }
+        if (empty) { chosen = null; now.tool = 'text'; }
         commit(rest, key);
       },
     });
 
-    const slider = window.editorSliders.create({
-      label: 'Size', min: 1, max: 100, step: 1, neutral: 1, show: String,
-      get: () => {
-        const mark = marks()[chosen], kind = sizeOf(mark?.kind ?? now.tool);
-        return mark && tab() ? clamp(Math.round(mark.size / short() / LARGEST[kind] * 100), 1, 100) : now.sizes[kind];
-      },
-      set: (v) => {
-        const mark = marks()[chosen], kind = sizeOf(mark?.kind ?? now.tool);
-        now.sizes[kind] = v;
-        if (mark) live(swap(chosen, shaping.sized(mark, width(kind))));
-        brush.changing(true);
-      },
-      done: () => {
-        brush.changing(false);
-        if (chosen !== null) commit(marks(), typing.isOpen() ? typingKey() : null);
-        typing.focus();
-      },
+    const shown = (shapes) => { const next = active && tab() ? look() : null; return next && isShape(next) === shapes ? next : null; };
+    const bars = window.editorMarkupBars.create({ tool: () => now.tool, look: () => shown(false), pick, set: setLook, emoji: addEmoji, size: sliders.size });
+    const shapePanel = window.editorShapePanel.create({
+      now: () => shown(true), next: () => (now.tool === 'shapes' ? now.shape : null), pick: pickShape, set: setLook, sliders,
+      flip: () => { const mark = marks()[chosen]; return mark && isBox(mark.kind) ? () => { settle(); commit(swap(chosen, { ...mark, flip: !mark.flip }), null); } : null; },
     });
-
-    const bars = window.editorMarkupBars.create({ tool: () => now.tool, look: () => (active && tab() ? look() : null), drawing: () => chosen === null, pick, pickShape: (kind) => { now.shape = kind; paint(); }, set: setLook, emoji: addEmoji, size: slider });
     const brush = window.editorBrushSize.create(() => {
       if (!active || !layout || !tab()) return null;
       if (now.tool === 'eraser') return 2 * ERASER;
@@ -100,12 +85,18 @@
       actions: [['forward', 'Bring forward', 'forward', () => restack(1)], ['backward', 'Send back', 'backward', () => restack(-1)], ['copy', 'Duplicate', 'duplicate', duplicate], ['trash', 'Delete', 'remove', remove]],
     });
 
+    const bend = el('b', 'bend');
+    bend.dataset.bend = '';
+    bend.title = 'Bend';
+    frame.append(bend);
+
     function paintFrame() {
       const mark = active && layout && tab()?.texture ? marks()[chosen] : null;
       const box = mark && shaping.boxOf(mark, places());
       if (mark && typing.isOpen()) typing.place(mark, box, layout);
       frame.classList.toggle('line', !!mark && isLine(mark));
-      paintSelection(typing.isOpen() ? null : box, layout, `Mark ${chosen + 1} of ${marks().length}`);
+      if (mark && isLine(mark)) { const { mirror } = places(); bend.style.top = `calc(50% - 5.5px + ${mark.bend * mark.w * layout.zoom * mirror[0] * mirror[1]}px)`; }
+      paintSelection(typing.isOpen() ? null : box, layout, `Mark ${chosen + 1} of ${marks().length}`, box && isLine(mark) ? bounds(mark, places()) : null);
       const [w, h] = lined ? shownSize().map((side) => side * layout.zoom) : [];
       guides.forEach((line, i) => {
         const at = lined?.[i];
@@ -121,6 +112,7 @@
       clear.disabled = !marks().length;
       if (chosen !== null) [1, -1].forEach((way, i) => { buttons[i].disabled = !shaping.restacked(marks(), chosen, way, places()); });
       bars.paint();
+      shapePanel.paint();
       brush.paint();
       paintFrame();
     }
@@ -131,9 +123,19 @@
       paint();
     }
 
+    // The panel of shapes is there while one is being drawn or is chosen, and stays until something else is. It never moves while the pointer
+    // is down, because the picture moves with it.
+    function sidebar() {
+      const next = look(), up = next ? isShape(next) : shapesUp && now.tool === 'select';
+      if (up === shapesUp && !(now.tool === 'shapes' && !panelOpen())) return;
+      shapesUp = up;
+      setContent(up ? 'shapes' : 'inner');
+      setPanel(up, { remember: false });
+    }
+
     // Ends typing, a drag and a slider moved with the keys.
     function settle() {
-      slider.flush();
+      flush();
       typing.end();
       drag.end();
     }
@@ -144,6 +146,7 @@
     function add(mark) {
       commit([...marks(), mark], null);
       choose(marks().length - 1);
+      sidebar();
       focus();
     }
     // Writes in the mark at i of the list.
@@ -156,11 +159,15 @@
       live([...marks(), shaping.lettered(look, point, places())]);
       write(marks().length - 1);
     }
-    function addEmoji(text) {
+    // one: { text } for an emoji of the font, { art } for one of Pomelo's own.
+    function addEmoji(one) {
       settle();
-      if (text) { add(shaping.lettered(emojiLook(text), middle(), places())); return; }
-      writeAt(emojiLook(''), middle());
-      emojiPanel();
+      add(shaping.lettered({ kind: 'emoji', ...one, size: short() * EMOJI_SIZE, colour: INK.defaults[0][1] }, middle(), places()));
+    }
+    // A shape of the usual size round a point.
+    function put(look, [x, y]) {
+      const half = short() / 8, wide = Math.sqrt(isBox(look.kind) ? ratioOf(look.kind) : 1);
+      return (isLine(look) ? shaping.between : shaping.boxed)(look, [x - half * wide, y + half / wide], [x + half * wide, y - half / wide], places());
     }
     // `again`: Enter or Space on the tool in use puts a shape or text in the middle, so one can be made without a mouse.
     function pick(tool, again) {
@@ -168,15 +175,19 @@
       now.tool = tool;
       chosen = null;
       paint();
-      if (!again || (tool !== 'shapes' && tool !== 'text')) return;
-      const [x, y] = middle(), half = short() / 8, next = lookOf(tool);
-      if (tool === 'text') writeAt(next, [x, y]);
-      else add((isLine(next) ? shaping.between : shaping.boxed)(next, [x - half, y + half], [x + half, y - half], places()));
+      sidebar();
+      if (again && tool === 'text') writeAt(lookOf(tool), middle());
+      else if (again && tool === 'shapes') add(put(lookOf(tool), middle()));
+    }
+    function pickShape(id, byKey) {
+      now.shape = id;
+      now.bend = shapeLook(id).bend ?? 0;
+      pick('shapes', byKey);
     }
 
     // The look is that of the chosen mark, and of the next one made.
     function setLook(patch) {
-      slider.flush();
+      flush();
       const mark = marks()[chosen], kind = mark?.kind ?? now.tool;
       if (patch.colour) now[kind === 'marker' ? 'marker' : 'ink'] = patch.colour;
       else Object.assign(now, patch);
@@ -212,6 +223,7 @@
       drag.start(e.target, e, (m) => { const [x, y] = pointAt(m); live(swap(at, change(m, x - from[0], y - from[1]))); }, (same) => {
         lined = null;
         if (same) commit(marks(), null);
+        sidebar();
         focus();
       });
     }
@@ -228,7 +240,7 @@
       dragMark(e, (m) => { const [x, y] = pointAt(m); return shaping.turned(mark, Math.atan2(y - cy, x - cx) * 180 / Math.PI - 90, m.shiftKey, where); });
     }
 
-    const { stroke, shape, erase } = window.editorDrawing.create({ drag, marks, places, live, commit, zoom: () => layout.zoom, reach: ERASER, made: (i) => { choose(i); focus(); } });
+    const { stroke, shape, erase } = window.editorDrawing.create({ drag, marks, places, live, commit, zoom: () => layout.zoom, reach: ERASER, put, made: (i) => { choose(i); focus(); } });
 
     const hitAt = (point) => marks().findLastIndex((mark) => covers(mark, places(), point, GRAB / layout.zoom));
 
@@ -238,6 +250,7 @@
       settle();
       const mark = marks()[chosen], { corner } = e.target.dataset;
       if (mark && corner) { const where = places(); dragMark(e, (m, dx, dy) => shaping.resized(mark, CORNERS[corner], dx, dy, m.shiftKey, where)); return; }
+      if (mark && 'bend' in e.target.dataset) { const where = places(); dragMark(e, (m) => shaping.bent(mark, pointAt(m), SNAP / layout.zoom, where)); return; }
       if (mark && 'turn' in e.target.dataset) { turnMark(e, mark); return; }
       const point = pointAt(e), hit = hitAt(point);
       if (mark && e.target === frame && (hit < 0 || covers(mark, places(), point, GRAB / layout.zoom))) { moveMark(e, mark); return; }
@@ -255,14 +268,14 @@
     well.addEventListener('dblclick', (e) => {
       if (!active || !layout || now.tool !== 'select' || e.target.closest('.toolui, .typing')) return;
       const hit = hitAt(pointAt(e));
-      if (hit >= 0 && isLetters(marks()[hit])) { settle(); write(hit); }
+      if (marks()[hit]?.kind === 'text') { settle(); write(hit); }
     });
     // A press anywhere but on the field or the options ends typing, so nothing typed is lost when a tab is closed or the picture saved.
     document.addEventListener('pointerdown', (e) => { if (typing.isOpen() && !e.target.closest('.typing, #markupopts')) typing.end(); }, true);
 
     frame.addEventListener('keydown', (e) => {
       const mark = marks()[chosen], by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-      const writes = e.key === 'Enter' && mark && isLetters(mark);
+      const writes = e.key === 'Enter' && mark?.kind === 'text';
       if (e.metaKey || !mark || !(by || writes)) return;
       e.preventDefault();
       e.stopPropagation();
@@ -275,7 +288,7 @@
 
     bind('escape', () => {
       if (!active) return false;
-      if (bars.close()) return true;
+      if (bars.close()) { paint(); return true; }
       if (chosen === null) return false;
       settle();
       choose(null);
@@ -289,8 +302,8 @@
     return {
       paint,
       settle,
-      begin() { session++; active = true; chosen = null; entry = marks(); paint(); },
-      end() { bars.close(); active = false; delete well.dataset.markup; brush.paint(); paint(); },
+      begin() { session++; active = true; chosen = null; shapesUp = false; entry = marks(); paint(); sidebar(); },
+      end() { bars.close(); active = false; setContent('inner'); delete well.dataset.markup; brush.paint(); paint(); },
       cancel() { settle(); if (tab()) restore(entry); },
       apply: settle,
     };

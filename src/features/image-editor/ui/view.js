@@ -21,8 +21,6 @@
   const MARKUP_ROOM = [16, 104];
   const GLIDE_MS = 450;
   const MAX_ZOOM = 8;
-  // The tools that slide the panel away while they are open.
-  const COVERS_PANEL = ['markup', 'redact'];
   const STEPS = [0.125, 0.25, 1 / 3, 0.5, 2 / 3, 1, 1.5, 2, 3, 4, 6, 8];
   const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -196,11 +194,11 @@
     const off = !renderer || lost || !!shown?.gpu;
     well.classList.toggle('gpu-off', off);
     $('gpu').hidden = !off;
-    panel.classList.toggle('off', off || cropping);
+    panel.classList.toggle('off', off);
     pill.classList.toggle('away', off || !!tool);
     pill.inert = off || !!tool;
     for (const part of toolUi) part.inert = part.classList.toggle('away', off || !part.dataset.for.split(' ').includes(tool));
-    panel.inert = off || cropping || !panelOpen();
+    panel.inert = off || !panelOpen();
   }
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; gpuState(); });
 
@@ -316,7 +314,7 @@
   const aboutPointer = (e) => { const b = well.getBoundingClientRect(), d = dpr(); return [(e.clientX - b.left - b.width / 2) * d, (e.clientY - b.top - b.height / 2) * d + lift()]; };
 
   well.addEventListener('wheel', (e) => {
-    if (!shown?.texture || (!e.ctrlKey && !COVERS_PANEL.includes(tool))) return;
+    if (!shown?.texture || (!e.ctrlKey && (!tool || cropping))) return;
     e.preventDefault();
     if (cropping) return;
     if (e.ctrlKey) { zoomNow(here() * wheelZoom(e), ...aboutPointer(e)); return; }
@@ -393,19 +391,18 @@
     });
   }
 
-  // Gives the well to a tool ('crop', 'markup' or 'redact'), or back to the picture with null. Crop dims the panel. The others slide it
-  // away, which is not remembered, and give it back.
+  // Gives the well to a tool ('crop', 'markup' or 'redact'), or back to the picture with null. A tool slides the panel away,
+  // which is not remembered, and gives it back.
   function setTool(next) {
     const was = tool;
     tool = next;
     well.dataset.tool = next ?? '';
     zoomMenu.close();
-    if (COVERS_PANEL.includes(next)) tucked = panelOpen();
+    if (next) tucked = panelOpen();
     setCropping(next === 'crop');
     gpuState();
     if (next === 'markup' || was === 'markup') { stopRoomGlide(); stopRoomGlide = glide(roomK, next === 'markup' ? 1 : 0, (k) => { roomK = k; }); }
-    if (COVERS_PANEL.includes(next)) setPanel(false, { remember: false });
-    else if (COVERS_PANEL.includes(was) && tucked) setPanel(true, { remember: false });
+    setPanel(!next && tucked, { remember: false });
   }
 
   // The point of the shown picture under the pointer.

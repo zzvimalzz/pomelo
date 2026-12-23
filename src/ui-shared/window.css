@@ -2,7 +2,7 @@
 /* What the app windows with a glass title row share: the window, its title row, tabs, panels, switch, scroll bars and cards. The wheel's --plate tints the glass. */
 :root {
   --solid: #efece8; --well: rgba(110, 110, 125, .13); --muted: rgba(0, 0, 0, .64); --faint: rgba(0, 0, 0, .5); --thumb: rgba(0, 0, 0, .2);
-  --bar: rgba(255, 255, 255, .9); --dock: rgba(255, 255, 255, .97); --bar-line: rgba(0, 0, 0, .07); --bar-hi: rgba(255, 255, 255, .95);
+  --bar: rgba(255, 255, 255, .9); --dock: rgba(255, 255, 255, .97); --menu: #fff; --bar-line: rgba(0, 0, 0, .07); --bar-hi: rgba(255, 255, 255, .95);
   --accent-soft: rgba(232, 77, 111, .13); --accent-ink: #c22b4f; --field: rgba(255, 255, 255, .78); --field-line: rgba(0, 0, 0, .14);
   --field-edge: rgba(0, 0, 0, .44);
   --tab-hover: rgba(0, 0, 0, .07);
@@ -11,7 +11,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --solid: #242427; --well: rgba(0, 0, 0, .28); --muted: rgba(255, 255, 255, .76); --faint: rgba(255, 255, 255, .56); --thumb: rgba(255, 255, 255, .22);
-    --bar: rgba(44, 44, 48, .92); --dock: rgba(44, 44, 48, .97); --bar-line: rgba(255, 255, 255, .09); --bar-hi: rgba(255, 255, 255, .07);
+    --bar: rgba(44, 44, 48, .92); --dock: rgba(44, 44, 48, .97); --menu: #2c2c30; --bar-line: rgba(255, 255, 255, .09); --bar-hi: rgba(255, 255, 255, .07);
     --accent-soft: rgba(232, 77, 111, .24); --accent-ink: #ff94ad; --field: rgba(255, 255, 255, .07); --field-line: rgba(255, 255, 255, .17);
     --field-edge: rgba(255, 255, 255, .4);
     --tab-hover: rgba(255, 255, 255, .09);
@@ -112,15 +112,20 @@ html.solid .window { background: var(--solid); }
 .optbar .opt .i { width: 16px; height: 16px; }
 .optbar .opt .i + .i { width: 12px; height: 12px; margin-left: -2px; color: var(--muted); }
 .optbar .opt[aria-pressed="true"] { background: var(--hover); color: var(--txt); }
-.optbar .swatches { position: relative; display: flex; align-items: center; gap: 4px; padding: 0 2px; }
-button.sw { width: 26px; height: 26px; padding: 0; border: 2px solid var(--bar); border-radius: 50%; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.optbar .swatches { position: relative; display: flex; align-items: center; gap: 8px; padding: 0 4px; }
+button.sw { width: 26px; height: 26px; padding: 0; border: 2px solid transparent; border-radius: 50%; background-clip: padding-box; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
 .sw[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent); }
 .sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sw.more { background: conic-gradient(#ff1744, #ffee00, #39ff14, #00f0ff, #1f8bff, #ff4fd8, #ff1744); }
 .menu { position: absolute; right: -7px; bottom: calc(100% + 18px); z-index: 5; min-width: 250px; padding: 6px; border-radius: 13px; background: var(--dock); border: 1px solid var(--bar-line);
   box-shadow: inset 0 1px 0 var(--bar-hi), 0 1px 2px rgba(0, 0, 0, .08), 0 12px 32px rgba(0, 0, 0, .16);
   transform-origin: var(--from, bottom right); animation: menu-in .34s var(--out); }
-.well .optbar .palette { left: 50%; translate: -50% 0; display: grid; grid-template-columns: repeat(6, 26px); gap: 8px; min-width: 0; padding: 12px; }
+.well .optbar .menu.palette { left: 50%; right: auto; translate: -50% 0; width: max-content; min-width: 0; padding: 12px 14px 14px; }
+.menu.palette { background: var(--menu); }
+.shades { display: grid; grid-template-columns: repeat(6, 26px); gap: 9px; }
+.sw.none { background: linear-gradient(to top right, transparent calc(50% - 1.2px), #e5202b calc(50% - 1.2px) calc(50% + 1.2px), transparent calc(50% + 1.2px)), #fff; background-clip: padding-box; }
+.palette .cap { padding: 0; margin: 12px 0 7px; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: none; letter-spacing: 0; }
+.palette .cap:first-child { margin-top: 0; }
 @keyframes opt-in { from { transform: translateY(8px) scale(.96); opacity: 0; } }
 @keyframes menu-in { from { transform: var(--nudge) scale(.94); opacity: 0; } }
 

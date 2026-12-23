@@ -7,7 +7,7 @@ const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
 const ui = (name) => `src/features/image-editor/ui/${name}.js`;
-const { editorGeometry: g, editorMarks: marks, editorShaping: s, editorModel: model } = loadPageScripts(ui('geometry'), ui('model'), ui('marks'), ui('shaping'));
+const { editorGeometry: g, editorMarks: marks, editorShaping: s, editorModel: model } = loadPageScripts(ui('geometry'), ui('model'), ui('pomelo-emoji'), ui('shapes'), ui('marks'), ui('shaping'));
 
 const W = 1200, H = 800;
 const WAYS = { 'as it is': {}, 'turned right': { rotate: 90 }, 'turned left': { rotate: 270 }, 'flipped': { flipH: true }, 'turned and flipped': { rotate: 90, flipV: true }, 'levelled': { angle: 9 }, 'all of it': { rotate: 270, flipH: true, angle: -12, crop: { x: 0.2, y: 0.25, w: 0.5, h: 0.5 } } };
@@ -18,8 +18,8 @@ const at = (mark, places) => { const b = s.boxOf(mark, places); return [b.cx, b.
 const each = (test) => Object.entries(WAYS).filter(([, way]) => !test(placesOf(way))).map(([name]) => name);
 const all = (name, test) => { const wrong = each(test); expect(name, wrong.length === 0, wrong.join(', ')); };
 
-const rect = { kind: 'rect', cx: 600, cy: 400, w: 200, h: 80, angle: 0, size: 6, colour: '#e84d6f', filled: false };
-const line = { kind: 'line', size: 6, colour: '#e84d6f' };
+const rect = { kind: 'rect', cx: 600, cy: 400, w: 200, h: 80, angle: 0, size: 6, colour: '#e84d6f', dash: 'solid', fill: null, strength: 100, corner: 0, flip: false };
+const line = { kind: 'line', size: 6, colour: '#e84d6f', dash: 'solid', bend: 0 };
 
 console.log('angles');
 all('an angle of the picture and back is the same angle', (p) => near([p.angleToShown(p.angleToSource(33))], [33]));
@@ -63,15 +63,17 @@ all('a mark turned to an angle has it on the shown picture', (p) => near([((s.bo
 expect('Shift turns in steps of 15 degrees, and near a quarter it is drawn to it', near([s.turned(rect, 40, true, plain).angle, s.turned(rect, 88, false, plain).angle, s.turned(rect, 80, false, plain).angle], [45, 90, 80]));
 
 console.log('lining up');
-const pull = (cx, cy) => { const { dx, dy, x, y } = s.aligned({ ...rect, filled: true, cx, cy }, plain, [W, H], 6); return [dx, dy, x, y]; };
+const pull = (cx, cy) => { const { dx, dy, x, y } = s.aligned({ ...rect, cx, cy }, plain, [W, H], 6); return [dx, dy, x, y]; };
 expect('the middle of a mark is drawn to the middle of the picture', JSON.stringify(pull(604, 397)) === JSON.stringify([-4, 3, 600, 400]), JSON.stringify(pull(604, 397)));
 expect('its side to the edge, and nothing further away', JSON.stringify(pull(103, 300)) === JSON.stringify([-3, 0, 0, null]), JSON.stringify(pull(103, 300)));
 
 console.log('what a press finds');
 const covers = (mark, x, y, slack = 0) => marks.covers(mark, plain, [x, y], slack);
-expect('an outline is only where its line is, a filled shape all over', covers(rect, 502, 400) && !covers(rect, 600, 400) && covers({ ...rect, filled: true }, 600, 400) && !covers(rect, 480, 400) && covers(rect, 495, 400, 6));
-const round = { ...rect, kind: 'ellipse', filled: true };
-expect('the corner of the box round an ellipse is not the ellipse', covers(round, 600, 400) && !covers(round, 503, 363));
+all('a bent line goes through the point it was pulled to, and is found there', (p) => {
+  const flat = s.between(line, [300, 300], [500, 380], p), [x, y] = s.boxOf(flat, p).cx > 0 && [370, 420], arc = s.bent(flat, [x, y], 5, p);
+  const { cx, cy, angle } = s.boxOf(arc, p), turn = angle * Math.PI / 180, off = (y - cy) * Math.cos(turn) - (x - cx) * Math.sin(turn);
+  return arc.bend !== 0 && marks.covers(arc, p, [cx - Math.sin(turn) * off, cy + Math.cos(turn) * off], 1) && !marks.covers(arc, p, [cx, cy], 1) && s.bent(arc, [cx + 1, cy], 5, p).bend === 0;
+});
 expect('a stroke is found along its line', covers(stroke, 100, 102) && covers(stroke, 150, 137) && !covers(stroke, 150, 100));
 all('a mark is found where it is shown', (p) => { const turned = { ...stroke, angle: 25 }; const [x, y] = p.toShown([turned.cx, turned.cy]); return marks.covers({ ...turned, points: [[-50, 0], [50, 0]] }, p, [x, y]) && !marks.covers({ ...turned, points: [[-50, 0], [50, 0]] }, p, [x + 300, y]); });
 
@@ -83,7 +85,7 @@ expect('and no further when it touches none', s.restacked(pile, 1, 1, plain) ===
 
 console.log('in the edit');
 const edit = { ...model.neutral(), exposure: 1, marks: [rect] };
-expect('marks are not an adjustment, and are not carried to another picture', !model.adjusted({ ...model.neutral(), marks: [rect] }) && model.adjusted(edit) && !('marks' in JSON.parse(model.copy(edit))) && model.paste({ ...model.neutral(), marks: [round] }, model.copy(edit)).marks[0] === round);
+expect('marks are not an adjustment, and are not carried to another picture', !model.adjusted({ ...model.neutral(), marks: [rect] }) && model.adjusted(edit) && !('marks' in JSON.parse(model.copy(edit))) && model.paste({ ...model.neutral(), marks: [line] }, model.copy(edit)).marks[0] === line);
 const history = model.createHistory();
 const typed = (text) => history.commit({ ...model.neutral(), marks: text ? [{ ...rect, text }] : [] }, 'typing', true);
 typed('a'); typed('ab');

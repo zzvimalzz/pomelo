@@ -6,7 +6,7 @@ Every entry starts with a bold headline, then the detail. The release history in
 
 ## [Unreleased]
 ### Added
-- **Draw and write on pictures in the editor.** **Markup** (or **M**) has a pen, a highlighter, lines, arrows, rectangles and ellipses, text in six fonts and emoji. Everything can be chosen again, moved, resized, turned, put in front or behind and undone, also after the picture is turned or cropped. The saved file and the screen are drawn by the same code (`ui/marks.js`), and the marks are drawn after the adjustments, so their colours stay as chosen.
+- **Draw and write on pictures in the editor.** **Markup** (or **M**) has a pen, a highlighter, 37 lines and shapes with a panel of their own (bent arrows, stars, speech bubbles, fills, dashes), text in six fonts, and an emoji picker with Pomelo's own emoji. Everything can be chosen again, moved, resized, turned, put in front or behind and undone, also after the picture is turned or cropped. The saved file and the screen are drawn by the same code (`ui/marks.js`), and the marks are drawn after the adjustments, so their colours stay as chosen.
 - **Redact pictures in the editor.** **Redact** (or **X**) covers names, faces and numbers with a box or a brush, in a solid colour or as frosted glass. What is under it is taken out of the picture before anything is drawn or saved, and Frosted is made only from the colours around it, so it cannot be worked out from the file. A redacted picture is always saved as a copy, `name (redacted)`, without the camera details of the original, and the original stays as it is.
 
 ### Changed

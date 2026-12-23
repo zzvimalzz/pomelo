@@ -9,9 +9,10 @@
   const CLICK = 4;
 
   // drag: the tool's drag (drag.js). marks(), places(), live(marks), commit(marks, key): as in markup.js. zoom(): CSS pixels for each
-  // pixel of the shown picture. reach: how far the eraser reaches, in CSS pixels. made(i): a shape was drawn, the mark at i.
+  // pixel of the shown picture. reach: how far the eraser reaches, in CSS pixels. put(look, point): a mark of the
+  // usual size, for a click. made(i): a shape was drawn, the mark at i.
   // look: the mark a drag makes, without its place.
-  function create({ drag, marks, places, live, commit, zoom, reach, made }) {
+  function create({ drag, marks, places, live, commit, zoom, reach, put, made }) {
     function stroke(e, look) {
       const before = marks(), where = places(), apart = 1 / zoom();
       const sample = (m) => (look.kind === 'pen' && m.pointerType === 'pen' ? [...pointAt(m), Math.round(m.pressure * 100) / 100] : pointAt(m));
@@ -35,8 +36,8 @@
         drawn = Math.hypot(to[0] - from[0], to[1] - from[1]) * zoom() >= CLICK;
         live(drawn ? [...before, (line ? shaping.between : shaping.boxed)(look, from, to, where)] : before);
       }, (same) => {
-        if (!same || !drawn) return;
-        commit(marks(), null);
+        if (!same) return;
+        commit(drawn ? marks() : [...before, put(look, from)], null);
         made(marks().length - 1);
       });
     }

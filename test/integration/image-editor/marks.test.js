@@ -14,7 +14,7 @@ const ui = path.join(__dirname, '..', '..', '..', 'src', 'features', 'image-edit
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
   await win.loadURL('about:blank');
-  for (const file of ['geometry', 'model', 'curves', 'shaders', 'burn', 'marks', 'render', 'shaping']) await win.webContents.executeJavaScript(`${fs.readFileSync(path.join(ui, `${file}.js`), 'utf8')};0`);
+  for (const file of ['geometry', 'model', 'curves', 'shaders', 'burn', 'pomelo-emoji', 'shapes', 'marks', 'render', 'shaping']) await win.webContents.executeJavaScript(`${fs.readFileSync(path.join(ui, `${file}.js`), 'utf8')};0`);
   const page = (code) => win.webContents.executeJavaScript(`(() => { ${code} })()`);
 
   await page(`
@@ -29,18 +29,22 @@ app.whenReady().then(async () => {
     const spot = ({ width, rgba }, plain) => { let n = 0, x = 0, y = 0; for (let i = 0; i < rgba.length; i += 4) if (Math.abs(rgba[i] - plain[i]) + Math.abs(rgba[i + 1] - plain[i + 1]) + Math.abs(rgba[i + 2] - plain[i + 2]) > 30) { n++; x += i / 4 % width; y += Math.floor(i / 4 / width); } return { n, x: x / n, y: y / n }; };
     const places = G.places(G.neutral(), W, H), wave = Array.from({ length: 60 }, (_, i) => [90 + i * 7, 200 + Math.sin(i / 6) * 70]);
     const letters = (text, more) => S.lettered({ kind: 'text', text, size: 64, colour: '#e84d6f', font: 'Segoe UI', bold: true, align: 'left', style: 'plain', ...more }, [320, 210], places);
+    const line = { size: 11, dash: 'solid', bend: 0 }, box = { size: 8, dash: 'solid', fill: null, strength: 100, corner: 0, flip: false };
     const MARKS = {
       pen: S.stroke({ kind: 'pen', size: 12, colour: '#e84d6f' }, wave, places),
       'pen with pressure': S.stroke({ kind: 'pen', size: 24, colour: '#1c1c1e' }, wave.map((p, i) => [...p, 0.2 + 0.8 * Math.abs(Math.sin(i / 9))]), places),
       highlighter: S.stroke({ kind: 'marker', size: 40, colour: '#ffee00' }, wave, places),
-      line: S.between({ kind: 'line', size: 9, colour: '#ffffff' }, [80, 340], [500, 90], places),
-      arrow: S.between({ kind: 'arrow', size: 11, colour: '#1e9e5a' }, [80, 340], [500, 90], places),
-      rectangle: { ...S.boxed({ kind: 'rect', size: 8, colour: '#2b6cd4', filled: false }, [120, 90], [480, 300], places), angle: 12 },
-      ellipse: S.boxed({ kind: 'ellipse', size: 8, colour: '#f59f00', filled: true }, [150, 110], [430, 330], places),
+      line: S.between({ ...line, kind: 'line', colour: '#ffffff' }, [80, 340], [500, 90], places),
+      arrow: S.between({ ...line, kind: 'arrow', colour: '#1e9e5a' }, [80, 340], [500, 90], places),
+      'bent dashed arrow both ways': S.between({ ...line, kind: 'double', colour: '#1e9e5a', bend: 0.3, dash: 'dashed' }, [80, 300], [500, 200], places),
+      rectangle: { ...S.boxed({ ...box, kind: 'rect', colour: '#2b6cd4' }, [120, 90], [480, 300], places), angle: 12 },
+      ellipse: S.boxed({ ...box, kind: 'ellipse', colour: '#f59f00', fill: '#f59f00' }, [150, 110], [430, 330], places),
+      'dotted star with a see-through fill': S.boxed({ ...box, kind: 'star5', colour: '#7c5cff', fill: '#ffd60a', strength: 40, corner: 30, dash: 'dotted' }, [150, 60], [480, 380], places),
       text: letters('Hello there'), 'outlined text': letters('Two lines\\nof it', { style: 'outline', font: 'Georgia', align: 'center' }), 'text on a label': letters('Label', { style: 'label', font: 'Impact' }),
+      'emoji of Pomelo': S.lettered({ kind: 'emoji', art: 'love', size: 160, colour: '#000000' }, [320, 210], places),
       emoji: S.lettered({ kind: 'emoji', text: '\\u{1F680}', size: 120, colour: '#1c1c1e' }, [320, 210], places),
     };
-    window.t = { W, H, G, S, picture, flat, edit, save, apart, spot, places, letters, MARKS };
+    window.t = { line, box, W, H, G, S, picture, flat, edit, save, apart, spot, places, letters, MARKS };
   `);
 
   console.log('the saved picture and the screen');
@@ -55,6 +59,27 @@ app.whenReady().then(async () => {
       return { name, ...apart(rgba, ctx.getImageData(0, 0, W, H).data), changed: apart(rgba, shot.pixels).mean };
     });`);
   for (const { name, mean, clear, changed } of kinds) expect(`${name}: saved as it is shown`, changed > 0.5 && mean < 0.25 && clear < 0.001, `mean ${mean.toFixed(3)}, clearly another colour ${(clear * 100).toFixed(3)} %, the mark itself ${changed.toFixed(1)}`);
+
+  console.log('shapes and emoji in their box');
+  const fits = await page(`const { W, H, S, places, save, picture, box, line } = window.t, glass = picture(W, H, () => [0, 0, 0, 0]), out = [];
+    // How far each side of what is drawn stands from the side of its box, or from the middle of it for an emoji.
+    const edges = (mark) => { const { rgba } = save(glass, [mark]); let [l, t, r, b] = [W, H, 0, 0]; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (rgba[(y * W + x) * 4 + 3] > 40) { l = Math.min(l, x); t = Math.min(t, y); r = Math.max(r, x + 1); b = Math.max(b, y + 1); } return [l, t, r, b]; };
+    for (const [caption, ids] of window.editorShapes.GROUPS.slice(1)) for (const kind of ids) for (const flip of [false, true]) {
+      const e = edges(S.boxed({ ...box, kind, colour: '#000000', fill: '#000000', flip }, [120, 90], [500, 330], places));
+      out.push([kind, Math.max(...[120, 90, 500, 330].map((v, i) => Math.abs(e[i] - v)))]);
+    }
+    const middle = (look) => { const [l, t, r, b] = edges(S.lettered({ kind: 'emoji', size: 200, colour: '#000000', ...look }, [320, 210], places)); return Math.max(Math.abs((l + r) / 2 - 320), Math.abs((t + b) / 2 - 210)); };
+    const covers = (mark, x, y, slack = 0) => window.editorMarks.covers(mark, places, [x, y], slack);
+    const rect = S.boxed({ ...box, kind: 'rect', colour: '#000000' }, [100, 100], [300, 200], places), full = { ...rect, fill: '#ff0000' };
+    return {
+      shapes: out, emoji: ['\\u{1F600}', '\\u{1F525}', '\\u{26A0}\\u{FE0F}', '\\u{1F449}', '\\u{2764}\\u{FE0F}'].map((text) => middle({ text })),
+      outline: covers(rect, 102, 150) && !covers(rect, 200, 150) && !covers(rect, 90, 150) && covers(rect, 95, 150, 8), filled: covers(full, 200, 150),
+      corner: covers({ ...full, kind: 'ellipse' }, 200, 150) && !covers({ ...full, kind: 'ellipse' }, 104, 104) && !covers({ ...full, kind: 'heart' }, 104, 196),
+    };`);
+  const out = fits.shapes.filter(([, off]) => off > 9);
+  expect(`all ${fits.shapes.length / 2} shapes fill the box they are drawn in, flipped or not`, fits.shapes.length === 62 && out.length === 0, JSON.stringify(out));
+  expect('an emoji stands in the middle of its box', fits.emoji.every((off) => off <= 4), fits.emoji.join());
+  expect('an outline is found only where its line is, and a filled shape all over but not in the corners round it', fits.outline && fits.filled && fits.corner, JSON.stringify(fits));
 
   console.log('a picture turned after it was marked');
   const WAYS = { 'turned right': { rotate: 90 }, 'turned round': { rotate: 180 }, 'flipped across': { flipH: true }, 'turned left and flipped down': { rotate: 270, flipV: true }, 'levelled': { angle: 8 }, 'cropped': { crop: { x: 0.25, y: 0.2, w: 0.5, h: 0.6 } }, 'all of it': { rotate: 90, flipH: true, angle: -11, crop: { x: 0.2, y: 0.25, w: 0.55, h: 0.5 } } };
@@ -73,8 +98,8 @@ app.whenReady().then(async () => {
   expect('letters are not mirrored in a flipped picture', read.every((share) => share < 0.001), read.join());
 
   console.log('large pictures');
-  const seam = await page(`const { flat, save, apart, S, G, spot } = window.t, w = 4700, h = 2300, big = flat(w, h), p = G.places(G.neutral(), w, h);
-    const marks = [S.between({ kind: 'arrow', size: 40, colour: '#e84d6f' }, [60, 60], [4600, 2200], p), S.stroke({ kind: 'marker', size: 90, colour: '#ffee00' }, Array.from({ length: 90 }, (_, i) => [40 + i * 51, 2060 + Math.sin(i) * 20]), p), S.lettered({ kind: 'text', text: 'Across the border', size: 300, colour: '#ffffff', font: 'Segoe UI', bold: true, align: 'left', style: 'outline' }, [2100, 1000], p)];
+  const seam = await page(`const { flat, save, apart, S, G, spot, line } = window.t, w = 4700, h = 2300, big = flat(w, h), p = G.places(G.neutral(), w, h);
+    const marks = [S.between({ ...line, kind: 'arrow', size: 40, colour: '#e84d6f' }, [60, 60], [4600, 2200], p), S.stroke({ kind: 'marker', size: 90, colour: '#ffee00' }, Array.from({ length: 90 }, (_, i) => [40 + i * 51, 2060 + Math.sin(i) * 20]), p), S.lettered({ kind: 'text', text: 'Across the border', size: 300, colour: '#ffffff', font: 'Segoe UI', bold: true, align: 'left', style: 'outline' }, [2100, 1000], p)];
     const whole = new OffscreenCanvas(w, h), ctx = whole.getContext('2d', { willReadFrequently: true });
     ctx.fillStyle = 'rgb(120 150 180)'; ctx.fillRect(0, 0, w, h); window.editorMarks.paint(ctx, marks, p, { x: 0, y: 0, zoom: 1 });
     const saved = save(big, marks);
@@ -109,8 +134,8 @@ app.whenReady().then(async () => {
   else expect('the six fonts are told apart', true);
 
   console.log('see-through pictures');
-  const clear = await page(`const { save, picture, S, places, W, H } = window.t, glass = picture(W, H, () => [10, 200, 30, 0]);
-    const { rgba } = save(glass, [S.boxed({ kind: 'rect', size: 4, colour: '#2b6cd4', filled: true }, [100, 100], [300, 200], places), S.stroke({ kind: 'marker', size: 40, colour: '#ffee00' }, [[400, 300], [500, 300]], places)]);
+  const clear = await page(`const { save, picture, S, places, W, H, box } = window.t, glass = picture(W, H, () => [10, 200, 30, 0]);
+    const { rgba } = save(glass, [S.boxed({ ...box, kind: 'rect', colour: '#2b6cd4', fill: '#2b6cd4' }, [100, 100], [300, 200], places), S.stroke({ kind: 'marker', size: 40, colour: '#ffee00' }, [[400, 300], [500, 300]], places)]);
     const at = (x, y) => [...rgba.slice((y * W + x) * 4, (y * W + x) * 4 + 4)];
     return [at(200, 150), at(450, 300), at(20, 20)];`);
   expect('a mark is as solid as it is, and brings none of the colour that was hidden', clear[0].join() === '43,108,212,255' && clear[1][0] > 250 && clear[1][1] > 233 && clear[1][2] < 6 && Math.abs(clear[1][3] - 102) <= 1 && clear[2][3] === 0, JSON.stringify(clear));

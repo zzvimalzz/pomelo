@@ -32,6 +32,13 @@
     return clean({ ...mark, cx, cy, w: box.w, h: box.h, angle: places.angleToSource(box.angle) });
   }
 
+  // How far the middle of a line has to stand off it for it to go through a point of the shown picture. Near the straight line it is straight.
+  function bent(mark, point, near, places) {
+    const [x, y] = places.toSource(point), turn = mark.angle * Math.PI / 180;
+    const off = (y - mark.cy) * Math.cos(turn) - (x - mark.cx) * Math.sin(turn);
+    return { ...mark, bend: Math.abs(off) < near || !mark.w ? 0 : tidy(Math.min(Math.max(off / mark.w, -1), 1)) };
+  }
+
   // look: the kind, the size, the colour and the rest of the new mark. The points are of the shown picture.
   function between(look, a, b, places) {
     const [[ax, ay], [bx, by]] = [places.toSource(a), places.toSource(b)];
@@ -137,5 +144,5 @@
     return { marks: rest, at: to };
   }
 
-  window.editorShaping = { between, boxed, lettered, stroke, straight, square, boxOf, moved, resized, turned, sized, regrown, kept, aligned, restacked };
+  window.editorShaping = { between, boxed, lettered, stroke, straight, square, boxOf, moved, resized, turned, sized, regrown, bent, kept, aligned, restacked };
 })();

@@ -31,15 +31,17 @@
     document.getElementById('stage').append(frame, bar);
 
     // box: what the frame goes round, as { cx, cy, w, h, angle } in pixels of the shown picture, or null for no frame. layout: where that
-    // picture is in the well (view.js). name: for a screen reader.
-    function paint(box, layout, name) {
+    // picture is in the well (view.js). name: for a screen reader. around: what the buttons keep clear of when it is more than the box, as
+    // [left, top, right, bottom].
+    function paint(box, layout, name, around) {
       frame.hidden = bar.hidden = !box;
       if (!box) return;
       const k = layout.zoom, w = box.w * k, h = box.h * k, x = layout.x + box.cx * k, y = layout.y + box.cy * k;
       Object.assign(frame.style, { left: `${x - w / 2}px`, top: `${y - h / 2}px`, width: `${w}px`, height: `${h}px`, transform: `rotate(${box.angle}deg)` });
       frame.setAttribute('aria-label', name);
       const turn = box.angle * Math.PI / 180, cos = Math.abs(Math.cos(turn)), sin = Math.abs(Math.sin(turn));
-      const reachX = (cos * w + sin * h) / 2, reachY = (sin * w + cos * h) / 2, above = y - reachY - 42;
+      const reachX = around ? (around[2] - around[0]) / 2 * k : (cos * w + sin * h) / 2, reachY = around ? (around[3] - around[1]) / 2 * k : (sin * w + cos * h) / 2;
+      const above = y - reachY - 42;
       bar.style.left = `${clamp(x + reachX + 15 - bar.offsetWidth, 8, well.clientWidth - 8 - bar.offsetWidth)}px`;
       bar.style.top = `${clamp(above < TOP_ROOM ? y + reachY + (turns ? 40 : 12) : above, TOP_ROOM, well.clientHeight - dockRoom - 30)}px`;
     }

@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The two bars of the Markup tool: the dock with its tools, and above it the options of the tool in use or of the chosen mark, with the menus
-// of fonts and emoji. A classic script that adds window.editorMarkupBars.
+// The two bars of the Markup tool: the dock with its tools, and above it the options of the tool in use or of the chosen mark, with the menu
+// of fonts and the emoji picker. Shapes have a panel instead (shape-panel.js). A classic script that adds window.editorMarkupBars.
 (() => {
   const { el, icon } = window.pomeloUi;
   const bar = window.pomeloMarkupBar;
   const { FONTS } = window.editorMarks;
   const TOOLS = [['select', 'cursor', 'Select'], [], ['pen', 'pen', 'Pen'], ['marker', 'highlight', 'Highlighter'], ['shapes', 'shapes', 'Shapes'], ['text', 'type', 'Text'], ['emoji', 'smile', 'Emoji'], [], ['eraser', 'eraser', 'Eraser']];
-  const SHAPES = [['line', 'Line'], ['arrow', 'Arrow'], ['rect', 'Rectangle'], ['ellipse', 'Ellipse']];
-  const EMOJI = ['😀', '😂', '😍', '🥳', '😎', '🤔', '😮', '😢', '👍', '👎', '👏', '🙏', '💪', '👀', '👉', '✌️', '❤️', '🔥', '⭐', '✨', '🎉', '💯', '✅', '❌', '⚠️', '❓', '💡', '📌', '🎯', '🚀', '☀️', '🍊'];
-  const EMOJI_COLUMNS = 8;
-
-  // tool(): the tool in use. look(): what the options show, a mark or what the next one will be, or null for none. drawing(): whether that is
-  // the next one. pick(tool, again): a tool was chosen, `again` when by a key press on the one in use. pickShape(kind). set(patch): a part of
-  // the look was changed. emoji(text): put one on the picture; null to type it. size: the Size slider.
-  function create({ tool, look, drawing, pick, pickShape, set, emoji, size }) {
+  // tool(): the tool in use. look(): what the options show, a mark or what the next one will be, or null for none. pick(tool, again): a tool
+  // was chosen, `again` when by a key press on the one in use. set(patch): a part of the look was changed. emoji(one): put it on the picture.
+  // size: the Size slider.
+  function create({ tool, look, pick, set, emoji, size }) {
     const dock = document.getElementById('markupdock'), options = document.getElementById('markupopts');
     const sep = () => el('i', 'sep');
     const mini = el('div', 'mini');
@@ -21,24 +17,13 @@
     let menu = null;
     let drawn = '';
 
-    // anchor: the button it opens from. columns: how many items are beside each other.
-    function openMenu(anchor, name, cls, columns, items) {
-      const node = el('div', `menu ${cls}`);
-      node.setAttribute('role', 'menu');
-      node.setAttribute('aria-label', name);
-      node.append(...items);
-      for (const item of items) { item.type = 'button'; item.setAttribute('role', 'menuitem'); }
-      node.addEventListener('keydown', (e) => {
-        const by = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns }[e.key];
-        if (!by) return;
-        e.preventDefault();
-        e.stopPropagation();
-        items[Math.min(Math.max(items.indexOf(document.activeElement) + by, 0), items.length - 1)].focus();
-      });
+    // anchor: the button it opens from. first: what a key press on it goes to; after a click the menu itself has the focus, with no ring.
+    function openMenu(anchor, node, first, e) {
+      node.tabIndex = -1;
       anchor.after(node);
       anchor.setAttribute('aria-expanded', 'true');
       menu = { node, anchor };
-      (items.find((item) => item.classList.contains('on')) ?? items[0]).focus({ preventScroll: true });
+      (e.detail ? node : first).focus({ preventScroll: true });
     }
     // Closes whatever is open over the bars, and says whether anything was.
     function close() {
@@ -52,20 +37,27 @@
       return open;
     }
 
-    function emojiMenu(anchor) {
-      const items = EMOJI.map((text) => { const item = el('button', 'face', text); item.onclick = () => { close(); emoji(text); }; return item; });
-      const more = el('button', 'more', 'More…');
-      more.onclick = () => { close(); emoji(null); };
-      openMenu(anchor, 'Emoji', 'emoji', EMOJI_COLUMNS, [...items, more]);
+    const picker = window.editorEmojiPicker.create((one) => { close(); emoji(one); });
+    function emojiMenu(anchor, e) {
+      const node = picker();
+      openMenu(anchor, node, node.querySelector('.face'), e);
       paint();
     }
-    function fontMenu(anchor, current) {
-      openMenu(anchor, 'Font', 'fonts', 1, FONTS.map((font) => {
+    function fontMenu(anchor, current, e) {
+      const node = el('div', 'menu fonts'), items = FONTS.map((font) => {
         const item = el('button', font === current ? 'mi on' : 'mi', font);
+        item.type = 'button';
+        item.setAttribute('role', 'menuitemradio');
+        item.setAttribute('aria-checked', String(font === current));
         item.style.fontFamily = `"${font}"`;
         item.onclick = () => { close(); set({ font }); };
         return item;
-      }));
+      });
+      node.setAttribute('role', 'menu');
+      node.setAttribute('aria-label', 'Font');
+      node.append(...items);
+      node.addEventListener('keydown', (key) => bar.arrows(key, items, 1));
+      openMenu(anchor, node, items[FONTS.indexOf(current)], e);
     }
 
     const tools = {};
@@ -75,13 +67,13 @@
         if (id !== 'emoji') { close(); pick(id, tool() === id && e.detail === 0); return; }
         if (close()) return;
         pick('select');
-        emojiMenu(button);
+        emojiMenu(button, e);
       });
       button.innerHTML = icon(glyph);
       button.append(el('span', 'lbl', name));
       return (tools[id] = button);
     }));
-    tools.emoji.setAttribute('aria-haspopup', 'menu');
+    tools.emoji.setAttribute('aria-haspopup', 'dialog');
     tools.emoji.setAttribute('aria-expanded', 'false');
 
     const radios = (name, choices, current, choose) => {
@@ -91,11 +83,9 @@
     };
     function parts(now) {
       const marker = now.kind === 'marker', list = [];
-      if (drawing() && tool() === 'shapes') list.push(radios('Shape', SHAPES.map(([kind, name]) => [kind, kind, name]), now.kind, pickShape), sep());
       list.push(bar.colours({ set: marker ? bar.HIGHLIGHT : bar.INK, name: marker ? 'marker' : 'ink', label: 'Colour', current: now.colour, pick: (colour) => { bar.closePanel(); set({ colour }); }, redraw: () => paint() }), sep());
-      if (now.kind === 'rect' || now.kind === 'ellipse') list.push(radios('Fill', [[false, 'hollow', 'Outline'], [true, 'filled', 'Filled']], now.filled, (filled) => set({ filled })), sep());
       if (now.kind === 'text') {
-        const font = bar.option('down', now.font, false, () => { if (!close()) fontMenu(font, now.font); }), holder = el('span', 'holder');
+        const font = bar.option('down', now.font, false, (e) => { if (!close()) fontMenu(font, now.font, e); }), holder = el('span', 'holder');
         font.removeAttribute('aria-pressed');
         font.title = 'Font';
         font.setAttribute('aria-label', `Font: ${now.font}`);
@@ -127,8 +117,8 @@
       size.paint();
       if (options.hidden) return;
       // The bar is built again only when it shows something else, so the slider and the open menu outlive a drag.
-      const { kind, colour, filled, font, bold, align, style } = now;
-      const next = JSON.stringify([kind, colour, filled, font, bold, align, style, drawing(), bar.panelUp()]);
+      const { kind, colour, font, bold, align, style } = now;
+      const next = JSON.stringify([kind, colour, font, bold, align, style, bar.panelUp()]);
       if (next === drawn) return;
       const focused = options.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null;
       const same = drawn && JSON.parse(drawn)[0] === kind;
