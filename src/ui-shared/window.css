@@ -93,6 +93,37 @@ html.solid .window { background: var(--solid); }
 .spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .4); border-top-color: #fff; animation: rot .7s linear infinite; }
 @keyframes rot { to { transform: rotate(360deg); } }
 
+/* The tools of a dock, the name of the one in use slid open beside its icon, and the bar of its choices with the colours of markup-bar.js. */
+.tool { position: relative; display: flex; align-items: center; gap: 0; height: 34px; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer;
+  transition: background .18s, color .18s, gap .25s var(--out); }
+.tool:hover { background: var(--hover); color: var(--txt); }
+.tool:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tool .i { width: 18px; height: 18px; }
+.tool .lbl { max-width: 0; overflow: hidden; transition: max-width .3s var(--out); }
+.tool.on { gap: 7px; background: var(--accent-soft); color: var(--accent-ink); }
+.tool.on .lbl { max-width: 90px; }
+.optbar { position: absolute; z-index: 5; left: 50%; bottom: 76px; translate: -50% 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; row-gap: 4px; width: max-content; max-width: calc(100% - 24px); box-sizing: border-box; padding: 5px 6px; border-radius: 13px; background: var(--dock); border: 1px solid var(--bar-line); white-space: nowrap; font-weight: 600; color: var(--muted);
+  box-shadow: inset 0 1px 0 var(--bar-hi), 0 1px 2px rgba(0, 0, 0, .08), 0 12px 32px rgba(0, 0, 0, .16); pointer-events: auto; animation: opt-in .26s var(--spring); }
+.optbar[hidden] { display: none; }
+.optbar .sep { width: 1px; height: 22px; margin: 0 5px; background: var(--line); flex: none; }
+.optbar .opt { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--txt); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background .15s; }
+.optbar .opt:hover, .optbar .opt[aria-expanded="true"] { background: var(--hover); }
+.optbar .opt:disabled { opacity: .35; pointer-events: none; }
+.optbar .opt .i { width: 16px; height: 16px; }
+.optbar .opt .i + .i { width: 12px; height: 12px; margin-left: -2px; color: var(--muted); }
+.optbar .opt[aria-pressed="true"] { background: var(--hover); color: var(--txt); }
+.optbar .swatches { position: relative; display: flex; align-items: center; gap: 4px; padding: 0 2px; }
+button.sw { width: 26px; height: 26px; padding: 0; border: 2px solid var(--bar); border-radius: 50%; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.sw[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent); }
+.sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sw.more { background: conic-gradient(#ff1744, #ffee00, #39ff14, #00f0ff, #1f8bff, #ff4fd8, #ff1744); }
+.menu { position: absolute; right: -7px; bottom: calc(100% + 18px); z-index: 5; min-width: 250px; padding: 6px; border-radius: 13px; background: var(--dock); border: 1px solid var(--bar-line);
+  box-shadow: inset 0 1px 0 var(--bar-hi), 0 1px 2px rgba(0, 0, 0, .08), 0 12px 32px rgba(0, 0, 0, .16);
+  transform-origin: var(--from, bottom right); animation: menu-in .34s var(--out); }
+.well .optbar .palette { left: 50%; translate: -50% 0; display: grid; grid-template-columns: repeat(6, 26px); gap: 8px; min-width: 0; padding: 12px; }
+@keyframes opt-in { from { transform: translateY(8px) scale(.96); opacity: 0; } }
+@keyframes menu-in { from { transform: var(--nudge) scale(.94); opacity: 0; } }
+
 @media (prefers-reduced-motion: reduce) {
-  .panel, .seg3::before, .seg3 button, .scanline::after, .card, .veil { animation: none; transition: none; }
+  .panel, .seg3::before, .seg3 button, .scanline::after, .card, .veil, .tool, .tool .lbl, .optbar, .menu { animation: none; transition: none; }
 }

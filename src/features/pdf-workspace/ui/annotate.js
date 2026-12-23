@@ -8,7 +8,7 @@
 (() => {
   const { el, icon } = window.pomeloUi;
   const { label, bind } = window.workspaceKeys;
-  const ui = window.workspaceMarkupBar;
+  const ui = window.pomeloMarkupBar;
   const { group, radio, option, action } = ui;
   const WIDTHS = [1, 2, 4];
   const MARKER_WIDTH = 6;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The parts of the markup option bar that do not touch pdf.js: its buttons and groups, and the colours. Each colour row shows three colours
-// and a fourth button that opens a panel of the whole palette. A classic script that adds window.workspaceMarkupBar.
+// and a fourth button that opens a panel of the whole palette. A classic script that adds window.pomeloMarkupBar.
 (() => {
   const { el, icon } = window.pomeloUi;
 
@@ -84,7 +84,7 @@
     return row;
   }
 
-  window.workspaceMarkupBar = {
+  window.pomeloMarkupBar = {
     HIGHLIGHT, INK, group, radio, option, action, colours,
     panelUp: () => open !== null,
     closePanel: () => { open = null; },
