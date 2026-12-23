@@ -1314,6 +1314,19 @@ if kind == "zwlist":                                # bullets written as a glyph
         page.insert_text((72, 100 + i * 24), "\\u25cf" + chr(int(zw, 16)), fontname="zf", fontsize=size)
         page.insert_text((96, 100 + i * 24), t, fontname="zf", fontsize=size)
     doc.save(sys.argv[1]); sys.exit()
+if kind == "zapflist":                              # nested items under bullets larger and lower than their text, the inner ones in a ZapfDingbats that is not embedded; extra: "bare" for a font with no encoding, more: the size
+    size = float(sys.argv[4])
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((60, 70), "Before you start, make sure that you have all of these.", fontname="helv", fontsize=size)
+    for i, (x, face, mark, t) in enumerate(((60, "helv", chr(0xb7), "A cluster on version four"), (76, "zadb", "l", "the shim for older clusters"), (76, "zadb", "l", "no shim for the oldest ones"), (92, "zadb", "n", "see the upgrade path"), (60, "helv", chr(0xb7), "An access key"))):
+        y = 100 + i * 2 * size
+        page.insert_text((x, y + 0.2 * size), mark, fontname=face, fontsize=1.26 * size)
+        page.insert_text((x + 1.5 * size, y), t, fontname="helv", fontsize=size)
+    page.insert_text((60, 130 + 10 * size), "%", fontname="zadb", fontsize=size)
+    page.insert_text((60 + 5 * size, 130 + 10 * size), "Checked by the operator", fontname="helv", fontsize=size)
+    if sys.argv[3] == "bare":
+        doc.xref_set_key(next(f[0] for f in page.get_fonts() if f[3] == "ZapfDingbats"), "Encoding", "null")
+    doc.save(sys.argv[1]); sys.exit()
 if kind == "badmap":                                # a font whose text map gives half of a surrogate pair for "A"; extra: the hex it maps to, more: the size
     page = doc.new_page(width=595, height=842)
     page.insert_text((72, 100), "A line of plain words after the letter", fontname="helv", fontsize=float(sys.argv[4]))
@@ -2953,6 +2966,26 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     const items = ['First item of the plan', 'Second item of the plan', 'Third item that runs a little longer than the others'];
     expect(`each of the three items is a list item (${face}, U+${zw.toUpperCase()}, ${size} pt)`, (d.xml.match(/<w:numPr>/g) || []).length === 3 && !missingFrom(d.text, items).length, `${(d.xml.match(/<w:numPr>/g) || []).length} list items`);
     expect('no zero-width character reaches the document', !/[\u200b\ufeff\u2060]/.test(d.xml));
+    fs.rmSync(docx);
+  }
+
+  console.log('nested bullets in a ZapfDingbats that is not embedded, larger than their text');
+  for (const [encoding, size] of [['bare', '9.5'], ['encoded', '11']]) {
+    [docx] = await convert.convertFile(draw(`zapflist-${encoding}`, 'zapflist', encoding, size), 'docx');
+    d = await read(docx);
+    const numbering = await d.zip.file('word/numbering.xml').async('string');
+    const glyphOf = (text) => {
+      const para = (d.xml.match(/<w:p[ >].*?<\/w:p>/gs) || []).find((p) => p.includes(`>${text}<`)) || '';
+      const abstract = new RegExp(`<w:num w:numId="${(/<w:numId w:val="(\d+)"/.exec(para) || [])[1]}"[^>]*><w:abstractNumId w:val="(\\d+)"`).exec(numbering);
+      return abstract && new RegExp(`<w:abstractNum w:abstractNumId="${abstract[1]}".*?<w:lvlText w:val="([^"]*)"`, 's').exec(numbering)[1];
+    };
+    const got = ['A cluster on version four', 'the shim for older clusters', 'no shim for the oldest ones', 'see the upgrade path', 'An access key'].map(glyphOf);
+    expect(`each item is a list item with the PDF's own bullet (${encoding}, ${size} pt)`, got.join('') === '·●●■·', JSON.stringify(got));
+    const half = Math.round(size * 1.26 * 2);
+    expect(`the square keeps its own size, in a font that draws it as large as the PDF does (${encoding}, ${size} pt)`, new RegExp(`w:val="■"/>(?:(?!</w:lvl>).)*w:ascii="Segoe UI Symbol"(?:(?!</w:lvl>).)*<w:sz w:val="${half}"/>`, 's').test(numbering), (/<w:lvlText w:val="■".*?<\/w:lvl>/s.exec(numbering) || [''])[0]);
+    expect(`a large bullet does not make its line taller (${encoding}, ${size} pt)`, (d.xml.match(/<w:numPr>(?:(?!<\/w:pPr>).)*w:lineRule="exact"/gs) || []).length === 5, (d.xml.match(/w:lineRule="[^"]*"/g) || []).join(' '));
+    expect(`the items' text is not raised to half its size (${encoding}, ${size} pt)`, !/<w:vertAlign /.test(d.xml));
+    expect(`a dingbat that is no bullet is the character it shows, in a font Windows has (${encoding}, ${size} pt)`, /<w:rFonts w:ascii="Segoe UI Symbol"(?:(?!<\/w:r>).)*>☎</s.test(d.xml), d.text.slice(-80));
     fs.rmSync(docx);
   }
 

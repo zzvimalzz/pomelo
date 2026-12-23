@@ -25,6 +25,7 @@ class Line:
         self.desc = big.get("descender") or -0.2
         self.marker = None            # (kind, token, marker_x0, text_x0)
         self.marker_box = None
+        self.bullet = None            # the span of a bullet that is larger than its text or a symbol, in the font Word sets it in
         self.block = self.block_x1 = None   # the PDF text block the line came from, and where it ends on the right
         self.seq = 0                  # where the PDF wrote the line among the lines of its page
         self.justified = False
@@ -158,17 +159,37 @@ def para_tag(l):
     return next((t for t in reversed(l.tags) if t[1] == "LI"), None) or next((t for t in reversed(l.tags) if t[1] in PARAGRAPHS), None)
 
 
+def glyph_numbers(page):
+    return {spot(c[2]): c[1] for t in page.get_texttrace() for c in t["chars"]}
+
+
 def recover_symbols(page, blocks):
     """A symbol font that the PDF writes by glyph number with no text map, as Distiller writes Wingdings, reads as U+FFFD. The installed font's own table says which
     character each glyph is; the glyph's width has to agree, in case the PDF's copy numbers its glyphs differently."""
     lost = [(s, c) for b in blocks for ln in b.get("lines", ()) for s in ln["spans"] for c in s["chars"] if c["c"] == "�" and symbol_glyphs(word_family(s["font"]))]
     if not lost:
         return
-    numbers = {spot(c[2]): c[1] for t in page.get_texttrace() for c in t["chars"]}
+    numbers = glyph_numbers(page)
     for s, c in lost:
         char, advance = symbol_glyphs(word_family(s["font"])).get(numbers.get(spot(c["origin"])), (None, 0.0))
         if char and abs(c["bbox"][2] - c["bbox"][0] - advance * s["size"]) <= 0.03 * s["size"]:
             c["c"], s["symbol"] = char, True
+
+
+def name_dingbats(page, blocks):
+    """MuPDF gives a glyph of a ZapfDingbats that is not embedded the number in its name, so the circle a71 reads as "G". It draws the glyph from a font of its own, which
+    knows the character."""
+    spans = [s for b in blocks for ln in b.get("lines", ()) for s in ln["spans"] if s["font"] == "ZapfDingbats"]
+    if not spans or {f[1] for f in page.get_fonts() if f[3].endswith("ZapfDingbats")} != {"n/a"}:
+        return
+    drawn = pymupdf.Font("zadb")
+    known = {drawn.has_glyph(code): chr(code) for code in drawn.valid_codepoints()}
+    numbers = glyph_numbers(page)
+    for s in spans:
+        s["font"] = "Segoe UI Symbol"
+        for c in s["chars"]:
+            if not c["c"].isspace():
+                c["c"] = known.get(numbers.get(spot(c["origin"])), c["c"])
 
 
 def read_lines(page, clip=None, hidden_ok=False):
@@ -182,6 +203,7 @@ def read_lines(page, clip=None, hidden_ok=False):
     # None when no letter is cut away; the sheet's own edge cuts letters too, and those are left as they are
     seen = None if shown == blocks else chars(shown, lambda c: True) | chars(blocks, off)
     recover_symbols(page, blocks)
+    name_dingbats(page, blocks)
     for block in blocks:
         for ln in block.get("lines", ()):
             for s in ln["spans"]:
@@ -453,7 +475,7 @@ def cut_at_cells(line, cells):
         piece = copy.copy(line)
         piece.spans, piece.x0, piece.x1 = spans, spans[0]["bbox"][0], spans[-1]["bbox"][2]
         if out:
-            piece.marker = piece.marker_box = piece.cap = None
+            piece.marker = piece.marker_box = piece.bullet = piece.cap = None
         out.append(piece)
     return out
 
@@ -569,9 +591,14 @@ def split_marker(line, body):
     """A leading bullet or number becomes a list marker of the line (headings never do)."""
     text = line.text
     stripped = text.lstrip()
-    if not stripped or mostly_rtl([line]) or line.size >= body * 1.22 or line.bold_all and line.size > body * 1.05:
+    if not stripped or mostly_rtl([line]):
         return
     first = stripped.split(None, 1)[0]
+    # a bullet can be larger than its text and stand lower, which must not make a heading of the item or raised letters of its text
+    beside = [s for s in line.spans if s["text"].strip() not in ("", first)] if bullet(first) else []
+    size = max((s["size"] for s in beside), default=line.size)
+    if size >= body * 1.22 or line.bold_all and size > body * 1.05:
+        return
     rest = stripped[len(first):]
     if not rest.strip():
         return
@@ -599,6 +626,9 @@ def split_marker(line, body):
             width = s["bbox"][2] - s["bbox"][0]
             n = max(1, len(t))
             keep = after.lstrip()
+            symbol = s["font"].replace(" ", "") == "SegoeUISymbol"
+            if kind == "bullet" and (symbol or size < line.size):
+                line.bullet = dict(s, text=first, font="Segoe UI Symbol" if symbol else "Arial")
             dropped = True
             if keep:
                 text_x0 = s["bbox"][0] + width * (n - len(keep)) / n
@@ -619,5 +649,8 @@ def split_marker(line, body):
             spans[0] = cut_span(spans[0], lead, len(t))
     line.marker_box = (marker_x0, line.y0, max(text_x0, marker_x0 + 1.0), line.y1)
     line.spans = spans
+    if line.bullet:
+        item = Line(spans, line.bbox, spans[0]["origin"][1], size)
+        line.size, line.base, line.asc, line.desc = item.size, item.base, item.asc, item.desc
     line.marker = (kind, first, marker_x0, text_x0)
     line.x0 = text_x0

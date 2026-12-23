@@ -597,6 +597,9 @@ class Builder:
         is not known and where the text is not Latin, which Word sets in a fallback font of its own height. Those exact lines, if their text is Latin, are a multiple of Word's
         own line height instead when the paragraph is not placed (a text box, a row of a placed table), so they follow a change of font size; a multiple of a fallback
         font's height, which is not known, would move every line below."""
+        bullet = lines[0].bullet
+        if bullet and (self.meter.height(bullet) or 1.2) * bullet["size"] > pitch:         # it would make the first line taller than the PDF's
+            return "exact", tw(pitch)
         if pitch >= 1.32 * size or any(s.get("pic") for l in lines for s in l.spans):
             return "atLeast", tw(pitch)
         spans = [s for l in lines for s in l.spans if s["text"].strip()]
