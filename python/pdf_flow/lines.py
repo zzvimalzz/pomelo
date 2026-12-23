@@ -9,7 +9,8 @@ import pymupdf
 from pdf_fonts import MATH_ITALIC, symbol_glyphs, word_family
 from pdf_spans import RTL, TEXT_FLAGS, has_unmapped_symbols
 
-from .common import BULLETS, NUMBER, ZERO_WIDTH
+from .bidi import left_to_right, ligatures
+from .common import BULLETS, NUMBER, ZERO_WIDTH, spot
 
 
 class Line:
@@ -151,10 +152,6 @@ def struct_tags(page, clip=None):
     return out
 
 
-def spot(origin):
-    return round(origin[0], 1), round(origin[1], 1)
-
-
 def para_tag(l):
     """The paragraph a tagged PDF puts the line in, as (number, type): its innermost list item (whose number and text are tagged apart), or else its innermost paragraph,
     heading or cell; None when the line has no such tag."""
@@ -194,6 +191,12 @@ def read_lines(page, clip=None, hidden_ok=False):
         repair_tracked(blocks)
     except Exception:
         pass
+    has_rtl = lambda ln: any(RTL.search(s["text"]) for s in ln["spans"])
+    if any(has_rtl(ln) for block in blocks for ln in block.get("lines", ())):
+        joined = ligatures(page)
+        for block in blocks:
+            if block["type"] == 0:
+                block["lines"] = [piece for ln in block["lines"] for piece in (left_to_right(ln, joined) if has_rtl(ln) else [ln])]
     for block in blocks:
         for ln in block.get("lines", ()):
             for s in ln["spans"]:
@@ -293,8 +296,7 @@ def mostly_rtl(lines):
 
 
 def join_pieces(cur, nxt, tab=False):
-    behind = nxt.x1 <= cur.x0            # right-to-left pieces are joined from the right, so nxt lies to the left of cur
-    gap = cur.x0 - nxt.x1 if behind else nxt.x0 - cur.x1
+    gap = nxt.x0 - cur.x1
     spans = cur.spans
     if tab:
         spans = [s for s in spans if s["text"].strip()]
@@ -302,7 +304,7 @@ def join_pieces(cur, nxt, tab=False):
         stop = {k: v for k, v in last.items() if k not in ("ul", "st", "hl", "link", "field")}
         spans = spans[:-1] + [last, dict(stop, text="\t", bbox=(cur.x1, cur.y0, nxt.x0, cur.y1))]
     elif gap > 0.12 * cur.size and not cur.text.endswith(" ") and not nxt.text.startswith(" "):
-        spans = spans + [dict(cur.spans[-1], text=" ", bbox=(nxt.x1 if behind else cur.x1, cur.y0, cur.x0 if behind else nxt.x0, cur.y1))]
+        spans = spans + [dict(cur.spans[-1], text=" ", bbox=(cur.x1, cur.y0, nxt.x0, cur.y1))]
     merged = Line(spans + nxt.spans, (min(cur.x0, nxt.x0), min(cur.y0, nxt.y0), max(cur.x1, nxt.x1), max(cur.y1, nxt.y1)), cur.base, max(cur.size, nxt.size))
     merged.block, merged.block_x1 = cur.block, cur.block_x1
     merged.seq = min(cur.seq, nxt.seq)
@@ -370,7 +372,6 @@ def merge_rows(lines, shapes=()):
             else:
                 runs.append([nxt])
         for pieces in runs:
-            pieces = pieces[::-1] if mostly_rtl(pieces) else pieces       # the PDF draws right-to-left text from its right end; the words are read in that order
             cur = pieces[0]
             for nxt in pieces[1:]:
                 cur = join_pieces(cur, nxt, heading_number(cur, nxt) and nxt.x0 - cur.x1 >= 0.8 * min(cur.size, nxt.size))
@@ -523,24 +524,35 @@ def bullet(token):
     return all(c in BULLETS for c in token) and (token == "o" or "o" not in token)
 
 
+RTL_NUMBER = re.compile(r"[.()]\d{1,3}")                  # a list number whose dot or bracket stands to its left
+
+
 def attach_markers(lines):
     """A bullet or a number the PDF drew as a line of its own joins the text on its row."""
     def marker_only(l):
         t = l.text.strip()
         return 0 < len(t) <= 3 and (bullet(t) or bool(NUMBER.match(t)))
     out = list(lines)
-    for m in [l for l in lines if marker_only(l)]:
-        mates = [o for o in out if o is not m and not marker_only(o) and abs(o.base - m.base) <= 0.35 * m.size + 1.0 and 0 < o.x0 - m.x1 <= 4.5 * m.size]
+    for m in [l for l in lines if marker_only(l) or RTL_NUMBER.fullmatch(l.text.strip())]:
+        away = lambda o: max(o.x0 - m.x1 if marker_only(m) else 0, m.x0 - o.x1 if mostly_rtl([o]) else 0)
+        mates = [o for o in out if o is not m and not marker_only(o) and abs(o.base - m.base) <= 0.35 * m.size + 1.0 and 0 < away(o) <= 4.5 * m.size]
         if not mates:
             continue
-        o = min(mates, key=lambda o: o.x0 - m.x1)
-        gap = dict(m.spans[-1], text=" ", bbox=(m.x1, m.y0, o.x0, m.y1))
-        merged = Line(m.spans + [gap] + o.spans, (m.x0, min(m.y0, o.y0), o.x1, max(m.y1, o.y1)), o.base, max(m.size, o.size))
+        o = min(mates, key=away)
+        a, b = (m, o) if m.x0 < o.x0 else (o, m)
+        gap = dict(m.spans[-1], text=" ", bbox=(a.x1, m.y0, b.x0, m.y1))
+        merged = Line(a.spans + [gap] + b.spans, (a.x0, min(m.y0, o.y0), b.x1, max(m.y1, o.y1)), o.base, max(m.size, o.size))
         merged.tags = o.tags
         merged.seq = min(m.seq, o.seq)
         out.remove(m)
         out[out.index(o)] = merged
     return out
+
+
+def rtl_item(l):
+    """True for a right-to-left line that opens, at its right end, with a bullet or a number."""
+    token = (l.text.split() or [""])[-1]
+    return mostly_rtl([l]) and (bullet(token) or bool(RTL_NUMBER.fullmatch(token)))
 
 
 def hangs(line, lines):
@@ -557,7 +569,7 @@ def split_marker(line, body):
     """A leading bullet or number becomes a list marker of the line (headings never do)."""
     text = line.text
     stripped = text.lstrip()
-    if not stripped or line.size >= body * 1.22 or line.bold_all and line.size > body * 1.05:
+    if not stripped or mostly_rtl([line]) or line.size >= body * 1.22 or line.bold_all and line.size > body * 1.05:
         return
     first = stripped.split(None, 1)[0]
     rest = stripped[len(first):]
