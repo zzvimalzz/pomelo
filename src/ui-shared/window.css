@@ -116,7 +116,7 @@ html.solid .window { background: var(--solid); }
 button.sw { width: 26px; height: 26px; padding: 0; border: 2px solid transparent; border-radius: 50%; background-clip: padding-box; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
 .sw[aria-checked="true"] { box-shadow: 0 0 0 2px var(--accent); }
 .sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.sw.more { background: conic-gradient(#ff1744, #ffee00, #39ff14, #00f0ff, #1f8bff, #ff4fd8, #ff1744); }
+.sw.more { background: conic-gradient(#ff1744, #ffee00, #39ff14, #00f0ff, #1f8bff, #ff4fd8, #ff1744); background-clip: padding-box; }
 .menu { position: absolute; right: -7px; bottom: calc(100% + 18px); z-index: 5; min-width: 250px; padding: 6px; border-radius: 13px; background: var(--dock); border: 1px solid var(--bar-line);
   box-shadow: inset 0 1px 0 var(--bar-hi), 0 1px 2px rgba(0, 0, 0, .08), 0 12px 32px rgba(0, 0, 0, .16);
   transform-origin: var(--from, bottom right); animation: menu-in .34s var(--out); }

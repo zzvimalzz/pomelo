@@ -69,7 +69,7 @@
     });
 
     const shown = (shapes) => { const next = active && tab() ? look() : null; return next && isShape(next) === shapes ? next : null; };
-    const bars = window.editorMarkupBars.create({ tool: () => now.tool, look: () => shown(false), pick, set: setLook, emoji: addEmoji, size: sliders.size });
+    const bars = window.editorMarkupBars.create({ tool: () => now.tool, look: () => shown(false), pick, set: setLook, emoji: addEmoji, size: sliders.size, redraw: () => paint() });
     const shapePanel = window.editorShapePanel.create({
       now: () => shown(true), next: () => (now.tool === 'shapes' ? now.shape : null), pick: pickShape, set: setLook, sliders,
       flip: () => { const mark = marks()[chosen]; return mark && isBox(mark.kind) ? () => { settle(); commit(swap(chosen, { ...mark, flip: !mark.flip }), null); } : null; },
@@ -288,7 +288,7 @@
 
     bind('escape', () => {
       if (!active) return false;
-      if (bars.close()) { paint(); return true; }
+      if (bars.close()) return true;
       if (chosen === null) return false;
       settle();
       choose(null);

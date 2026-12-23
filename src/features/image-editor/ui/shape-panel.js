@@ -4,6 +4,7 @@
 (() => {
   const { el, icon } = window.pomeloUi;
   const bar = window.pomeloMarkupBar;
+  const { setPanel } = window.editorPanel;
   const { GROUPS, isBox, hasCorners, nameOf, icon: picture } = window.editorShapes;
   const COLUMNS = 6;
   const STROKES = [['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted']];
@@ -26,27 +27,36 @@
       choices.append(el('div', 'cap', caption), group);
       return buttons;
     });
-    document.getElementById('shapes').append(choices, options);
+    const button = (name, title, run) => {
+      const b = el('button', 'ib');
+      b.type = 'button';
+      b.innerHTML = icon(name);
+      b.title = title;
+      b.setAttribute('aria-label', title);
+      b.onclick = run;
+      return b;
+    };
+    const head = el('div', 'sidehead');
+    // The focus goes to the tool that opens the panel again.
+    head.append(el('h3', '', 'Shapes'), button('close', 'Hide panel', () => { setPanel(false, { remember: false }); document.querySelector('#markupdock [aria-label="Shapes"]').focus(); }));
+    document.getElementById('shapes').append(head, choices, options);
     let drawn = '';
 
     const colours = (name, label, current, key, none) => bar.colours({ set: bar.INK, name, label, current, none, pick: (value) => { bar.closePanel(); set({ [key]: value }); }, redraw: () => paint() });
+    const row = (...parts) => { const line = el('div', 'optrow'); line.append(...parts); return line; };
     function parts(look) {
-      const line = el('div', 'cap', 'Line'), strokes = bar.group('Line style', 'seg3');
+      const box = isBox(look.kind), turn = flip(), pair = el('div', 'pair'), strokes = bar.group('Line style', 'seg3');
       for (const [value, text] of STROKES) { const b = bar.radio('', text, value === look.dash, () => set({ dash: value })); b.textContent = text; strokes.append(b); }
-      if (!isBox(look.kind)) return [line, colours('shape-line', 'Line colour', look.colour, 'colour'), strokes, sliders.thickness.el, sliders.bend.el];
-      const turn = flip();
-      if (turn) {
-        const button = el('button', 'ib');
-        button.type = 'button';
-        button.innerHTML = icon('fliph');
-        button.title = 'Flip';
-        button.setAttribute('aria-label', 'Flip');
-        button.onclick = turn;
-        line.append(button);
-      }
-      const pair = el('div', 'pair');
-      pair.append(sliders.thickness.el, ...(hasCorners(look.kind) ? [sliders.corner.el] : []));
-      return [line, colours('shape-line', 'Line colour', look.colour, 'colour'), strokes, pair, el('div', 'cap', 'Fill'), colours('shape-fill', 'Fill colour', look.fill, 'fill', 'No fill'), ...(look.fill ? [sliders.strength.el] : [])];
+      pair.append(sliders.thickness.el);
+      if (!box) pair.append(sliders.bend.el);
+      if (look.fill) pair.append(sliders.strength.el);
+      if (hasCorners(look.kind)) pair.append(sliders.corner.el);
+      return [
+        row('Line', colours('shape-line', 'Line colour', look.colour, 'colour')),
+        ...(box ? [row('Fill', colours('shape-fill', 'Fill colour', look.fill, 'fill', 'No fill'))] : []),
+        row(strokes, ...(turn ? [button('fliph', 'Flip', turn)] : [])),
+        pair,
+      ];
     }
 
     function paint() {
@@ -59,7 +69,9 @@
       const { kind, colour, fill, dash } = look, state = JSON.stringify([kind, colour, fill, dash, !!flip(), bar.panelUp()]);
       if (state === drawn) return;
       drawn = state;
-      const at = [...options.querySelectorAll('button')].indexOf(document.activeElement);
+      // From a colour of the palette that closes, the focus goes back to the button that opened it.
+      const held = document.activeElement?.closest('.palette')?.previousElementSibling ?? document.activeElement;
+      const at = [...options.querySelectorAll('button')].indexOf(held);
       options.replaceChildren(...parts(look));
       if (at >= 0) options.querySelectorAll('button')[at]?.focus({ preventScroll: true });
     }

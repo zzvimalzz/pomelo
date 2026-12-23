@@ -8,8 +8,8 @@
   const TOOLS = [['select', 'cursor', 'Select'], [], ['pen', 'pen', 'Pen'], ['marker', 'highlight', 'Highlighter'], ['shapes', 'shapes', 'Shapes'], ['text', 'type', 'Text'], ['emoji', 'smile', 'Emoji'], [], ['eraser', 'eraser', 'Eraser']];
   // tool(): the tool in use. look(): what the options show, a mark or what the next one will be, or null for none. pick(tool, again): a tool
   // was chosen, `again` when by a key press on the one in use. set(patch): a part of the look was changed. emoji(one): put it on the picture.
-  // size: the Size slider.
-  function create({ tool, look, pick, set, emoji, size }) {
+  // size: the Size slider. redraw(): something open over the bars or the Shapes panel was closed.
+  function create({ tool, look, pick, set, emoji, size, redraw }) {
     const dock = document.getElementById('markupdock'), options = document.getElementById('markupopts');
     const sep = () => el('i', 'sep');
     const mini = el('div', 'mini');
@@ -33,7 +33,7 @@
       node?.remove();
       anchor?.setAttribute('aria-expanded', 'false');
       bar.closePanel();
-      if (open) paint();
+      if (open) redraw();
       return open;
     }
 
@@ -130,7 +130,13 @@
 
     // A press on the bar leaves the focus where it is, so typing goes on.
     options.addEventListener('mousedown', (e) => { if (!e.target.closest('input')) e.preventDefault(); });
-    document.addEventListener('pointerdown', (e) => { if ((menu || bar.panelUp()) && !e.target.closest('.menu, .sw.more, [aria-expanded="true"]')) close(); }, true);
+    // Closing builds the options of a shape again, and a button that is replaced between the press and its click never gets the click.
+    for (const type of ['pointerdown', 'click']) {
+      document.addEventListener(type, (e) => {
+        if (type === 'pointerdown' && e.target.closest('.shapeopts')) return;
+        if ((menu || bar.panelUp()) && !e.target.closest('.menu, .sw, [aria-expanded="true"]')) close();
+      }, true);
+    }
 
     return { paint, close };
   }

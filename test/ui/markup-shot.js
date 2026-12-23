@@ -110,15 +110,15 @@ const RED = [229, 32, 43];
   check('Shapes opens a panel of its own in place of the options', await panelShows() === 'shapes' && await js(win, `document.getElementById('markupopts').hidden && document.querySelectorAll('#shapes .tiles .ib').length`) === 37);
   check('a line has a bend and no fill', await looks() === 'Black,Red,Blue,More colours,Solid,Dashed,Dotted,Thickness,Bend', await looks());
   await look('Rectangle');
-  check('a rectangle has corners and a fill', await looks() === 'Black,Red,Blue,More colours,Solid,Dashed,Dotted,Thickness,Corners,No fill,Black,Red,Blue,More colours', await looks());
+  check('a rectangle has corners and a fill', await looks() === 'Black,Red,Blue,More colours,No fill,Black,Red,Blue,More colours,Solid,Dashed,Dotted,Thickness,Corners', await looks());
   await drag([await at(520, 100), await at(760, 220)]);
   let box = await frame();
   const from = await at(520, 100), to = await at(760, 220);
   check('a drag draws it, chooses it and goes to Select', box && close(box.width, to[0] - from[0]) && close(box.height, to[1] - from[1]) && await inUse() === 'Select', JSON.stringify([box, from, to]));
   check('an outline leaves its inside alone', near(await colourAt(await at(640, 160)), SKY) && near(await colourAt(await at(640, 103)), RED, 40));
-  check('the panel stays, with Flip for the one that is chosen', await panelShows() === 'shapes' && (await looks()).startsWith('Flip,'));
+  check('the panel stays, with Flip for the one that is chosen', await panelShows() === 'shapes' && (await looks()).includes('Dotted,Flip,'));
   await click('#shapes [aria-label="Fill colour"] [aria-label="Blue"]');
-  check('a fill colour fills the chosen one and leaves its line', near(await colourAt(await at(640, 160)), [26, 109, 255]) && near(await colourAt(await at(640, 103)), RED, 40) && (await looks()).endsWith('Strength'));
+  check('a fill colour fills the chosen one and leaves its line', near(await colourAt(await at(640, 160)), [26, 109, 255]) && near(await colourAt(await at(640, 103)), RED, 40) && (await looks()).endsWith('Strength,Corners'));
   await drag([[box.x, box.y], [box.x + 90, box.y + 130]]);
   let next = await frame();
   check('a drag moves it', close(next.x, box.x + 90) && close(next.y, box.y + 130) && close(next.width, box.width), JSON.stringify([box, next]));
@@ -164,6 +164,33 @@ const RED = [229, 32, 43];
   { const spot = await at(600, 450); mouse('mouseDown', spot); mouse('mouseUp', spot); await sleep(600); }
   check('choosing a shape opens it again', await panelShows() === 'shapes' && await frame() !== null);
   next = await frame();
+
+  console.log('the colours of a shape');
+  const wheel = '#shapes [aria-label="Line colour"] .sw.more', opened = () => js(win, `!!document.querySelector('#shapes .palette')`);
+  const pressOn = async (selector) => { const spot = await js(win, `(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`); for (const type of ['mouseDown', 'mouseUp']) mouse(type, spot); await sleep(250); };
+  check('the wheel is one ring of colours, not cut off at its edge', await js(win, `getComputedStyle(document.querySelector('${wheel}')).backgroundClip`) === 'padding-box');
+  for (const [name, where] of [['the heading', '#shapes h3'], ['a caption', '#shapes .cap'], ['the word Line', '#shapes .optrow'], ['the wheel itself', wheel]]) {
+    await pressOn(wheel);
+    const shown = await opened();
+    await pressOn(where);
+    check(`a press on ${name} closes the colours`, shown && !(await opened()));
+  }
+  await pressOn(wheel);
+  await pressOn('#shapes [aria-label="Dashed"]');
+  check('a press on an option closes them and is not lost', !(await opened()) && await js(win, `document.querySelector('#shapes [aria-label="Dashed"]').getAttribute('aria-checked')`) === 'true');
+  await pressOn('#shapes [aria-label="Solid"]');
+  await pressOn(wheel);
+  await js(win, `document.querySelector('#shapes .palette [title="Navy"]').focus()`);
+  await press('Escape');
+  check('Esc closes them and goes back to the wheel, and the shape stays chosen', !(await opened()) && await js(win, `document.activeElement === document.querySelector('${wheel}')`) && await frame() !== null);
+  await pressOn('#shapes [aria-label="Hide panel"]');
+  await sleep(500);
+  check('the cross closes the panel and leaves the focus on Shapes', await panelShows() === '' && await js(win, `document.activeElement.getAttribute('aria-label')`) === 'Shapes');
+  await pressOn('#markupdock [aria-label="Shapes"]');
+  await sleep(500);
+  check('Shapes opens it again', await panelShows() === 'shapes');
+  await tool('Select');
+  { const spot = await at(600, 450); mouse('mouseDown', spot); mouse('mouseUp', spot); await sleep(600); }
 
   console.log('the keyboard');
   await press('Right', ['shift']);
@@ -338,9 +365,10 @@ const RED = [229, 32, 43];
     await shot(`${theme}-emoji`);
     await press('Escape');
     await tool('Shapes');
+    await sleep(500);
     await look('Rectangle');
     await sleep(450);
-    const inks = await js(win, `(() => { ${SEEN} const of = (s) => ink(document.querySelector(s)); return { used: of('#markupdock .tool.on'), other: of('#markupdock .tool:not(.on)'), shape: of('#shapes .tiles .ib[aria-checked="false"]'), chosenShape: of('#shapes .tiles .ib[aria-checked="true"]'), caption: of('#shapes .cap'), size: of('#shapes .srow label'), clear: of('#markupclear'), done: of('#tooldone') }; })()`);
+    const inks = await js(win, `(() => { ${SEEN} const of = (s) => ink(document.querySelector(s)); return { used: of('#markupdock .tool.on'), other: of('#markupdock .tool:not(.on)'), shape: of('#shapes .tiles .ib[aria-checked="false"]'), chosenShape: of('#shapes .tiles .ib[aria-checked="true"]'), caption: of('#shapes .cap'), row: of('#shapes .optrow'), size: of('#shapes .srow label'), clear: of('#markupclear'), done: of('#tooldone') }; })()`);
     const ratios = Object.fromEntries(Object.entries(inks).map(([name, { text, back }]) => [name, contrast(text, back)]));
     check(`${theme}: the tools, the shapes and their options can be read`, Object.entries(ratios).every(([name, r]) => r >= (name === 'chosenShape' ? 3 : 4.5)), JSON.stringify(ratios, (k, v) => (typeof v === 'number' ? +v.toFixed(2) : v)));
     const ringed = await js(win, `(() => { ${SEEN} const n = document.querySelector('#shapes .ib[aria-checked="true"]'), colour = /rgba?\\([^)]*\\)|color\\([^)]*\\)/.exec(getComputedStyle(n).boxShadow)[0], back = ink(document.querySelector('#shapes .cap')).back; return [seen(colour, 'rgb(' + back + ')'), back]; })()`);
