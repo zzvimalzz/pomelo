@@ -195,11 +195,27 @@
     }
   }
 
+  // The points a line and its heads are drawn through, in the shown picture.
+  function pointsOf(mark, places) {
+    const [cx, cy] = places.toShown([mark.cx, mark.cy]), turn = places.angleToShown(mark.angle) * Math.PI / 180;
+    const cos = Math.cos(turn), sin = Math.sin(turn), [flipX, flipY] = places.mirror;
+    return spines(mark).flat().map(([x, y]) => [cx + flipX * x * cos - flipY * y * sin, cy + flipX * x * sin + flipY * y * cos]);
+  }
+
+  // The highest and the lowest point of a line as it is drawn, with its thickness.
+  function peaks(mark, places) {
+    const points = pointsOf(mark, places).sort((a, b) => a[1] - b[1]), [high, low] = [points[0], points.at(-1)];
+    return [[high[0], high[1] - mark.size / 2], [low[0], low[1] + mark.size / 2]];
+  }
+
   // The level box of the shown picture that holds all of a mark, as [left, top, right, bottom].
   function bounds(mark, places) {
+    if (isLine(mark)) {
+      const points = pointsOf(mark, places), xs = points.map(([x]) => x), ys = points.map(([, y]) => y), half = mark.size / 2;
+      return [Math.min(...xs) - half, Math.min(...ys) - half, Math.max(...xs) + half, Math.max(...ys) + half];
+    }
     const [cx, cy] = places.toShown([mark.cx, mark.cy]), turn = places.angleToShown(mark.angle) * Math.PI / 180;
-    const more = isLine(mark) ? mark.size * (mark.kind === 'line' ? 1 : HEAD.length) : 0, rise = isLine(mark) ? 2 * Math.abs(mark.bend) * mark.w : 0;
-    const w = (mark.w + more) / 2, h = (mark.h + more + rise) / 2, cos = Math.abs(Math.cos(turn)), sin = Math.abs(Math.sin(turn));
+    const w = mark.w / 2, h = mark.h / 2, cos = Math.abs(Math.cos(turn)), sin = Math.abs(Math.sin(turn));
     return [cx - cos * w - sin * h, cy - sin * w - cos * h, cx + cos * w + sin * h, cy + sin * w + cos * h];
   }
 
@@ -272,5 +288,5 @@
     ctx.restore();
   }
 
-  window.editorMarks = { FONTS, PAD, isStroke, isLine, isLetters, fontOf, inkOn, measure, paint, bounds, covers, burnIn, show };
+  window.editorMarks = { FONTS, PAD, isStroke, isLine, isLetters, fontOf, inkOn, measure, paint, peaks, bounds, covers, burnIn, show };
 })();

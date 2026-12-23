@@ -74,6 +74,13 @@ all('a bent line goes through the point it was pulled to, and is found there', (
   const { cx, cy, angle } = s.boxOf(arc, p), turn = angle * Math.PI / 180, off = (y - cy) * Math.cos(turn) - (x - cx) * Math.sin(turn);
   return arc.bend !== 0 && marks.covers(arc, p, [cx - Math.sin(turn) * off, cy + Math.cos(turn) * off], 1) && !marks.covers(arc, p, [cx, cy], 1) && s.bent(arc, [cx + 1, cy], 5, p).bend === 0;
 });
+all('the box round a bent arrow touches it on every side', (p) => {
+  const arrow = { ...s.between({ ...line, kind: 'arrow' }, [300, 300], [600, 420], p), bend: 0.4 }, [left, top, right, bottom] = marks.bounds(arrow, p);
+  const found = (x0, y0, x1, y1) => Array.from({ length: 2001 }, (_, i) => [x0 + (x1 - x0) * i / 2000, y0 + (y1 - y0) * i / 2000]).some((point) => marks.covers(arrow, p, point, 0.5));
+  return [[left, top, right, top], [left, bottom, right, bottom], [left, top, left, bottom], [right, top, right, bottom]].every(([a, b, c, d]) => found(a, b, c, d))
+    && ![[left, top - 2, right, top - 2], [left, bottom + 2, right, bottom + 2], [left - 2, top, left - 2, bottom], [right + 2, top, right + 2, bottom]].some(([a, b, c, d]) => found(a, b, c, d));
+});
+expect('a line bends as far as half its length', s.bent(s.between(line, [300, 300], [500, 300], plain), [400, 900], 5, plain).bend === 0.5);
 expect('a stroke is found along its line', covers(stroke, 100, 102) && covers(stroke, 150, 137) && !covers(stroke, 150, 100));
 all('a mark is found where it is shown', (p) => { const turned = { ...stroke, angle: 25 }; const [x, y] = p.toShown([turned.cx, turned.cy]); return marks.covers({ ...turned, points: [[-50, 0], [50, 0]] }, p, [x, y]) && !marks.covers({ ...turned, points: [[-50, 0], [50, 0]] }, p, [x + 300, y]); });
 

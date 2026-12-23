@@ -68,6 +68,7 @@
 .well:is([data-tool="redact"], [data-tool="markup"]) .stage { cursor: crosshair; touch-action: none; }
 .well:is(.brush, [data-markup="pen"], [data-markup="marker"], [data-markup="eraser"]) .stage { cursor: none; }
 .well[data-markup="select"] .stage { cursor: default; }
+.well[data-markup="select"].onmark .stage { cursor: move; }
 .well[data-markup="text"] .stage { cursor: text; }
 .sel { position: absolute; z-index: 2; box-sizing: border-box; border: 1.5px solid #fff; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .55); cursor: move; }
 .sel[hidden], .selbar[hidden], .ring[hidden] { display: none; }
@@ -80,9 +81,12 @@
 .sel .turn { left: calc(50% - 5.5px); bottom: -30px; cursor: grab; }
 .sel .turn::before { content: ''; position: absolute; left: 5px; bottom: 11px; width: 1.5px; height: 18px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); }
 .sel.line { border: 0; box-shadow: none; }
+.sel.line:focus-visible { outline: 0; }
+.sel.line:focus-visible b { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sel.line :is(.c2, .c3, .turn) { display: none; }
-.sel.line :is(.c0, .c1) { top: calc(50% - 5.5px); cursor: move; }
-.sel .bend { left: calc(50% - 5.5px); cursor: move; }
+.sel.line :is(.c0, .c1) { top: calc(50% - 5.5px); cursor: grab; }
+.sel.short b::after { inset: -3px; }
+.sel .bend { left: calc(50% - 5.5px); cursor: grab; }
 .sel:not(.line) .bend { display: none; }
 .guide { position: absolute; z-index: 2; background: var(--accent); pointer-events: none; }
 .guide.x { width: 1px; } .guide.y { height: 1px; }

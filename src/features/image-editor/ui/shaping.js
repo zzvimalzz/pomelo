@@ -32,11 +32,13 @@
     return clean({ ...mark, cx, cy, w: box.w, h: box.h, angle: places.angleToSource(box.angle) });
   }
 
+  // The most a line bends, as a share of its length: half a circle, about.
+  const MAX_BEND = 0.5;
   // How far the middle of a line has to stand off it for it to go through a point of the shown picture. Near the straight line it is straight.
   function bent(mark, point, near, places) {
     const [x, y] = places.toSource(point), turn = mark.angle * Math.PI / 180;
     const off = (y - mark.cy) * Math.cos(turn) - (x - mark.cx) * Math.sin(turn);
-    return { ...mark, bend: Math.abs(off) < near || !mark.w ? 0 : tidy(Math.min(Math.max(off / mark.w, -1), 1)) };
+    return { ...mark, bend: Math.abs(off) < near || !mark.w ? 0 : tidy(Math.min(Math.max(off / mark.w, -MAX_BEND), MAX_BEND)) };
   }
 
   // look: the kind, the size, the colour and the rest of the new mark. The points are of the shown picture.
@@ -144,5 +146,5 @@
     return { marks: rest, at: to };
   }
 
-  window.editorShaping = { between, boxed, lettered, stroke, straight, square, boxOf, moved, resized, turned, sized, regrown, bent, kept, aligned, restacked };
+  window.editorShaping = { MAX_BEND, between, boxed, lettered, stroke, straight, square, boxOf, moved, resized, turned, sized, regrown, bent, kept, aligned, restacked };
 })();

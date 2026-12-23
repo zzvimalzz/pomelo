@@ -47,7 +47,7 @@
       set: (v) => { now[key] = v / times; if (mark()) change({ ...mark(), [key]: v / times }); },
       done,
     });
-    const sliders = { size: size('Size'), thickness: size('Thickness'), bend: trait('bend', 'Bend', -100, 100, 100), corner: trait('corner', 'Corners', 0, 100), strength: trait('strength', 'Strength', 5, 100) };
+    const sliders = { size: size('Size'), thickness: size('Thickness'), bend: trait('bend', 'Bend', -100 * shaping.MAX_BEND, 100 * shaping.MAX_BEND, 100), corner: trait('corner', 'Corners', 0, 100), strength: trait('strength', 'Strength', 5, 100) };
 
     return { now, of, sliders, flush: () => { for (const slider of Object.values(sliders)) slider.flush(); } };
   }

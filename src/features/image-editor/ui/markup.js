@@ -6,7 +6,7 @@
 (() => {
   const geo = window.editorGeometry;
   const shaping = window.editorShaping;
-  const { isLine, isLetters, bounds, covers } = window.editorMarks;
+  const { isLine, isLetters, peaks, covers } = window.editorMarks;
   const { isBox, lookOf: shapeLook, ratioOf } = window.editorShapes;
   const { panelOpen, setPanel, setContent } = window.editorPanel;
   const { INK } = window.pomeloMarkupBar;
@@ -16,9 +16,10 @@
   const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
   // The size of a new emoji, as a share of the short side of the shown picture.
   const EMOJI_SIZE = 0.18;
-  // In CSS pixels on screen: a press takes a mark within GRAB, the eraser reaches as far as ERASER, and a mark being moved is drawn to a
-  // middle or an edge within SNAP.
-  const GRAB = 6, ERASER = 10, SNAP = 6;
+  // In CSS pixels on screen: a press takes a mark within GRAB, or a line within LINE_GRAB where there is nothing else, the eraser reaches as
+  // far as ERASER, and a mark being moved is drawn to a middle or an edge within SNAP. A line shorter than SHORT has smaller handles, so
+  // there is some of it left to take hold of.
+  const GRAB = 6, LINE_GRAB = 16, ERASER = 10, SNAP = 6, SHORT = 140;
   const FREEHAND = ['pen', 'marker'];
   const isShape = (mark) => isLine(mark) || isBox(mark.kind);
   const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
@@ -94,9 +95,11 @@
       const mark = active && layout && tab()?.texture ? marks()[chosen] : null;
       const box = mark && shaping.boxOf(mark, places());
       if (mark && typing.isOpen()) typing.place(mark, box, layout);
-      frame.classList.toggle('line', !!mark && isLine(mark));
-      if (mark && isLine(mark)) { const { mirror } = places(); bend.style.top = `calc(50% - 5.5px + ${mark.bend * mark.w * layout.zoom * mirror[0] * mirror[1]}px)`; }
-      paintSelection(typing.isOpen() ? null : box, layout, `Mark ${chosen + 1} of ${marks().length}`, box && isLine(mark) ? bounds(mark, places()) : null);
+      const line = !!mark && isLine(mark);
+      frame.classList.toggle('line', line);
+      frame.classList.toggle('short', line && mark.w * layout.zoom < SHORT);
+      if (line) { const { mirror } = places(); bend.style.top = `calc(50% - 5.5px + ${mark.bend * mark.w * layout.zoom * mirror[0] * mirror[1]}px)`; }
+      paintSelection(typing.isOpen() ? null : box, layout, `Mark ${chosen + 1} of ${marks().length}`, line ? peaks(mark, places()) : null);
       const [w, h] = lined ? shownSize().map((side) => side * layout.zoom) : [];
       guides.forEach((line, i) => {
         const at = lined?.[i];
@@ -242,7 +245,11 @@
 
     const { stroke, shape, erase } = window.editorDrawing.create({ drag, marks, places, live, commit, zoom: () => layout.zoom, reach: ERASER, put, made: (i) => { choose(i); focus(); } });
 
-    const hitAt = (point) => marks().findLastIndex((mark) => covers(mark, places(), point, GRAB / layout.zoom));
+    const isAt = (mark, point, reach = GRAB) => covers(mark, places(), point, reach / layout.zoom);
+    function hitAt(point) {
+      const hit = marks().findLastIndex((mark) => isAt(mark, point));
+      return hit < 0 ? marks().findLastIndex((mark) => isLine(mark) && isAt(mark, point, LINE_GRAB)) : hit;
+    }
 
     well.addEventListener('pointerdown', (e) => {
       if (!active || !layout || !tab()?.texture || e.button !== 0 || e.target.closest('.toolui, .veil, .gpu, .typing')) return;
@@ -253,7 +260,7 @@
       if (mark && 'bend' in e.target.dataset) { const where = places(); dragMark(e, (m) => shaping.bent(mark, pointAt(m), SNAP / layout.zoom, where)); return; }
       if (mark && 'turn' in e.target.dataset) { turnMark(e, mark); return; }
       const point = pointAt(e), hit = hitAt(point);
-      if (mark && e.target === frame && (hit < 0 || covers(mark, places(), point, GRAB / layout.zoom))) { moveMark(e, mark); return; }
+      if (mark && ((e.target === frame && hit < 0) || ((e.target === frame || isLine(mark)) && isAt(mark, point)))) { moveMark(e, mark); return; }
       if (now.tool === 'eraser') erase(e);
       else if (FREEHAND.includes(now.tool)) stroke(e, lookOf(now.tool));
       else if (now.tool === 'shapes') { chosen = null; shape(e, lookOf('shapes')); }
@@ -264,6 +271,10 @@
         choose(hit < 0 ? null : hit);
         if (hit >= 0) moveMark(e, marks()[hit]);
       }
+    });
+    well.addEventListener('pointermove', (e) => {
+      if (!active || !layout || !tab()?.texture || now.tool !== 'select' || e.buttons) return;
+      well.classList.toggle('onmark', hitAt(pointAt(e)) >= 0);
     });
     well.addEventListener('dblclick', (e) => {
       if (!active || !layout || now.tool !== 'select' || e.target.closest('.toolui, .typing')) return;
