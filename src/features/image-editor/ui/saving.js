@@ -33,11 +33,11 @@
       let result;
       try {
         const started = performance.now();
-        const { rgba, ...picture } = window.editorRender.exportPixels({ width: tab.width, height: tab.height, pixels: tab.pixels }, tab.edit);
-        const rendered = Math.round(performance.now() - started);
+        const { rgba, marked, ...picture } = window.editorRender.exportPixels({ width: tab.width, height: tab.height, pixels: tab.pixels }, tab.edit);
+        const rendered = Math.round(performance.now() - started) - marked;
         // slice, not subarray: a view would carry its whole buffer with every piece.
         for (let at = 0; at < rgba.length; at += piece) await window.editorApi.savePixels(tab.token, rgba.length, at, rgba.slice(at, at + piece));
-        result = await window.editorApi.save(tab.token, { mode: copy ? 'copy' : 'replace', ...options, width: picture.width, height: picture.height, redacted, rendered });
+        result = await window.editorApi.save(tab.token, { mode: copy ? 'copy' : 'replace', ...options, width: picture.width, height: picture.height, redacted, rendered, marked });
       } catch {
         result = { stop: 'failed' };
       } finally {

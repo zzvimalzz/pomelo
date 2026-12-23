@@ -37,14 +37,19 @@
     return Float32Array.from([0, 3, 6, 1, 4, 7, 2, 5, 8].map((i) => rows[i]));
   }
 
-  // Between pixels of the source and pixels of the picture as it is shown: { toSource, toShown }, each from [x, y] to [x, y].
-  function places(g, width, height) {
-    const m = matrix(g, width, height), [w, h] = outputSize(g, width, height);
+  // Between pixels of the source and pixels of the picture as it is shown: { toSource, toShown }, each from [x, y] to [x, y], and
+  // angleToSource and angleToShown, in degrees. `mirror` is what a flip does to something drawn at the shown angle: the factors of its own x
+  // and y. size: the shown picture's, in whole pixels unless given.
+  function places(g, width, height, size = outputSize(g, width, height)) {
+    const m = matrix(g, width, height), [w, h] = size, way = g.flipH !== g.flipV ? -1 : 1;
     const [a, b, c, d, e, f] = [m[0] * width / w, m[1] * height / w, m[3] * width / h, m[4] * height / h, m[6] * width, m[7] * height];
-    const size = a * d - b * c;
+    const area = a * d - b * c;
     return {
       toSource: ([x, y]) => [a * x + c * y + e, b * x + d * y + f],
-      toShown: ([x, y]) => [(d * (x - e) - c * (y - f)) / size, (a * (y - f) - b * (x - e)) / size],
+      toShown: ([x, y]) => [(d * (x - e) - c * (y - f)) / area, (a * (y - f) - b * (x - e)) / area],
+      angleToSource: (angle) => way * (angle - g.angle) - g.rotate,
+      angleToShown: (angle) => g.angle + way * (angle + g.rotate),
+      mirror: [g.flipH ? -1 : 1, g.flipV ? -1 : 1],
     };
   }
   // A box { cx, cy, w, h, angle } taken to where `to` sends its points. Its angle stays within 45 degrees, so after a quarter turn it is a
@@ -55,6 +60,14 @@
     const angle = Math.atan2(y - cy, x - cx) * 180 / Math.PI, quarters = Math.round(angle / 90);
     const [w, h] = quarters % 2 ? [box.h, box.w] : [box.w, box.h];
     return { ...box, cx, cy, w, h, angle: angle - quarters * 90 };
+  }
+  // The box { cx, cy, w, h, angle } with the corner [sx, sy] (-1 or 1 each) moved by (dx, dy), and the opposite corner where it was. No side
+  // gets shorter than `least`.
+  function stretch(box, [sx, sy], dx, dy, least) {
+    const turn = box.angle * Math.PI / 180, cos = Math.cos(turn), sin = Math.sin(turn);
+    const w = Math.max(least, box.w + sx * (dx * cos + dy * sin)), h = Math.max(least, box.h + sy * (dy * cos - dx * sin));
+    const overX = sx * (w - box.w) / 2, overY = sy * (h - box.h) / 2;
+    return { ...box, w, h, cx: box.cx + overX * cos - overY * sin, cy: box.cy + overX * sin + overY * cos };
   }
 
   // A frame is kept to a millionth, so a turn or a flip done twice gives back exactly what it started with and Undo sees no change.
@@ -185,5 +198,5 @@
     return { x: x0 / w, y: y0 / h, w: width / w, h: height / h };
   }
 
-  window.editorGeometry = { neutral, isNeutral, isWhole, tidy, turnedSize, cutSize, outputSize, matrix, places, carry, rotate, flip, inside, between, limit, shrinkInside, ratioOf, fitRatio, moveFrame, zoomFrame, resizeFrame };
+  window.editorGeometry = { neutral, isNeutral, isWhole, tidy, turnedSize, cutSize, outputSize, matrix, places, carry, stretch, rotate, flip, inside, between, limit, shrinkInside, ratioOf, fitRatio, moveFrame, zoomFrame, resizeFrame };
 })();

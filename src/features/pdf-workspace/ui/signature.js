@@ -4,7 +4,7 @@
 // move and resize. It is a picture of a signature and is never called a digital signature. A classic script that adds window.workspaceSignature.
 (() => {
   const { el, icon } = window.pomeloUi;
-  const ui = window.workspaceMarkupBar;
+  const ui = window.pomeloMarkupBar;
   const INK = '#1c1c1e';
   const SCALE = 4;
   const LIMIT = { width: 180 * SCALE, height: 72 * SCALE };

@@ -11,6 +11,7 @@
   const { BANDS, REGIONS, neutral, adjusted, effective } = window.editorModel;
   const { lut } = window.editorCurves;
   const { changed } = window.editorBurn;
+  const { burnIn } = window.editorMarks;
   const PATCH_BYTES = 16 * 1048576;
   const NEUTRAL_CURVE = JSON.stringify(neutral().curve);
   const luma = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -247,8 +248,9 @@
     return { fits: (width, height) => width <= maxSide && height <= maxSide, upload, drop, draw, read, sample, release };
   }
 
-  // picture: { width, height, pixels }. Returns the picture as it is shown, as { width, height, rgba } with the top row first. The
-  // pixels are read in the task that draws them, because the browser may clear a canvas after it has been shown.
+  // picture: { width, height, pixels }. Returns the picture as it is shown, as { width, height, rgba } with the top row first, and as
+  // `marked` how many ms its marks took. The pixels are read in the task that draws them, because the browser may clear a canvas after it has
+  // been shown.
   function exportPixels(picture, edit) {
     const [width, height] = geometryOf.outputSize(edit.geometry, picture.width, picture.height);
     const renderer = create(new OffscreenCanvas(width, height));
@@ -256,7 +258,9 @@
     try {
       const texture = renderer.upload(picture, edit.redact);
       renderer.draw({ ...picture, texture }, { edit, zoom: 1, x: 0, y: 0, flip: true });
-      return { width, height, rgba: renderer.read(width, height) };
+      const shown = { width, height, rgba: renderer.read(width, height) }, started = performance.now();
+      burnIn(shown, edit.marks, geometryOf.places(edit.geometry, picture.width, picture.height));
+      return { ...shown, marked: Math.round(performance.now() - started) };
     } finally {
       renderer.release();
     }

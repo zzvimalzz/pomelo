@@ -72,7 +72,7 @@ function createSave({ images, writeImage, uniquePath, chooseSavePath, show, noti
       return replaceFile(temp, target, expected, () => true);
     });
     if (result.stop) return stopped(result.stop, name, target);
-    log(`image saved in ${took(started)}, drawn in ${options.rendered ?? '?'} ms:`, `${options.width}x${options.height} ${format}${options.redacted ? ' redacted' : ''}`);
+    log(`image saved in ${took(started)}, drawn in ${options.rendered ?? '?'} ms${options.marked ? `, marks in ${options.marked} ms` : ''}:`, `${options.width}x${options.height} ${format}${options.redacted ? ' redacted' : ''}`);
     if (original) { image.identity = result.identity; return { ok: true }; }
     if (replacing) return { ok: true };
     return { ok: true, copy: editable(format) && await show(target) ? 'opened' : 'written' };

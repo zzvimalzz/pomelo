@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="../../../ui-shared/controls.css">
   <link rel="stylesheet" href="../../../ui-shared/window.css">
   <link rel="stylesheet" href="editor.css">
+  <link rel="stylesheet" href="tools.css">
 </head>
 <body>
   <div class="window">
@@ -21,20 +22,23 @@
     </header>
     <div class="body" id="body">
       <main class="well" id="well">
-        <div class="stage" id="stage"><div class="checker" id="checker" hidden></div><canvas id="canvas"></canvas><canvas id="snap"></canvas>
+        <div class="stage" id="stage"><div class="checker" id="checker" hidden></div><canvas id="canvas"></canvas><canvas id="marks"></canvas><canvas id="snap"></canvas>
           <div class="frame" id="frame"><i class="grid"></i><i class="fine"></i><b class="h nw" data-h="nw"></b><b class="h ne" data-h="ne"></b><b class="h sw" data-h="sw"></b><b class="h se" data-h="se"></b><b class="h n" data-h="n"></b><b class="h s" data-h="s"></b><b class="h w" data-h="w"></b><b class="h e" data-h="e"></b></div>
         </div>
         <div class="gpu" id="gpu" hidden><span id="gpuicon"></span><b>Can't show this image</b><span>Editing needs graphics acceleration, which is off on this PC.</span></div>
         <div class="pill" id="pill">
-          <button class="ib" id="cropbtn" type="button"></button><button class="ib" id="redactbtn" type="button"></button><button class="ib" id="compare" type="button" disabled></button><i class="sep"></i>
+          <button class="ib" id="cropbtn" type="button"></button><button class="ib" id="markupbtn" type="button"></button><button class="ib" id="redactbtn" type="button"></button><button class="ib" id="compare" type="button" disabled></button><i class="sep"></i>
           <button class="ib" id="zoomout" type="button"></button><button class="zv" id="zoomval" type="button" title="Zoom" aria-haspopup="menu"></button><button class="ib" id="zoomin" type="button"></button><i class="sep"></i>
           <button class="ib" id="fullscreen" type="button"></button>
         </div>
         <div class="zmenu" id="zmenu" role="menu" aria-label="Zoom" hidden></div>
         <div class="cropdock toolui away" id="cropdock" data-for="crop" role="toolbar" aria-label="Crop" inert></div>
+        <div class="optbar toolui away" id="markupopts" data-for="markup" role="toolbar" aria-label="Options" inert hidden></div>
+        <div class="dockcard toolui away" id="markupdock" data-for="markup" role="radiogroup" aria-label="Markup" inert></div>
         <div class="dockcard toolui away" id="redactdock" data-for="redact" role="toolbar" aria-label="Redact" inert></div>
         <div class="corner l toolui away" data-for="crop" inert><button class="pillbtn" id="cropreset" type="button">Reset</button></div>
-        <div class="corner r toolui away" data-for="crop redact" inert><button class="pillbtn" id="toolcancel" type="button">Cancel</button><button class="pillbtn go" id="tooldone" type="button">Done</button></div>
+        <div class="corner l toolui away" data-for="markup" inert><button class="pillbtn" id="markupclear" type="button">Clear all</button></div>
+        <div class="corner r toolui away" data-for="crop markup redact" inert><button class="pillbtn" id="toolcancel" type="button">Cancel</button><button class="pillbtn go" id="tooldone" type="button">Done</button></div>
       </main>
       <aside class="panel" id="panel"><div class="inner" id="inner">
         <div class="seg3" id="tools" role="radiogroup" aria-label="Tool">
@@ -44,7 +48,7 @@
           <div class="view" id="view-adjust"></div><div class="view" id="view-presets" hidden></div>
           <div class="strength off" id="strength" inert></div>
         </div>
-      </div></aside>
+      </div><div class="inner" id="shapes" role="group" aria-label="Shapes" hidden></div></aside>
     </div>
     <div class="mmenu" id="mmenu" role="menu" aria-label="More" hidden></div>
   </div>
@@ -53,20 +57,35 @@
   <script src="../../../ui-shared/tabs.js"></script>
   <script src="../../../ui-shared/card.js"></script>
   <script src="../../../ui-shared/number-field.js"></script>
+  <script src="../../../ui-shared/markup-bar.js"></script>
   <script src="keys.js"></script>
   <script src="geometry.js"></script>
   <script src="model.js"></script>
   <script src="curves.js"></script>
   <script src="shaders.js"></script>
   <script src="burn.js"></script>
+  <script src="pomelo-emoji.js"></script>
+  <script src="shapes.js"></script>
+  <script src="marks.js"></script>
   <script src="render.js"></script>
+  <script src="panel.js"></script>
   <script src="zoom-menu.js"></script>
   <script src="view.js"></script>
   <script src="drag.js"></script>
   <script src="crop.js"></script>
   <script src="sliders.js"></script>
   <script src="brush-size.js"></script>
+  <script src="selection.js"></script>
   <script src="redact.js"></script>
+  <script src="shaping.js"></script>
+  <script src="drawing.js"></script>
+  <script src="typing.js"></script>
+  <script src="emoji-list.js"></script>
+  <script src="emoji-picker.js"></script>
+  <script src="markup-bars.js"></script>
+  <script src="shape-panel.js"></script>
+  <script src="markup-look.js"></script>
+  <script src="markup.js"></script>
   <script src="histogram.js"></script>
   <script src="grading.js"></script>
   <script src="curve-editor.js"></script>

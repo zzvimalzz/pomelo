@@ -4,8 +4,9 @@
 (() => {
   const { el } = window.pomeloUi;
 
-  // across(): the width of the brush on screen, in CSS pixels, or null while no brush is in use.
-  function create(across) {
+  // across(): the width of the brush on screen, in CSS pixels, or null while no brush is in use. colour(): what the circle is filled with.
+  // follows(): whether the ring is wanted.
+  function create(across, { colour = () => '', follows = () => true } = {}) {
     const well = document.getElementById('well');
     const ring = el('i', 'ring'), circle = el('i', 'bigbrush');
     ring.hidden = true;
@@ -15,9 +16,10 @@
     const size = (node, px) => { node.style.width = node.style.height = `${px}px`; };
     function paint() {
       const px = across();
-      ring.hidden = !at || px === null;
+      ring.hidden = !at || px === null || !follows();
       if (px === null) { circle.classList.remove('on'); return; }
       size(circle, px);
+      circle.style.background = colour();
       if (!at) return;
       size(ring, px);
       ring.style.left = `${at[0]}px`;

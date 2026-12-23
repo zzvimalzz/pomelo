@@ -246,13 +246,22 @@ app.whenReady().then(async () => {
   const cropOn = () => js(win, `!document.getElementById('cropdock').classList.contains('away')`);
   await key(win, 'c');
   await sleep(300);
-  check('the C key opens the crop bar and dims the panel', (await cropOn()) === true && (await js(win, `document.getElementById('panel').classList.contains('off')`)) === true);
+  check('the C key opens the crop bar and slides the panel away', (await cropOn()) === true && (await widths())[1] === false);
 
   await key(win, 'F11');
   check('F11 enters full screen', await until('full screen', () => win.isFullScreen()) && await until('the page to know', () => js(win, `document.body.classList.contains('full')`)));
+  const pointer = async (y) => { await js(win, `document.getElementById('well').dispatchEvent(new PointerEvent('pointermove', { clientX: innerWidth - 60, clientY: ${y}, bubbles: true }))`); await sleep(400); };
+  const tops = () => js(win, `(() => { const box = (s) => document.querySelector(s).getBoundingClientRect(); return { row: box('.titlerow').bottom, done: box('#tooldone').top, over: document.elementFromPoint(box('#tooldone').left + 9, box('#tooldone').top + 9).id }; })()`);
+  await pointer(40);
+  const calm = await tops();
+  check('in full screen the way to Done does not bring the title row down', calm.row <= 0 && calm.over === 'tooldone', JSON.stringify(calm));
+  await pointer(1);
+  const down = await tops();
+  check('the top of the screen does, and Done makes way for it', down.row > 40 && down.done >= down.row && down.over === 'tooldone', JSON.stringify(down));
+  await pointer(300);
   await key(win, 'Escape');
   await sleep(500);
-  check('the first Esc leaves Crop and keeps full screen', win.isFullScreen() && (await cropOn()) === false);
+  check('the first Esc leaves Crop, gives the panel back and keeps full screen', win.isFullScreen() && (await cropOn()) === false && (await widths())[1] === true);
   await js(win, `document.getElementById('more').click()`);
   await sleep(400);
   await js(win, `document.querySelector('#mmenu .mi').dispatchEvent(new PointerEvent('pointermove', { clientX: 500, clientY: 200, bubbles: true }))`);
@@ -918,7 +927,7 @@ app.whenReady().then(async () => {
   await adjustEditor(files.red);
   await openOnly('Colour mixer');
   check('the mixer has eight colours, named in their tooltips, with Red chosen', (await js(win, `[...document.querySelectorAll('#view-adjust .sw')].map((s) => s.title + (s.classList.contains('on') ? '*' : '')).join()`)) === 'Red*,Orange,Yellow,Green,Aqua,Blue,Purple,Magenta');
-  const railOf = () => js(win, `document.querySelector('#view-adjust .swatches').parentNode.querySelector('.srow .track').style.getPropertyValue('--track-rail')`);
+  const railOf = () => js(win, `document.querySelector('#view-adjust .bands').parentNode.querySelector('.srow .track').style.getPropertyValue('--track-rail')`);
   const redRail = await railOf();
   await js(win, `document.querySelectorAll('#view-adjust .sw')[5].click()`);
   await sleep(200);
@@ -1327,7 +1336,7 @@ app.whenReady().then(async () => {
     await openOnly('Colour mixer');
     await js(win, `document.querySelectorAll('#view-adjust .sw')[1].click()`);
     await typeValue('Hue', '40');
-    await toView('#view-adjust .swatches');
+    await toView('#view-adjust .bands');
     const swatch = await js(win, `(() => { const r = document.querySelector('#view-adjust .sw.on').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, devicePixelRatio]; })()`);
     const swatchPixels = await pixelsOf(win);
     const panelFill = swatchPixels.at((swatch[0] - 19) * swatch[2], swatch[1] * swatch[2]);

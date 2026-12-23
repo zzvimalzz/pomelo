@@ -7,6 +7,7 @@
   const api = window.editorApi;
   const view = window.editorView;
   const geometry = window.editorGeometry;
+  const { panelOpen, setPanel } = window.editorPanel;
   const { bind, fill, label } = window.editorKeys;
   const { el } = window.pomeloUi;
   const $ = (id) => document.getElementById(id);
@@ -43,6 +44,13 @@
     restore: (items) => commit({ ...active.edit, redact: items }, null),
   });
 
+  const markup = window.editorMarkup.create({
+    tab: () => active,
+    live: (marks) => { active.edit = { ...active.edit, marks }; view.redraw(); },
+    commit: (marks, key) => commit({ ...active.edit, marks }, key, null, true),
+    restore: (marks) => commit({ ...active.edit, marks }, null),
+  });
+
   const adjust = window.editorAdjust.create({
     tab: () => active,
     live: (patch) => { active.edit = { ...active.edit, ...patch }; view.redraw(); adjust.paint(); },
@@ -60,7 +68,7 @@
     kept: { ...state.view.looks },
     remember: (looks) => api.setView({ looks }),
   });
-  const settleEdits = () => { crop.settle(); redact.settle(); adjust.settle(); presets.settle(); };
+  const settleEdits = () => { crop.settle(); markup.settle(); redact.settle(); adjust.settle(); presets.settle(); };
 
   function paintGeometry() {
     resetButton.disabled = !active || geometry.isNeutral(active.edit.geometry);
@@ -73,6 +81,7 @@
     redoButton.disabled = !history?.canRedo();
     compare.disabled = !history || history.isNeutral();
     paintGeometry();
+    markup.paint();
     redact.paint();
     adjust.paint();
     presets.paint();
@@ -177,7 +186,7 @@
   window.addEventListener('keyup', (e) => { if (e.key === '\\') view.setCompare(false); });
 
   const resetCrop = () => { if (ready()) commit({ ...active.edit, geometry: geometry.neutral() }, null); };
-  const tools = window.editorTools.create({ crop, redact, tab: () => active, turn, flip, resetCrop, closeMenu: () => closeMenu() });
+  const tools = window.editorTools.create({ crop, markup, redact, tab: () => active, turn, flip, resetCrop, closeMenu: () => closeMenu() });
 
   const { save, settle } = window.editorSaving.create({
     piece, qualities: state.quality, tabs, active: () => active, settleEdits, close,
@@ -254,7 +263,7 @@
   let tool = 'adjust';
   function setTool(next) {
     tools.end(true);
-    view.showPanel();
+    if (!panelOpen()) setPanel(true);
     if (next === tool) return;
     views.dataset.turn = PANEL_TOOLS.indexOf(next) > PANEL_TOOLS.indexOf(tool) ? 'next' : 'prev';
     tool = next;
@@ -266,7 +275,7 @@
   switcher.addEventListener('click', (e) => { const button = e.target.closest('button'); if (button) setTool(button.dataset.tool); });
   for (const id of PANEL_TOOLS) bind(id, () => setTool(id));
 
-  view.setPanel(state.view.panel !== false, { remember: false, still: true });
+  setPanel(state.view.panel !== false, { remember: false, still: true });
   // A new window comes up before its first picture has been read, so there may be none yet, and the panel has nothing to change.
   $('inner').inert = !state.images.length;
   refresh();
