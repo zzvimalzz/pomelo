@@ -43,9 +43,11 @@ class Lists:
         hang = max(0, tx0 - mx0)
         if kind == "bullet":
             glyph = {"o": "o", "": "•", "": "▪", "": "➢", "": "❖", "": "■", "": "✓", "": "□", "": "o"}.get(token, token)
-            key = ("b", glyph, sz, color, round(hang))
+            font_bullet = "Courier New" if glyph == "o" else "Segoe UI Symbol" if glyph in "☐☒" else "Arial"
+            if line.bullet and glyph != "o":
+                font_bullet, sz = line.bullet["font"], round(line.bullet["size"] * 2)
+            key = ("b", glyph, font_bullet, sz, color, round(hang))
             if key not in self.made:
-                font_bullet = "Courier New" if glyph == "o" else "Segoe UI Symbol" if glyph in "☐☒" else "Arial"
                 self.made[key] = self.define(f'<w:numFmt w:val="bullet"/><w:suff w:val="tab"/><w:lvlText w:val="{esc(glyph)}"/>', f'<w:rFonts w:ascii="{font_bullet}" w:hAnsi="{font_bullet}" w:cs="{font_bullet}" w:hint="default"/><w:color w:val="{color}"/><w:sz w:val="{sz}"/>', 1)
             return self.made[key]
         digits = re.sub(r"[^0-9a-z]", "", token)
