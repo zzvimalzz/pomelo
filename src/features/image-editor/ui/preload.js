@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('editorApi', {
   savePixels: (token, total, begin, piece) => ipcRenderer.invoke('imged:save-pixels', token, total, begin, piece),
   save: (token, options) => ipcRenderer.invoke('imged:save', token, options),
   setDirty: (token, dirty) => ipcRenderer.invoke('imged:dirty', token, dirty),
+  emojiPanel: () => ipcRenderer.invoke('imged:emoji-panel'),
   closeWindow: () => ipcRenderer.invoke('imged:close-window'),
   timings: (times) => ipcRenderer.invoke('imged:timings', times),
   onFullScreen: (cb) => ipcRenderer.on('imged:full-screen-changed', (_e, on) => cb(on)),

@@ -48,10 +48,11 @@
     preset: null,
     geometry: window.editorGeometry.neutral(),
     redact: [],
+    marks: [],
   });
-  const NEUTRAL = JSON.stringify({ ...neutral(), geometry: 0, redact: 0 });
-  // Whether anything but the geometry and the redactions is off its neutral value.
-  const adjusted = (edit) => JSON.stringify({ ...edit, geometry: 0, redact: 0 }) !== NEUTRAL;
+  const NEUTRAL = JSON.stringify({ ...neutral(), geometry: 0, redact: 0, marks: 0 });
+  // Whether anything but the geometry, the redactions and the marks is off its neutral value.
+  const adjusted = (edit) => JSON.stringify({ ...edit, geometry: 0, redact: 0, marks: 0 }) !== NEUTRAL;
 
   // What a preset is made of, by name: its adjustments, and the amount of each region it tints.
   const parts = (look) => ({ ...look.add, ...Object.fromEntries(Object.entries(look.grading ?? {}).map(([region, tint]) => [`${region}Tint`, tint.amount])) });
@@ -79,14 +80,14 @@
     return drawn;
   }
 
-  // What Copy edits takes, as text: everything but the turn, flips, level, crop and redactions, which belong to the picture they were
-  // made on.
-  const copy = (edit) => JSON.stringify({ ...edit, geometry: undefined, redact: undefined });
+  // What Copy edits takes, as text: everything but the turn, flips, level, crop, redactions and marks, which belong to the picture they
+  // were made on.
+  const copy = (edit) => JSON.stringify({ ...edit, geometry: undefined, redact: undefined, marks: undefined });
   const paste = (edit, taken) => ({ ...edit, ...JSON.parse(taken) });
 
   // Undo steps through results, not through every move. A change made with the same control as the last one folds into the last
-  // entry, and arriving back at an earlier snapshot (four quarter turns) drops the entries in between, unless `keep`: a redaction drawn
-  // and deleted can be brought back.
+  // entry, and arriving back at an earlier snapshot (four quarter turns) drops the entries in between, unless `keep`: a redaction or a mark
+  // drawn and deleted can be brought back.
   function createHistory() {
     let entries = [{ json: JSON.stringify(neutral()), key: null }];
     let at = 0;
@@ -99,9 +100,10 @@
       const json = JSON.stringify(edit);
       if (json === entries[at].json) return;
       entries = entries.slice(0, at + 1);
-      const back = keep ? -1 : entries.findLastIndex((entry) => entry.json === json);
+      const same = key && at > 0 && entries[at].key === key;
+      const back = keep ? (same && entries[at - 1].json === json ? at - 1 : -1) : entries.findLastIndex((entry) => entry.json === json);
       if (back >= 0) entries.length = back + 1;
-      else if (key && at > 0 && entries[at].key === key) entries[at] = { json, key };
+      else if (same) entries[at] = { json, key };
       else entries.push({ json, key });
       if (entries.length > MAX_ENTRIES) entries.shift();
       show(entries.length - 1);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The editor page's messages to the main process. The preload (ui/preload.js) sends the same channel names. Only the editor window
 // may ask: a handler refuses any other sender.
-const { ipcMain } = require('electron');
+const { app, ipcMain } = require('electron');
 
 // images: the open pictures (images.js). state(): what the page starts from. closeImage(token): close a tab's picture, and the window
 // with the last one. openDropped(paths): open the pictures among the paths of a drop. showInFolder(token): show the file in Explorer.
@@ -22,6 +22,7 @@ function registerEditorIpc({ images, state, closeImage, openDropped, showInFolde
   ipcMain.handle('imged:save-pixels', (e, token, total, begin, piece) => { guard(e); images.receive(token, total, begin, piece); });
   ipcMain.handle('imged:save', (e, token, options) => { guard(e); return save(token, options); });
   ipcMain.handle('imged:dirty', (e, token, dirty) => { guard(e); setDirty(token, dirty); });
+  ipcMain.handle('imged:emoji-panel', (e) => { guard(e); app.showEmojiPanel(); });
   ipcMain.handle('imged:close-window', (e) => { guard(e); closeWindow(); });
   ipcMain.handle('imged:timings', (e, times) => { guard(e); timings(times); });
 }

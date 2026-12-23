@@ -11,7 +11,7 @@ const { expect: check } = require('../support/expect');
 const finish = require('../support/finish');
 const { contrast, SEEN } = require('../support/contrast');
 const { dir } = require('../support/tmp');
-const { stored, fresh, closeAll, windowOf, js, key, until, firstShown, pixelsOf, sleep } = require('../support/editor-window');
+const { stored, fresh, closeAll, windowOf, js, key, until, firstShown, pixelsOf, hand, sleep } = require('../support/editor-window');
 
 app.on('window-all-closed', () => {});
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -45,24 +45,7 @@ const PAPER = [246, 243, 236];
   };
   let { editor, win, errors } = await start('light');
 
-  // Where a point of the picture is in the window. The tool hides the panel, so this is asked again after each change of layout.
-  const place = async (x, y, w = 1200, h = 900) => {
-    const [left, top, width, height] = await js(win, `(() => { const r = document.getElementById('well').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
-    const scale = await js(win, 'devicePixelRatio');
-    const zoom = Math.min(1 / scale, (width - 64) / w, (height - 64) / h);
-    return [left + width / 2 + (x - w / 2) * zoom, top + height / 2 + (y - h / 2) * zoom];
-  };
-  const mouse = (type, [x, y], down = false) => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1, modifiers: down ? ['leftbuttondown'] : [] });
-  const drag = async (points) => {
-    mouse('mouseMove', points[0]);
-    mouse('mouseDown', points[0]);
-    for (let i = 1; i < points.length; i++) for (let n = 1; n <= 4; n++) { mouse('mouseMove', points[i].map((v, c) => points[i - 1][c] + (v - points[i - 1][c]) * n / 4), true); await sleep(20); }
-    mouse('mouseUp', points.at(-1));
-    await sleep(150);
-  };
-  const press = (keyCode, modifiers = []) => { for (const type of ['keyDown', 'keyUp']) win.webContents.sendInputEvent({ type, keyCode, modifiers }); return sleep(120); };
-  const click = (selector) => js(win, `document.querySelector(${JSON.stringify(selector)}).click()`).then(() => sleep(150));
-  const colourAt = async (point) => { const scale = await js(win, 'devicePixelRatio'); return (await pixelsOf(win)).at(point[0] * scale, point[1] * scale); };
+  const { place, mouse, drag, press, click, colourAt } = hand(() => win);
   const frame = () => js(win, `(() => { const n = document.querySelector('.sel'); const r = n.getBoundingClientRect(); return n.hidden ? null : { left: r.left, top: r.top, width: r.width, height: r.height, name: n.getAttribute('aria-label') }; })()`);
   const away = (id) => js(win, `document.getElementById('${id}').classList.contains('away') && document.getElementById('${id}').inert`);
   const disabled = (id) => js(win, `document.getElementById('${id}').disabled`);

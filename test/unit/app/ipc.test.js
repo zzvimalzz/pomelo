@@ -18,7 +18,7 @@ const handlers = {};
 const ipcMain = Object.fromEntries(['handle', 'on', 'once'].map((kind) => [kind, (channel, fn) => { registered[kind].add(channel); handlers[channel] = fn; }]));
 const noop = () => {};
 const fakeElectron = {
-  ipcMain, dialog: {}, clipboard: {}, shell: {}, screen: {}, BrowserWindow: class {}, app: {},
+  ipcMain, dialog: {}, clipboard: {}, shell: {}, screen: {}, BrowserWindow: class {}, app: { showEmojiPanel: () => imaged.push(['emoji-panel']) },
 };
 const realLoad = Module._load;
 const steps = [];
@@ -114,11 +114,11 @@ for (const [channel, ...args] of revisionCalls) handlers[`pdfws:${channel}`]({ s
 expect('the workspace page can', JSON.stringify(revisions.map((r) => r[0])) === '["put","apply","undo","redo","save","save-as","convert-targets","convert","reload","close-window","properties","details","rename","show","engine","install-engine","choose-sources","drop-sources","unlock-source","extract","signatures","save-signature","forget-signature","order-signatures","default-signature","unsaved","timings"]' && revisions[0][1] === 'token' && revisions[0][2].length === 4, JSON.stringify(revisions));
 
 // Only the image editor's own page may ask for a picture's pixels or change its window.
-const editorCalls = [['state'], ['pixels', 'token', 0, 4], ['pixels-done', 'token'], ['close', 'token'], ['drop', ['C:/a.png']], ['show', 'token'], ['view', { panel: true }], ['full-screen', true], ['close-window'], ['timings', { page: 1 }]];
+const editorCalls = [['state'], ['pixels', 'token', 0, 4], ['pixels-done', 'token'], ['close', 'token'], ['drop', ['C:/a.png']], ['show', 'token'], ['view', { panel: true }], ['full-screen', true], ['emoji-panel'], ['close-window'], ['timings', { page: 1 }]];
 expect('another page cannot ask the editor for anything', editorCalls.every(([channel, ...args]) => refused(() => handlers[`imged:${channel}`]({ sender: 'another page' }, ...args))) && imaged.length === 0);
 for (const [channel, ...args] of editorCalls) handlers[`imged:${channel}`]({ sender: 'the editor page' }, ...args);
 handlers['imged:full-screen']({ sender: 'the editor page' }, 'yes');
-expect('the editor page can, and full screen is only ever on or off', JSON.stringify(imaged.map((c) => c[0])) === '["pixels","pixels-done","close","drop","show","view","full-screen","close-window","timings","full-screen"]' && imaged.at(-1)[1] === false && imaged[0][1] === 'token', JSON.stringify(imaged));
+expect('the editor page can, and full screen is only ever on or off', JSON.stringify(imaged.map((c) => c[0])) === '["pixels","pixels-done","close","drop","show","view","full-screen","emoji-panel","close-window","timings","full-screen"]' && imaged.at(-1)[1] === false && imaged[0][1] === 'token', JSON.stringify(imaged));
 
 // Only the wheel page may send a password, and only in the one shape the card uses.
 const unlockBad = [['another page', { token: 't', password: 'p', all: false }], ['the wheel page', null], ['the wheel page', { token: 1, password: 'p', all: false }], ['the wheel page', { token: 't', password: 5, all: false }], ['the wheel page', { token: 't', password: 'p', all: 'yes' }]];

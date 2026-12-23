@@ -1,24 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The well: the picture's zoom and pan, the pill with the zoom buttons, Compare, and the view of the Crop tool.
 // Zoom is canvas pixels for each picture pixel, so 100 % is one picture pixel for each screen pixel. In the crop view the
-// crop frame is fitted in the middle of the well with the rest of the picture darkened round it, and the view glides between the two. A
-// classic script that adds window.editorView; show(tab) takes a tab { width, height, alpha, pixels, edit, view } and keeps its texture
-// while it is on show.
+// crop frame is fitted in the middle of the well with the rest of the picture darkened round it, and the view glides between the two. The
+// marks are on a canvas of their own over the picture. A classic script that adds window.editorView; show(tab) takes a tab
+// { width, height, alpha, pixels, edit, view } and keeps its texture while it is on show.
 (() => {
   const { bind, fill } = window.editorKeys;
   const { panelOpen, setPanel, isFull } = window.editorPanel;
   const api = window.editorApi;
   const geometryOf = window.editorGeometry;
   const $ = (id) => document.getElementById(id);
-  const well = $('well'), canvas = $('canvas'), snap = $('snap'), stage = $('stage'), checker = $('checker');
+  const well = $('well'), canvas = $('canvas'), marks = $('marks'), snap = $('snap'), stage = $('stage'), checker = $('checker');
   const panel = $('panel'), pill = $('pill'), toolUi = document.getElementsByClassName('toolui');
 
   const AIR = 32;
   const CROP_AIR = 48;
   // CSS pixels kept free at the bottom of the crop view for the dock of controls that floats over the well.
   const CROP_DOCK = 112;
+  // More CSS pixels kept free above and below the picture for the two pills of Markup, which are taller than the one the picture has.
+  const MARKUP_ROOM = [16, 104];
   const GLIDE_MS = 450;
   const MAX_ZOOM = 8;
+  // The tools that slide the panel away while they are open.
+  const COVERS_PANEL = ['markup', 'redact'];
   const STEPS = [0.125, 0.25, 1 / 3, 0.5, 2 / 3, 1, 1.5, 2, 3, 4, 6, 8];
   const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -35,7 +39,8 @@
   let cropping = false;
   let tucked = false;
   let cropK = 0;
-  let cropGlide = 0;
+  let roomK = 0;
+  let stopCropGlide = () => {}, stopRoomGlide = () => {}, stopSettling = () => {};
   let held = null;
   let settling = null;
   let cropShown = null;
@@ -46,7 +51,10 @@
   const shownEdit = (tab) => (comparing ? NEUTRAL : tab.edit);
   const geometry = (tab) => shownEdit(tab).geometry;
   const sizeOf = (tab) => geometryOf.outputSize(geometry(tab), tab.width, tab.height);
-  const fitZoom = (tab) => { const [w, h] = sizeOf(tab); return Math.max(0.01, Math.min(1, (canvas.width - 2 * AIR * dpr()) / w, (canvas.height - 2 * AIR * dpr()) / h)); };
+  // The canvas pixels taken from the well's height for the pills, and how far that moves the middle of the picture up.
+  const taken = () => (MARKUP_ROOM[0] + MARKUP_ROOM[1]) * ease(roomK) * dpr();
+  const lift = () => (MARKUP_ROOM[1] - MARKUP_ROOM[0]) / 2 * ease(roomK) * dpr();
+  const fitZoom = (tab) => { const [w, h] = sizeOf(tab); return Math.max(0.01, Math.min(1, (canvas.width - 2 * AIR * dpr()) / w, (canvas.height - 2 * AIR * dpr() - taken()) / h)); };
   const zoomOf = (tab) => (tab.view.fit ? fitZoom(tab) : tab.view.zoom);
   // The crop view fills its room with the frame, enlarging a small one.
   const cropRoom = () => [canvas.width - 2 * CROP_AIR * dpr(), canvas.height - (2 * CROP_AIR + CROP_DOCK) * dpr()];
@@ -70,7 +78,7 @@
   const reach = (extent, space) => Math.max(0, (extent - space) / 2 + AIR * dpr());
   function clampPan(tab, zoom) {
     const [w, h] = sizeOf(tab);
-    const mx = reach(w * zoom, canvas.width), my = reach(h * zoom, canvas.height);
+    const mx = reach(w * zoom, canvas.width), my = reach(h * zoom, canvas.height - taken());
     tab.view.panX = clamp(tab.view.panX, -mx, mx);
     tab.view.panY = clamp(tab.view.panY, -my, my);
     return mx > 0 || my > 0;
@@ -81,6 +89,13 @@
   function place(tab, x, y, w, h) {
     checker.hidden = !tab.alpha;
     Object.assign(checker.style, { left: `${x / dpr()}px`, top: `${y / dpr()}px`, width: `${w / dpr()}px`, height: `${h / dpr()}px` });
+  }
+
+  // In the crop view the frame is not rounded to whole pixels, so neither is what the marks are placed by.
+  function showMarks(tab, frame, veil) {
+    const places = geometryOf.places(geometry(tab), tab.width, tab.height, veil ? cutSize(tab) : undefined);
+    const outline = [[0, 0], [tab.width, 0], [tab.width, tab.height], [0, tab.height]].map((corner) => { const [x, y] = places.toShown(corner); return [frame.x + x * frame.zoom, frame.y + y * frame.zoom]; });
+    window.editorMarks.show(marks, [canvas.width, canvas.height], shownEdit(tab).marks, places, frame, veil, outline);
   }
 
   // The frame's place in the turned picture, in picture pixels: its middle and half its size.
@@ -107,18 +122,19 @@
   function drawCrop(tab) {
     const f = frameOf(tab), e = ease(cropK), zoom = zoomOf(tab), v = tab.view;
     clampPan(tab, zoom);
-    cropShown = mix({ zoom, cx: f.cx - v.panX / zoom, cy: f.cy - v.panY / zoom }, framed(tab), e, f.cx, f.cy);
+    cropShown = mix({ zoom, cx: f.cx - v.panX / zoom, cy: f.cy + (lift() - v.panY) / zoom }, framed(tab), e, f.cx, f.cy);
     // Left unrounded, unlike outside the crop view: snapping to whole pixels makes a glide shiver.
     const x = canvas.width / 2 + (f.left - cropShown.cx) * cropShown.zoom, y = canvas.height / 2 + (f.top - cropShown.cy) * cropShown.zoom;
     renderer.draw(tab, { edit: shownEdit(tab), zoom: cropShown.zoom, x, y, veil: e });
     const [w, h] = cutSize(tab).map((side) => side * cropShown.zoom);
     place(tab, x, y, w, h);
+    showMarks(tab, { x, y, w, h, zoom: cropShown.zoom }, e);
     well.classList.toggle('pan', cropping);
     return { x: x / dpr(), y: y / dpr(), w: w / dpr(), h: h / dpr(), zoom: cropShown.zoom / dpr(), on: cropping && cropK === 1 };
   }
 
   function stopGlide() {
-    cancelAnimationFrame(settling?.id);
+    stopSettling();
     settling = null;
   }
 
@@ -129,14 +145,8 @@
     const to = from && shown && framed(shown);
     const there = to && Math.abs(from.zoom / to.zoom - 1) < 0.01 && Math.hypot(from.cx - to.cx, from.cy - to.cy) * to.zoom < 4;
     if (reduced() || !to || there) { want(); return; }
-    const mine = (settling = { from, t: 0, id: 0 }), started = performance.now();
-    const step = (now) => {
-      mine.t = Math.min(1, (now - started) / GLIDE_MS);
-      if (mine.t === 1) settling = null;
-      draw();
-      if (settling === mine) mine.id = requestAnimationFrame(step);
-    };
-    mine.id = requestAnimationFrame(step);
+    settling = { from, t: 0 };
+    stopSettling = glide(0, 1, (t) => { settling = t < 1 ? { from, t } : null; });
     draw();
   }
 
@@ -155,7 +165,7 @@
   function draw() {
     frame = 0;
     const tab = shown;
-    if (!renderer || lost || !tab?.texture) { checker.hidden = true; zoomMenu.paint(); return; }
+    if (!renderer || lost || !tab?.texture) { checker.hidden = true; marks.width = 0; zoomMenu.paint(); return; }
     let layout;
     if (cropping || cropK > 0) layout = drawCrop(tab);
     else {
@@ -163,9 +173,10 @@
       well.classList.toggle('pan', clampPan(tab, zoom));
       const [shownWidth, shownHeight] = sizeOf(tab);
       const w = Math.round(shownWidth * zoom), h = Math.round(shownHeight * zoom);
-      const x = Math.round((canvas.width - w) / 2 + tab.view.panX), y = Math.round((canvas.height - h) / 2 + tab.view.panY);
+      const x = Math.round((canvas.width - w) / 2 + tab.view.panX), y = Math.round((canvas.height - h) / 2 - lift() + tab.view.panY);
       renderer.draw(tab, { edit: shownEdit(tab), zoom, x, y });
       place(tab, x, y, w, h);
+      showMarks(tab, { x, y, w, h, zoom }, 0);
       layout = { on: false, x: x / dpr(), y: y / dpr(), zoom: zoom / dpr() };
     }
     placed = layout;
@@ -225,7 +236,7 @@
     draw();
     snap.width = canvas.width;
     snap.height = canvas.height;
-    snap.getContext('2d').drawImage(canvas, 0, 0);
+    for (const layer of [canvas, marks]) if (layer.width) snap.getContext('2d').drawImage(layer, 0, 0);
     snap.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'linear' });
   }
 
@@ -302,14 +313,14 @@
   const here = () => (shown ? zoomOf(shown) : 1);
   const zoomIn = () => zoomTo(STEPS.find((s) => s > here() * 1.01) ?? MAX_ZOOM);
   const zoomOut = () => zoomTo([...STEPS].reverse().find((s) => s < here() * 0.99) ?? 'fit');
-  const aboutPointer = (e) => { const b = well.getBoundingClientRect(), d = dpr(); return [(e.clientX - b.left - b.width / 2) * d, (e.clientY - b.top - b.height / 2) * d]; };
+  const aboutPointer = (e) => { const b = well.getBoundingClientRect(), d = dpr(); return [(e.clientX - b.left - b.width / 2) * d, (e.clientY - b.top - b.height / 2) * d + lift()]; };
 
   well.addEventListener('wheel', (e) => {
-    if (!shown?.texture || (!e.ctrlKey && tool !== 'redact')) return;
+    if (!shown?.texture || (!e.ctrlKey && !COVERS_PANEL.includes(tool))) return;
     e.preventDefault();
     if (cropping) return;
     if (e.ctrlKey) { zoomNow(here() * wheelZoom(e), ...aboutPointer(e)); return; }
-    // Redact draws with the drag that pans outside it, so there the wheel pans.
+    // Markup and Redact draw with the drag that pans outside them, so there the wheel pans.
     cancelAnimationFrame(tween);
     shown.view.panX -= e.deltaX * dpr();
     shown.view.panY -= e.deltaY * dpr();
@@ -354,42 +365,47 @@
     return true;
   });
 
+  // Takes a value evenly from `from` to `to`, giving each step to `use`, and draws it. Returns what stops it.
+  function glide(from, to, use) {
+    let id = 0;
+    const started = performance.now(), still = reduced() || !shown?.texture;
+    const step = (now) => {
+      const t = still ? 1 : Math.min(1, (now - started) / GLIDE_MS);
+      use(from + (to - from) * t);
+      draw();
+      if (t < 1) id = requestAnimationFrame(step);
+    };
+    if (still) step();
+    else id = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(id);
+  }
+
   // Glides the view to the crop view (on) or back to the cropped picture; the zoom and the pill follow. The view of a zoomed picture is
   // let go when the crop view is reached, and stays at Fit afterwards.
   function setCropping(on) {
     if (cropping === on) return;
     cropping = on;
-    cancelAnimationFrame(cropGlide);
+    stopCropGlide();
     if (!on) held = null;
-    const settle = () => {
-      cropK = on ? 1 : 0;
-      if (on && shown) Object.assign(shown.view, { fit: true, panX: 0, panY: 0 });
-      draw();
-    };
-    if (reduced() || !shown?.texture) { settle(); return; }
-    const first = cropK, started = performance.now();
-    const step = (now) => {
-      const t = Math.min(1, (now - started) / GLIDE_MS);
-      if (t === 1) { settle(); return; }
-      cropK = first + ((on ? 1 : 0) - first) * t;
-      draw();
-      cropGlide = requestAnimationFrame(step);
-    };
-    cropGlide = requestAnimationFrame(step);
+    stopCropGlide = glide(cropK, on ? 1 : 0, (k) => {
+      cropK = k;
+      if (k === 1 && shown) Object.assign(shown.view, { fit: true, panX: 0, panY: 0 });
+    });
   }
 
-  // Gives the well to a tool ('crop' or 'redact'), or back to the picture with null. Crop dims the panel. Redact slides it away, which is
-  // not remembered, and gives it back.
+  // Gives the well to a tool ('crop', 'markup' or 'redact'), or back to the picture with null. Crop dims the panel. The others slide it
+  // away, which is not remembered, and give it back.
   function setTool(next) {
     const was = tool;
     tool = next;
     well.dataset.tool = next ?? '';
     zoomMenu.close();
-    if (next === 'redact') tucked = panelOpen();
+    if (COVERS_PANEL.includes(next)) tucked = panelOpen();
     setCropping(next === 'crop');
     gpuState();
-    if (next === 'redact') setPanel(false, { remember: false });
-    else if (was === 'redact' && tucked) setPanel(true, { remember: false });
+    if (next === 'markup' || was === 'markup') { stopRoomGlide(); stopRoomGlide = glide(roomK, next === 'markup' ? 1 : 0, (k) => { roomK = k; }); }
+    if (COVERS_PANEL.includes(next)) setPanel(false, { remember: false });
+    else if (COVERS_PANEL.includes(was) && tucked) setPanel(true, { remember: false });
   }
 
   // The point of the shown picture under the pointer.

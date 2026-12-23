@@ -44,6 +44,14 @@
     restore: (items) => commit({ ...active.edit, redact: items }, null),
   });
 
+  const markup = window.editorMarkup.create({
+    tab: () => active,
+    live: (marks) => { active.edit = { ...active.edit, marks }; view.redraw(); },
+    commit: (marks, key) => commit({ ...active.edit, marks }, key, null, true),
+    restore: (marks) => commit({ ...active.edit, marks }, null),
+    emojiPanel: api.emojiPanel,
+  });
+
   const adjust = window.editorAdjust.create({
     tab: () => active,
     live: (patch) => { active.edit = { ...active.edit, ...patch }; view.redraw(); adjust.paint(); },
@@ -61,7 +69,7 @@
     kept: { ...state.view.looks },
     remember: (looks) => api.setView({ looks }),
   });
-  const settleEdits = () => { crop.settle(); redact.settle(); adjust.settle(); presets.settle(); };
+  const settleEdits = () => { crop.settle(); markup.settle(); redact.settle(); adjust.settle(); presets.settle(); };
 
   function paintGeometry() {
     resetButton.disabled = !active || geometry.isNeutral(active.edit.geometry);
@@ -74,6 +82,7 @@
     redoButton.disabled = !history?.canRedo();
     compare.disabled = !history || history.isNeutral();
     paintGeometry();
+    markup.paint();
     redact.paint();
     adjust.paint();
     presets.paint();
@@ -178,7 +187,7 @@
   window.addEventListener('keyup', (e) => { if (e.key === '\\') view.setCompare(false); });
 
   const resetCrop = () => { if (ready()) commit({ ...active.edit, geometry: geometry.neutral() }, null); };
-  const tools = window.editorTools.create({ crop, redact, tab: () => active, turn, flip, resetCrop, closeMenu: () => closeMenu() });
+  const tools = window.editorTools.create({ crop, markup, redact, tab: () => active, turn, flip, resetCrop, closeMenu: () => closeMenu() });
 
   const { save, settle } = window.editorSaving.create({
     piece, qualities: state.quality, tabs, active: () => active, settleEdits, close,

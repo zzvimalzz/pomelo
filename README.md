@@ -78,6 +78,7 @@ Drop a picture on **Edit**, choose **Edit in Pomelo** from Explorer, or pick **E
 - **Light and colour** with a histogram, **curves**, a **colour mixer** and **colour grading**.
 - **Effects and detail:** clarity, dehaze, vignette, grain, fade, sharpening and noise reduction.
 - **Crop and straighten**, rotate and flip.
+- **Markup:** pen, highlighter, arrows and shapes, text and emoji.
 - **Fifteen looks** drawn from your own picture, and copy and paste of edits between pictures.
 - **Save** over the file or as a copy in JPG, PNG, WebP, AVIF, HEIC, TIFF, BMP, GIF or PDF. Hold **Compare** to see the original.
 

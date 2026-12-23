@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Marks under the hand: moving, resizing and turning them on a picture that is itself turned, what they line up with, what a press finds,
+// and their order.
+//   node test/unit/image-editor/shaping.test.js
+const { loadPageScripts } = require('../../support/page-script');
+const { expect } = require('../../support/expect');
+const finish = require('../../support/finish');
+
+const ui = (name) => `src/features/image-editor/ui/${name}.js`;
+const { editorGeometry: g, editorMarks: marks, editorShaping: s, editorModel: model } = loadPageScripts(ui('geometry'), ui('model'), ui('marks'), ui('shaping'));
+
+const W = 1200, H = 800;
+const WAYS = { 'as it is': {}, 'turned right': { rotate: 90 }, 'turned left': { rotate: 270 }, 'flipped': { flipH: true }, 'turned and flipped': { rotate: 90, flipV: true }, 'levelled': { angle: 9 }, 'all of it': { rotate: 270, flipH: true, angle: -12, crop: { x: 0.2, y: 0.25, w: 0.5, h: 0.5 } } };
+const placesOf = (way) => g.places({ ...g.neutral(), ...way }, W, H);
+const plain = placesOf({});
+const near = (a, b, tolerance = 0.1) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= tolerance);
+const at = (mark, places) => { const b = s.boxOf(mark, places); return [b.cx, b.cy]; };
+const each = (test) => Object.entries(WAYS).filter(([, way]) => !test(placesOf(way))).map(([name]) => name);
+const all = (name, test) => { const wrong = each(test); expect(name, wrong.length === 0, wrong.join(', ')); };
+
+const rect = { kind: 'rect', cx: 600, cy: 400, w: 200, h: 80, angle: 0, size: 6, colour: '#e84d6f', filled: false };
+const line = { kind: 'line', size: 6, colour: '#e84d6f' };
+
+console.log('angles');
+all('an angle of the picture and back is the same angle', (p) => near([p.angleToShown(p.angleToSource(33))], [33]));
+all('a level box drawn on the shown picture is level there', (p) => { const b = s.boxOf(s.boxed(rect, [200, 150], [320, 210], p), p); return near([b.cx, b.cy, b.w, b.h, b.angle], [260, 180, 120, 60, 0]); });
+
+console.log('moving');
+all('a mark goes as far as the pointer, whatever way the picture is turned', (p) => { const [x, y] = at(rect, p), [tx, ty] = at(s.moved(rect, 30, -20, p, [W, H]), p); return near([tx - x, ty - y], [30, -20]); });
+expect('its middle stays on the picture', near(at(s.moved(rect, 5000, -5000, plain, [W, H]), plain), [W, 0]));
+
+const put = (cx, cy, w = 200) => { const m = s.kept({ ...rect, w, cx, cy }, plain, [W, H], [W, H]); return [m.cx, m.cy]; };
+expect('one that grew over the right or bottom edge is moved back onto the picture', near(put(1150, 300), [1100, 300]) && near(put(600, 780), [600, 760]) && near(put(400, 300), [400, 300]));
+expect('but never further than its left side allows', near(put(900, 300, 1400), [700, 300]), String(put(900, 300, 1400)));
+
+console.log('resizing');
+all('a corner follows the pointer and the opposite one stays', (p) => {
+  const from = s.boxOf(rect, p), to = s.boxOf(s.resized(rect, [1, 1], 40, 30, false, p), p), turn = from.angle * Math.PI / 180;
+  const corner = (b, x, y) => [b.cx + x * b.w / 2 * Math.cos(turn) - y * b.h / 2 * Math.sin(turn), b.cy + x * b.w / 2 * Math.sin(turn) + y * b.h / 2 * Math.cos(turn)];
+  const [ax, ay] = corner(from, 1, 1), [bx, by] = corner(to, 1, 1);
+  return near(corner(from, -1, -1), corner(to, -1, -1)) && near([bx - ax, by - ay], [40, 30]);
+});
+const even = s.resized(rect, [1, 1], 100, 0, true, plain);
+expect('Shift keeps the shape', near([even.w / even.h], [rect.w / rect.h], 0.01) && even.w > rect.w);
+const stroke = s.stroke({ kind: 'pen', size: 10, colour: '#000000' }, [[100, 100], [150, 140], [200, 100]], plain);
+expect('a stroke has a box that holds its line', near([stroke.cx, stroke.cy, stroke.w, stroke.h], [150, 120, 110, 50]));
+const wide = s.resized(stroke, [1, 1], 100, 0, false, plain);
+expect('and its points spread with it, its line as thick as it was', near(wide.points[0], [-100, -20]) && near(wide.points[2], [100, -20]) && wide.size === 10, JSON.stringify(wide));
+const flat = s.stroke({ kind: 'marker', size: 10, colour: '#000000' }, [[100, 100], [200, 100]], plain);
+expect('a level stroke can be made longer', near(s.resized(flat, [1, 1], 50, 20, false, plain).points[1], [75, 0]));
+expect('a thicker line grows the box of its stroke', near([s.sized(stroke, 20).w, s.sized(stroke, 20).size], [120, 20]));
+
+console.log('lines');
+all('an end follows the pointer and the other stays', (p) => {
+  const drawn = s.between(line, [100, 100], [300, 180], p), longer = s.resized(drawn, [1, 0], 50, 40, false, p), start = s.resized(drawn, [-1, 0], -20, 10, false, p);
+  const box = (b) => { const { cx, cy, w, angle } = s.boxOf(b, p), t = angle * Math.PI / 180; return [cx - Math.cos(t) * w / 2, cy - Math.sin(t) * w / 2, cx + Math.cos(t) * w / 2, cy + Math.sin(t) * w / 2]; };
+  return near(box(drawn), [100, 100, 300, 180]) && near(box(longer), [100, 100, 350, 220]) && near(box(start), [80, 110, 300, 180]);
+});
+expect('Shift keeps a line to whole steps', near(s.straight([0, 0], [100, 4]), [100, 0]) && near(s.straight([0, 0], [70, 72]), [71, 71]) && near(s.square([10, 10], [60, 30]), [60, 60]) && near(s.square([10, 10], [0, 40]), [-20, 40]));
+
+console.log('turning');
+all('a mark turned to an angle has it on the shown picture', (p) => near([((s.boxOf(s.turned(rect, 40, false, p), p).angle - 40) % 360 + 540) % 360 - 180], [0]));
+expect('Shift turns in steps of 15 degrees, and near a quarter it is drawn to it', near([s.turned(rect, 40, true, plain).angle, s.turned(rect, 88, false, plain).angle, s.turned(rect, 80, false, plain).angle], [45, 90, 80]));
+
+console.log('lining up');
+const pull = (cx, cy) => { const { dx, dy, x, y } = s.aligned({ ...rect, filled: true, cx, cy }, plain, [W, H], 6); return [dx, dy, x, y]; };
+expect('the middle of a mark is drawn to the middle of the picture', JSON.stringify(pull(604, 397)) === JSON.stringify([-4, 3, 600, 400]), JSON.stringify(pull(604, 397)));
+expect('its side to the edge, and nothing further away', JSON.stringify(pull(103, 300)) === JSON.stringify([-3, 0, 0, null]), JSON.stringify(pull(103, 300)));
+
+console.log('what a press finds');
+const covers = (mark, x, y, slack = 0) => marks.covers(mark, plain, [x, y], slack);
+expect('an outline is only where its line is, a filled shape all over', covers(rect, 502, 400) && !covers(rect, 600, 400) && covers({ ...rect, filled: true }, 600, 400) && !covers(rect, 480, 400) && covers(rect, 495, 400, 6));
+const round = { ...rect, kind: 'ellipse', filled: true };
+expect('the corner of the box round an ellipse is not the ellipse', covers(round, 600, 400) && !covers(round, 503, 363));
+expect('a stroke is found along its line', covers(stroke, 100, 102) && covers(stroke, 150, 137) && !covers(stroke, 150, 100));
+all('a mark is found where it is shown', (p) => { const turned = { ...stroke, angle: 25 }; const [x, y] = p.toShown([turned.cx, turned.cy]); return marks.covers({ ...turned, points: [[-50, 0], [50, 0]] }, p, [x, y]) && !marks.covers({ ...turned, points: [[-50, 0], [50, 0]] }, p, [x + 300, y]); });
+
+console.log('order');
+const pile = [{ ...rect, cx: 200 }, { ...rect, cx: 900 }, { ...rect, cx: 260 }];
+const up = s.restacked(pile, 0, 1, plain);
+expect('a mark goes past the next one it touches', up.at === 2 && up.marks.map((m) => m.cx).join() === '900,260,200', JSON.stringify(up));
+expect('and no further when it touches none', s.restacked(pile, 1, 1, plain) === null && s.restacked(pile, 0, -1, plain) === null);
+
+console.log('in the edit');
+const edit = { ...model.neutral(), exposure: 1, marks: [rect] };
+expect('marks are not an adjustment, and are not carried to another picture', !model.adjusted({ ...model.neutral(), marks: [rect] }) && model.adjusted(edit) && !('marks' in JSON.parse(model.copy(edit))) && model.paste({ ...model.neutral(), marks: [round] }, model.copy(edit)).marks[0] === round);
+const history = model.createHistory();
+const typed = (text) => history.commit({ ...model.neutral(), marks: text ? [{ ...rect, text }] : [] }, 'typing', true);
+typed('a'); typed('ab');
+expect('typing is one step', history.canUndo() && (history.undo(), history.current().marks.length === 0) && !history.canUndo());
+history.redo(); typed('');
+expect('and none at all when everything typed is taken away', !history.canUndo());
+
+finish();

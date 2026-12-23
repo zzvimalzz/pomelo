@@ -37,14 +37,19 @@
     return Float32Array.from([0, 3, 6, 1, 4, 7, 2, 5, 8].map((i) => rows[i]));
   }
 
-  // Between pixels of the source and pixels of the picture as it is shown: { toSource, toShown }, each from [x, y] to [x, y].
-  function places(g, width, height) {
-    const m = matrix(g, width, height), [w, h] = outputSize(g, width, height);
+  // Between pixels of the source and pixels of the picture as it is shown: { toSource, toShown }, each from [x, y] to [x, y], and
+  // angleToSource and angleToShown, in degrees. `mirror` is what a flip does to something drawn at the shown angle: the factors of its own x
+  // and y. size: the shown picture's, in whole pixels unless given.
+  function places(g, width, height, size = outputSize(g, width, height)) {
+    const m = matrix(g, width, height), [w, h] = size, way = g.flipH !== g.flipV ? -1 : 1;
     const [a, b, c, d, e, f] = [m[0] * width / w, m[1] * height / w, m[3] * width / h, m[4] * height / h, m[6] * width, m[7] * height];
-    const size = a * d - b * c;
+    const area = a * d - b * c;
     return {
       toSource: ([x, y]) => [a * x + c * y + e, b * x + d * y + f],
-      toShown: ([x, y]) => [(d * (x - e) - c * (y - f)) / size, (a * (y - f) - b * (x - e)) / size],
+      toShown: ([x, y]) => [(d * (x - e) - c * (y - f)) / area, (a * (y - f) - b * (x - e)) / area],
+      angleToSource: (angle) => way * (angle - g.angle) - g.rotate,
+      angleToShown: (angle) => g.angle + way * (angle + g.rotate),
+      mirror: [g.flipH ? -1 : 1, g.flipV ? -1 : 1],
     };
   }
   // A box { cx, cy, w, h, angle } taken to where `to` sends its points. Its angle stays within 45 degrees, so after a quarter turn it is a
