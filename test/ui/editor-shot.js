@@ -918,7 +918,7 @@ app.whenReady().then(async () => {
   await adjustEditor(files.red);
   await openOnly('Colour mixer');
   check('the mixer has eight colours, named in their tooltips, with Red chosen', (await js(win, `[...document.querySelectorAll('#view-adjust .sw')].map((s) => s.title + (s.classList.contains('on') ? '*' : '')).join()`)) === 'Red*,Orange,Yellow,Green,Aqua,Blue,Purple,Magenta');
-  const railOf = () => js(win, `document.querySelector('#view-adjust .swatches').parentNode.querySelector('.srow .track').style.getPropertyValue('--track-rail')`);
+  const railOf = () => js(win, `document.querySelector('#view-adjust .bands').parentNode.querySelector('.srow .track').style.getPropertyValue('--track-rail')`);
   const redRail = await railOf();
   await js(win, `document.querySelectorAll('#view-adjust .sw')[5].click()`);
   await sleep(200);
@@ -1327,7 +1327,7 @@ app.whenReady().then(async () => {
     await openOnly('Colour mixer');
     await js(win, `document.querySelectorAll('#view-adjust .sw')[1].click()`);
     await typeValue('Hue', '40');
-    await toView('#view-adjust .swatches');
+    await toView('#view-adjust .bands');
     const swatch = await js(win, `(() => { const r = document.querySelector('#view-adjust .sw.on').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, devicePixelRatio]; })()`);
     const swatchPixels = await pixelsOf(win);
     const panelFill = swatchPixels.at((swatch[0] - 19) * swatch[2], swatch[1] * swatch[2]);

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The well and what is round it: the picture's zoom and pan, the pill with the zoom buttons, the panel that hides, and full screen.
+// The well: the picture's zoom and pan, the pill with the zoom buttons, Compare, and the view of the Crop tool.
 // Zoom is canvas pixels for each picture pixel, so 100 % is one picture pixel for each screen pixel. In the crop view the
 // crop frame is fitted in the middle of the well with the rest of the picture darkened round it, and the view glides between the two. A
 // classic script that adds window.editorView; show(tab) takes a tab { width, height, alpha, pixels, edit, view } and keeps its texture
 // while it is on show.
 (() => {
   const { bind, fill } = window.editorKeys;
+  const { panelOpen, setPanel, isFull } = window.editorPanel;
   const api = window.editorApi;
   const geometryOf = window.editorGeometry;
   const $ = (id) => document.getElementById(id);
   const well = $('well'), canvas = $('canvas'), snap = $('snap'), stage = $('stage'), checker = $('checker');
-  const body = document.body, panel = $('panel'), panelButton = $('panelbtn'), pill = $('pill'), toolUi = document.getElementsByClassName('toolui');
+  const panel = $('panel'), pill = $('pill'), toolUi = document.getElementsByClassName('toolui');
 
   const AIR = 32;
   const CROP_AIR = 48;
@@ -38,6 +39,7 @@
   let held = null;
   let settling = null;
   let cropShown = null;
+  let placed = null;
   const drawn = [];
 
   const NEUTRAL = window.editorModel.neutral();
@@ -166,6 +168,7 @@
       place(tab, x, y, w, h);
       layout = { on: false, x: x / dpr(), y: y / dpr(), zoom: zoom / dpr() };
     }
+    placed = layout;
     for (const listener of drawn) listener(layout);
     zoomMenu.paint();
   }
@@ -339,35 +342,6 @@
 
   const zoomMenu = window.editorZoomMenu.create({ choose: (zoom) => zoomTo(zoom), state: () => ({ fit: !shown || shown.view.fit, zoom: here(), floor: shown ? fitZoom(shown) : 0 }) });
 
-  const panelOpen = () => panel.classList.contains('open');
-  function setPanel(on, { remember = true, still = false } = {}) {
-    if (still) {
-      panel.classList.add('still');
-      well.classList.add('still');
-      requestAnimationFrame(() => requestAnimationFrame(() => { panel.classList.remove('still'); well.classList.remove('still'); }));
-    }
-    panel.classList.toggle('open', on);
-    body.classList.toggle('shut', !on);
-    panel.inert = !on || panel.classList.contains('off');
-    fill(panelButton, 'panel', on ? 'Hide panel' : 'Show panel', 'panel');
-    if (remember) api.setView({ panel: on });
-  }
-  panelButton.onclick = () => setPanel(!panelOpen());
-  bind('panel', () => setPanel(!panelOpen()));
-
-  const isFull = () => body.classList.contains('full');
-  function paintFullScreen(on) {
-    body.classList.toggle('full', on);
-    body.classList.remove('reveal-top');
-    fill($('fullscreen'), on ? 'shrink' : 'expand', on ? 'Exit full screen' : 'Full screen', 'fullScreen');
-  }
-  $('fullscreen').onclick = () => api.fullScreen(!isFull());
-  api.onFullScreen(paintFullScreen);
-  paintFullScreen(false);
-  document.addEventListener('pointermove', (e) => { if (isFull()) body.classList.toggle('reveal-top', e.clientY < 56 || !!e.target.closest('.titlerow')); });
-  document.documentElement.addEventListener('mouseleave', () => body.classList.remove('reveal-top'));
-
-  bind('fullScreen', () => api.fullScreen(!isFull()));
   bind('fit', () => zoomTo('fit'));
   bind('actualSize', () => zoomTo(1));
   bind('zoomIn', zoomIn);
@@ -418,9 +392,15 @@
     else if (was === 'redact' && tucked) setPanel(true, { remember: false });
   }
 
+  // The point of the shown picture under the pointer.
+  function pointAt(e) {
+    const box = well.getBoundingClientRect();
+    return [(e.clientX - box.left - placed.x) / placed.zoom, (e.clientY - box.top - placed.y) / placed.zoom];
+  }
+
   // A small copy of the picture on show as `edit` shows it, for the histogram and the preset tiles; null while there is no picture to
   // read.
   const sample = (edit, size) => (renderer && !lost && shown?.texture ? renderer.sample(shown, edit, size) : null);
 
-  window.editorView = { show, dispose, change, crossfade, sample, setCompare, setPanel, setTool, holdView, releaseView, cropFloor, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, onDraw: (listener) => drawn.push(listener), showPanel: () => { if (!panelOpen()) setPanel(true); } };
+  window.editorView = { show, dispose, change, crossfade, sample, setCompare, setTool, holdView, releaseView, cropFloor, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, pointAt, onDraw: (listener) => drawn.push(listener) };
 })();

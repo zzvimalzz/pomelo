@@ -6,15 +6,14 @@
 (() => {
   const geo = window.editorGeometry;
   const { el, icon } = window.pomeloUi;
-  const { bind, fill } = window.editorKeys;
+  const { bind } = window.editorKeys;
+  const { pointAt } = window.editorView;
   const COLOURS = [['#17171a', 'Black'], ['#ffffff', 'White'], ['#8a8a93', 'Grey'], ['#e84d6f', 'Pomelo']];
   const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
   // The brush at 100, as a share of the picture's short side.
   const WIDEST = 0.2;
   // A box drawn smaller than this on screen, in CSS pixels, was a click.
   const CLICK = 4;
-  // The corners of the well where Cancel and Done sit, and the dock, in CSS pixels from its top and bottom.
-  const TOP_ROOM = 48, DOCK_ROOM = 72;
   const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
   const tidy = (v) => Math.round(v * 100) / 100 || 0;
   const tidyBox = (box) => ({ ...box, cx: tidy(box.cx), cy: tidy(box.cy), w: tidy(box.w), h: tidy(box.h), angle: tidy(box.angle) });
@@ -38,15 +37,7 @@
     const swap = (i, item) => items().map((old, n) => (n === i ? item : old));
     const keyed = (name) => `redact-${name}${session}-${chosen}`;
 
-    const frame = el('div', 'sel');
-    frame.tabIndex = 0;
-    frame.setAttribute('role', 'group');
-    CORNERS.forEach((corner, n) => { const handle = el('b', `c${n}`); handle.dataset.corner = String(n); frame.append(handle); });
-    const bin = el('button', 'ib selbin toolui');
-    bin.type = 'button';
-    bin.dataset.for = 'redact';
-    fill(bin, 'trash', 'Delete', 'remove');
-    document.getElementById('stage').append(frame, bin);
+    const { frame, paint: paintSelection } = window.editorSelection.create({ tool: 'redact', actions: [['trash', 'Delete', 'remove', () => remove()]] });
     const size = window.editorBrushSize.create(() => (active && now.brush && layout ? brushWidth() * layout.zoom : null));
 
     // The box round an item, as { cx, cy, w, h, angle } in pixels of the shown picture.
@@ -60,16 +51,8 @@
 
     function paintFrame() {
       const item = active && layout && tab()?.texture ? items()[chosen] : null;
-      frame.hidden = bin.hidden = !item;
-      if (!item) return;
-      const { cx, cy, w, h, angle } = outline(item), k = layout.zoom, x = layout.x + cx * k, y = layout.y + cy * k;
-      Object.assign(frame.style, { left: `${x - w * k / 2}px`, top: `${y - h * k / 2}px`, width: `${w * k}px`, height: `${h * k}px`, transform: `rotate(${angle}deg)` });
-      frame.classList.toggle('stroke', item.kind === 'brush');
-      frame.setAttribute('aria-label', `Redaction ${chosen + 1} of ${items().length}`);
-      const turn = angle * Math.PI / 180, reachX = (Math.abs(Math.cos(turn)) * w + Math.abs(Math.sin(turn)) * h) * k / 2, reachY = (Math.abs(Math.sin(turn)) * w + Math.abs(Math.cos(turn)) * h) * k / 2;
-      const above = y - reachY - 42;
-      bin.style.left = `${clamp(x + reachX - 15, 8, well.clientWidth - 38)}px`;
-      bin.style.top = `${clamp(above < TOP_ROOM ? y + reachY + 12 : above, TOP_ROOM, well.clientHeight - DOCK_ROOM - 30)}px`;
+      frame.classList.toggle('stroke', item?.kind === 'brush');
+      paintSelection(item ? outline(item) : null, layout, `Redaction ${chosen + 1} of ${items().length}`);
     }
 
     const choose = (i) => { chosen = i; paint(); };
@@ -91,18 +74,10 @@
       if (item.kind === 'brush') return { ...item, points: item.points.map(([x, y]) => [tidy(x + px - ox), tidy(y + py - oy)]) };
       return tidyBox({ ...item, cx: clamp(item.cx + px - ox, 0, tab().width), cy: clamp(item.cy + py - oy, 0, tab().height) });
     }
-    // The box with one corner moved by (dx, dy), in pixels of the shown picture, and the opposite corner where it was.
-    function resized(item, [sx, sy], dx, dy) {
-      const { toSource, toShown } = places(), box = geo.carry(item, toShown);
-      const turn = box.angle * Math.PI / 180, cos = Math.cos(turn), sin = Math.sin(turn);
-      const w = Math.max(2, box.w + sx * (dx * cos + dy * sin)), h = Math.max(2, box.h + sy * (dy * cos - dx * sin));
-      const overX = sx * (w - box.w) / 2, overY = sy * (h - box.h) / 2;
-      return tidyBox(geo.carry({ ...box, w, h, cx: box.cx + overX * cos - overY * sin, cy: box.cy + overX * sin + overY * cos }, toSource));
-    }
-
-    function pointAt(e) {
-      const box = well.getBoundingClientRect();
-      return [(e.clientX - box.left - layout.x) / layout.zoom, (e.clientY - box.top - layout.y) / layout.zoom];
+    // The box with one corner moved by (dx, dy), in pixels of the shown picture.
+    function resized(item, corner, dx, dy) {
+      const { toSource, toShown } = places();
+      return tidyBox(geo.carry(geo.stretch(geo.carry(item, toShown), corner, dx, dy, 2), toSource));
     }
 
     // Changes the item on show as the pointer moves: change(dx, dy) gives the item for a drag that far, in pixels of the shown picture.
@@ -168,7 +143,6 @@
       if (!e.ctrlKey) commit(swap(chosen, moved(item, dx, dy)), keyed('move'));
       else if (item.kind === 'box') commit(swap(chosen, resized(item, [1, 1], dx, dy)), keyed('size'));
     });
-    bin.onclick = remove;
     bind('remove', () => { if (!active || chosen === null) return false; remove(); });
 
     const radio = (button, name) => { button.type = 'button'; button.setAttribute('role', 'radio'); button.title = name; button.setAttribute('aria-label', name); return button; };

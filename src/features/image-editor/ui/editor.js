@@ -7,6 +7,7 @@
   const api = window.editorApi;
   const view = window.editorView;
   const geometry = window.editorGeometry;
+  const { panelOpen, setPanel } = window.editorPanel;
   const { bind, fill, label } = window.editorKeys;
   const { el } = window.pomeloUi;
   const $ = (id) => document.getElementById(id);
@@ -254,7 +255,7 @@
   let tool = 'adjust';
   function setTool(next) {
     tools.end(true);
-    view.showPanel();
+    if (!panelOpen()) setPanel(true);
     if (next === tool) return;
     views.dataset.turn = PANEL_TOOLS.indexOf(next) > PANEL_TOOLS.indexOf(tool) ? 'next' : 'prev';
     tool = next;
@@ -266,7 +267,7 @@
   switcher.addEventListener('click', (e) => { const button = e.target.closest('button'); if (button) setTool(button.dataset.tool); });
   for (const id of PANEL_TOOLS) bind(id, () => setTool(id));
 
-  view.setPanel(state.view.panel !== false, { remember: false, still: true });
+  setPanel(state.view.panel !== false, { remember: false, still: true });
   // A new window comes up before its first picture has been read, so there may be none yet, and the panel has nothing to change.
   $('inner').inert = !state.images.length;
   refresh();

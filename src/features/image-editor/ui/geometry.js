@@ -56,6 +56,14 @@
     const [w, h] = quarters % 2 ? [box.h, box.w] : [box.w, box.h];
     return { ...box, cx, cy, w, h, angle: angle - quarters * 90 };
   }
+  // The box { cx, cy, w, h, angle } with the corner [sx, sy] (-1 or 1 each) moved by (dx, dy), and the opposite corner where it was. No side
+  // gets shorter than `least`.
+  function stretch(box, [sx, sy], dx, dy, least) {
+    const turn = box.angle * Math.PI / 180, cos = Math.cos(turn), sin = Math.sin(turn);
+    const w = Math.max(least, box.w + sx * (dx * cos + dy * sin)), h = Math.max(least, box.h + sy * (dy * cos - dx * sin));
+    const overX = sx * (w - box.w) / 2, overY = sy * (h - box.h) / 2;
+    return { ...box, w, h, cx: box.cx + overX * cos - overY * sin, cy: box.cy + overX * sin + overY * cos };
+  }
 
   // A frame is kept to a millionth, so a turn or a flip done twice gives back exactly what it started with and Undo sees no change.
   const tidy = (c) => ({ x: Math.round(c.x * 1e6) / 1e6, y: Math.round(c.y * 1e6) / 1e6, w: Math.round(c.w * 1e6) / 1e6, h: Math.round(c.h * 1e6) / 1e6 });
@@ -185,5 +193,5 @@
     return { x: x0 / w, y: y0 / h, w: width / w, h: height / h };
   }
 
-  window.editorGeometry = { neutral, isNeutral, isWhole, tidy, turnedSize, cutSize, outputSize, matrix, places, carry, rotate, flip, inside, between, limit, shrinkInside, ratioOf, fitRatio, moveFrame, zoomFrame, resizeFrame };
+  window.editorGeometry = { neutral, isNeutral, isWhole, tidy, turnedSize, cutSize, outputSize, matrix, places, carry, stretch, rotate, flip, inside, between, limit, shrinkInside, ratioOf, fitRatio, moveFrame, zoomFrame, resizeFrame };
 })();

@@ -110,7 +110,7 @@ const PAPER = [246, 243, 236];
   await sleep(150);
   sel = await frame();
   check('Enter on the Box button puts one in the middle', sel?.name === 'Redaction 2 of 2' && await js(win, `document.activeElement === document.querySelector('.sel')`), JSON.stringify(sel));
-  await click('.selbin');
+  await click('.selbar .ib');
   check('the button beside the box deletes it', (await frame()) === null);
 
   console.log('its look');

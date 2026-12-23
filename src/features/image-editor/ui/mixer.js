@@ -12,7 +12,7 @@
   // slider(options): makes a slider that the Adjust tool keeps up to date.
   function create({ slider }) {
     let band = 0;
-    const row = el('div', 'swatches');
+    const row = el('div', 'bands');
     const swatches = SWATCHES.map((colour, i) => {
       const button = el('button', 'sw');
       button.type = 'button';
