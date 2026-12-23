@@ -3,10 +3,11 @@
 
 import copy
 import re
+from bisect import bisect_left
 
 import pymupdf
 
-from pdf_fonts import MATH_ITALIC, symbol_glyphs, word_family
+from pdf_fonts import MATH_ITALIC, kind_of, symbol_glyphs, word_family
 from pdf_spans import RTL, TEXT_FLAGS, has_unmapped_symbols
 
 from .bidi import left_to_right, ligatures
@@ -434,6 +435,20 @@ def cut_at_rects(spans, rects):
             out += [cut_span(s, a, b) for a, b in zip(cuts, cuts[1:])] if len(cuts) > 2 and any(inside) else [s]
         spans = out
     return spans
+
+
+def listing_cuts(numbers, code):
+    """Where a program's listing is cut so that each line number stands in a row with its code: between each number and what is above it. A wrapped line stays with the number it
+    follows. Nothing when the numbers do not count up by one or most of the lines beside them are not in a fixed-width font."""
+    numbers = sorted(numbers, key=lambda l: l.base)
+    counts = [int(t) if re.fullmatch("[0-9]{1,6}", t) else None for t in (l.text.strip() for l in numbers)]
+    fixed = sum(all(kind_of(s["font"], s["flags"]) == "mono" for s in l.spans) for l in code)
+    if len(counts) < 3 or None in counts or any(b != a + 1 for a, b in zip(counts, counts[1:])) or not code or fixed < 0.8 * len(code):
+        return []
+    lines = sorted(numbers + code, key=lambda l: l.base)
+    bases = [l.base for l in lines]
+    first, *rest = (bisect_left(bases, n.base - 0.3 * n.size) for n in numbers)
+    return [(lines[k - 1].y1 + lines[k].y0) / 2 for k in rest] if first == 0 else []
 
 
 def cut_at_cells(line, cells):

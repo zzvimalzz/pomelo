@@ -388,6 +388,7 @@ class Page:
         for t in self.tbls:
             t.cells = self.split_cells(t)
             self.upright = [p for l in self.upright for p in (cut_at_cells(l, t.cells) if inside(l.bbox, t.bbox, 0) else [l])]
+            t.split_listing(self.upright)
         for t in self.tbls:
             in_table = lambda r: r[0] >= t.x0 - 2 and r[1] >= t.y0 - 2 and r[2] <= t.x1 + 2 and r[3] <= t.y1 + 2
             for c in t.cells:

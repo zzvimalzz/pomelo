@@ -12,7 +12,7 @@ from pdf_fonts import latin
 from pdf_spans import hexcolor
 
 from .bidi import kind, reading_order
-from .common import NUMBER, TW, cluster, inside, tw
+from .common import NUMBER, TW, cluster, esc, inside, tw
 from .lines import HEADINGS, end_figures, is_bold, is_letter, mostly_rtl, para_tag, rtl_item
 from .page import Para, runs_xml, tracking
 from .shapes import Box, SIDES, Tbl, rule_key, table_look
@@ -40,6 +40,7 @@ class Builder:
         self.on_sheet = []                # shapes of a turned page, as arguments of shape_xml: they stand on the sheet, not in the page's text box
         self.placed = False               # text boxes at fixed places: a line ends where the PDF's does, unless the paragraph is justified
         self.depth = 0
+        self.nested = False               # what is written now stands right in a table cell, not in a Word column or a text box
         self.titled = False
         self.columns_ok = False           # running text in columns may be written as Word columns (the page is flowed, not placed or turned)
         self.cap = None                   # the height of the shortest row of the placed table being written: the font's own line height may be taller than the PDF's rows
@@ -53,12 +54,14 @@ class Builder:
         """A row stays whole on a sheet unless it is tall: Word clips a row that cannot split and is taller than what is left of the sheet."""
         return "<w:cantSplit/>" if height < 0.5 * self.P.h else ""
 
-    def in_cell(self, items, x0, x1, cursor):
+    def in_cell(self, items, x0, x1, cursor, nested=True):
+        outer, self.nested = self.nested, nested
         self.depth += 1
         try:
             return self.emit(items, x0, x1, cursor)
         finally:
             self.depth -= 1
+            self.nested = outer
 
     def v_cut(self, items, g=None):
         g = g or max(9.0, 0.85 * self.P.body)
@@ -226,7 +229,7 @@ class Builder:
         xml = f'<w:p><w:pPr>{BREAK}\x01SECT:\x01</w:pPr></w:p>' if lead else ""
         ends, parts = [], []
         for k in range(n):
-            inner, end = self.in_cell([i for i in items if sum(1 for m in mids if (i.x0 + i.x1) / 2 > m) == k], lo[k], hi[k], start)
+            inner, end = self.in_cell([i for i in items if sum(1 for m in mids if (i.x0 + i.x1) / 2 > m) == k], lo[k], hi[k], start, nested=False)
             if not inner.rstrip().endswith("</w:p>"):
                 inner += self.spacer(1)
             parts.append(inner)
@@ -586,7 +589,7 @@ class Builder:
         wrap = (x, y, (0.0, g.gap) if g.left else (g.gap, 0.0), g.below)
         if len(g.members) == 1 and g.members[0].kind == "img" and not g.caps:
             return self.picture_xml(g.members[0], wrap=wrap)
-        inner, _ = self.in_cell(g.members + g.caps, g.x0, g.x1, g.y0)
+        inner, _ = self.in_cell(g.members + g.caps, g.x0, g.x1, g.y0, nested=False)
         if not inner.rstrip().endswith("</w:p>"):
             inner += self.spacer(1)
         return self.text_box_xml(inner, x, y, g.x1 - g.x0, g.y1 - g.y0, wraps=True, wrap=wrap)
@@ -849,6 +852,12 @@ class Builder:
             return self.spacer(1)
         return '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:p>'
 
+    def blank_code(self, c):
+        """The empty line of a listing, in the font and size of its code, for what is typed there."""
+        font, half = esc(self.meter.family(c["pen"])), max(2, round(c["pen"]["size"] * 2))
+        return (f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="{tw(c["pitch"])}" w:lineRule="exact"/>'
+                f'<w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{font}" w:cs="{font}"/><w:sz w:val="{half}"/><w:szCs w:val="{half}"/></w:rPr></w:pPr></w:p>')
+
     def spacer(self, h):
         if h < 1.0:
             return ""
@@ -1104,6 +1113,14 @@ class Builder:
         for a, b in zip(cells, cells[1:]):
             edges.append((a[1] + b[0]) / 2)
         edges.append(x1)
+        if len(cells) == 2 and all(i.kind == "line" for c in cells for i in c[2]):
+            boxes = [(a, top, b, bottom) for a, b in zip(edges, edges[1:])]
+            t = Tbl((x0, top, x1, bottom), edges, [top, bottom], [dict(c0=k, c1=k + 1, r0=0, r1=1, bbox=b, raw=b, items=c[2], fill=None, borders={}) for k, (b, c) in enumerate(zip(boxes, cells))])
+            t.split_listing([i for c in cells for i in c[2]])
+            if len(t.cells) > 2:
+                for c in t.cells:
+                    c["items"] = [i for its in cells for i in its[2] if inside(i.bbox, c["bbox"], 0)]
+                return self.table(t, x0, x1, cursor)
         tcs = ""
         for k, (cx0, cx1, its) in enumerate(cells):
             lo, hi = edges[k], edges[k + 1]
@@ -1279,10 +1296,10 @@ class Builder:
                     vm = '<w:vMerge w:val="restart"/>' if r == c["r0"] else "<w:vMerge/>"
                 if r == c["r0"]:
                     cx0, cy0, cx1, cy1 = c["bbox"]
-                    self.cap = min(b - a for a, b in zip(ys, ys[1:])) if placed else None
+                    self.cap = min(b - a for a, b in zip(ys, ys[1:])) if placed else c.get("pitch")
                     inner, _ = self.in_cell(c["items"], cx0 + pad / 20, cx1 - pad / 20, cy0)
                     if not inner:
-                        inner = self.blank(cy1 - cy0)
+                        inner = self.blank_code(c) if "pen" in c else self.blank(cy1 - cy0)
                     elif not inner.rstrip().endswith("</w:p>"):
                         inner += self.spacer(1)
                     if c.get("ticks") and not placed:                 # a placed table lies on the page picture, which has them
@@ -1304,9 +1321,10 @@ class Builder:
         xml = self.spacer(before)
         at = (f'<w:tblpPr w:leftFromText="0" w:rightFromText="0" w:topFromText="0" w:bottomFromText="0" w:vertAnchor="page" w:horzAnchor="page" w:tblpX="{tw(xs[0]) + pad}" w:tblpY="{tw(ys[0])}"/>'
               '<w:tblOverlap w:val="overlap"/>') if placed else ""
+        indent = 0 if self.nested else pad                            # Word measures the indent of a table to its text, but that of a table in a cell to its edge
         look_flags = (0x20 if head else 0) | (0x80 if first else 0) | (0 if stripes else 0x200) | 0x400
         xml += (f'<w:tbl><w:tblPr><w:tblStyle w:val="{self.lists.table_style(look)}"/>{at}<w:tblW w:w="{tw(xs[-1] - xs[0])}" w:type="dxa"/>'
-                f'<w:tblInd w:w="{tw(max(0.0, xs[0] - x0)) + pad}" w:type="dxa"/><w:tblLayout w:type="fixed"/>'
+                f'<w:tblInd w:w="{tw(max(0.0, xs[0] - x0)) + indent}" w:type="dxa"/><w:tblLayout w:type="fixed"/>'
                 f'<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="{pad}" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="{pad}" w:type="dxa"/></w:tblCellMar>'
                 f'<w:tblLook w:val="{look_flags:04X}" w:firstRow="{int(bool(head))}" w:lastRow="0" w:firstColumn="{int(bool(first))}" w:lastColumn="0" '
                 f'w:noHBand="{int(not stripes)}" w:noVBand="1"/></w:tblPr>'
