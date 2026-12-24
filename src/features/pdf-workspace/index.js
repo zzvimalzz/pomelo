@@ -6,11 +6,11 @@ const os = require('os');
 const path = require('path');
 const { createDocuments, sweepSessions, NO_ENGINE_SAVE_LIMIT } = require('./documents');
 const { check, pageRanges, splitParts, PICTURE_EXTENSIONS } = require('./ops');
-const { linkTarget } = require('./links');
 const { createSignatures } = require('./signatures');
 const { addRecent, startFolder } = require('./recent');
 const { cleanView } = require('./view');
 const { capitalize } = require('#shared/core/text');
+const { linkTarget } = require('#shared/core/links');
 const { took, pageTimes } = require('#shared/node/log');
 const { registerWorkspaceIpc } = require('./workspace.ipc');
 

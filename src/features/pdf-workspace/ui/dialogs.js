@@ -4,11 +4,9 @@
   const { el, icon } = window.pomeloUi;
   const SWATCHES = { page: ['#ffffff', '#fdf6e3', '#eef3ea', '#e9eef6', '#1e1e20'], text: ['#1c1c1e', '#3b3b3b', '#4b3b25', '#1b3a8a', '#e8e8ea'] };
   let card = null;
-  let linkOpen = false;
-  let progress = null;
-  window.workspaceApi.onInstallNote((p) => progress?.(p));
 
-  const frame = () => window.pomeloCard.frame(document.querySelector('.well'));
+  const well = () => document.querySelector('.well');
+  const frame = () => window.pomeloCard.frame(well());
   const { loop } = window.pomeloCard;
 
   function build() {
@@ -135,124 +133,13 @@
     card = null;
   }
 
-  // Resolves with true when the user chooses to open the address, false otherwise. The address is shown whole: it is what the link
-  // really opens, which the text over it may not say.
-  function confirmLink(address) {
-    if (linkOpen) return Promise.resolve(false);
-    const { box, close } = frame();
-    const badge = el('i', 'badge');
-    badge.innerHTML = icon('external');
-    const title = el('h3', '', 'Open this link?');
-    title.id = 'dialog-title';
-    const head = el('div', 'uhead');
-    head.append(badge, title);
-    const shown = el('p', 'addr slimbar', address);
-    const cancel = el('button', 'btn', 'Cancel');
-    const open = el('button', 'btn primary', 'Open');
-    const copy = el('button', 'copy');
-    copy.type = 'button';
-    copy.title = 'Copy link';
-    copy.setAttribute('aria-label', 'Copy link');
-    copy.innerHTML = icon('copy');
-    const tip = el('span', 'tip');
-    tip.setAttribute('role', 'status');
-    let fading = null;
-    copy.onclick = async () => {
-      await window.workspaceApi.copyLink(address);
-      tip.textContent = 'Copied';
-      tip.classList.add('on');
-      clearTimeout(fading);
-      fading = setTimeout(() => tip.classList.remove('on'), 1400);
-    };
-    const field = el('div', 'addrbox');
-    field.append(shown, copy, tip);
-    const row = el('div', 'row');
-    row.append(cancel, open);
-    box.append(head, field, row);
-    linkOpen = true;
-    return new Promise((resolve) => {
-      const done = (answer) => {
-        close();
-        linkOpen = false;
-        document.getElementById('scroller').focus();
-        resolve(answer);
-      };
-      cancel.onclick = () => done(false);
-      open.onclick = () => done(true);
-      box.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') { e.preventDefault(); done(false); }
-        else if (e.key === 'Tab') loop(e, [copy, cancel, open]);
-      });
-      open.focus();
-    });
+  const back = () => document.getElementById('scroller').focus();
+  const confirmLink = (address) => window.pomeloCard.link(well(), address, { copy: window.workspaceApi.copyLink, back });
+  function install(onNote) {
+    const stop = window.workspaceApi.onInstallNote(onNote);
+    return window.workspaceApi.installEngine('pdf').finally(stop);
   }
-
-  // Resolves true once the PDF engine has been installed from the card, false when the user says Not now. While it installs the card
-  // cannot be closed; a failed install says why in the card and the button offers Retry.
-  function engineCard(heading = 'Editing needs the PDF engine') {
-    const { box, close } = frame();
-    const badge = el('i', 'badge');
-    badge.innerHTML = icon('cpu');
-    const title = el('h3', '', heading);
-    title.id = 'dialog-title';
-    const head = el('div', 'uhead');
-    head.append(badge, title);
-    const note = el('p', 'note', 'A one-time download. It runs on this PC and works offline.');
-    const meter = el('div', 'meter');
-    const line = el('i', 'scanline busy');
-    meter.hidden = true;
-    meter.append(line);
-    const message = el('p');
-    message.setAttribute('role', 'alert');
-    const inner = el('div');
-    inner.append(message);
-    const room = el('div', 'emsg');
-    room.append(inner);
-    const later = el('button', 'btn', 'Not now');
-    const install = el('button', 'btn primary', 'Install');
-    const row = el('div', 'row');
-    row.append(later, install);
-    box.append(head, note, meter, room, row);
-    let working = false;
-    return new Promise((resolve) => {
-      const done = (answer) => {
-        progress = null;
-        close();
-        document.getElementById('scroller').focus();
-        resolve(answer);
-      };
-      const rest = (on) => {
-        working = on;
-        later.disabled = on;
-        install.disabled = on;
-        install.replaceChildren(on ? el('span', 'spin') : document.createTextNode('Retry'));
-        meter.hidden = !on;
-      };
-      install.onclick = async () => {
-        room.classList.remove('on');
-        rest(true);
-        progress = ({ note: text, fraction }) => {
-          note.textContent = text;
-          line.classList.toggle('busy', typeof fraction !== 'number');
-          if (typeof fraction === 'number') line.style.setProperty('--done', `${Math.round(fraction * 100)}%`);
-        };
-        const result = await window.workspaceApi.installEngine('pdf');
-        if (result.ok) { done(true); return; }
-        progress = null;
-        rest(false);
-        note.textContent = 'A one-time download. It runs on this PC and works offline.';
-        message.textContent = result.message || 'The PDF engine could not be installed';
-        room.classList.add('on');
-        install.focus();
-      };
-      later.onclick = () => done(false);
-      box.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') { e.preventDefault(); if (!working) done(false); }
-        else if (e.key === 'Tab') loop(e, [later, install]);
-      });
-      install.focus();
-    });
-  }
+  const engineCard = (heading = 'Editing needs the PDF engine') => window.pomeloCard.engine(well(), heading, { install, back });
 
   // Asks a question with its answers as buttons, drawn left to right with the last one as the main one. title and detail are text.
   // Resolves with the value of the button chosen, or null on Esc.

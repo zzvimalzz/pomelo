@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Which addresses a link in a PDF may open: web pages and mail addresses only, as the URL parser reads them.
-//   node test/unit/pdf-workspace/links.test.js
-const { linkTarget } = require('../../../src/features/pdf-workspace/links');
+//   node test/unit/shared/links.test.js
+const { linkTarget } = require('../../../src/shared/core/links');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 

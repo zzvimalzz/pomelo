@@ -4,7 +4,7 @@ Helpers that more than one part of the app needs, split by what they may depend 
 
 | Folder | May use | Files |
 |---|---|---|
-| `core/` | nothing | `text.js`: `middleEllipsis`, `capitalize`, `escapeHtml`; `bounds.js`: `startBounds`, `MIN` |
+| `core/` | nothing | `text.js`: `middleEllipsis`, `capitalize`, `escapeHtml`; `bounds.js`: `startBounds`, `MIN`; `links.js`: `linkTarget` |
 | `node/` | Node built-ins and `core/` | `paths.js`, `which.js`, `fs.js`, `process.js`, `download.js` |
 | `electron/` | Electron | `windows.js`, `user-data.js` |
 
@@ -20,6 +20,7 @@ Helpers that more than one part of the app needs, split by what they may depend 
 | `node/process.js` | `runCapture` resolves with stdout and rejects with the program's last meaningful line; `runStatus` never throws and resolves `{ code, out }` (`env` adds variables for the child, `cwd` sets its folder). `track` and `killAll` keep a list of every child so quitting Pomelo stops them, and `killTreeNow(pid)` ends one with everything it started; `killOnAbort` ties a child to an `AbortSignal`; `lastMeaningfulLine` and `parsePercent` read program output |
 | `node/download.js` | `download({ url, sha256, size, dir, name, allowed })` keeps a file only when it is the one expected: every redirect hop passes `allowed`, and size and SHA-256 must match. `githubUrl(url)` allows GitHub and its storage hosts. The updater and the engine installs use it |
 | `core/bounds.js` | `startBounds(saved, workAreas)` says where an app window opens: the place it was saved in the last 24 hours if at least 100 px of its title row is still on a screen, otherwise 1200 x 800 in the middle of the main screen; `MIN` is the smallest size, 900 x 600 |
+| `core/links.js` | `linkTarget(url)`: the web or mail address a link in a file may open, as the URL parser reads it, or `null` |
 | `electron/windows.js` | `createAppWindow({ asset, solid, saved, onBounds, partition, preload, page })` makes a resizable window whose title row is part of the page (acrylic on Windows 11 or opaque with `solid`, caption buttons that follow the theme, a session that blocks the network and refuses every permission, saved place reported after a 400 ms pause) and loads `page`; `lockNavigation(win)` (a page never navigates away or opens a window) and `createFloatingWindow` for the wheel and the toast |
 | `core/text.js` | Text helpers |
 

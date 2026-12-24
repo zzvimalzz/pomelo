@@ -50,7 +50,7 @@ const SUITES = [
   { name: 'workspace-size', file: 'unit/pdf-workspace/code-size.test.js', tier: 'unit' },
   { name: 'workspace-ops', file: 'unit/pdf-workspace/ops.test.js', tier: 'unit' },
   { name: 'workspace-signatures', file: 'unit/pdf-workspace/signatures.test.js', tier: 'unit' },
-  { name: 'workspace-links', file: 'unit/pdf-workspace/links.test.js', tier: 'unit' },
+  { name: 'links', file: 'unit/shared/links.test.js', tier: 'unit' },
   { name: 'workspace-view', file: 'unit/pdf-workspace/view.test.js', tier: 'unit' },
   { name: 'workspace-recent', file: 'unit/pdf-workspace/recent.test.js', tier: 'unit' },
   { name: 'editor-images', file: 'unit/image-editor/images.test.js', tier: 'unit' },
