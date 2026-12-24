@@ -37,6 +37,8 @@ jobs:
             native/bin/ffmpeg.exe.source
             native/bin/7za.exe
             native/bin/7za.exe.source
+            native/bin/exiftool
+            native/bin/exiftool.source
           key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
       - run: npm ci
       - run: npm run check
@@ -62,6 +64,8 @@ jobs:
             native/bin/ffmpeg.exe.source
             native/bin/7za.exe
             native/bin/7za.exe.source
+            native/bin/exiftool
+            native/bin/exiftool.source
           key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
       - run: npm ci
       # LibreOffice, Pandoc and the Python PDF engine are not installed here, so tests that need them are skipped.
@@ -89,6 +93,8 @@ jobs:
             native/bin/ffmpeg.exe.source
             native/bin/7za.exe
             native/bin/7za.exe.source
+            native/bin/exiftool
+            native/bin/exiftool.source
           key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
       - run: npm ci
       - run: python -m compileall -q python
@@ -130,6 +136,8 @@ jobs:
             native/bin/ffmpeg.exe.source
             native/bin/7za.exe
             native/bin/7za.exe.source
+            native/bin/exiftool
+            native/bin/exiftool.source
           key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
       - uses: actions/setup-python@v5
         with:
@@ -172,6 +180,8 @@ jobs:
             native/bin/ffmpeg.exe.source
             native/bin/7za.exe
             native/bin/7za.exe.source
+            native/bin/exiftool
+            native/bin/exiftool.source
           key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
       - run: npm ci
       - name: Install Inno Setup

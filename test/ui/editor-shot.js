@@ -367,7 +367,7 @@ app.whenReady().then(async () => {
   await js(win, `document.querySelector('#mmenu .mi').click()`);
   await sleep(500);
   const card = () => js(win, `(() => { const c = document.querySelector('.card'); return c && { title: c.querySelector('h3').textContent, chips: [...c.querySelectorAll('.chip')].map((b) => b.textContent + (b.classList.contains('on') ? '*' : '')).join(), quality: !c.querySelector('.range').closest('.field').hidden, buttons: [...c.querySelectorAll('.btn')].map((b) => b.textContent).join() }; })()`);
-  check('Save a copy asks for a format, a size and a quality', is(await card(), { title: 'Save a copy', chips: 'Same*,JPG,PNG,WebP,AVIF,HEIC,TIFF,BMP,GIF,PDF,Original*,Custom', quality: true, buttons: 'Cancel,Save…' }), JSON.stringify(await card()));
+  check('Save a copy asks for a format, a size, a quality and what to keep of the details', is(await card(), { title: 'Save a copy', chips: 'Same*,JPG,PNG,WebP,AVIF,HEIC,TIFF,BMP,GIF,PDF,Original*,Custom,Keep*,No location,None', quality: true, buttons: 'Cancel,Save…' }), JSON.stringify(await card()));
   await js(win, `[...document.querySelectorAll('.card .chip')].find((b) => b.textContent === 'PNG').click()`);
   await sleep(200);
   check('PNG has no quality', (await card()).quality === false && (await card()).chips.includes('PNG*'));

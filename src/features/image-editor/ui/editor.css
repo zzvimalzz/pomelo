@@ -58,7 +58,7 @@ body.busy, body.busy * { cursor: progress; }
 .well:has(> .veil) .pill { opacity: 0; pointer-events: none; }
 
 .tsep { width: 1px; height: 18px; margin: 6px 8px 0; background: var(--line); }
-:is(#layersbtn, #editbtn, #textbtn)[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+:is(#layersbtn, #editbtn, #textbtn, #infobtn)[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 
 .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 

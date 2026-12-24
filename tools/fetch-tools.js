@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Downloads the FFmpeg, 7-Zip and oxipng programs Pomelo ships into native/bin/, checks each archive against its published SHA-256 and
-// extracts the one executable it needs. npm runs it after install, and it skips a program that is already there at that version.
+// Downloads the FFmpeg, 7-Zip, oxipng and ExifTool programs Pomelo ships into native/bin/, checks each archive against its published SHA-256 and
+// extracts the one executable or folder it needs. npm runs it after install, and it skips a program that is already there at that version.
 // tools/make-notices.js reads the versions and source links from here.
 const fs = require('fs');
 const os = require('os');
@@ -30,6 +30,13 @@ const TOOLS = [
     url: 'https://github.com/shssoichiro/oxipng/releases/download/v10.2.1/oxipng-10.2.1-x86_64-pc-windows-msvc.zip',
     sha256: '7e940f83ee46874b73f53031f96a15834cb70b220af27391fb06fe7b4dd798e1',
   },
+  {
+    // A folder: a Perl of its own with ExifTool as a script. The small launcher beside it is left out, because stopping it leaves its Perl running.
+    name: 'ExifTool', version: '13.71', source: 'https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.71.tar.gz/download',
+    exe: 'exiftool', member: 'exiftool-13.71_64/exiftool_files',
+    url: 'https://sourceforge.net/projects/exiftool/files/exiftool-13.71_64.zip/download',
+    sha256: '5f3fbd6803f8e5850aa7c998e3d482b7c3cd6bd2729d642cfa3d7fd85953bd09',
+  },
 ];
 
 async function fetchTool({ exe, member, url, sha256 }) {
@@ -48,7 +55,8 @@ async function fetchTool({ exe, member, url, sha256 }) {
     fs.writeFileSync(archive, bytes);
     execFileSync(TAR, ['-xf', archive, '-C', work, member], { windowsHide: true });
     fs.mkdirSync(BIN, { recursive: true });
-    fs.copyFileSync(path.join(work, member), target);
+    fs.rmSync(target, { recursive: true, force: true });
+    fs.cpSync(path.join(work, member), target, { recursive: true });
     fs.writeFileSync(stamp, url);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });

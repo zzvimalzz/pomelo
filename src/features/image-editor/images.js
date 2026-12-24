@@ -8,13 +8,15 @@ const fs = require('fs');
 const path = require('path');
 const { fileIdentity } = require('#shared/node/fs');
 const { MAX_EDGE, PIECE, WRITABLE } = require('./limits');
+const { holds } = require('./metadata');
 
 const keyOf = (file) => path.resolve(file).toLowerCase();
-const info = ({ token, name, ext, width, height, alpha }) => ({ token, name, ext, width, height, alpha, writable: WRITABLE.includes(ext) });
+const info = ({ token, name, ext, width, height, alpha }) => ({ token, name, ext, width, height, alpha, writable: WRITABLE.includes(ext), holdsDetails: holds(ext) });
 
 // readImage(file, { maxEdge }): decodes a picture to upright sRGB RGBA, resolving { data, width, height, hasAlpha } (the conversion
 // feature's, handed in by the app; it throws code TOO_LARGE for a picture with a side over maxEdge). extOf(file): the
-// format a file name stands for. `writable` tells the page whether Save can write over the file.
+// format a file name stands for. `writable` tells the page whether Save can write over the file, and
+// `holdsDetails` whether its format has a place for a title, a location and so on.
 function createImages({ readImage, extOf }) {
   const byToken = new Map();
 

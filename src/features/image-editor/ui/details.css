@@ -1,0 +1,63 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The Info panel: its cards, fields that look like text until they are used, the places to choose from and the list of all details. */
+#panel #info { padding: 2px 0 8px; }
+#info .sidehead { padding: 0 9px 6px 16px; }
+#info h3 { padding: 0; font-size: 14px; }
+#infoview { padding: 2px 4px 16px 12px; scrollbar-gutter: stable; }
+.whatis { display: grid; gap: 2px; padding: 0 4px 14px; }
+.whatis b { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: text; }
+.whatis > span { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.whatis .locked { margin: 8px 0 0; }
+#infoview [hidden] { display: none; }
+#infoview section { margin: 0 0 12px; padding: 10px 14px 12px; border: 1px solid var(--field-line); border-radius: 13px; background: var(--field); }
+#infoview h4 { display: flex; align-items: center; justify-content: space-between; min-height: 26px; margin: 0 0 4px; font-size: 13px; font-weight: 700; }
+#infoview h4 .sm { width: 28px; height: 26px; margin-right: -7px; }
+#infoview h4 .sm .i { width: 15px; height: 15px; }
+#infoview :is(.sm, .soft, .tog, .places button):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#infoview small { font-size: 12px; font-weight: 500; color: var(--muted); }
+#infoview p { margin: 0; }
+.none { font-size: 12.5px; color: var(--muted); }
+
+.fact { display: grid; grid-template-columns: 82px minmax(0, 1fr); align-items: start; font-size: 12.5px; line-height: 20px; }
+.fact > span:first-child { padding: 5px 0; color: var(--muted); }
+.told { padding: 5px 0; overflow-wrap: anywhere; user-select: text; }
+.value { box-sizing: border-box; width: calc(100% + 16px); min-width: 0; min-height: 30px; margin: 0 -8px; padding: 4px 7px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--txt); font: 600 12.5px/20px var(--font); text-overflow: ellipsis; outline: none; color-scheme: light dark; transition: background .15s, border-color .15s; }
+textarea.value { display: block; max-height: 150px; field-sizing: content; resize: none; overflow-y: auto; scrollbar-width: thin; }
+.value::placeholder { color: var(--muted); font-weight: 500; opacity: 1; }
+.value:hover:not(:focus, :disabled) { background: var(--tab-hover); }
+.value:focus { border-color: var(--accent); background: var(--field); box-shadow: 0 0 0 3px var(--accent-soft); }
+.stars { display: flex; margin-left: -6px; }
+.stars .sm { width: 27px; height: 30px; }
+.stars .on { color: #b07800; }
+.stars .on .i { fill: currentColor; }
+@media (prefers-color-scheme: dark) { .stars .on { color: #ffc83d; } }
+
+.btn.soft { height: 30px; padding: 0 11px; border-color: transparent; background: var(--hover); }
+.btn.soft:hover:not(:disabled) { background: var(--chip-hover); }
+.softs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.btn.wide { display: flex; justify-content: center; width: 100%; height: 38px; margin-top: 14px; border-radius: 11px; }
+.place { display: flex; align-items: center; gap: 11px; padding-top: 2px; }
+.place .badge { width: 34px; height: 34px; }
+.place .badge .i { width: 17px; height: 17px; }
+.place div, .find div { display: grid; min-width: 0; overflow-wrap: anywhere; user-select: text; }
+.place b, .find b { font-size: 13px; font-weight: 650; }
+.places { margin-top: 6px; padding: 5px; border-radius: 11px; background: var(--card); box-shadow: 0 0 0 1px var(--field-line), 0 8px 20px rgba(0, 0, 0, .12); }
+.places button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 32px; padding: 4px 9px; border: 0; border-radius: 7px; background: none; color: var(--txt); font: 600 12.5px var(--font); text-align: left; cursor: pointer; }
+.places button:is(:hover, :focus-visible) { background: var(--tab-hover); }
+.places small { text-align: right; }
+.places p { padding: 6px 9px; font-size: 12.5px; color: var(--muted); }
+
+.find { display: flex; gap: 11px; padding: 6px 0; }
+.find i { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-ink); }
+.find i .i { width: 17px; height: 17px; }
+#infoview section.some { border-color: var(--accent-ink); }
+
+#infoview .tog small { margin-left: 2px; }
+.raw { padding-top: 4px; font-size: 12px; }
+.raw h5 { margin: 14px 0 2px; font-size: 12px; font-weight: 700; }
+.raw div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.raw :is(span, b) { overflow-wrap: anywhere; user-select: text; }
+.raw span { color: var(--muted); }
+.raw b { font-weight: 600; }
+.raw .none { padding: 12px 0; }
+@media (prefers-reduced-motion: reduce) { .value { transition: none; } }

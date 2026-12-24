@@ -8,6 +8,7 @@ const { MAX_TABS, PIECE, editable } = require('./limits');
 const { cleanView } = require('./view');
 const { createSave } = require('./save');
 const { createReader } = require('./read-text');
+const { createDetails } = require('./details');
 const { registerEditorIpc } = require('./editor.ipc');
 
 const OPENING_STEPS = ['page', 'scripts', 'pixels', 'first picture'];
@@ -177,6 +178,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     addImages,
     showInFolder: (token) => showInFolder(images.fileOf(token)),
     reader,
+    details: createDetails({ images, log }),
     installReader,
     setView: rememberView,
     setFullScreen: (on) => win?.setFullScreen(on),

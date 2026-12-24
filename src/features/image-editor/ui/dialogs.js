@@ -5,7 +5,9 @@
   const { loop } = window.pomeloCard;
   const FORMATS = [['same', 'Same'], ['jpg', 'JPG'], ['png', 'PNG'], ['webp', 'WebP'], ['avif', 'AVIF'], ['heic', 'HEIC'], ['tiff', 'TIFF'], ['bmp', 'BMP'], ['gif', 'GIF'], ['pdf', 'PDF']];
   const WITH_QUALITY = ['jpg', 'webp', 'avif'];
+  const HOLD_DETAILS = ['jpg', 'png', 'webp', 'avif', 'heic', 'tiff'];
   const MIN_EDGE = 16;
+  const formatName = (ext) => FORMATS.find(([value]) => value === ext)?.[1] ?? ext.toUpperCase();
 
   const frame = () => window.pomeloCard.frame(document.getElementById('well'));
 
@@ -61,21 +63,21 @@
     return row;
   };
 
-  // The picture is { ext, writable, width, height, redacted }: its format, whether Save can write that format, the size it will have, and
-  // whether the card says that a redacted picture keeps no details. `qualities`
-  // is the default quality of each format that has one. Resolves { format, quality, longEdge } (null where it does not apply), or null
-  // when the user cancels.
-  function saveCopy({ ext, writable, width, height, redacted }, qualities) {
+  // The picture is { ext, writable, only, width, height, redacted }: its format, whether Save can write that format, whether nothing but its details
+  // changed, the size it will have, and whether the card says that a redacted picture keeps no details. `qualities` is the default quality of each
+  // format that has one. Resolves { format, quality, longEdge, details, untouched } (null where it does not apply; untouched: the copy can have the
+  // very pixels of the file), or null when the user cancels.
+  function saveCopy({ ext, writable, only, width, height, redacted }, qualities) {
     const { box, close } = frame();
     heading(box, 'Save a copy');
     const long = Math.max(width, height);
-    const chosen = { format: writable ? 'same' : (ext === 'svg' ? 'png' : 'jpg'), quality: null, custom: false, edge: String(long) };
+    const chosen = { format: writable || only ? 'same' : (ext === 'svg' ? 'png' : 'jpg'), quality: null, custom: false, edge: String(long), details: 'keep' };
     const effective = () => (chosen.format === 'same' ? ext : chosen.format);
     const hasQuality = () => WITH_QUALITY.includes(effective());
     const reset = () => { chosen.quality = qualities[effective()] ?? null; };
     reset();
 
-    const format = chips('Format', FORMATS.filter(([value]) => writable || value !== 'same'), () => chosen.format, (value) => { chosen.format = value; reset(); sync(); });
+    const format = chips('Format', FORMATS.filter(([value]) => writable || only || value !== 'same'), () => chosen.format, (value) => { chosen.format = value; reset(); sync(); });
     const slider = el('input', 'range');
     slider.type = 'range';
     slider.min = '1';
@@ -87,41 +89,48 @@
     const size = chips('Size', [['original', 'Original'], ['custom', 'Custom']], () => (chosen.custom ? 'custom' : 'original'), (value) => { chosen.custom = value === 'custom'; sync(); });
     const edge = window.pomeloUi.numberField({ label: 'Long edge', min: MIN_EDGE, max: long, value: chosen.edge, onInput: (text) => { chosen.edge = text; sync(); } });
     const result = el('span', 'level');
-    const custom = field('Long edge', edge.el, result);
+    const custom = field('Long edge', edge.el, result), sizes = field('Size', size.group);
+    // The pixels of a format Pomelo cannot write stay as they are, and so does their number.
+    const fixed = () => !writable && chosen.format === 'same', resized = () => chosen.custom && !fixed();
+    const kept = chips('Details', [['keep', 'Keep'], ['place', 'No location'], ['none', 'None']], () => chosen.details, (value) => { chosen.details = value; });
+    const locked = el('span', 'locked');
+    locked.innerHTML = window.pomeloUi.icon('lock');
+    locked.append(redacted ? 'None, because it is redacted' : 'None in this format');
     const cancel = el('button', 'btn', 'Cancel');
     const save = el('button', 'btn primary', 'Save…');
     const row = el('div', 'row');
     row.append(cancel, save);
-    box.append(field('Format', format.group), quality, field('Size', size.group), custom);
-    if (redacted) {
-      const none = el('span', 'locked');
-      none.innerHTML = window.pomeloUi.icon('lock');
-      none.append('None, because it is redacted');
-      box.append(field('Details', none));
-    }
-    box.append(row);
+    box.append(field('Format', format.group), quality, sizes, custom, field('Details', kept.group, locked), row);
 
     const edgeValue = () => Number(chosen.edge);
     const edgeOk = () => Number.isInteger(edgeValue()) && edgeValue() >= MIN_EDGE && edgeValue() <= long;
     function sync() {
       format.paint();
       size.paint();
+      kept.paint();
+      locked.hidden = !redacted && HOLD_DETAILS.includes(effective());
+      kept.group.hidden = !locked.hidden;
+      sizes.hidden = fixed();
       quality.hidden = !hasQuality();
       slider.value = String(chosen.quality ?? 100);
       level.textContent = slider.value;
-      custom.hidden = !chosen.custom;
-      const ok = !chosen.custom || edgeOk();
+      custom.hidden = !resized();
+      const ok = !resized() || edgeOk();
       edge.input.value = chosen.edge;
       edge.input.toggleAttribute('aria-invalid', !ok);
-      result.textContent = chosen.custom && ok ? `${Math.round(width * edgeValue() / long)} × ${Math.round(height * edgeValue() / long)}` : '';
+      result.textContent = resized() && ok ? `${Math.round(width * edgeValue() / long)} × ${Math.round(height * edgeValue() / long)}` : '';
       save.disabled = !ok;
     }
     sync();
+    const answer = () => ({
+      format: chosen.format, quality: hasQuality() ? chosen.quality : null, longEdge: resized() ? edgeValue() : null, details: chosen.details,
+      untouched: only && chosen.format === 'same' && !resized() && chosen.quality === (qualities[ext] ?? null),
+    });
 
     return new Promise((resolve) => {
       const done = (answer) => { close(); resolve(answer); };
       cancel.onclick = () => done(null);
-      save.onclick = () => { if (!save.disabled) done({ format: chosen.format, quality: hasQuality() ? chosen.quality : null, longEdge: chosen.custom ? edgeValue() : null }); };
+      save.onclick = () => { if (!save.disabled) done(answer()); };
       box.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') { e.preventDefault(); done(null); }
         else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); save.click(); }
@@ -157,5 +166,5 @@
     });
   }
 
-  window.editorDialogs = { choose, saveCopy, nameLook };
+  window.editorDialogs = { formatName, choose, saveCopy, nameLook };
 })();

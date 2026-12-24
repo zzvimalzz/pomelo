@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Noticing what a picture file carries besides the picture.   node test/unit/image-editor/hidden.test.js
+const fs = require('fs');
+const path = require('path');
+const sharp = require('sharp');
+const zlib = require('zlib');
+const { find } = require('../../../src/features/image-editor/hidden');
+const { write } = require('../../../src/features/image-editor/metadata');
+const { writeImage } = require('../../../src/features/conversion/engines/builtin/images');
+const { expect } = require('../../support/expect');
+const finish = require('../../support/finish');
+const { dir } = require('../../support/tmp');
+
+const root = dir('editor-hidden');
+
+function zip(names, flag = 0) {
+  const u16 = (...v) => Buffer.from(Uint16Array.from(v).buffer), u32 = (...v) => Buffer.from(Uint32Array.from(v).buffer), parts = [], list = [];
+  let at = 0;
+  for (const name of names) {
+    const body = Buffer.from('words'), head = Buffer.concat([u16(20, flag, 0, 0, 0), u32(zlib.crc32(body), body.length, body.length), u16(Buffer.byteLength(name), 0)]);
+    const file = Buffer.concat([Buffer.from('PK\x03\x04'), head, Buffer.from(name), body]);
+    list.push(Buffer.concat([Buffer.from('PK\x01\x02'), u16(20), head, u16(0, 0, 0), u32(0, at), Buffer.from(name)]));
+    parts.push(file);
+    at += file.length;
+  }
+  const directory = Buffer.concat(list);
+  return Buffer.concat([...parts, directory, Buffer.from('PK\x05\x06'), u16(0, 0, names.length, names.length), u32(directory.length, at), u16(0)]);
+}
+// Noise, so that the pixels hold every pair of bytes a walker could trip over.
+const noise = (width, height) => sharp(Buffer.from(Uint8Array.from({ length: width * height * 3 }, (_, i) => (i * 7919 + (i >> 3) * 104729) % 251)), { raw: { width, height, channels: 3 } });
+
+(async () => {
+  const plain = {};
+  for (const ext of ['jpg', 'png', 'webp', 'avif', 'bmp']) {
+    const file = path.join(root, `plain.${ext}`);
+    if (ext === 'bmp') await writeImage(await noise(300, 200).ensureAlpha().raw().toBuffer(), file, 'bmp', { width: 300, height: 200 });
+    else await noise(300, 200).toFormat(ext === 'jpg' ? 'jpeg' : ext).toFile(file);
+    plain[ext] = fs.readFileSync(file);
+  }
+  const look = async (name, data, ext = path.extname(name).slice(1)) => { const file = path.join(root, name); fs.writeFileSync(file, data); return find(file, ext); };
+
+  for (const [ext, data] of Object.entries(plain)) {
+    expect(`${ext}: an ordinary picture hides nothing`, (await look(`a.${ext}`, data)).length === 0);
+    const [found, ...more] = await look(`b.${ext}`, Buffer.concat([data, zip(['note.txt'])]));
+    expect(`${ext}: a ZIP after the picture is noticed, with the name in it`, found?.kind === 'zip' && found.names.join() === 'note.txt' && found.size === zip(['note.txt']).length && !found.locked && !more.length, JSON.stringify(found));
+  }
+  const after = async (extra) => (await look('c.jpg', Buffer.concat([plain.jpg, extra])))[0];
+  const locked = await after(zip(Array.from({ length: 8 }, (_, i) => `${i}.txt`), 1));
+  expect('a ZIP with a password says so, and of many names five are told', locked.locked && locked.names.length === 5 && locked.more === 3);
+  expect('a second picture', (await after(plain.jpg)).kind === 'jpg' && (await after(plain.png)).kind === 'png');
+  expect('plain words, without control characters', (await after(Buffer.from('meet me\nat noon'))).text === 'meet me at noon');
+  expect('bytes that are nothing known', JSON.stringify(await after(Buffer.from([1, 200, 3, 255]))) === '{"kind":"data","size":4}');
+  expect('empty bytes at the end are padding', await after(Buffer.alloc(500)) === undefined);
+  expect('a ZIP that is cut off is still a ZIP', (await after(zip(['x']).subarray(0, 40))).kind === 'zip');
+  expect('the video of a moving photo', (await after(Buffer.concat([Buffer.alloc(4), Buffer.from('ftypmp42'), Buffer.alloc(40, 7)]))).kind === 'video');
+
+  const segment = (marker, body) => { const head = Buffer.from([0xff, marker, 0, 0]); head.writeUInt16BE(body.length + 2, 2); return Buffer.concat([plain.jpg.subarray(0, 2), head, body, plain.jpg.subarray(2)]); };
+  expect('a comment in a JPG', JSON.stringify(await look('d.jpg', segment(0xfe, Buffer.from('the key is blue')))) === '[{"kind":"comment","text":"the key is blue"}]');
+  expect('but not the name of the program that saved it', (await look('d.jpg', segment(0xfe, Buffer.from('CREATOR: gd-jpeg v1.0 (using IJG JPEG v80), quality = 90\n')))).length === 0);
+  const chunk = (type, body) => { const all = Buffer.concat([Buffer.from(type), body]), size = Buffer.alloc(4), crc = Buffer.alloc(4); size.writeUInt32BE(body.length); crc.writeUInt32BE(zlib.crc32(all)); return Buffer.concat([size, all, crc]); };
+  const notedPng = Buffer.concat([plain.png.subarray(0, 33), chunk('tEXt', Buffer.from('Comment\0look closer')), plain.png.subarray(33)]);
+  expect('a comment in a PNG', (await look('e.png', notedPng))[0]?.text === 'look closer');
+  const mpf = Buffer.alloc(4 + 8 + 2 + 12 + 4);
+  mpf.write('MPF\0II*\0', 'latin1'); mpf.writeUInt32LE(8, 8); mpf.writeUInt16LE(1, 12); mpf.writeUInt16LE(0xb001, 14); mpf.writeUInt16LE(4, 16); mpf.writeUInt32LE(1, 18); mpf.writeUInt32LE(2, 22);
+  const phone = Buffer.concat([segment(0xe2, mpf), plain.jpg]);
+  expect('the second picture a phone lists in its photo is not hidden, and what comes after it is', (await look('f.jpg', phone)).length === 0 && (await look('f.jpg', Buffer.concat([phone, zip(['x'])])))[0]?.kind === 'zip');
+
+  const started = performance.now(), many = await after(zip(Array.from({ length: 60000 }, () => 'a'))), long = await after(Buffer.alloc(30e6, 'word '));
+  expect('a ZIP of very many files and a very long text take no time to speak of', many.kind === 'zip' && many.names.length === 5 && long.kind === 'data' && performance.now() - started < 3000, `${Math.round(performance.now() - started)} ms`);
+
+  const sizeless = path.join(root, 'sizeless.bmp');
+  await writeImage(await noise(30, 20).ensureAlpha().raw().toBuffer(), sizeless, 'bmp', { width: 30, height: 20 });
+  const header = fs.readFileSync(sizeless);
+  header.writeUInt32LE(0, 2);
+  fs.writeFileSync(sizeless, header);
+  expect('a BMP that does not say how large it is hides nothing', (await find(sizeless, 'bmp')).length === 0);
+
+  console.log('files that make no sense');
+  for (const [ext, data] of Object.entries(plain)) expect(`${ext}: cut off at any point, there is no error and nothing is made up`, (await Promise.all([1, 9, 20, 100, 400, data.length - 3].map(async (n) => { const file = path.join(root, `cut-${n}.${ext}`); fs.writeFileSync(file, data.subarray(0, n)); return find(file, ext); }))).every((found) => found.length === 0));
+  expect('an empty file, a file of another kind and a TIFF', (await look('g.jpg', Buffer.alloc(0))).length === 0 && (await look('g.png', Buffer.from('hello, this is not a picture at all'))).length === 0 && (await look('g.tiff', zip(['x']))).length === 0);
+
+  console.log('taking it away');
+  const noted = { ...plain, jpg: segment(0xfe, Buffer.from('the key is blue')), png: notedPng };
+  for (const ext of ['jpg', 'png', 'webp', 'avif']) {
+    const file = path.join(root, `h.${ext}`);
+    fs.writeFileSync(file, Buffer.concat([noted[ext], zip(['note.txt'])]));
+    const failed = await write(file, { ext, changes: { hidden: true } }).then(() => null, (e) => e);
+    expect(`${ext}: nothing is left of it, and the picture is the same`, !failed && (await find(file, ext)).length === 0 && !fs.readFileSync(file).includes('note.txt') && (await sharp(file).raw().toBuffer()).equals(await sharp(plain[ext]).raw().toBuffer()), failed?.message ?? JSON.stringify(await find(file, ext)));
+  }
+  finish();
+})().catch((e) => { console.error(e); finish(2); });

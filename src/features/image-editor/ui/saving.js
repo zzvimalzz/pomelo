@@ -11,14 +11,26 @@
     const savedNote = document.getElementById('imgsaved');
     let savedTimer = 0;
 
-    // Saves the tab's picture over its file, or as a copy, and always as a copy when something is redacted. The first save over a file asks
-    // once whether to replace it. Resolves true when what was asked is done, false when it was not (the user said no, or the main process
-    // said why in the corner notice).
-    async function save(tab, copy = !tab.writable) {
+    // Draws the picture and sends it to be saved.
+    async function rendered(tab, how) {
+      const started = performance.now();
+      const { rgba, marked, width, height } = window.editorRender.exportPixels({ width: tab.width, height: tab.height, pixels: tab.pixels }, tab.edit);
+      const drawn = Math.round(performance.now() - started) - marked;
+      // slice, not subarray: a view would carry its whole buffer with every piece.
+      for (let at = 0; at < rgba.length; at += piece) await window.editorApi.savePixels(tab.token, rgba.length, at, rgba.slice(at, at + piece));
+      return window.editorApi.save(tab.token, { ...how, width, height, rendered: drawn, marked });
+    }
+
+    // Saves the tab's picture over its file, or as a copy, and always as a copy when something is redacted or Pomelo cannot write the format. When
+    // only the details changed no pixels are sent, and every format that holds details can be written.
+    // The first save over a file asks once whether to replace it. Resolves true when what was asked is done, false when it was not (the user
+    // said no, or the main process said why in the corner notice).
+    async function save(tab, copy = false) {
       if (tab.saving || !tab.texture || window.pomeloCard.isOpen()) return false;
       settleEdits();
       const redacted = tab.edit.redact.length > 0;
-      copy ||= redacted;
+      const only = tab.history.onlyDetails(), changes = tab.edit.details;
+      copy ||= redacted || !(tab.writable || (only && tab.holdsDetails));
       if (!copy && !tab.replaceAsked) {
         const answer = await choose('Replace the original?', `Save over ${tab.name}, or keep it as it is and save a copy.`, [{ label: 'Cancel', value: null }, { label: 'Save a copy', value: 'copy' }, { label: 'Replace', value: 'replace', primary: true }]);
         if (!answer) return false;
@@ -26,18 +38,15 @@
         tab.replaceAsked = true;
       }
       const [width, height] = window.editorGeometry.outputSize(tab.edit.geometry, tab.width, tab.height);
-      const options = copy ? await saveCopy({ ext: tab.ext, writable: tab.writable, width, height, redacted }, qualities) : { format: 'same', quality: null, longEdge: null };
+      const options = copy ? await saveCopy({ ext: tab.ext, writable: tab.writable, only, width, height, redacted }, qualities) : { format: 'same', quality: null, longEdge: null, untouched: only };
       if (!options) return false;
       tab.saving = true;
       document.body.classList.add('busy');
       let result;
       try {
-        const started = performance.now();
-        const { rgba, marked, ...picture } = window.editorRender.exportPixels({ width: tab.width, height: tab.height, pixels: tab.pixels }, tab.edit);
-        const rendered = Math.round(performance.now() - started) - marked;
-        // slice, not subarray: a view would carry its whole buffer with every piece.
-        for (let at = 0; at < rgba.length; at += piece) await window.editorApi.savePixels(tab.token, rgba.length, at, rgba.slice(at, at + piece));
-        result = await window.editorApi.save(tab.token, { mode: copy ? 'copy' : 'replace', ...options, width: picture.width, height: picture.height, redacted, rendered, marked });
+        const how = { mode: copy ? 'copy' : 'replace', ...options, redacted, changes };
+        if (options.untouched) result = await window.editorApi.save(tab.token, { ...how, width, height });
+        else result = await rendered(tab, how);
       } catch {
         result = { stop: 'failed' };
       } finally {
