@@ -219,9 +219,29 @@ def paper(pix, box):
     return tuple(sorted(c[i] for c in seen)[len(seen) // 2] for i in range(pix.n)) if seen else (255,) * pix.n
 
 
+def joined_up(text, ink):
+    """True for a line of writing whose letters run into one another, as a signature's do: it has fewer than 0.6 separate shapes of ink a letter, print has 0.7 and more
+    (measured on 27 typefaces, scanned at 75 to 150 dpi). `ink`: how far each inked sample of the line, by row and column, lies from the paper's colour."""
+    letters = sum(c.isdigit() or c.lower() != c.upper() for c in text)        # a script without capitals, such as Arabic, joins its letters in print too
+    middle = sorted(ink.values())[int(0.9 * len(ink))] / 2                    # fainter samples are the blur of the scan, which joins printed letters
+    left = {at for at, off in ink.items() if off > middle}
+    tall = 0.25 * (max(ink)[0] - min(ink)[0] + 1)
+    shapes = 0
+    while left:
+        edge, rows = [left.pop()], []
+        while edge:
+            row, col = edge.pop()
+            rows.append(row)
+            near = left & {(r, c) for r in (row - 1, row, row + 1) for c in (col - 1, col, col + 1)}
+            left -= near
+            edge += near
+        shapes += max(rows) - min(rows) + 1 >= tall                            # a full stop, the dot of an i or an underline is not a letter
+    return shapes < 0.6 * letters
+
+
 def plain_title(l, pix, k):
     """A large line on a scan is text, not art (a logo, a stamp, a signature), when it is wider than four times its height, holds two words of letters and stands on plain
-    paper in neutral ink: the paper round it is flat and what is inked inside it is grey or black and less than two fifths of it."""
+    paper in neutral ink: the paper round it is flat and what is inked inside it is grey or black, less than two fifths of it and not joined-up writing."""
     words = [w for w in l.text.split() if re.search(r"[^\W\d_]", w)]
     if len(words) < 2 or l.x1 - l.x0 <= 4 * (l.y1 - l.y0):
         return False
@@ -229,16 +249,18 @@ def plain_title(l, pix, k):
     ground = flat_colour(ring(pix, box))
     if ground is None:
         return False
-    inked = neutral = total = 0
-    step = max(3, int(math.sqrt((box[2] - box[0]) * (box[3] - box[1]) / 10000)))        # at most about ten thousand samples, whatever box a crafted layer claims
-    for y in range(box[1], box[3], step):
-        for x in range(box[0], box[2], step):
+    ink = {}
+    neutral = total = 0
+    step = max(2, int(math.sqrt((box[2] - box[0]) * (box[3] - box[1]) / 20000)))        # at most about twenty thousand samples, whatever box a crafted layer claims; a pen's stroke is only three or four pixels wide
+    for row, y in enumerate(range(box[1], box[3], step)):
+        for col, x in enumerate(range(box[0], box[2], step)):
             c = pix.pixel(x, y)
             total += 1
-            if sum(abs(a - b) for a, b in zip(c, ground)) > 60:
-                inked += 1
+            off = sum(abs(a - b) for a, b in zip(c, ground))
+            if off > 60:
+                ink[row, col] = off
                 neutral += max(c) - min(c) <= 40
-    return total > 0 and inked <= 0.4 * total and neutral == inked
+    return total > 0 and len(ink) <= 0.4 * total and neutral == len(ink) and not (ink and joined_up(l.text, ink))
 
 
 def straighten(l, tilt, centre):
