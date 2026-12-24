@@ -79,6 +79,7 @@ The Node side depends on these (`test/integration/python/cli-contract.test.js` c
 - Update Table on a table of contents made from a PDF lists every heading of the Word file: a heading found by its size that the PDF's own contents leaves out, such as the title of the document, is listed after the update, and a heading that sits in a text box on a design page is not.
 
 - A planner whose events are bars across several days sets each bar as art behind the table at its place on the sheet, and Word's rows come out a little taller than the PDF's, so a bar and its white label can be a few points off their day.
+- A program printed with line numbers has a table row for each number (`listing_cuts` in `lines.py`) when at least three numbers count up by one and the text beside them is in a fixed-width font. With any other numbering or font, the numbers and the code can be two separate stacks of lines, which part when a line is added to one of them. The numbers are typed text, so a new line does not renumber the ones below it.
 - Text that a PDF draws over a table, such as a note over its last rows, is split into the cells it touches, so a line that crosses columns is cut where the next column starts.
 - The lines from a comment balloon to its text, in a file saved with markup, are rules on the sheet: they stay where they were when Word sets the text a line off.
 - A row of a table in which an Arabic line runs into the cell of a script whose text map is missing (see above) is one line wider than its cell, which Word wraps letter by letter.

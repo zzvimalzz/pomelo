@@ -7,8 +7,8 @@ import pymupdf
 
 from pdf_spans import hexcolor
 
-from .common import is_white, rgb_hex, tw
-from .lines import is_bold
+from .common import inside, is_white, rgb_hex, tw
+from .lines import is_bold, listing_cuts
 
 SIDES = ("top", "left", "bottom", "right")
 
@@ -69,6 +69,28 @@ class Tbl:
     @property
     def seq(self):
         return min((l.seq for c in self.cells for l in c["items"] if l.kind == "line"), default=0)
+
+    def split_listing(self, lines):
+        """A row that holds the line numbers of a program in one cell and its code in the next becomes a row for each number: as two paragraphs side by side they part at the first edit.
+        Each new cell has the `pitch` of the listing and a `pen`, a span of its column, for a line with no code."""
+        for r in reversed(range(len(self.ys) - 1)):
+            row = sorted((c for c in self.cells if c["r0"] <= r < c["r1"]), key=lambda c: c["c0"])
+            if len(row) != 2 or any(c["r1"] - c["r0"] > 1 for c in row):
+                continue
+            held = [[l for l in lines if inside(l.bbox, c["bbox"], 0)] for c in row]
+            cuts = listing_cuts(*held)
+            if not cuts:
+                continue
+            for c in self.cells:
+                if c["r0"] > r:
+                    c["r0"], c["r1"] = c["r0"] + len(cuts), c["r1"] + len(cuts)
+            self.ys[r + 1:r + 1] = cuts
+            pitch = min(b - a for a, b in zip(cuts, cuts[1:]))
+            self.cells = [c for c in self.cells if c not in row]
+            for c, mine in zip(row, held):
+                for k in range(r, r + len(cuts) + 1):
+                    across = lambda b: (b[0], self.ys[k], b[2], self.ys[k + 1])
+                    self.cells.append(dict(c, r0=k, r1=k + 1, bbox=across(c["bbox"]), raw=across(c["raw"]), items=[], borders={}, pitch=pitch, pen=mine[0].spans[0]))
 
 
 def rule_key(b):

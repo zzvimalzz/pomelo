@@ -1876,6 +1876,26 @@ if kind == "code":                                  # an indented block of fixed
     for i, row in enumerate(rows):
         page.insert_text((60, 100 + i * size * 1.2), row, fontname="cour", fontsize=size)
     doc.save(sys.argv[1]); sys.exit()
+if kind == "listing":                               # a program with line numbers; extra: "gutter" for a title bar and the numbers in a shaded column, "frame" for one box round it all, "prose" for a gutter beside text in Helvetica; more: size,pitch
+    size, pitch = map(float, sys.argv[4].split(","))
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((60, 60), "The program below connects to the store and prints every order it holds in turn.", fontname="helv", fontsize=10)
+    code = ["import orders", "", "def show(store):", "    for order in store.find(limit=20, newest=True,", (None, "                            closed=False):"), "        print(order)", "", "show(orders.open())"]
+    top, bottom = 100, 100 + len(code) * pitch + 8
+    page.draw_rect(pymupdf.Rect(60, top, 535, bottom), color=(0.8, 0.8, 0.8), fill=(0.96, 0.97, 0.98), width=0.6)
+    if sys.argv[3] != "frame":
+        page.draw_rect(pymupdf.Rect(60, top, 86, bottom), fill=(0.9, 0.92, 0.94), width=0)
+        page.draw_line((86, top), (86, bottom), color=(0.8, 0.8, 0.8), width=0.6)
+        page.draw_rect(pymupdf.Rect(60, top - 18, 535, top), color=(0.8, 0.8, 0.8), fill=(0.9, 0.9, 0.9), width=0.6)
+        page.insert_text((66, top - 6), "show.py", fontname="cour", fontsize=size)
+    ys = [top + 4 + pitch * (i + 0.8) for i in range(len(code))]
+    numbered = [y for y, row in zip(ys, code) if isinstance(row, str)]
+    for n, y in enumerate(numbered):
+        page.insert_text((80 - 0.6 * size * len(str(n + 8)), y), str(n + 8), fontname="cour", fontsize=size, color=(0.5, 0.5, 0.5))
+    for y, row in zip(ys, code):
+        page.insert_text((94, y), row if isinstance(row, str) else row[1], fontname="helv" if sys.argv[3] == "prose" else "cour", fontsize=size)
+    page.insert_text((60, bottom + 30), "The text goes on after the program with one more sentence of ordinary words.", fontname="helv", fontsize=10)
+    doc.save(sys.argv[1]); sys.exit()
 if kind == "overflow":                              # a ruled sheet whose last column holds a note that runs on past the grid; extra: rows, extra2: columns
     rows, cols = int(sys.argv[3]), int(sys.argv[4])
     page = doc.new_page(width=842, height=595)
@@ -2160,6 +2180,8 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
   [docx] = await convert.convertFile(draw('tablecol', 'tablecol'), 'docx');
   d = await read(docx);
   expect('a table inside the left column stays in the columns, as a real Word table', (d.xml.match(/<w:cols w:num="2"/g) || []).length === 1 && (d.xml.match(/<w:tbl>/g) || []).length === 1 && d.xml.indexOf('<w:tbl>') < d.xml.indexOf('<w:cols '));
+  const [indent, padding] = [/<w:tblInd w:w="(\d+)"/, /<w:tblCellMar>.*?<w:left w:w="(\d+)"/s].map((re) => Number((re.exec(d.xml) || [])[1]));
+  expect('its indent counts its padding, for Word measures it to the text of a table that is not in a cell', padding > 0 && indent >= padding, `indent ${indent}, padding ${padding}`);
   fs.rmSync(docx);
 
   console.log('a drop capital');
@@ -3456,6 +3478,28 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     expect(`${name}: every line of the block ends where it did, so none loses its indent to the wrap`, (block.match(/<w:br\/>/g) || []).length === 7 && block.includes('"id"'), `${(block.match(/<w:br\/>/g) || []).length} breaks`);
     fs.rmSync(docx);
   }
+
+  console.log('a program with line numbers');
+  const WITH_NUMBERS = ['8|import orders', '9|', '10|def show(store):', '11|    for order in store.find(limit=20, newest=True,                            closed=False):', '12|        print(order)', '13|', '14|show(orders.open())'];
+  for (const [name, look, size] of [['numbers in a shaded column', 'gutter', '8,12'], ['lines set tighter than the font', 'gutter', '10,10.5'], ['one box round numbers and code', 'frame', '8,12'], ['one box, lines set tighter than the font', 'frame', '10,10.5']]) {
+    [docx] = await convert.convertFile(draw(`listing-${look}-${size}`, 'listing', look, size), 'docx');
+    d = await read(docx);
+    const rows = (d.xml.match(/<w:tr>(?:(?!<w:tr>).)*?<\/w:tr>/gs) || []).map((row) => row.split('</w:tc>').slice(0, -1).map((cell) => [...cell.matchAll(/<w:t[ >][^<]*?([^<>]*)<\/w:t>/g)].map((m) => m[1]).join('')).join('|'));
+    expect(`${name}: each number is in a row with its own line of code, a wrapped line in the row of its number`, JSON.stringify(rows.filter((row) => /^\d+\|/.test(row))) === JSON.stringify(WITH_NUMBERS), JSON.stringify(rows));
+    const pitch = Number(size.split(',')[1]);
+    const heights = [...d.xml.matchAll(/<w:trHeight w:val="(\d+)"/g)].map((m) => m[1] / 20);
+    expect(`${name}: the rows are as far apart as the lines of the PDF`, heights.filter((h) => Math.abs(h - pitch) <= 0.5).length === 4, heights.join(' '));
+    const lines = [...d.xml.matchAll(/<w:tr>(?:(?!<w:tr>).)*?>1[234]<.*?<\/w:tr>/gs)].flatMap((m) => [...m[0].matchAll(/w:line="(\d+)" w:lineRule="(\w+)"/g)]);
+    expect(`${name}: no line is taller than its row, which would move the rest of the page down`, lines.length === 6 && lines.every((m) => (m[2] === 'auto' ? (m[1] / 240) * 1.1328 * size.split(',')[0] : m[1] / 20) <= pitch + 0.1), lines.map((m) => `${m[1]} ${m[2]}`).join(', '));
+    const inBox = /<w:tc>(?:(?!<\/w:tc>).)*<w:tbl>(?:(?!<\/w:tblPr>).)*<w:tblInd w:w="(\d+)"/s.exec(d.xml);
+    expect(`${name}: inside a box the numbers start where they do in the PDF, for Word measures the indent of a table in a cell to its edge`, look === 'frame' ? inBox && inBox[1] === '0' : !inBox, inBox && inBox[1]);
+    expect(`${name}: an empty line takes text in the font of the code`, /<w:pPr>(?:(?!<\/w:pPr>).)*<w:rPr><w:rFonts w:ascii="Courier New"(?:(?!<\/w:pPr>).)*<w:sz w:val="(?:16|20)"\/>(?:(?!<\/w:pPr>).)*<\/w:pPr><\/w:p><\/w:tc><\/w:tr>/s.test(d.xml));
+    fs.rmSync(docx);
+  }
+  [docx] = await convert.convertFile(draw('listing-prose', 'listing', 'prose', '8,12'), 'docx');
+  d = await read(docx);
+  expect('numbers beside ordinary text are not cut into rows', (d.xml.match(/<w:tr>/g) || []).length === 2, `${(d.xml.match(/<w:tr>/g) || []).length} rows`);
+  fs.rmSync(docx);
 
   console.log('a line just under a table');
   for (const [name, size, left] of [['8 pt', '8', '60'], ['10 pt, further right', '10', '120']]) {
