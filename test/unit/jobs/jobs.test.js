@@ -21,7 +21,7 @@ function controlled() {
 }
 // A clock the test moves by hand, so estimated progress and "time left" are exact.
 const clock = { t: 1_000_000 };
-const make = (extra = {}) => { const c = controlled(); const jobs = new Jobs({ convert: c.fn, formats: timingFormats, concurrency: 3, maxStack: 3, now: () => clock.t, ...extra }); return { jobs, c }; };
+const make = (extra = {}) => { const c = controlled(); const jobs = new Jobs({ convert: c.fn, formats: timingFormats, concurrency: 3, maxStack: 3, now: () => clock.t, freeMemory: () => 8 * 1024 ** 3, ...extra }); return { jobs, c }; };
 const titles = (jobs) => jobs.view().cards.map((x) => x.title);
 
 (async () => {
@@ -201,6 +201,39 @@ const titles = (jobs) => jobs.view().cards.map((x) => x.title);
     const s = jobs.view().cards[0];
     expect('the summary shows its percentage too', /^\d+% · /.test(s.detail), s.detail);
     c.pending.forEach((p) => p.resolve()); await tick(); await tick();
+  }
+
+  console.log('sparing the memory of the PC');
+  {
+    const { jobs, c } = make({ freeMemory: () => 4 * 1024 ** 3 });
+    jobs.addConversion('C:/x/a.mov', 'mp4', 'MP4');
+    jobs.addConversion('C:/x/b.mkv', 'compress', 'Compress');
+    jobs.addConversion('C:/x/c.mov', 'mp3', 'MP3');
+    jobs.addConversion('C:/x/d.docx', 'pdf', 'PDF');
+    await tick();
+    expect('with 4 GB free, one video is encoded at a time, beside a sound and a document', c.pending.map((p) => p.to).join() === 'mp4,mp3,pdf', c.pending.map((p) => p.to).join());
+    c.pending[1].resolve(); await tick(); await tick();
+    expect('a free place does not start the second video', c.pending.length === 3, c.pending.length);
+    c.pending[0].resolve(); await tick(); await tick();
+    expect('the end of the first one does', c.pending.at(-1).to === 'compress');
+  }
+  {
+    const { jobs, c } = make({ freeMemory: () => 10 * 1024 ** 3 });
+    for (const f of ['a', 'b', 'c']) jobs.addConversion(`C:/x/${f}.mov`, 'mp4', 'MP4');
+    await tick();
+    expect('with 10 GB free, three are', c.pending.length === 3, c.pending.length);
+  }
+  {
+    let free = 1024 ** 3 / 2;
+    const { jobs, c } = make({ freeMemory: () => free });
+    for (const f of ['a', 'b', 'c']) jobs.addConversion(`C:/x/${f}.docx`, 'pdf', 'PDF');
+    await tick();
+    expect('with little memory free, one conversion runs at a time', c.pending.length === 1, c.pending.length);
+    c.pending[0].resolve(); await tick(); await tick();
+    expect('and the next follows it', c.pending.length === 2, c.pending.length);
+    free = 8 * 1024 ** 3;
+    c.pending[1].resolve(); await tick(); await tick();
+    expect('all of them finish', c.pending.length === 3);
   }
 
   console.log('cancelling');
