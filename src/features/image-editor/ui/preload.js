@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('editorApi', {
   copyText: (text) => ipcRenderer.invoke('imged:copy-text', text),
   openLink: (url) => ipcRenderer.invoke('imged:open-link', url),
   installEngine: () => ipcRenderer.invoke('imged:install-engine'),
+  details: (token) => ipcRenderer.invoke('imged:details', token),
+  places: (text) => ipcRenderer.invoke('imged:places', text),
   setView: (patch) => ipcRenderer.invoke('imged:view', patch),
   fullScreen: (on) => ipcRenderer.invoke('imged:full-screen', on),
   savePixels: (token, total, begin, piece) => ipcRenderer.invoke('imged:save-pixels', token, total, begin, piece),

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Saving an edited picture: the page renders the pixels and the main process checks them, encodes them in a temp file and puts that
-// where it belongs, over the original or at a path the user picks. No Electron in here.
+// Saving an edited picture: the page renders the pixels and the main process checks them, encodes them in a temp file, writes the details and
+// puts that where it belongs, over the original or at a path the user picks. When only details changed, the temp file is a copy of the
+// original, so no pixel is touched. No Electron in here.
 const fs = require('fs');
 const path = require('path');
 const { fileIdentity, replaceFile, withTempFile } = require('#shared/node/fs');
 const { took } = require('#shared/node/log');
 const { WRITABLE, editable } = require('./limits');
 const { check } = require('./save-options');
+const { holds, write: writeDetails } = require('./metadata');
 
 const FREE_MARGIN = 64 * 1048576;
 const SPELLINGS = { jpg: ['jpg', 'jpeg'], tiff: ['tiff', 'tif'], heic: ['heic', 'heif'] };
@@ -31,10 +33,12 @@ function createSave({ images, writeImage, uniquePath, chooseSavePath, show, noti
   async function save(token, rgba, raw) {
     const image = images.get(token);
     const options = check(raw);
-    if (!(rgba instanceof Uint8Array) || rgba.length !== options.width * options.height * 4) throw new Error('bad pixels');
-    const format = options.format === 'same' ? image.ext : options.format;
+    const { untouched, redacted, longEdge } = options, same = options.format === 'same';
+    if (!untouched && (!(rgba instanceof Uint8Array) || rgba.length !== options.width * options.height * 4)) throw new Error('bad pixels');
+    const format = same ? image.ext : options.format;
     const replacing = options.mode === 'replace';
-    if ((options.format === 'same' && !WRITABLE.includes(image.ext)) || (replacing && (options.format !== 'same' || options.longEdge || options.redacted))) throw new Error('cannot save that way');
+    if ((replacing || untouched) && (!same || longEdge || redacted)) throw new Error('cannot save that way');
+    if (untouched ? replacing && !holds(format) : same && !WRITABLE.includes(format)) throw new Error('cannot save that way');
     if (image.saving) return { stop: 'busy' };
     image.saving = true;
     try {
@@ -42,7 +46,7 @@ function createSave({ images, writeImage, uniquePath, chooseSavePath, show, noti
     } catch (e) {
       if (e.code === 'NO_ENGINE') return stopped('engine', image.name, image.file);
       log('cannot save image:', e.code || e.message);
-      notify({ title: "Can't save", detail: `${image.name} could not be written.` });
+      notify({ title: "Can't save", detail: e.code === 'DETAILS' ? `The details of ${image.name} could not be written.` : `${image.name} could not be written.` });
       return { stop: 'failed' };
     } finally {
       image.saving = false;
@@ -60,22 +64,44 @@ function createSave({ images, writeImage, uniquePath, chooseSavePath, show, noti
     const original = path.resolve(target).toLowerCase() === image.key;
     const name = path.basename(target);
     const free = await fs.promises.statfs(path.dirname(target));
-    if (free.bavail * free.bsize < rgba.length + FREE_MARGIN) return stopped('no-space', name, target);
+    if (free.bavail * free.bsize < (rgba?.length ?? 0) + FREE_MARGIN) return stopped('no-space', name, target);
 
     const expected = original ? image.identity : await fileIdentity(target).catch((e) => { if (e.code === 'ENOENT') return null; throw e; });
     // The original can also be chosen through another path to the same file.
     if (options.redacted && (original || expected?.ino === image.identity.ino)) return stopped('redacted', name, target);
-    const metadataFrom = options.redacted ? undefined : await fs.promises.access(image.file).then(() => image.file, () => undefined);
+    const { all, ...changes } = options.redacted ? {} : options.details === 'none' ? { all: true } : { ...options.changes, ...(options.details === 'place' && { place: null }) };
+    const from = options.redacted || all || !holds(format) ? undefined : await fs.promises.access(image.file).then(() => image.file, () => undefined);
     const started = Date.now();
     const result = await withTempFile(format, async (temp) => {
-      await writeImage(rgba, temp, format, { width: options.width, height: options.height, quality: options.quality ?? undefined, longEdge: options.longEdge, metadataFrom });
+      if (options.untouched) {
+        await fs.promises.copyFile(image.file, temp);
+        await fs.promises.chmod(temp, 0o666);
+        await changeDetails(temp, format, { changes: { ...(all && { all }), ...changes } });
+      } else {
+        await writeImage(rgba, temp, format, { width: options.width, height: options.height, quality: options.quality ?? undefined, longEdge: options.longEdge, metadataFrom: from });
+        await changeDetails(temp, format, { from, changes });
+      }
       return replaceFile(temp, target, expected, () => true);
     });
     if (result.stop) return stopped(result.stop, name, target);
-    log(`image saved in ${took(started)}, drawn in ${options.rendered ?? '?'} ms${options.marked ? `, marks in ${options.marked} ms` : ''}:`, `${options.width}x${options.height} ${format}${options.redacted ? ' redacted' : ''}`);
+    if (options.untouched) log(`image saved in ${took(started)}, pixels as they were: ${format}`);
+    else log(`image saved in ${took(started)}, drawn in ${options.rendered ?? '?'} ms${options.marked ? `, marks in ${options.marked} ms` : ''}:`, `${options.width}x${options.height} ${format}${options.redacted ? ' redacted' : ''}`);
     if (original) { image.identity = result.identity; return { ok: true }; }
     if (replacing) return { ok: true };
     return { ok: true, copy: editable(format) && await show(target) ? 'opened' : 'written' };
+  }
+
+  // from: the picture whose details the file takes over. Those it cannot take over are left behind; a change the user asked for has to work.
+  async function changeDetails(file, format, { from, changes }) {
+    const asked = Object.keys(changes).length > 0, started = Date.now();
+    if (!holds(format) || !(asked || from)) return;
+    try {
+      await writeDetails(file, { ext: format, from, changes });
+      log(`details written in ${took(started)}`);
+    } catch (e) {
+      if (asked) throw e;
+      log('details not carried over:', e.code || e.name);
+    }
   }
 
   function stopped(why, name, target) {

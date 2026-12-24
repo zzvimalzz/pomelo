@@ -7,7 +7,9 @@ const finish = require('../../support/finish');
 const good = { mode: 'copy', format: 'jpg', quality: 80, longEdge: 1000, width: 4000, height: 3000 };
 const threw = (raw) => { try { check(raw); return false; } catch { return true; } };
 
-expect('valid options come back as they are', JSON.stringify(check({ ...good, redacted: true, rendered: 9, marked: 2 })) === JSON.stringify({ ...good, redacted: true, rendered: 9, marked: 2 }));
+expect('valid options come back as they are', JSON.stringify(check({ ...good, redacted: true, untouched: false, details: 'place', changes: { title: 'x' }, rendered: 9, marked: 2 })) === JSON.stringify({ ...good, redacted: true, untouched: false, details: 'place', changes: { title: 'x' }, rendered: 9, marked: 2 }));
+expect('without a word about the details they are kept as they are', (() => { const c = check(good); return c.details === 'keep' && JSON.stringify(c.changes) === '{}' && c.untouched === false; })());
+expect('a change of details that makes no sense is refused', threw({ ...good, details: 'some' }) && threw({ ...good, changes: { Artist: 'x' } }) && threw({ ...good, changes: null }) && threw({ ...good, untouched: 1 }));
 expect('a missing quality or long edge is null', (() => { const c = check({ mode: 'replace', format: 'same', width: 3, height: 2 }); return c.quality === null && c.longEdge === null; })());
 expect('a field that is not asked for is dropped', !('path' in check({ ...good, path: 'C:\\x' })));
 expect('every format the card offers is accepted', ['same', 'jpg', 'png', 'webp', 'avif', 'heic', 'tiff', 'bmp', 'gif', 'pdf'].every((format) => !threw({ ...good, format })));

@@ -5,7 +5,9 @@ const path = require('path');
 const sharp = require('sharp');
 const { createImages } = require('../../../src/features/image-editor/images');
 const { createSave } = require('../../../src/features/image-editor/save');
+const { read, write } = require('../../../src/features/image-editor/metadata');
 const { readImage, writeImage } = require('../../../src/features/conversion/engines/builtin/images');
+const { fileIdentity } = require('../../../src/shared/node/fs');
 const { uniquePath } = require('../../../src/features/conversion/engine-kit/outputs');
 const { extOf } = require('../../../src/features/conversion/catalog/formats');
 const { expect } = require('../../support/expect');
@@ -137,6 +139,41 @@ async function cameraPhoto(file, preview) {
   expect('a HEIC file cannot be written over, nor saved as "same"', await threw(() => save(phone, pixels(1, 2, 3), { mode: 'replace', format: 'same', ...sizes })) && await threw(() => save(phone, pixels(1, 2, 3), { mode: 'copy', format: 'same', ...sizes })));
   nextPath = path.join(root, 'phone.jpg');
   expect('but a copy of it as a JPG is fine', (await save(phone, pixels(1, 2, 3), { mode: 'copy', format: 'jpg', ...sizes }))?.ok === true && (await look(nextPath)).format === 'jpeg');
+
+  console.log('the details');
+  const noted = async (name) => {
+    const { file: at, token: t } = await photo(name);
+    await write(at, { ext: 'jpg', changes: { title: 'Harbour', author: 'Pomelo', place: { lat: 3.139, lon: 101.687 } } });
+    images.get(t).identity = await fileIdentity(at);
+    return { at, t };
+  };
+  const raw = async (at) => sharp(at).raw().toBuffer(), about = async (at) => (await read(at)).fields;
+  const over = { mode: 'replace', format: 'same', untouched: true, ...sizes };
+  const { at, t } = await noted('noted.jpg'), pixelsBefore = await raw(at);
+  expect('a change of details alone is written over the file without its pixels', (await save(t, null, { ...over, changes: { title: 'Quay' } }))?.ok === true && (await about(at)).title === 'Quay' && (await about(at)).author === 'Pomelo' && (await raw(at)).equals(pixelsBefore));
+  expect('and again, because the new identity was kept', (await save(t, null, { ...over, changes: { place: null } }))?.ok === true && (await about(at)).place === null && (await raw(at)).equals(pixelsBefore));
+  const { at: whole, t: wholeToken } = await noted('whole.jpg');
+  expect('new pixels take the details over, with what was changed', (await save(wholeToken, pixels(200, 20, 20), { mode: 'replace', format: 'same', ...sizes, changes: { author: 'Someone' } }))?.ok === true && (await look(whole)).first[0] > 180 && (await about(whole)).title === 'Harbour' && (await about(whole)).author === 'Someone' && !!(await about(whole)).place);
+  for (const [format, untouched] of [['same', true], ['same', false], ['png', false], ['tiff', false]]) {
+    const how = untouched ? 'as it is' : `as ${format}`;
+    for (const [details, right] of [['keep', (f) => f.title === 'Harbour' && f.place], ['place', (f) => f.title === 'Harbour' && !f.place], ['none', (f) => !f.title && !f.place && !f.author && !f.copyright && !f.camera]]) {
+      nextPath = path.join(root, `details-${details}-${untouched}.${format === 'same' ? 'jpg' : format}`);
+      const answer = await save(wholeToken, untouched ? null : pixels(1, 2, 3), { mode: 'copy', format, untouched, details, ...sizes });
+      const fields = await about(nextPath);
+      expect(`a copy ${how} with Details: ${details}`, answer?.ok === true && right(fields), JSON.stringify(fields));
+    }
+  }
+  nextPath = path.join(root, 'cleared.jpg');
+  await save(wholeToken, pixels(1, 2, 3), { mode: 'copy', format: 'jpg', ...sizes, changes: { all: true, title: 'Only this' } });
+  expect('all removed and a title written after that', (await about(nextPath)).title === 'Only this' && !(await about(nextPath)).author && !(await about(nextPath)).copyright);
+  const { at: shut, t: shutToken } = await noted('shut.jpg');
+  fs.chmodSync(shut, 0o444);
+  expect('a read-only file stops a change of its details, with the sentence for it', (await save(shutToken, null, { ...over, changes: { title: 'x' } }))?.stop === 'read-only');
+  fs.chmodSync(shut, 0o666);
+  fs.writeFileSync(shut, fs.readFileSync(shut).subarray(0, 60));
+  images.get(shutToken).identity = await fileIdentity(shut);
+  expect('a damaged file is left as it is, and the notice says that it was the details', (await save(shutToken, null, { ...over, changes: { title: 'x' } }))?.stop === 'failed' && notices.at(-1).detail === 'The details of shut.jpg could not be written.' && fs.statSync(shut).size === 60, JSON.stringify(notices.at(-1)));
+  expect('details alone cannot be saved in another format, smaller or redacted', (await Promise.all([{ format: 'png' }, { longEdge: 20 }, { redacted: true }].map((more) => threw(() => save(t, null, { ...over, ...more }))))).every(Boolean));
 
   console.log('a redacted picture');
   const secret = await photo('secret.jpg'), untouched = fs.readFileSync(secret.file), lines = [];

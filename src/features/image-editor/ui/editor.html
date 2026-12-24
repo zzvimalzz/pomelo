@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="../../../ui-shared/window.css">
   <link rel="stylesheet" href="editor.css">
   <link rel="stylesheet" href="tools.css">
+  <link rel="stylesheet" href="details.css">
 </head>
 <body>
   <div class="window">
@@ -18,7 +19,7 @@
       <div class="titleleft"><button class="ib" id="undo" type="button"></button><button class="ib" id="redo" type="button"></button><i class="tsep"></i><button class="ib" id="layersbtn" type="button" aria-pressed="false"></button><button class="ib" id="editbtn" type="button" aria-pressed="false"></button><button class="ib" id="textbtn" type="button" aria-pressed="false"></button></div>
       <div class="nameline" id="nameline"><span class="imgname" id="imgname"></span><i class="dot" id="imgdot" title="Unsaved changes" hidden></i><small id="imgsaved" role="status"></small></div>
       <div class="tabs" id="tabs" role="tablist" aria-label="Images" hidden></div>
-      <div class="titletools"><button class="btn primary" id="savebtn" type="button" hidden>Save</button><button class="ib" id="more" type="button" aria-expanded="false"></button></div>
+      <div class="titletools"><button class="btn primary" id="savebtn" type="button" hidden>Save</button><button class="ib" id="infobtn" type="button" aria-pressed="false"></button><button class="ib" id="more" type="button" aria-expanded="false"></button></div>
     </header>
     <div class="body" id="body">
       <aside class="panel" id="layers" aria-label="Layers"><div class="inner" hidden>
@@ -57,6 +58,9 @@
       </div><div class="inner" id="shapes" role="group" aria-label="Shapes" hidden></div><div class="inner" id="text" role="group" aria-label="Text" hidden>
         <div class="sidehead"><h3>Text</h3><button class="sm" id="textclose" type="button"></button></div>
         <div class="scrolly" id="textview"></div>
+      </div><div class="inner" id="info" role="group" aria-label="Info" hidden>
+        <div class="sidehead"><h3>Info</h3><button class="sm" id="infoclose" type="button"></button></div>
+        <div class="scrolly" id="infoview"></div>
       </div></aside>
     </div>
     <div class="mmenu" id="mmenu" role="menu" aria-label="More" hidden></div>
@@ -109,6 +113,7 @@
   <script src="presets.js"></script>
   <script src="tools.js"></script>
   <script src="dialogs.js"></script>
+  <script src="details.js"></script>
   <script src="saving.js"></script>
   <script src="editor.js"></script>
 </body>

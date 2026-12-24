@@ -50,10 +50,11 @@
     geometry: window.editorGeometry.neutral(),
     redact: [],
     marks: [],
+    details: {},
   });
-  const NEUTRAL = JSON.stringify({ ...neutral(), geometry: 0, redact: 0, marks: 0 });
-  // Whether anything but the geometry, the redactions and the marks is off its neutral value.
-  const adjusted = (edit) => JSON.stringify({ ...edit, geometry: 0, redact: 0, marks: 0 }) !== NEUTRAL;
+  const NEUTRAL = JSON.stringify({ ...neutral(), geometry: 0, redact: 0, marks: 0, details: 0 });
+  // Whether anything but the geometry, the redactions, the marks and the details is off its neutral value.
+  const adjusted = (edit) => JSON.stringify({ ...edit, geometry: 0, redact: 0, marks: 0, details: 0 }) !== NEUTRAL;
 
   // What a preset is made of, by name: its adjustments, and the amount of each region it tints.
   const parts = (look) => ({ ...look.add, ...Object.fromEntries(Object.entries(look.grading ?? {}).map(([region, tint]) => [`${region}Tint`, tint.amount])) });
@@ -81,9 +82,9 @@
     return drawn;
   }
 
-  // What Copy edits takes, as text: everything but the turn, flips, level, crop, redactions and marks, which belong to the picture they
-  // were made on.
-  const copy = (edit) => JSON.stringify({ ...edit, geometry: undefined, redact: undefined, marks: undefined });
+  // What Copy edits takes, as text: everything but the turn, flips, level, crop, redactions, marks and details, which belong to the picture
+  // they were made on.
+  const copy = (edit) => JSON.stringify({ ...edit, geometry: undefined, redact: undefined, marks: undefined, details: undefined });
   const paste = (edit, taken) => ({ ...edit, ...JSON.parse(taken) });
 
   // The look of an edit: what it does to the colours, and nothing that belongs to the picture it was made on. A look may come from the
@@ -106,6 +107,8 @@
   // Undo steps through results, not through every move. A change made with the same control as the last one folds into the last
   // entry, and arriving back at an earlier snapshot (four quarter turns) drops the entries in between, unless `keep`: a redaction or a mark
   // drawn and deleted can be brought back.
+  const bare = (json) => JSON.stringify({ ...JSON.parse(json), details: {} });
+
   function createHistory() {
     let entries = [{ json: JSON.stringify(neutral()), key: null }];
     let at = 0;
@@ -136,9 +139,19 @@
       redo: () => step(1),
       canUndo: () => at > 0,
       canRedo: () => at < entries.length - 1,
-      isNeutral: () => entries[at].json === JSON.stringify(neutral()),
+      // Whether the picture is drawn as it was: its details do not show in it.
+      isNeutral: () => bare(entries[at].json) === JSON.stringify(neutral()),
       dirty: () => entries[at].json !== saved,
-      markSaved: () => { saved = entries[at].json; },
+      // Whether what is on show differs from what was saved in no more than its details, so that the pixels in the file are right.
+      onlyDetails: () => bare(entries[at].json) === bare(saved),
+      // The file has the changed details now, and an entry holds only what differs from the file, so they leave the history.
+      markSaved: () => {
+        const left = entries.map((entry) => ({ ...entry, json: bare(entry.json) })), fresh = (entry, i) => i === 0 || entry.json !== left[i - 1].json;
+        const now = left.slice(0, at + 1).filter(fresh).length - 1;
+        entries = left.filter(fresh);
+        show(now);
+        saved = entries[at].json;
+      },
     };
   }
 
