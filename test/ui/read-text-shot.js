@@ -82,13 +82,13 @@ const WHOLE = 'Opening hours\n\nMonday to Friday\t9 to 5\nClosed on Sunday';
     await shows();
     await sleep(500);
     check(`${theme}: the list has the paragraphs in reading order, with a row of a table in one line`, await found() === WHOLE, await found());
-    check(`${theme}: and the codes above them with what they hold; only an address can be opened`, await js(win, `[...document.querySelectorAll('.entry.code')].map((s) => [...s.querySelectorAll('p, small, .sm')].map((n) => n.textContent).join(' ')).join('|')`) === 'example.com/a?b=1 QR code Copy Open link|WIFI:T:WPA;S:Home;P:secret;; QR code Copy');
-    check(`${theme}: each kind under its count`, await js(win, `[...document.querySelectorAll('#textview .total')].map((n) => n.textContent + ', then ' + n.parentNode.nextSibling.className).join('|')`) === '2 codes, then entry code|2 paragraphs, then entry para');
+    check(`${theme}: and the codes above them with what they hold; only an address can be opened`, await js(win, `[...document.querySelectorAll('.entry.code')].map((s) => [...s.querySelectorAll('p, .sm')].map((n) => n.textContent).join(' ')).join('|')`) === 'example.com/a?b=1 Copy Open link|WIFI:T:WPA;S:Home;P:secret;; Copy');
+    check(`${theme}: the buttons of a row stand in the middle of its height, also with several lines`, await js(win, `[...document.querySelectorAll('.entry')].every((row) => { const [r, b] = [row, row.querySelector('.sm')].map((n) => n.getBoundingClientRect()); return Math.abs(r.top + r.bottom - b.top - b.bottom) < 2; })`));
     for (const i of LINES.keys()) check(`${theme}: "${LINES[i][0]}" is highlighted where it stands`, close(await boxOf('#lines span', i), await drawn(LINES[i])), `${await boxOf('#lines span', i)} for ${await drawn(LINES[i])}`);
     check(`${theme}: and a code has a ring round it`, close(await boxOf('#lines .codering'), [...await place(150, 550), ...await place(350, 750)]));
     check(`${theme}: what the codes hold stands under them on the picture`, await js(win, `[...document.querySelectorAll('.tag')].map((n) => n.textContent).join('|')`) === 'example.com|WIFI:T:WPA;S:Home;P:secret;;');
     for (const [i, x] of [250, 850].entries()) { const [left, top, right] = await boxOf('.tag', i), [cx, end] = await place(x, 750); check(`${theme}: in the middle, clear of the code`, Math.abs((left + right) / 2 - cx) < 2 && top > end && top < end + 20, `${left} ${top} ${right} for ${cx} ${end}`); }
-    const inks = await js(win, `(() => { ${SEEN} return ['.code p b', '.code p', '.code small', '.viewhead .total', '.para p', '.tag', '#text h3'].map((s) => { const n = document.querySelector(s); return [s, ink(n)]; }); })()`);
+    const inks = await js(win, `(() => { ${SEEN} return ['.code p b', '.code p', '.para p', '.tag', '#text h3'].map((s) => { const n = document.querySelector(s); return [s, ink(n)]; }); })()`);
     for (const [name, { text, back }] of inks) check(`${theme}: ${name} can be read`, contrast(text, back) >= 4.5, contrast(text, back).toFixed(1));
     await shot(theme);
 

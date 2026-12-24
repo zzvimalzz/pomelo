@@ -101,8 +101,7 @@ body.full .well { margin-top: 8px; }
 #text .sidehead .btn { height: 28px; padding: 0 10px; border-color: transparent; }
 #text .sidehead .btn[hidden] { display: none; }
 .acts .sm span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-#textview { padding: 0 4px 16px 8px; scrollbar-gutter: stable; scroll-behavior: smooth; }
-#textview .viewhead:not(:first-child) { margin-top: 14px; }
+#textview { padding: 2px 4px 16px 8px; scrollbar-gutter: stable; scroll-behavior: smooth; }
 #textview .btn { height: 28px; padding: 0 10px; }
 .entry { position: relative; margin-bottom: 4px; padding: 7px 36px 7px 10px; border-radius: 10px; transition: background .15s; }
 .entry p { margin: 0; font-size: 13px; font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; user-select: text; cursor: text; }
@@ -113,13 +112,11 @@ body.full .well { margin-top: 8px; }
 .entry.code { padding: 7px 68px 7px 36px; }
 .code > i { position: absolute; left: 10px; top: 50%; height: 16px; transform: translateY(-50%); color: var(--faint); }
 .code .i { width: 16px; height: 16px; }
-.code p { overflow: hidden; font-size: 12.5px; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
+.code p { overflow: hidden; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
 .code p b { font-weight: 650; color: var(--txt); }
-.code small { font-size: 11.5px; }
-#textview .total, .code small { color: var(--muted); }
 .code.now p { display: block; }
+.code + .para { margin-top: 12px; }
 .acts { position: absolute; top: 50%; right: 4px; display: flex; transform: translateY(-50%); opacity: 0; }
-.para .acts { top: 3px; transform: none; }
 .entry:is(:hover, .on, .now, :focus-within) .acts { opacity: 1; }
 .acts .sm { width: 28px; height: 28px; }
 .acts .sm:hover { background: var(--off); }

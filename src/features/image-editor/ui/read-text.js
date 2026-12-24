@@ -118,9 +118,10 @@
       const [name, rest, glyph] = link ? addressParts(link) : [text.trim(), '', 'qr'];
       const mark = el('i'), words = el('p');
       mark.innerHTML = icon(glyph);
+      mark.title = KINDS[kind];
       words.append(el('b', '', name), rest);
       const open = link && button('external', 'Open link', () => openLink(link, open), true);
-      const row = entry('code', [mark, words, el('small', '', KINDS[kind])], [copier('Copy', () => text, true), ...(link ? [open] : [])], [ring, tag], () => [at.cx, at.cy]);
+      const row = entry('code', [mark, words], [copier('Copy', () => text, true), ...(link ? [open] : [])], [ring, tag], () => [at.cx, at.cy]);
       tag.onpointerenter = tag.onpointerleave = (e) => row.classList.toggle('on', e.type === 'pointerenter');
       return row;
     }
@@ -155,11 +156,6 @@
         gap = 0;
       }
       return left;
-    }
-    function counted(n, what) {
-      const head = el('div', 'viewhead');
-      head.append(el('span', 'total', `${n} ${what}${n === 1 ? '' : 's'}`));
-      return n ? [head] : [];
     }
     function note(text, ...more) {
       const line = el('div', 'waiting');
@@ -265,8 +261,7 @@
       onShow = kept(found.lines, seen);
       copyAll.hidden = !onShow.length;
       layOver(onShow, codes, toShown);
-      const rows = paragraphs(onShow);
-      list.replaceChildren(...counted(codes.length, 'code'), ...codes.map(codeRow), ...counted(rows.length, 'paragraph'), ...rows);
+      list.replaceChildren(...codes.map(codeRow), ...paragraphs(onShow));
       if (!list.children.length) list.append(note('No text or codes in this picture'));
     }
 
