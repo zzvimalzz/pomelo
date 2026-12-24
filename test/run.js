@@ -101,6 +101,7 @@ const SUITES = [
   { name: 'redact-shot', file: 'ui/redact-shot.js', tier: 'ui', electron: true },
   { name: 'markup-shot', file: 'ui/markup-shot.js', tier: 'ui', electron: true },
   { name: 'layers-shot', file: 'ui/layers-shot.js', tier: 'ui', electron: true },
+  { name: 'own-presets-shot', file: 'ui/own-presets-shot.js', tier: 'ui', electron: true },
   { name: 'downloader-shot', file: 'ui/downloader-shot.js', tier: 'ui', electron: true },
 ];
 const DEFAULT_TIMEOUT = 120;

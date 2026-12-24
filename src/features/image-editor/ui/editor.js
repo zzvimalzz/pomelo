@@ -68,7 +68,8 @@
     sample: view.sample,
     fade: () => view.crossfade(180),
     kept: { ...state.view.looks },
-    remember: (looks) => api.setView({ looks }),
+    mine: state.view.mine ?? [],
+    remember: api.setView,
   });
   const settleEdits = () => { layers.settle(); crop.settle(); markup.settle(); redact.settle(); adjust.settle(); presets.settle(); };
 
@@ -122,8 +123,8 @@
     if (first) requestAnimationFrame(() => { performance.mark('first picture'); api.timings(window.pomeloUi.times()); });
     adjust.edited();
     presets.edited();
-  }
     layers.paint();
+  }
 
   function close(token) {
     const tab = find(token);
@@ -226,19 +227,9 @@
   const menu = $('mmenu');
   fill(more, 'more', 'More');
   more.setAttribute('aria-haspopup', 'menu');
-  const closeMenu = () => {
-    if (menu.contains(document.activeElement)) more.focus({ preventScroll: true });
-    menu.hidden = true;
-    more.setAttribute('aria-expanded', 'false');
-  };
   let pasteItem = null;
-  more.onclick = () => {
-    if (!menu.hidden) { closeMenu(); return; }
-    pasteItem.disabled = !copied;
-    menu.hidden = false;
-    more.setAttribute('aria-expanded', 'true');
-    menu.querySelector('.mi').focus({ preventScroll: true });
-  };
+  const { toggle, close: closeMenu } = window.editorMenu.create(menu, () => { pasteItem.disabled = !copied; });
+  more.onclick = () => toggle(more);
   for (const [text, keyId, run] of [['Save a copy…', 'saveCopy', () => active && save(active, true)], ['Copy edits', 'copyEdits', copyEdits], ['Paste edits', 'pasteEdits', pasteEdits], ['Reset all', null, resetAll], [], ['Show in folder', null, () => active && api.showInFolder(active.token)]]) {
     if (!run) { menu.append(el('hr')); continue; }
     const item = el('button', 'mi');
@@ -250,15 +241,6 @@
     if (keyId === 'pasteEdits') pasteItem = item;
     menu.append(item);
   }
-  for (const type of ['pointerdown', 'focusin']) document.addEventListener(type, (e) => { if (!menu.hidden && !e.target.closest('#mmenu, #more')) closeMenu(); });
-  menu.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); closeMenu(); return; }
-    const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (!by) return;
-    const items = [...menu.querySelectorAll('.mi:not(:disabled)')];
-    items[(items.indexOf(document.activeElement) + by + items.length) % items.length].focus({ preventScroll: true });
-    e.preventDefault();
-  });
 
   const PANEL_TOOLS = ['adjust', 'presets'];
   const switcher = $('tools');

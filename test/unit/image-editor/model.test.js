@@ -146,6 +146,16 @@ pasted.preset.amount = 5;
 expect('changing what was pasted does not change what was copied', model.paste(onto, taken).preset.amount === 40);
 expect('pasting a copy back onto its own picture is no change', JSON.stringify(model.paste(from, model.copy(from))) === JSON.stringify(from));
 
+console.log('looks');
+const full = { ...model.neutral(), exposure: 1.5, grading: { ...model.neutral().grading, shadows: { hue: 200, amount: 30 }, balance: -20 }, curve: { ...model.neutral().curve, g: [[0, 0.1], [0.5, 0.6], [1, 1]] }, mixer: { ...model.neutral().mixer, aqua: { hue: 5, sat: -5, lum: 9 } }, preset: { id: 'warm', amount: 60, values: { tint: 9 } } };
+const lookOf = JSON.stringify(model.cleanLook(full));
+expect('a look is everything an edit does to the colours', lookOf === model.copy(full), lookOf);
+expect('and nothing that belongs to the picture', !['geometry', 'redact', 'marks'].some((k) => k in model.cleanLook({ ...full, geometry: { rotate: 90 }, redact: [{}], marks: [{}] })));
+expect('a look read back is the same', JSON.stringify(model.cleanLook(JSON.parse(lookOf))) === lookOf);
+expect('numbers are kept in range', model.cleanLook({ exposure: 99, grain: -5 }).exposure === 4 && model.cleanLook({ grain: -5 }).grain === 0 && model.cleanLook({ grading: { shadows: { hue: 999, amount: 999 } } }).grading.shadows.hue === 360);
+expect('what makes no sense is neutral', [null, undefined, 5, 'x', [], { exposure: 'x', grading: 5, curve: { rgb: 'x', r: [[0, 0]], g: [[0, 0], [0.5], [1, 1]], b: [[0, 0], [0.6, 1], [0.4, 0], [1, 1]] }, mixer: { red: null }, preset: { id: 'bogus' } }, { curve: { rgb: [[0, 0], [0.5, NaN], [1, 1]], r: Array.from({ length: 9 }, (_, n) => [n / 8, 0.5]) } }].every((raw) => !model.adjusted({ ...model.neutral(), ...model.cleanLook(raw) })));
+expect('two looks share nothing', (() => { const raw = JSON.parse(lookOf), a = model.cleanLook(raw); a.curve.g[1][1] = 0; return raw.curve.g[1][1] === 0.6; })());
+
 console.log('changes');
 h = model.createHistory();
 turned(h, 1);

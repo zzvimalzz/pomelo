@@ -1053,7 +1053,7 @@ app.whenReady().then(async () => {
   console.log('presets');
   const lookNamed = (name) => `[...document.querySelectorAll('.look')].find((b) => b.textContent === ${JSON.stringify(name)})`;
   const tilesReady = () => until('the tiles', () => js(win, `document.querySelectorAll('.look canvas.ready').length === 16`));
-  const choose = async (name) => { await js(win, `${lookNamed(name)}.querySelector('.pick').click()`); await sleep(400); };
+  const choose = async (name) => { await js(win, `(() => { const pick = ${lookNamed(name)}.querySelector('.pick'); pick.scrollIntoView({ block: 'nearest' }); pick.click(); })()`); await sleep(400); };
   const chosenLook = () => js(win, `[...document.querySelectorAll('.look.on')].map((b) => b.textContent).join()`);
   const cardShown = () => js(win, `!document.getElementById('strength').classList.contains('off')`);
   const strengthValue = () => js(win, `document.querySelector('#strength > .srow .val').textContent`);
@@ -1074,7 +1074,7 @@ app.whenReady().then(async () => {
   await key(win, 'p');
   await tilesReady();
   console.log(`  (16 tiles of a 12 megapixel picture drawn in ${Date.now() - asked} ms)`);
-  check('Presets shows Original and the fifteen looks', (await js(win, `[...document.querySelectorAll('.look')].map((b) => b.textContent).join()`)) === 'Original,Vivid,Bright,Warm,Cool,Golden,Cinematic,Matte,Film,Pastel,Moody,Dramatic,Mono,Noir,Silver,Sepia');
+  check('Presets shows Original and the fifteen looks', (await js(win, `[...document.querySelectorAll('.look:not(.savelook)')].map((b) => b.textContent).join()`)) === 'Original,Vivid,Bright,Warm,Cool,Golden,Cinematic,Matte,Film,Pastel,Moody,Dramatic,Mono,Noir,Silver,Sepia');
   check('Original is the one chosen, and there is no Strength card', (await chosenLook()) === 'Original' && !(await cardShown()));
   await closeAll(editor);
 
