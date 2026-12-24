@@ -468,8 +468,9 @@ class Page:
 
     def tagged_tables(self):
         """The tables a tagged PDF marks (a Table of rows TR of cells TD or TH): a table with no rules, or with only its cells shaded, and one the grid finder read wrong. A grid
-        found where the tags put a table is kept when all the text in it is that table's, and gives way when it takes in other text. The k-th cell of a row with the most cells is the k-th column;
-        an edge lies halfway between the text on either side of it, or on a rule drawn near it."""
+        found where the tags put a table is kept when all the text in it is that table's, but for a heading without tags, as LibreOffice repeats one after a page break. It
+        gives way when it takes in other text. The k-th cell of a row with the most cells is the k-th column; an edge lies halfway between the text on either side of it, or on a
+        rule drawn near it."""
         found = {}
         for l in self.upright:
             k = max((k for k, t in enumerate(l.tags) if t[1] == "Table"), default=None)
@@ -484,7 +485,7 @@ class Page:
             rows = sorted((sorted(map(box, r.values())) for r in rows.values()), key=lambda r: min(c[1] for c in r))
             n = max(len(r) for r in rows)
             bbox = box([l for l in self.upright if id(l) in mine])
-            agrees = lambda t: overlap(bbox, t.bbox) > 0 and all(id(l) in mine for l in self.upright if inside(l.bbox, t.bbox, 0.5))     # its empty cells have no tagged text
+            agrees = lambda t: overlap(bbox, t.bbox) > 0 and all(id(l) in mine or not l.tags and l.y1 <= bbox[1] for l in self.upright if inside(l.bbox, t.bbox, 0.5))     # its empty cells have no tagged text
             if len(rows) < 2 or n < 2 or any(map(agrees, self.tbls)) or any(id(l) not in mine and overlap(l.bbox, bbox) > 0 for l in self.upright):
                 continue
             full = [r for r in rows if len(r) == n]

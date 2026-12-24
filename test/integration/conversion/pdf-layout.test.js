@@ -1466,7 +1466,7 @@ if kind == "wordbox":                               # a one-cell box as Word pri
         page.insert_text((61 + dx, 500 + i * 14), t, fontname="helv", fontsize=10)
     page.insert_text((61, 580), "Before you start", fontname="hebo", fontsize=13)
     doc.save(sys.argv[1]); sys.exit()
-if kind == "tagged":                                # a page saved with tags, as Word writes it: short lines that are paragraphs of their own, a heading in body size, a paragraph of three lines, a table with no rules, closing paragraphs; extra: the text size, more: a tag that says what its text reads as
+if kind == "tagged":                                # a page saved with tags, as Word writes it: short lines that are paragraphs of their own, a heading in body size, a paragraph of three lines, a table with no rules, closing paragraphs; extra: the text size, more: "replaced", a tag that says what its text reads as, or "ruled", a grid whose heading has no tag
     fs = float(sys.argv[3])
     page = doc.new_page(width=612, height=792)
     page.insert_font(fontname="helv")
@@ -1493,10 +1493,14 @@ if kind == "tagged":                                # a page saved with tags, as
         if tag != "Table":
             ks = [mark(el, *ln) for ln in lines]
             doc.update_object(el, "<</Type/StructElem/S/%s/P %d 0 R/Pg %d 0 R/K[%s]>>" % (tag, top, page.xref, " ".join(map(str, ks))))
-            if len(sys.argv) > 4 and lines[0][0] == "Overview":
+            if sys.argv[4:] == ["replaced"] and lines[0][0] == "Overview":
                 doc.xref_set_key(el, "ActualText", "(Summary)")
             continue
         rows = []
+        if sys.argv[4:] == ["ruled"]:                # the heading is there again after a page break, which LibreOffice leaves out of the tags
+            edges, sides = [792 - lines[0][0][2] + 1.1 * fs] + [792 - row[0][2] - 0.5 * fs for row in lines], (66, 214, 314, 380)
+            body += ["0.5 w %g %g m %g %g l S" % (sides[0], e, sides[-1], e) for e in edges] + ["0.5 w %g %g m %g %g l S" % (x, edges[0], x, edges[-1]) for x in sides]
+            body[:0] = ["/Artifact BMC BT /helv %g Tf %g %g Td (%s) Tj ET EMC" % (fs, x, 792 - yy, t) for t, x, yy in lines.pop(0)]
         for row in lines:
             tr = xref(); rows.append(tr); cells = []
             for cell in row:
@@ -3218,6 +3222,14 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
   [docx] = await convert.convertFile(draw('tagged-replaced', 'tagged', '10', 'replaced'), 'docx');
   d = await read(docx);
   expect('a line whose tag says it reads as something else is written so', parasOf(d.xml).includes('Summary') && !d.text.includes('Overview'), parasOf(d.xml).slice(0, 5).join(' | '));
+  fs.rmSync(docx);
+
+  [docx] = await convert.convertFile(draw('tagged-ruled', 'tagged', '10', 'ruled'), 'docx');
+  d = await read(docx);
+  const ruled = d.xml.match(/<w:tbl>.*?<\/w:tbl>/gs) || [];
+  expect('a ruled table whose heading is not in the tags is one table with the heading, its columns where the rules are', ruled.length === 1
+    && (ruled[0].match(/<w:tr>/g) || []).length === 3 && ruled[0].includes('Item') && [...ruled[0].matchAll(/<w:gridCol w:w="(\d+)"/g)].every((m, k) => Math.abs(Number(m[1]) - [2960, 2000, 1320][k]) <= 20),
+  `${ruled.length} tables, ${(d.xml.match(/<w:tblGrid>.*?<\/w:tblGrid>/) || [''])[0]}`);
   fs.rmSync(docx);
 
   console.log('numbered clauses whose numbers stand left of their text');
