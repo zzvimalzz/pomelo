@@ -30,7 +30,7 @@
   function create({ tab, live, commit, sample, open, remember }) {
     const root = document.getElementById('view-adjust');
     const canvas = el('canvas', 'hist');
-    const histogram = window.editorHistogram.create(canvas);
+    const histogram = window.pomeloHistogram.create(canvas);
     const sliders = [];
     const sections = [];
     const tools = [];
@@ -66,13 +66,8 @@
     root.append(canvas);
     for (const section of SECTIONS) {
       const keys = section.keys ?? section.rows.map(([key]) => key);
-      const block = el('div', 'sec');
-      const head = el('div', 'sechead');
-      const toggle = el('button', 'tog');
-      toggle.type = 'button';
-      toggle.innerHTML = `${icon('right')}<span>${section.title}</span>`;
-      toggle.firstChild.classList.add('chev');
-      head.append(toggle);
+      const toggled = (on) => { if (on) open.add(section.id); else open.delete(section.id); remember([...open]); };
+      const { el: block, head, inner } = window.pomeloSection.create(section.title, { open: open.has(section.id), toggled });
       const reset = el('button', 'rs');
       reset.type = 'button';
       reset.title = 'Reset';
@@ -81,9 +76,6 @@
       reset.onclick = () => { const t = tab(); if (t) commit({ ...t.edit, ...Object.fromEntries(keys.map((key) => [key, blank[key]])) }, null); };
       head.append(reset);
 
-      const body = el('div', 'secbody');
-      const clip = el('div');
-      const inner = el('div', 'secin');
       for (const [key, rail] of section.rows ?? []) {
         const [min, max, step] = RANGES[key];
         const label = NAMES[key];
@@ -94,23 +86,7 @@
         tools.push(tool);
         inner.append(tool.el);
       }
-      clip.append(inner);
-      body.append(clip);
-      block.append(head, body);
       root.append(block);
-
-      const shut = (on) => {
-        block.classList.toggle('open', on);
-        toggle.setAttribute('aria-expanded', String(on));
-        body.inert = !on;
-      };
-      toggle.onclick = () => {
-        const on = !block.classList.contains('open');
-        shut(on);
-        if (on) open.add(section.id); else open.delete(section.id);
-        remember([...open]);
-      };
-      shut(open.has(section.id));
       sections.push({ block, keys });
     }
 

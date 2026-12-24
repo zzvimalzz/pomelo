@@ -8,7 +8,7 @@ const { cut } = require('./hidden');
 
 const HOME = ['native', 'bin', 'exiftool'];
 const MAX_ANSWER = 8 * 1048576;
-const MAX_TEXT = 2000, MAX_VALUE = 500, MAX_ROWS = 3000;
+const MAX_TEXT = 2000, MAX_ROWS = 3000;
 const HOLDS = ['jpg', 'png', 'webp', 'avif', 'tiff', 'heic'];
 
 // Where each detail is written (to), and the older places that can hold it too (old): these are read when the first are empty, and cleared by a
@@ -71,9 +71,10 @@ function cameraOf(get) {
 }
 
 // Resolves { size, profile, fields, rows }: the bytes of the file, the name of its colour profile, the details the panel can change, and every
-// tag as { group, name, value, field, part, own }; own: Remove all takes it away. No row names the file or its folder.
-async function read(file) {
-  const tags = await tagsOf(['-l', '-G1:2', file]);
+// tag as { group, name, value, field, part, own }; own: Remove all takes it away. No row names the file or its folder. more: tags that
+// ExifTool works out only when they are asked for by name.
+async function read(file, more = []) {
+  const tags = await tagsOf(['-l', '-G1:2', ...(more.length ? ['-all', ...more.map((tag) => `-${tag}`)] : []), file]);
   const byTag = new Map(), rows = [];
   for (const [key, tag] of Object.entries(tags)) {
     const [group, kind, name] = key.split(':');
@@ -83,7 +84,7 @@ async function read(file) {
     if (['System', 'ExifTool', 'Composite'].includes(group) || rows.length >= MAX_ROWS) continue;
     const value = textOf(tag.val), field = FIELD_OF.get(full) ?? null;
     const part = name === 'Comment' ? 'hidden' : /^(ICC|File$)/.test(group) ? null : CAMERA_TOO.includes(name) ? 'camera' : PART_OF[kind] ?? null;
-    if (value) rows.push({ own: field !== null || part !== null || OWN.test(group), group, name: textOf(tag.desc) || name, value: value.length > MAX_VALUE ? `${value.slice(0, MAX_VALUE)}…` : value, field, part });
+    if (value) rows.push({ own: field !== null || part !== null || OWN.test(group), group, name: textOf(tag.desc) || name, value, field, part });
   }
   const get = (tag) => textOf(byTag.get(tag)?.val);
   const number = (tag) => { const { num, val } = byTag.get(tag) ?? {}, n = Number(num ?? val ?? NaN); return Number.isFinite(n) ? n : null; };

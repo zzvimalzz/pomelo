@@ -8,7 +8,8 @@ const { MAX_TABS, PIECE, editable } = require('./limits');
 const { cleanView } = require('./view');
 const { createSave } = require('./save');
 const { createReader } = require('./read-text');
-const { createDetails } = require('./details');
+const { createDetails, describe } = require('./details');
+const { examine } = require('./hidden');
 const { registerEditorIpc } = require('./editor.ipc');
 
 const OPENING_STEPS = ['page', 'scripts', 'pixels', 'first picture'];
@@ -190,7 +191,8 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     isEditor:(sender) => !!win && !win.isDestroyed() && win.webContents === sender,
   });
 
-  return { open, openDialog, openDropped, registerIpc, editable: canEdit, unsaved: images.anyDirty, busy: images.anySaving, closeIfSaved, closeAll: images.closeAll };
+  // readDetails(file, more) and findHidden(file, format) are for a file that is not open here: see describe in details.js and examine in hidden.js.
+  return { readDetails: describe, findHidden: examine, open, openDialog, openDropped, registerIpc, editable: canEdit, unsaved: images.anyDirty, busy: images.anySaving, closeIfSaved, closeAll: images.closeAll };
 }
 
 module.exports = { createEditor };

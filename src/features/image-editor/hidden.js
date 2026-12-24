@@ -123,13 +123,15 @@ async function follow(file, ext) {
   }
 }
 
-// Resolves what is hidden in the file: [] when nothing was found.
-async function find(file, ext) {
+// Resolves { end, found }: where the picture ends and what is hidden in the file, or null when the file cannot be followed.
+async function examine(file, ext) {
   const picture = await follow(file, ext);
-  if (!picture) return [];
+  if (!picture) return null;
   const after = picture.end < picture.data.length ? describe(picture.data.subarray(picture.end)) : null;
-  return [...(after ? [after] : []), ...picture.comments.filter((text) => text && !SIGNATURES.test(text)).map((text) => ({ kind: 'comment', text }))];
+  return { end: picture.end, found: [...(after ? [after] : []), ...picture.comments.filter((text) => text && !SIGNATURES.test(text)).map((text) => ({ kind: 'comment', text }))] };
 }
+
+const find = async (file, ext) => (await examine(file, ext))?.found ?? [];
 
 // Ends the file where its picture ends.
 async function cut(file, ext) {
@@ -137,4 +139,4 @@ async function cut(file, ext) {
   if (picture && picture.end < picture.data.length) await fs.promises.truncate(file, picture.end);
 }
 
-module.exports = { find, cut };
+module.exports = { examine, find, cut };

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The histogram at the top of the Adjust panel: the red, green and blue values of a small copy of the picture as filled curves. They are
+// The histogram of a picture: the red, green and blue values of a small copy of it as filled curves. They are
 // multiplied over the field in light mode and added to it in dark mode, so the three overlap into grey or white. Not interactive. A
-// classic script that adds window.editorHistogram.
+// classic script that adds window.pomeloHistogram.
 (() => {
   const W = 288, H = 72, PAD = 6;
   const COLOURS = {
@@ -63,5 +63,5 @@
     return { show };
   }
 
-  window.editorHistogram = { create, smoothed };
+  window.pomeloHistogram = { create, smoothed };
 })();

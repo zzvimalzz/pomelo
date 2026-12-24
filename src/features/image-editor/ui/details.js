@@ -3,7 +3,7 @@
 // away. What the file says is read when the panel opens and stays with the tab; the edit holds only what differs from it, and Save writes
 // that. Everything that comes from a file goes in as text. A classic script that adds window.editorDetails.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, icon, fileSize, degrees, detailGroup } = window.pomeloUi;
   const { infoOpen } = window.editorPanel;
   const api = window.editorApi;
   const view = document.getElementById('infoview');
@@ -16,13 +16,9 @@
     zip: 'ZIP archive', rar: 'RAR archive', '7z': '7z archive', gzip: 'GZIP archive', pdf: 'PDF', jpg: 'Another picture (JPG)', png: 'Another picture (PNG)',
     gif: 'Another picture (GIF)', program: 'Program', video: 'Video', text: 'Text', comment: 'Comment', data: 'Unknown data',
   };
-  const GROUPS = [[/^(IFD|ExifIFD|SubIFD|InteropIFD)/, 'EXIF'], [/^XMP/, 'XMP'], [/^ICC/, 'Colour profile'], [/^IPTC/, 'IPTC']];
-  const MAX_TEXT = 2000, STARS = 5, COPIED_MS = 1400, TYPING_MS = 120;
+  const MAX_TEXT = 2000, MAX_VALUE = 500, STARS = 5, COPIED_MS = 1400, TYPING_MS = 120;
 
-  const bytes = (n) => (n < 1000 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1000)} KB` : `${(n / 1e6).toFixed(1)} MB`);
-  const degrees = ({ lat, lon }) => `${Math.abs(lat).toFixed(4)}° ${lat < 0 ? 'S' : 'N'}, ${Math.abs(lon).toFixed(4)}° ${lon < 0 ? 'W' : 'E'}`;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const groupName = (group) => GROUPS.find(([is]) => is.test(group))?.[1] ?? group;
 
   function button(cls, glyph, text, run) {
     const made = el('button', cls);
@@ -194,7 +190,7 @@
         mark.innerHTML = icon(locked ? 'lock' : kind === 'comment' || kind === 'text' ? 'comment' : 'layers');
         const files = names?.length ? `${names.join(', ')}${more ? ` and ${more} more` : ''}` : '';
         words.append(el('b', '', locked ? `${KINDS[kind]} with a password` : KINDS[kind]));
-        for (const told of [files || text, size && `${bytes(size)} after the picture`]) if (told) words.append(el('small', '', told));
+        for (const told of [files || text, size && `${fileSize(size)} after the picture`]) if (told) words.append(el('small', '', told));
         line.append(mark, words);
         return line;
       });
@@ -206,12 +202,8 @@
     }
 
     function allDetails() {
-      const section = el('div', 'sec'), head = el('div', 'sechead'), body = el('div', 'secbody'), clip = el('div'), inner = el('div', 'secin');
+      const { el: section, toggle, inner, isOpen } = window.pomeloSection.create('All details', { toggled: () => fill() });
       const count = el('small'), search = Object.assign(el('input', 'tfield'), { placeholder: 'Search' }), list = el('div', 'raw');
-      const isOpen = () => section.classList.contains('open');
-      const toggle = button('tog', 'right', 'All details', () => { section.classList.toggle('open'); toggle.setAttribute('aria-expanded', String(isOpen())); clip.inert = !isOpen(); fill(); });
-      toggle.firstChild.classList.add('chev');
-      toggle.setAttribute('aria-expanded', 'false');
       toggle.append(count);
       search.setAttribute('aria-label', 'Search details');
       const changed = () => Object.entries(NAMES).filter(([key]) => pending()[key]).map(([key, name]) => ({ group: 'Changed', name, value: key === 'when' ? pending().when.replace('T', ' ') : String(pending()[key]) }));
@@ -221,11 +213,11 @@
         if (!isOpen()) return;
         const wanted = search.value.trim().toLowerCase(), groups = new Map();
         for (const { group, name, value } of every) {
-          const title = groupName(group);
+          const title = detailGroup(group);
           if (wanted && !`${title} ${name} ${value}`.toLowerCase().includes(wanted)) continue;
           if (!groups.has(title)) groups.set(title, []);
           const line = el('div');
-          line.append(el('span', '', name), el('b', '', value));
+          line.append(el('span', '', name), el('b', '', value.length > MAX_VALUE ? `${value.slice(0, MAX_VALUE)}…` : value));
           groups.get(title).push(line);
         }
         list.replaceChildren(...[...groups].flatMap(([title, lines]) => [el('h5', '', title), ...lines]));
@@ -233,19 +225,14 @@
       }
       search.oninput = fill;
       search.onkeydown = (e) => { if (e.key === 'Escape' && search.value) { e.stopPropagation(); search.value = ''; fill(); } };
-      clip.inert = true;
-      head.append(toggle);
       inner.append(search, list);
-      clip.append(inner);
-      body.append(clip);
-      section.append(head, body);
       sync.push(fill);
       return section;
     }
 
     function about() {
       const { name, width, height, ext, info } = tab(), top = el('div', 'whatis');
-      const facts = [`${width} × ${height}`, `${(width * height / 1e6).toFixed(1)} MP`, info.size !== null && bytes(info.size), window.editorDialogs.formatName(ext)];
+      const facts = [`${width} × ${height}`, `${(width * height / 1e6).toFixed(1)} MP`, info.size !== null && fileSize(info.size), window.editorDialogs.formatName(ext)];
       top.append(el('b', '', name), el('span', '', facts.filter(Boolean).join(' · ')));
       if (info.profile) top.append(el('span', '', info.profile));
       top.firstChild.title = name;
