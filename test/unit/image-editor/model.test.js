@@ -134,6 +134,11 @@ drawn.commit(model.neutral(), null, true);
 drawn.undo();
 expect('one that is drawn and deleted comes back with Undo', JSON.stringify(drawn.current()) === JSON.stringify(hidden));
 
+console.log('a cut-out');
+const cut = { ...base, cutout: { strokes: [], edge: 0 } };
+expect('it is a change, but not an adjustment', JSON.stringify(cut) !== JSON.stringify(model.neutral()) && !model.adjusted(cut));
+expect('Copy edits and a look leave it on its own picture', !model.copy(cut).includes('cutout') && !('cutout' in model.cleanLook(cut)) && JSON.stringify(model.paste(cut, model.copy(base))) === JSON.stringify(cut));
+
 console.log('copy and paste edits');
 const from = { ...base, exposure: 1, preset: { id: 'warm', amount: 40 }, geometry: g.rotate(g.neutral(), 1) };
 const onto = { ...base, contrast: 30, geometry: g.flip(g.neutral(), 'h') };

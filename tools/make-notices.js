@@ -43,6 +43,9 @@ const PYTHON = [
   ['cffi', '2.1.1', 'MIT-0'], ['pycparser', '3.12', 'BSD-3-Clause'],
 ];
 
+// The models Pomelo runs with those packages.
+const MODELS = [['BiRefNet_lite', 'MIT', 'https://github.com/ZhengPeng7/BiRefNet', 'optional, in the Windows installer: finding the subject of a picture, to remove its background']];
+
 // The licence text oxipng's release archive carries (LICENSE.txt), which the MIT licence asks to travel with the program.
 const OXIPNG_LICENCE = `The MIT License (MIT)
 Copyright (c) 2016 Joshua Holmer
@@ -136,6 +139,14 @@ checker.init({ start: root, production: true, excludePrivatePackages: true }, (e
     'Source code of the GPL and LGPL parts:',
     '',
     ...PACK_SOURCES.map(([n, where]) => `- ${n}: ${where.split(' and ').map((url) => `<${url}>`).join(' and ')}`),
+    '',
+    '## The background removal pack (optional)',
+    '',
+    `The Windows installer carries this archive too, and Pomelo's Install button downloads it from <${PACKS.cutout.zip.url}>. It holds one model and its licence text, and is made from the published ONNX file by \`tools/build-cut-out-pack.py\`, which says what is changed.`,
+    '',
+    '| Model | Licence | Used for |',
+    '| --- | --- | --- |',
+    ...MODELS.map(([n, l, url, why]) => `| [${n}](${url}) | ${l} | ${why} |`),
     '',
     `## npm packages (${rows.length})`,
     '',

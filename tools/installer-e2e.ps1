@@ -2,9 +2,9 @@
 # Installs, updates and uninstalls the real installer, silently, and checks what a person would notice:
 #   1. an older Pomelo (built as an app-only update file, so it installs no engines) installs, with its uninstall entry, and starts
 #   2. the new Setup updates it in place: the running copy is stopped, the files and the version change, settings and the
-#      conversion engines folder are kept, and the three engines are installed from the zips Setup carries
+#      conversion engines folder are kept, and the engines are installed from the zips Setup carries
 #   3. the uninstaller removes the program, its settings and the engines folder
-#   4. a fresh install of the new Setup puts the three engines in place from its own zips, with no download, then uninstalls
+#   4. a fresh install of the new Setup puts the engines in place from its own zips, with no download, then uninstalls
 #   5. the last released Pomelo, downloaded from GitHub, updates to the new one and starts
 # Needs Inno Setup 6.3+ (ISCC) and a packaged app (npm run package, then npm run build:installer for the new Setup).
 # It installs and uninstalls Pomelo for real and deletes %APPDATA%\Pomelo and %LOCALAPPDATA%\Pomelo\engines, so it runs only on a

@@ -203,15 +203,15 @@ function fake(script = () => null) {
   const anyPack = (script = () => null) => fake((cmd, args, options) => {
     if (/tar\.exe$/i.test(cmd)) {
       const out = path.join(options.cwd, args[args.indexOf('-C') + 1]);
-      for (const f of ['program/soffice.exe', `pandoc-${PACKS.pandoc.zip.version}/pandoc.exe`, 'python/python.exe']) touch(path.join(out, f));
+      for (const f of ['program/soffice.exe', `pandoc-${PACKS.pandoc.zip.version}/pandoc.exe`, 'python/python.exe', 'model.onnx']) touch(path.join(out, f));
       fs.writeFileSync(path.join(out, 'pack.json'), JSON.stringify({ requirements_sha256: archive.requirementsSha256 }));
     }
     if (args[1] === 'venv') touch(path.join(args[2], 'Scripts', 'python.exe'));
     return script(cmd, args);
   });
-  const found = () => ({ pdf: 'x', ocr: 'x', heic: 'x', soffice: 'x', pandoc: 'x' });
+  const found = () => ({ pdf: 'x', ocr: 'x', heic: 'x', soffice: 'x', pandoc: 'x', cutout: 'x' });
   const IDS = Object.keys(PACKS);
-  const KEY = { python: 'pdf', soffice: 'soffice', pandoc: 'pandoc' };
+  const KEY = { python: 'pdf', soffice: 'soffice', pandoc: 'pandoc', cutout: 'cutout' };
   const offline = async () => { throw new Error('offline'); };
   const manifestOf = (root) => path.join(root, 'manifest.json');
   const readJson = (root) => JSON.parse(fs.readFileSync(manifestOf(root), 'utf8'));
@@ -228,11 +228,35 @@ function fake(script = () => null) {
     expect('and nothing is left to update', inst.pending().length === 0 && IDS.every((id) => inst.current(KEY[id])));
     const calls = f.calls.length;
     const again = await Promise.all(IDS.map((id) => inst.install(KEY[id])));
-    expect('installing them again reports success without downloading or running anything', again.every((r) => r.ok && r.engines) && asked.length === 3 && f.calls.length === calls, JSON.stringify(again.map((r) => r.message)));
-    expect('an engine that does not work is installed again, whatever the record says', (await createInstaller({ root, run: f.run, download: downloads(asked), redetect: () => ({ pandoc: asked.length > 3 ? 'x' : null }) }).install('pandoc')).ok && asked.length === 4);
+    expect('installing them again reports success without downloading or running anything', again.every((r) => r.ok && r.engines) && asked.length === IDS.length && f.calls.length === calls, JSON.stringify(again.map((r) => r.message)));
+    expect('an engine that does not work is installed again, whatever the record says', (await createInstaller({ root, run: f.run, download: downloads(asked), redetect: () => ({ pandoc: asked.length > IDS.length ? 'x' : null }) }).install('pandoc')).ok && asked.length === IDS.length + 1);
     fs.rmSync(programOf(root, 'soffice'));
-    expect('so is a copy whose program file is gone', !inst.current('soffice') && (await inst.install('soffice')).ok && asked.length === 5 && fs.existsSync(programOf(root, 'soffice')));
+    expect('so is a copy whose program file is gone', !inst.current('soffice') && (await inst.install('soffice')).ok && asked.length === IDS.length + 2 && fs.existsSync(programOf(root, 'soffice')));
     expect('an unknown engine is never current', !inst.current('constructor'));
+  }
+
+  console.log('background removal, which runs on the Python of the OCR engine');
+  {
+    // What is on the disk is what is found, as in the app.
+    const there = (root) => () => Object.fromEntries(Object.entries(PACKS).flatMap(([id, { keys }]) => keys.map((key) => [key, fs.existsSync(programOf(root, id)) ? 'x' : null])));
+    const names = (asked) => asked.map((r) => path.basename(r.url)).join();
+    const [python, model] = ['python', 'cutout'].map((id) => path.basename(PACKS[id].zip.url));
+    let root = tmp(), asked = [];
+    const shares = [];
+    const both = await createInstaller({ root, run: anyPack().run, download: downloads(asked), redetect: there(root) }).install('cutout', (text, fraction) => { if (fraction !== undefined) shares.push(fraction); });
+    expect('without that Python it is installed first, and both are recorded', both.ok && names(asked) === `${python},${model}` && Object.keys(readJson(root).packs).join() === 'python,cutout', both.message);
+    expect('the bar goes once from one end to the other', shares.every((v, i) => v >= (shares[i - 1] ?? 0) && v <= 1), shares.join());
+    asked = [];
+    fs.rmSync(path.join(root, 'cutout'), { recursive: true });
+    const alone = await createInstaller({ root, run: anyPack().run, download: downloads(asked), redetect: there(root) }).install('cutout');
+    expect('with it only the model is downloaded', alone.ok && names(asked) === model, names(asked));
+    root = tmp(); asked = [];
+    const inst = createInstaller({ root, run: anyPack().run, download: downloads(asked), redetect: there(root) });
+    const together = await Promise.all([inst.install('pdf'), inst.install('cutout')]);
+    expect('while that Python is being installed it waits for it', together.every((r) => r.ok) && names(asked) === `${python},${model}`, JSON.stringify(together.map((r) => r.message)));
+    root = tmp();
+    const broken = await createInstaller({ root, run: anyPack().run, download: offline, redetect: there(root) }).install('cutout');
+    expect('when that Python cannot be installed it says why and leaves nothing', !broken.ok && /offline/.test(broken.message) && !fs.existsSync(path.join(root, 'cutout')) && !fs.existsSync(path.join(root, 'downloads')), broken.message);
   }
 
   console.log('packs an update has to fetch again');
@@ -241,10 +265,10 @@ function fake(script = () => null) {
     const inst = createInstaller({ root, run: fake().run });
     expect('nothing installed: nothing to fetch', inst.pending().length === 0);
     for (const id of IDS) touch(programOf(root, id));
-    expect('a half-installed pack with no record is not listed (the Pandoc folder is its own record)', inst.pending().map((p) => p.key).join() === 'pandoc', JSON.stringify(inst.pending()));
+    expect('a half-installed pack with no record is not listed (the folder of Pandoc and of the background removal is its own record)', inst.pending().map((p) => p.key).join() === 'pandoc,cutout', JSON.stringify(inst.pending()));
     fs.writeFileSync(manifestOf(root), JSON.stringify({ winget: [], pyenv: true, soffice: true }));
     const legacy = inst.pending();
-    expect('a 0.2.0 manifest has no checksums, so every private copy it names is listed, once per pack', legacy.map((p) => p.key).join() === 'pdf,soffice,pandoc' && legacy[0].label === PACKS.python.label && legacy[0].keys.includes('ocr'), JSON.stringify(legacy));
+    expect('a 0.2.0 manifest has no checksums, so every private copy it names is listed, once per pack', legacy.map((p) => p.key).join() === 'pdf,soffice,pandoc,cutout' && legacy[0].label === PACKS.python.label && legacy[0].keys.includes('ocr'), JSON.stringify(legacy));
     const current = Object.fromEntries(IDS.map((id) => [id, PACKS[id].zip.sha256]));
     fs.writeFileSync(manifestOf(root), JSON.stringify({ winget: [], pyenv: true, soffice: true, packs: current }));
     expect('the same pins: nothing to fetch', inst.pending().length === 0);
@@ -255,7 +279,7 @@ function fake(script = () => null) {
     fs.rmSync(path.join(root, 'libreoffice.previous'), { recursive: true });
     expect('a pack the user removed is not fetched again, whatever its record says', inst.pending().length === 0, JSON.stringify(inst.pending()));
     fs.writeFileSync(manifestOf(root), JSON.stringify({ winget: [{ id: 'TheDocumentFoundation.LibreOffice', name: 'LibreOffice' }], pyenv: false, soffice: false }));
-    fs.rmSync(path.join(root, 'pyenv'), { recursive: true }); fs.rmSync(path.join(root, 'pandoc'), { recursive: true });
+    fs.rmSync(path.join(root, 'pyenv'), { recursive: true }); fs.rmSync(path.join(root, 'pandoc'), { recursive: true }); fs.rmSync(path.join(root, 'cutout'), { recursive: true });
     expect('what an old version installed with winget is left to the system', inst.pending().length === 0);
   }
 
@@ -283,13 +307,13 @@ function fake(script = () => null) {
     const rename = fs.renameSync;
     // a code renameReliably does not wait on, so the test does not sit through its retries
     fs.renameSync = (from, to) => { if (from === dir) throw Object.assign(new Error('held'), { code: 'EXDEV' }); rename(from, to); };
-    const held = await createInstaller({ root, run: anyPack().run, download: downloads() }).install(KEY[id]);
+    const held = await createInstaller({ root, run: anyPack().run, download: downloads(), redetect: found }).install(KEY[id]);
     fs.renameSync = rename;
     expect(`${label}: a folder that is in use is left alone and said to be in use`, !held.ok && held.message === PACKS[id].inUse && fs.existsSync(working) && !fs.existsSync(`${dir}.previous`), held.message);
 
     touch(path.join(`${dir}.previous`, 'working.txt'));
     fs.renameSync = (from, to) => { if (from === `${dir}.previous`) throw Object.assign(new Error('held'), { code: 'EXDEV' }); rename(from, to); };
-    const stuck = await createInstaller({ root, run: anyPack().run, download: downloads() }).install(KEY[id]);
+    const stuck = await createInstaller({ root, run: anyPack().run, download: downloads(), redetect: found }).install(KEY[id]);
     fs.renameSync = rename;
     expect(`${label}: so is a cut-off copy that cannot be put back, which stays where it is`, !stuck.ok && stuck.message === PACKS[id].inUse && fs.existsSync(path.join(`${dir}.previous`, 'working.txt')), stuck.message);
   }

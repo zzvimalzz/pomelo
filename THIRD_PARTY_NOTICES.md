@@ -105,6 +105,14 @@ Source code of the GPL and LGPL parts:
 - libiconv (inside lxml): <https://ftp.gnu.org/gnu/libiconv/>
 - GCC runtime libraries (inside NumPy and pillow-heif): <https://gcc.gnu.org/releases.html>
 
+## The background removal pack (optional)
+
+The Windows installer carries this archive too, and Pomelo's Install button downloads it from <https://github.com/zzvimalzz/pomelo/releases/download/cut-out-engine-1/pomelo-cut-out.zip>. It holds one model and its licence text, and is made from the published ONNX file by `tools/build-cut-out-pack.py`, which says what is changed.
+
+| Model | Licence | Used for |
+| --- | --- | --- |
+| [BiRefNet_lite](https://github.com/ZhengPeng7/BiRefNet) | MIT | optional, in the Windows installer: finding the subject of a picture, to remove its background |
+
 ## npm packages (143)
 
 Everything installed by `npm install --omit=dev`, including transitive dependencies. The full licence text of each package is in its folder under `node_modules` and must travel with any redistributed copy.

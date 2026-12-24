@@ -49,12 +49,13 @@
     preset: null,
     geometry: window.editorGeometry.neutral(),
     redact: [],
+    cutout: null,
     marks: [],
     details: {},
   });
-  const NEUTRAL = JSON.stringify({ ...neutral(), geometry: 0, redact: 0, marks: 0, details: 0 });
-  // Whether anything but the geometry, the redactions, the marks and the details is off its neutral value.
-  const adjusted = (edit) => JSON.stringify({ ...edit, geometry: 0, redact: 0, marks: 0, details: 0 }) !== NEUTRAL;
+  const NEUTRAL = JSON.stringify({ ...neutral(), geometry: 0, redact: 0, cutout: 0, marks: 0, details: 0 });
+  // Whether anything but the geometry, the redactions, the cut-out, the marks and the details is off its neutral value.
+  const adjusted = (edit) => JSON.stringify({ ...edit, geometry: 0, redact: 0, cutout: 0, marks: 0, details: 0 }) !== NEUTRAL;
 
   // What a preset is made of, by name: its adjustments, and the amount of each region it tints.
   const parts = (look) => ({ ...look.add, ...Object.fromEntries(Object.entries(look.grading ?? {}).map(([region, tint]) => [`${region}Tint`, tint.amount])) });
@@ -82,9 +83,9 @@
     return drawn;
   }
 
-  // What Copy edits takes, as text: everything but the turn, flips, level, crop, redactions, marks and details, which belong to the picture
-  // they were made on.
-  const copy = (edit) => JSON.stringify({ ...edit, geometry: undefined, redact: undefined, marks: undefined, details: undefined });
+  // What Copy edits takes, as text: everything but the turn, flips, level, crop, redactions, cut-out, marks and details, which belong to the
+  // picture they were made on.
+  const copy = (edit) => JSON.stringify({ ...edit, geometry: undefined, redact: undefined, cutout: undefined, marks: undefined, details: undefined });
   const paste = (edit, taken) => ({ ...edit, ...JSON.parse(taken) });
 
   // The look of an edit: what it does to the colours, and nothing that belongs to the picture it was made on. A look may come from the

@@ -31,7 +31,7 @@ app.whenReady().then(async () => {
   detectEngines();
   const win = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
   await win.loadURL('about:blank');
-  for (const file of ['geometry', 'model', 'curves', 'shaders', 'burn', 'pomelo-emoji', 'shapes', 'marks', 'render']) await win.webContents.executeJavaScript(`${fs.readFileSync(path.join(ui, `${file}.js`), 'utf8')};0`);
+  for (const file of ['geometry', 'model', 'curves', 'shaders', 'burn', 'mask', 'pomelo-emoji', 'shapes', 'marks', 'render']) await win.webContents.executeJavaScript(`${fs.readFileSync(path.join(ui, `${file}.js`), 'utf8')};0`);
   const page = (code) => win.webContents.executeJavaScript(code);
 
   // Where the redactions are, as the page works it out, so the pictures can differ under every covered pixel and nowhere else.
@@ -58,10 +58,13 @@ app.whenReady().then(async () => {
       grading: { shadows: { hue: 200, amount: 100 }, midtones: { hue: 90, amount: 100 }, highlights: { hue: 20, amount: 100 }, balance: 40 },
       curve: { ...base.curve, rgb: [[0, 0.1], [0.4, 0.7], [1, 0.9]], r: [[0, 0], [0.5, 0.3], [1, 1]] },
       mixer: Object.fromEntries(M.BANDS.map((band) => [band, { hue: 60, sat: 80, lum: 40 }])) };
-    const { redact, geometry, plain } = ${JSON.stringify(edit)};
-    const edit = { ...(plain ? base : full), redact, geometry: { ...base.geometry, ...geometry } };
+    const { redact, geometry, plain, cutout = null } = ${JSON.stringify(edit)};
+    const edit = { ...(plain ? base : full), redact, cutout, geometry: { ...base.geometry, ...geometry } };
     const pixels = Uint8Array.from(atob('${Buffer.from(pixels).toString('base64')}'), (c) => c.charCodeAt(0));
-    return window.editorRender.exportPixels({ width: ${W}, height: ${H}, pixels }, edit);
+    // A mask as the model would make it: a soft round subject, and under the redactions what the covered pixels made of it.
+    const data = new Uint8Array(${W * H}), hidden = Uint8Array.from(atob('${Buffer.from(covered).toString('base64')}'), (c) => c.charCodeAt(0));
+    for (let i = 0; i < data.length; i++) data[i] = hidden[i] ? pixels[i * 4] : Math.max(0, Math.min(255, (190 - Math.hypot(i % ${W} - 200, i / ${W} - 180)) * 12));
+    return window.editorRender.exportPixels({ width: ${W}, height: ${H}, pixels, mask: { width: ${W}, height: ${H}, data } }, edit);
   })()`);
 
   // The bytes of the file each original gives. A PDF holds the time it was made, so the clock stands still.
@@ -95,6 +98,8 @@ app.whenReady().then(async () => {
     expect(`${format}: the same file with every adjustment turned up`, same(plain), `${plain.map((b) => b.length)}`);
     expect(`${format}: and turned, levelled, cropped and made smaller`, same(await saved({ redact: REDACT, geometry: turned }, format, { longEdge: 150 })));
   }
+  const cutout = { edge: 5, strokes: [{ keep: false, size: 40, softness: 80, points: [[60, 90], [200, 250]] }, { keep: true, size: 30, softness: 50, points: [[300, 120], [420, 300]] }] };
+  expect('png: the same file with the background removed, brushes and edge included', same(await saved({ redact: REDACT, geometry: {}, cutout }, 'png')) && same(await saved({ redact: REDACT, geometry: turned, cutout }, 'png')));
   const [bare] = await saved({ redact: REDACT, geometry: {}, plain: true }, 'png');
   const meta = await sharp(bare).metadata();
   expect('the copy has none of the original\'s details', !meta.exif && !meta.xmp && !meta.iptc && !bare.includes('kept by'));

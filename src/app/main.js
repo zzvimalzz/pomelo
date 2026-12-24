@@ -76,7 +76,7 @@ const showPdf = (paths) => workspace.open(paths).catch((e) => log('PDF window fa
 const editor = createEditor({
   asset, getSettings: () => settings.get(), setSettings: (patch) => settings.set(patch), notify: (message) => jobs?.addInfo(message), log,
   readImage: converter.readImage, writeImage: converter.writeImage, uniquePath: conversion.uniquePath, qualities: conversion.QUALITY, showInFolder: (file) => shell.showItemInFolder(file), extOf: conversion.extOf,
-  readPicture: conversion.readPicture, openExternal: (url) => shell.openExternal(url), copyText: (text) => clipboard.writeText(text), installEngine: (key, onNote) => setup.run(key, onNote),
+  readPicture: conversion.readPicture, findSubject: conversion.findSubject, openExternal: (url) => shell.openExternal(url), copyText: (text) => clipboard.writeText(text), installEngine: (key, onNote) => setup.run(key, onNote),
 });
 const showImages = (paths) => editor.open(paths).catch((e) => log('image window failed:', e.message));
 const installer = engineSetup.createInstaller({ redetect: () => conversion.detectEngines() });

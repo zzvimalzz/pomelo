@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The shader that draws a picture: one triangle that covers the canvas, and a fragment shader that finds, for every canvas pixel, the
 // source pixel under it, through the picture's turn, flips, level and crop. A second fragment shader blurs a picture once, for the
-// adjustments that compare a pixel with the area round it. A classic script that adds window.editorShaders.
+// adjustments that compare a pixel with the area round it, and a third pair draws the mask of a cut-out. A classic
+// script that adds window.editorShaders.
 window.editorShaders = {
   vertex: `#version 300 es
 void main() {
@@ -30,6 +31,36 @@ void main() {
   }
   colour = vec4(sum / total, 0.0, 0.0, 1.0);
 }`,
+  // The mask of a cut-out, in pixels of the mask. A quad with its middle at uMiddle reaches uHalf.x along uAxis and uHalf.y across it. uWhole: copy the mask the
+  // model made. Otherwise the quad is a piece of a stroke: a line of twice uLength, whole up to uReach.x from it and gone at uReach.y. uKeep: 1 to bring back, 0 to
+  // take away.
+  maskVertex: `#version 300 es
+uniform vec2 uSize;
+uniform vec2 uMiddle;
+uniform vec2 uAxis;
+uniform vec2 uHalf;
+out vec2 at;
+void main() {
+  vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
+  at = uMiddle + uAxis * corner.x * uHalf.x + vec2(-uAxis.y, uAxis.x) * corner.y * uHalf.y;
+  gl_Position = vec4(at / uSize * 2.0 - 1.0, 0.0, 1.0);
+}`,
+  mask: `#version 300 es
+precision highp float;
+uniform sampler2D uBase;
+uniform highp vec2 uMiddle;
+uniform highp vec2 uAxis;
+uniform float uWhole;
+uniform float uLength;
+uniform vec2 uReach;
+uniform float uKeep;
+in vec2 at;
+out vec4 colour;
+void main() {
+  vec2 from = at - uMiddle;
+  float covered = 1.0 - smoothstep(uReach.x, uReach.y, length(from - uAxis * clamp(dot(from, uAxis), -uLength, uLength)));
+  colour = vec4(uWhole > 0.5 ? texelFetch(uBase, ivec2(gl_FragCoord.xy), 0).r : uKeep > 0.5 ? covered : 1.0 - covered);
+}`,
   // uCanvas: the canvas in pixels. uOrigin: where the shown picture's top-left corner is on it. uOut: the shown picture in pixels, after
   // the turn and crop. uZoom: canvas pixels for each picture pixel. uGeom: from a point of the shown picture to the source's, both from
   // 0 to 1. uFlip: the canvas is read back with readPixels, which starts at the bottom row, so rows are counted from the bottom.
@@ -48,6 +79,9 @@ void main() {
   // neighbours for sharpening and noise reduction, whose detail a blurred copy of a large picture cannot hold.
   // uFinish: the fade, the vignette and the grain. The grain is a whole-number hash of the source pixel, so every save of a picture has
   // the same grain.
+  // uCut: whether the background is removed, the mipmap level of the mask, and how much of what is removed stays in sight. uMask: red is the mask the model made,
+  // green the one with the brush strokes. uEdge: how far the outline moves, as a share of the picture, out when positive. uFront and uBack: the colours of the
+  // subject and of the background near each pixel, which the background's share of an edge pixel is taken out with.
   fragment: `#version 300 es
 precision highp float;
 uniform sampler2D uSource;
@@ -71,6 +105,11 @@ uniform float uBalance;
 uniform sampler2D uWide;
 uniform vec4 uLocal;
 uniform vec3 uFinish;
+uniform vec3 uCut;
+uniform sampler2D uMask;
+uniform vec2 uEdge;
+uniform sampler2D uFront;
+uniform sampler2D uBack;
 out vec4 colour;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 vec3 toLinear(vec3 s) { return mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(0.04045, s)); }
@@ -134,8 +173,30 @@ float around(vec2 at) {
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) sum += float((2 - abs(x)) * (2 - abs(y))) * dot(textureLod(uSource, at + vec2(x, y) * apart, level).rgb, LUMA);
   return sum / 16.0;
 }
-// s: the source pixel's colour. at: where it is on the source. shown: where it is on the shown picture, both from 0 to 1.
-vec3 adjust(vec3 s, vec2 at, vec2 shown) {
+// share: how much of the subject there is at a point. Moving the outline takes the most or the least of two rings round the point.
+float outline(float share, vec2 at) {
+  if (uEdge == vec2(0.0)) return share;
+  for (int i = 0; i < 24; i++) {
+    float turn = float(i) * 6.2831853 / (i < 16 ? 16.0 : 8.0);
+    float near = textureLod(uMask, at + vec2(cos(turn), sin(turn)) * abs(uEdge) * (i < 16 ? 1.0 : 0.5), uCut.y).g;
+    share = uEdge.x > 0.0 ? max(share, near) : min(share, near);
+  }
+  return share;
+}
+// The source pixel c without its background. What the brush or the edge brought back has the picture's own colour.
+vec4 cutOut(vec4 c, vec2 at) {
+  vec2 mask = textureLod(uMask, at, uCut.y).rg;
+  float found = mask.r, share = outline(mask.g, at), left = (1.0 - share) * uCut.z, whole = share + left;
+  if (whole == 0.0) return vec4(0.0);
+  if (share == 0.0 || found == 1.0) return vec4(c.rgb, c.a * whole);
+  vec3 front = textureLod(uFront, at, 0.0).rgb, back = textureLod(uBack, at, 0.0).rgb;
+  vec3 own = clamp(front + found * (c.rgb - found * front - (1.0 - found) * back), 0.0, 1.0);
+  if (share > found) own = mix(own, c.rgb, (share - found) / (1.0 - found));
+  return vec4((own * share + c.rgb * left) / whole, c.a * whole);
+}
+// s: the pixel's colour. raw: its colour in the source, which its surroundings are compared with. at: where it is on the source. shown: where it is on the
+// shown picture, both from 0 to 1.
+vec3 adjust(vec3 s, vec3 raw, vec2 at, vec2 shown) {
   vec3 p = toSrgb(toLinear(s) * uGain);
   float l = dot(p, LUMA);
   float mid = 1.0 - pow(2.0 * clamp(l, 0.0, 1.0) - 1.0, 2.0);
@@ -143,7 +204,7 @@ vec3 adjust(vec3 s, vec2 at, vec2 shown) {
   p = (p - uTone.z) / (uTone.w - uTone.z);
   p += uContrast * (p - 0.5) * max(1.0 - abs(2.0 * p - 1.0), 0.0);
   if (uLocal != vec4(0.0)) {
-    float own = dot(s, LUMA), wide = own - texture(uWide, at).r, near = own - around(at);
+    float own = dot(raw, LUMA), wide = own - texture(uWide, at).r, near = own - around(at);
     p += wide * (uLocal.x * 1.2 + 0.5 * uLocal.y) * mid;
     p = (p - 0.06 * uLocal.y) / (1.0 - 0.06 * uLocal.y);
     p += near * (uLocal.z * 2.0 - uLocal.w * (1.0 - smoothstep(0.02, 0.08, abs(near))));
@@ -174,7 +235,9 @@ void main() {
   vec2 shown = (pixel - uOrigin) / (uZoom * uOut);
   vec2 at = (uGeom * vec3(shown, 1.0)).xy;
   vec4 c = texture(uSource, at);
-  if (uOn > 0.5) c.rgb = adjust(c.rgb, at, shown);
+  vec3 raw = c.rgb;
+  if (uCut.x > 0.5) c = cutOut(c, at);
+  if (uOn > 0.5) c.rgb = adjust(c.rgb, raw, at, shown);
   bool kept = shown.x >= 0.0 && shown.y >= 0.0 && shown.x <= 1.0 && shown.y <= 1.0;
   vec2 slack = kept ? 1.0 / vec2(textureSize(uSource, 0)) : vec2(0.0);
   bool clear = any(lessThan(at, -slack)) || any(greaterThan(at, 1.0 + slack));

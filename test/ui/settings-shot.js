@@ -20,8 +20,8 @@ const out = path.join(__dirname, '..', 'shots');
 
 const LONG = 'C:\\Users\\someone-with-a-very-long-name\\OneDrive - Contoso Corporation\\Desktop\\Pomelo\\vendor\\pyenv\\Scripts\\python.exe';
 const scenarios = {
-  'all-ready': { settings: { enabled: true, openAtLogin: false, compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: LONG, pandoc: LONG, pdf: LONG, ocr: LONG, heic: LONG, ffmpeg: LONG } },
-  'none-installed': { settings: { enabled: false, openAtLogin: true, compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: null, pandoc: null, pdf: null, ocr: null, heic: null, ffmpeg: null } },
+  'all-ready': { settings: { enabled: true, openAtLogin: false, compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: LONG, pandoc: LONG, pdf: LONG, ocr: LONG, heic: LONG, cutout: LONG, ffmpeg: LONG } },
+  'none-installed': { settings: { enabled: false, openAtLogin: true, compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: null, pandoc: null, pdf: null, ocr: null, heic: null, cutout: null, ffmpeg: null } },
 };
 scenarios['old-pack'] = { ...scenarios['all-ready'], pending: ['pdf', 'ocr', 'heic'] };
 const SECTIONS = ['general', 'appearance', 'customize', 'engines', 'updates', 'help', 'diagnostics', 'about'];
@@ -402,9 +402,9 @@ app.whenReady().then(async () => {
     const press = (name) => js(win, `[...document.querySelectorAll('#page-engines .row')].find((r) => r.querySelector('b').textContent === '${name}').querySelector('button').click()`);
     const installable = await js(win, `ENGINES.filter((e) => e.install).map((e) => e.name)`);
     let r = await rows();
-    check('missing optional engines say Install, and the meter counts the ready ones', installable.every((n) => r.find((x) => x.name === n).chip === 'Install') && (await js(win, `document.querySelector('#page-engines .group b').textContent`)) === '1 of 7 engines ready');
+    check('missing optional engines say Install, and the meter counts the ready ones', installable.every((n) => r.find((x) => x.name === n).chip === 'Install') && (await js(win, `document.querySelector('#page-engines .group b').textContent`)) === '1 of 8 engines ready');
     check('FFmpeg (ships with Pomelo) is not an Install button', r.find((x) => x.name === 'FFmpeg').button === null);
-    check('the meter fills in proportion', await js(win, `Math.abs(parseFloat(document.querySelector('.meter i').style.width) - 100 / 7) < 0.1`));
+    check('the meter fills in proportion', await js(win, `Math.abs(parseFloat(document.querySelector('.meter i').style.width) - 100 / 8) < 0.1`));
     await shot(win, 'settings-engines-install.png');
     installHold = 1500;
     await press('Pandoc');

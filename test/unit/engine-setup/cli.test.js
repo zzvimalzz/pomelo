@@ -33,6 +33,9 @@ const fake = (failing = [], removalFails = []) => {
   console.log('installing');
   let installer = fake();
   let code = await run({ action: 'install', keys: ['pdf', 'ocr', 'heic', 'soffice', 'pandoc'] }, { installer, setLoginItem: () => {}, say: () => {} });
+  const last = fake();
+  await run({ action: 'install', keys: ['cutout', 'pdf'] }, { installer: last, setLoginItem: () => {}, say: () => {} });
+  expect('one that needs another is started after it', last.calls.join() === 'install pdf,install cutout', last.calls.join());
   expect('installs each engine once (PDF, OCR and HEIC are one install)', installer.calls.join() === 'install pdf,install soffice,install pandoc', installer.calls.join());
   expect('exit code 0', code === 0);
 

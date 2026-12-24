@@ -2,7 +2,7 @@
 // Headless switches for the Windows installer and uninstaller. Pomelo.exe runs them itself, so the installer reuses the
 // code behind the Settings Install buttons instead of having a second implementation. No window is shown.
 //
-//   Pomelo.exe --install-engines=pdf,soffice,pandoc        installs the named engines, all at the same time
+//   Pomelo.exe --install-engines=pdf,soffice,pandoc,cutout installs the named engines, all at the same time
 //   Pomelo.exe --uninstall-engines                         removes what Pomelo installed, switches off "Start with Windows" and removes the right-click menu entries
 //   --progress-file=<path>                                 optional: where to keep progress for the wizard (see fileProgress)
 //   --engines-from=<folder>                                optional: install from the zips in this folder and download nothing
@@ -54,6 +54,7 @@ async function run(cmd, { installer, setLoginItem, removeShellMenu = async () =>
 
   const queue = [];                                    // adding PDF also adds HEIC, so a second one from the same install is skipped
   for (const key of cmd.keys) if (!PACK[key] || !queue.some((k) => PACK[k] === PACK[key])) queue.push(key);
+  queue.sort((a, b) => !!PACKS[PACK[a]]?.needs - !!PACKS[PACK[b]]?.needs);        // one that needs another waits for it, which has to have started
   const jobs = queue.map((key) => {
     const pack = PACKS[PACK[key]];
     const weight = installer.current(key) ? 0 : pack?.weight || 1;        // nothing to do for it, so it takes no share of the bar

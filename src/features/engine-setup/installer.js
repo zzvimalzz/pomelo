@@ -5,6 +5,7 @@
 //                               carries its own Python and the OCR models
 //   LibreOffice                 the pack Pomelo publishes from its official MSI, unpacked into Pomelo's own folder (libreoffice.js)
 //   Pandoc                      its official release archive, unpacked into Pomelo's own folder
+//   Background removal          the model Pomelo publishes, unpacked the same way; it runs on the Python of the first
 //
 // Everything Pomelo adds is written to manifest.json, so uninstalling never touches software the user installed themselves.
 // A pack that is already the one this version pins is left as it is; the others are fetched again after an update.
@@ -33,18 +34,18 @@ async function removeEmptyPomeloDir(dir) {
   }
 }
 
-// The release archive holds one folder with pandoc.exe and its licences: that folder becomes root/pandoc.
-async function installPandoc(deps) {
-  const { zip, program } = PACKS.pandoc;
-  const unpacked = path.join(await fetchZip(deps, zip, 'Pandoc', 0.9), `pandoc-${zip.version}`);
-  if (!fs.existsSync(path.join(unpacked, program))) throw new Error('The Pandoc download does not hold Pandoc');
+// For a pack that only has to be unpacked.
+async function installZip(deps) {
+  const { zip, program, inside = '', short } = deps.pack;
+  const unpacked = path.join(await fetchZip(deps, zip, short, 0.9), inside);
+  if (!fs.existsSync(path.join(unpacked, program))) throw new Error(`The ${short} download does not hold ${short}`);
   await replaceFolder(deps, () => renameReliably(unpacked, deps.folder));
 }
 
 // deps are replaceable so the logic can be tested without installing anything.
 function createInstaller({ root = enginesRoot(), run = runStatus, redetect = () => ({}), download = verifiedDownload } = {}) {
   const manifest = createManifest(root);
-  const busy = new Set();                               // ids of the packs being installed
+  const busy = new Map();                               // pack id -> its install, while it runs
 
   const folderOf = (id) => path.join(root, PACKS[id].folder);
 
@@ -59,13 +60,27 @@ function createInstaller({ root = enginesRoot(), run = runStatus, redetect = () 
     return Object.keys(PACKS).filter((id) => m[PACKS[id].flag] || fs.existsSync(folderOf(id)));
   }
 
-  // Install what `key` (pdf | ocr | heic | unlock | soffice | pandoc) needs. from: the folder Setup carries the zips in,
+  // Install what `key` (pdf | ocr | heic | unlock | soffice | pandoc | cutout) needs. from: the folder Setup carries the zips in,
   // otherwise they are downloaded. Resolves { ok, message, engines }.
   async function install(key, note = () => {}, from) {
     const packId = PACK[key];
     if (!packId) return { ok: false, message: 'Unknown engine' };
     if (busy.has(packId)) return { ok: false, message: `Still installing ${PACKS[packId].busy}. Wait for it to finish` };
-    busy.add(packId);
+    const job = installPack(packId, key, note, from);
+    busy.set(packId, job);
+    try { return await job; } finally { busy.delete(packId); }
+  }
+
+  // The part of a pack's progress bar that the engine it needs has taken, and what is left of it for the pack itself.
+  async function installNeeded({ needs, weight }, note, from) {
+    if (!needs || redetect()[needs]) return note;
+    const first = PACKS[PACK[needs]].weight, share = first / (first + weight);
+    const { ok, message } = await (busy.get(PACK[needs]) ?? install(needs, (text, fraction) => note(text, fraction === undefined ? undefined : fraction * share), from));
+    if (!ok) throw new Error(message);
+    return (text, fraction) => note(text, fraction === undefined ? undefined : share + fraction * (1 - share));
+  }
+
+  async function installPack(packId, key, note, from) {
     const started = Date.now();
     const pack = PACKS[packId];
     const work = path.join(root, 'downloads', packId);
@@ -79,13 +94,14 @@ function createInstaller({ root = enginesRoot(), run = runStatus, redetect = () 
           return { ok: true, engines };
         }
       }
+      const tell = await installNeeded(pack, note, from);
       await removeDirReliably(work);
       fs.mkdirSync(work, { recursive: true });
       const record = () => manifest.record(packId, pack.zip.sha256, pack.flag);
-      const deps = { run, root, work, note, download, from, pack, folder: folderOf(packId), record };
+      const deps = { run, root, work, note: tell, download, from, pack, folder: folderOf(packId), record };
       if (packId === 'python') await installPython(deps);
       else if (packId === 'soffice') await installLibreOffice(deps);
-      else await installPandoc(deps);
+      else await installZip(deps);
       const engines = redetect();
       if (!found(engines)) throw new Error('The install finished but Pomelo still cannot find it. Restart Pomelo and check again');
       log('installed', pack.label, 'in', log.took(started));
@@ -95,7 +111,6 @@ function createInstaller({ root = enginesRoot(), run = runStatus, redetect = () 
     } finally {
       await removeDirReliably(work);
       try { fs.rmdirSync(path.dirname(work)); } catch { /* another download is in there */ }
-      busy.delete(packId);
     }
   }
 
