@@ -37,7 +37,7 @@
     const swap = (i, item) => items().map((old, n) => (n === i ? item : old));
     const keyed = (name) => `redact-${name}${session}-${chosen}`;
 
-    const { frame, paint: paintSelection } = window.editorSelection.create({ tool: 'redact', dockRoom: 72, actions: [['trash', 'Delete', 'remove', () => remove()]] });
+    const { frame, paint: paintSelection } = window.editorSelection.create({ tool: 'redact', dockRoom: () => 72, actions: [['trash', 'Delete', 'remove', () => remove()]] });
     const size = window.editorBrushSize.create(() => (active && now.brush && layout ? brushWidth() * layout.zoom : null));
 
     // The box round an item, as { cx, cy, w, h, angle } in pixels of the shown picture.

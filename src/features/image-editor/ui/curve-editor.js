@@ -4,9 +4,9 @@
 // it, and the two ends move up and down only. A classic script that adds window.editorCurveEditor.
 (() => {
   const { el } = window.pomeloUi;
-  const { CHANNELS } = window.editorModel;
+  const { CHANNELS, MAX_POINTS } = window.editorModel;
   const { through } = window.editorCurves;
-  const W = 288, H = 220, MAX_POINTS = 8, GAP = 0.01, OUT = 0.12;
+  const W = 288, H = 220, GAP = 0.01, OUT = 0.12;
   const NAMES = { rgb: 'RGB', r: 'Red', g: 'Green', b: 'Blue' };
   const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
 

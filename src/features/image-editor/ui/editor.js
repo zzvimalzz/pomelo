@@ -7,9 +7,10 @@
   const api = window.editorApi;
   const view = window.editorView;
   const geometry = window.editorGeometry;
-  const { panelOpen, setPanel } = window.editorPanel;
+  const panels = window.editorPanel;
   const { bind, fill, label } = window.editorKeys;
   const { el } = window.pomeloUi;
+  const { images } = window.editorMarks;
   const $ = (id) => document.getElementById(id);
   const name = $('imgname');
   const line = $('nameline');
@@ -49,7 +50,9 @@
     live: (marks) => { active.edit = { ...active.edit, marks }; view.redraw(); },
     commit: (marks, key) => commit({ ...active.edit, marks }, key, null, true),
     restore: (marks) => commit({ ...active.edit, marks }, null),
+    painted: () => layers.paint(),
   });
+  const layers = window.editorLayers.create({ tab: () => active, markup, open: () => tools.start('markup'), addImages, sample: view.sample, took: api.took });
 
   const adjust = window.editorAdjust.create({
     tab: () => active,
@@ -66,9 +69,10 @@
     sample: view.sample,
     fade: () => view.crossfade(180),
     kept: { ...state.view.looks },
-    remember: (looks) => api.setView({ looks }),
+    mine: state.view.mine ?? [],
+    remember: api.setView,
   });
-  const settleEdits = () => { crop.settle(); markup.settle(); redact.settle(); adjust.settle(); presets.settle(); };
+  const settleEdits = () => { layers.settle(); crop.settle(); markup.settle(); redact.settle(); adjust.settle(); presets.settle(); };
 
   function paintGeometry() {
     resetButton.disabled = !active || geometry.isNeutral(active.edit.geometry);
@@ -103,6 +107,29 @@
     return pixels;
   }
 
+  // Asks for pictures and puts them on the one on show. No more of their pixels are kept than its longer side can show.
+  async function addImages() {
+    const tab = active;
+    if (!tab?.texture) return false;
+    const added = await api.addImages(), started = performance.now();
+    for (const info of added) {
+      const pixels = new ImageData(new Uint8ClampedArray((await read(info)).buffer), info.width, info.height);
+      const k = Math.min(1, Math.max(tab.width, tab.height) / Math.max(info.width, info.height)), side = (v) => Math.max(1, Math.round(v * k));
+      images.set(info.token, await createImageBitmap(pixels, { resizeWidth: side(info.width), resizeHeight: side(info.height), resizeQuality: 'high' }));
+      tab.images.push(info.token);
+    }
+    if (!tabs.includes(tab)) forget(tab);
+    if (!added.length || !tabs.includes(tab)) return false;
+    api.took('images added', performance.now() - started, added.length);
+    if (active !== tab) await activate(tab);
+    markup.addImages(added);
+    return true;
+  }
+  function forget(tab) {
+    for (const token of tab.images) { images.get(token).close(); images.delete(token); }
+    tab.images = [];
+  }
+
   // Shows a tab once its pixels are here; a tab that was closed or replaced as the one on show meanwhile is left alone.
   async function activate(tab) {
     settleEdits();
@@ -120,6 +147,7 @@
     if (first) requestAnimationFrame(() => { performance.mark('first picture'); api.timings(window.pomeloUi.times()); });
     adjust.edited();
     presets.edited();
+    layers.paint();
   }
 
   function close(token) {
@@ -128,6 +156,7 @@
     const at = tabs.indexOf(tab);
     tabs.splice(at, 1);
     view.dispose(tab);
+    forget(tab);
     api.close(token);
     if (active === tab) {
       active = null;
@@ -139,14 +168,14 @@
 
   function add(info) {
     const history = window.editorModel.createHistory();
-    const tab = { ...info, history, edit: history.current(), reported: false, replaceAsked: false, saving: false, pixels: null, texture: null, view: { fit: true, zoom: 1, panX: 0, panY: 0 }, shownBefore: false };
+    const tab = { ...info, history, edit: history.current(), reported: false, replaceAsked: false, saving: false, pixels: null, images: [], texture: null, view: { fit: true, zoom: 1, panX: 0, panY: 0 }, shownBefore: false };
     tab.loading = read(info).then((pixels) => { tab.pixels = pixels; }, () => close(info.token));
     tabs.push(tab);
     return tab;
   }
 
-  function open(images) {
-    const shown = images.map((info) => find(info.token) ?? add(info));
+  function open(infos) {
+    const shown = infos.map((info) => find(info.token) ?? add(info));
     if (shown.length) activate(shown[shown.length - 1]);
   }
 
@@ -223,19 +252,9 @@
   const menu = $('mmenu');
   fill(more, 'more', 'More');
   more.setAttribute('aria-haspopup', 'menu');
-  const closeMenu = () => {
-    if (menu.contains(document.activeElement)) more.focus({ preventScroll: true });
-    menu.hidden = true;
-    more.setAttribute('aria-expanded', 'false');
-  };
   let pasteItem = null;
-  more.onclick = () => {
-    if (!menu.hidden) { closeMenu(); return; }
-    pasteItem.disabled = !copied;
-    menu.hidden = false;
-    more.setAttribute('aria-expanded', 'true');
-    menu.querySelector('.mi').focus({ preventScroll: true });
-  };
+  const { toggle, close: closeMenu } = window.editorMenu.create(menu, () => { pasteItem.disabled = !copied; });
+  more.onclick = () => toggle(more);
   for (const [text, keyId, run] of [['Save a copy…', 'saveCopy', () => active && save(active, true)], ['Copy edits', 'copyEdits', copyEdits], ['Paste edits', 'pasteEdits', pasteEdits], ['Reset all', null, resetAll], [], ['Show in folder', null, () => active && api.showInFolder(active.token)]]) {
     if (!run) { menu.append(el('hr')); continue; }
     const item = el('button', 'mi');
@@ -247,15 +266,6 @@
     if (keyId === 'pasteEdits') pasteItem = item;
     menu.append(item);
   }
-  for (const type of ['pointerdown', 'focusin']) document.addEventListener(type, (e) => { if (!menu.hidden && !e.target.closest('#mmenu, #more')) closeMenu(); });
-  menu.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); closeMenu(); return; }
-    const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (!by) return;
-    const items = [...menu.querySelectorAll('.mi:not(:disabled)')];
-    items[(items.indexOf(document.activeElement) + by + items.length) % items.length].focus({ preventScroll: true });
-    e.preventDefault();
-  });
 
   const PANEL_TOOLS = ['adjust', 'presets'];
   const switcher = $('tools');
@@ -263,7 +273,7 @@
   let tool = 'adjust';
   function setTool(next) {
     tools.end(true);
-    if (!panelOpen()) setPanel(true);
+    panels.showEdit();
     if (next === tool) return;
     views.dataset.turn = PANEL_TOOLS.indexOf(next) > PANEL_TOOLS.indexOf(tool) ? 'next' : 'prev';
     tool = next;
@@ -273,9 +283,9 @@
     presets.paint();
   }
   switcher.addEventListener('click', (e) => { const button = e.target.closest('button'); if (button) setTool(button.dataset.tool); });
-  for (const id of PANEL_TOOLS) bind(id, () => setTool(id));
+  for (const id of PANEL_TOOLS) bind(id, () => (panels.editOpen() && tool === id ? panels.toggleEdit() : setTool(id)));
 
-  setPanel(state.view.panel !== false, { remember: false, still: true });
+  panels.start(state.view, { leave: () => tools.end(true), placed: layers.paint });
   // A new window comes up before its first picture has been read, so there may be none yet, and the panel has nothing to change.
   $('inner').inert = !state.images.length;
   refresh();

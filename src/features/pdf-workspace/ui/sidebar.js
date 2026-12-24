@@ -4,20 +4,19 @@
 // or drawn until a tab is first shown. A classic script that adds window.workspaceSidebar.
 (() => {
   const { el, icon } = window.pomeloUi;
-  const SLIDE = 350;
   const MIN = 214;
   const MAX = 320;
   const STEP = 16;
   // The panel's width less the thumbnail's: the room round the sheet, which is 120 px at the narrowest.
   const ROOM = 94;
   const panel = document.getElementById('rail');
-  const inner = document.getElementById('railinner');
   const list = document.getElementById('thumbs');
   const outlineList = document.getElementById('outline');
   const commentsView = document.getElementById('commentsview');
   const grip = document.getElementById('railgrip');
   const tabs = { pages: document.getElementById('tabpages'), outline: document.getElementById('taboutline'), comments: document.getElementById('tabcomments') };
   const button = document.getElementById('pagesbtn');
+  const slide = window.pomeloSidePanel.create(panel, { button });
 
   button.innerHTML = icon('sidebar');
   button.title = 'Pages, outline and comments';
@@ -33,11 +32,9 @@
     const visible = new Set();
     let rail = MIN;
     let grab = 0;
-    let open = false;
     let tab = 'pages';
     let outlined = false;
     let current = null;
-    let closing = null;
     let wanted = null;
 
     const paint = (n, image) => {
@@ -72,7 +69,7 @@
       current.button.classList.add('on');
       current.button.tabIndex = 0;
       current.button.setAttribute('aria-current', 'page');
-      if (open) current.button.scrollIntoView({ block });
+      if (slide.isOpen()) current.button.scrollIntoView({ block });
     }
 
     function build() {
@@ -104,11 +101,11 @@
       });
     }
 
-    const remember = () => window.workspaceViewer.remember({ sidebar: { open, tab, width: rail } });
+    const remember = () => window.workspaceViewer.remember({ sidebar: { open: slide.isOpen(), tab, width: rail } });
 
     function show(name) {
       const order = Object.keys(tabs);
-      if (open && name !== tab) panel.dataset.turn = order.indexOf(name) > order.indexOf(tab) ? 'next' : 'prev';
+      if (slide.isOpen() && name !== tab) panel.dataset.turn = order.indexOf(name) > order.indexOf(tab) ? 'next' : 'prev';
       else delete panel.dataset.turn;
       tab = name;
       for (const [id, b] of Object.entries(tabs)) b.setAttribute('aria-checked', String(id === name));
@@ -127,18 +124,12 @@
     }
 
     function setOpen(on) {
-      open = on;
-      clearTimeout(closing);
-      if (on) {
-        inner.hidden = false;
-        show(tab);
-      } else {
-        closing = setTimeout(() => { inner.hidden = true; }, SLIDE);
+      slide.set(on);
+      if (on) show(tab);
+      else {
         window.workspaceCommentList.show(false);
         remember();
       }
-      panel.classList.toggle('open', on);
-      button.setAttribute('aria-pressed', String(on));
     }
 
     function setRail(px) {
@@ -185,22 +176,21 @@
     function arrive() {
       const next = wanted;
       wanted = null;
-      panel.classList.add('still');
-      tab = next.tab;
-      if (next.open !== open) setOpen(next.open);
-      else if (open) show(tab);
-      panel.getBoundingClientRect();
-      panel.classList.remove('still');
+      slide.still(() => {
+        tab = next.tab;
+        if (next.open !== slide.isOpen()) setOpen(next.open);
+        else if (next.open) show(tab);
+      });
     }
 
-    button.onclick = () => setOpen(!open);
-    api.state = () => ({ open, tab });
+    button.onclick = () => setOpen(!slide.isOpen());
+    api.state = () => ({ open: slide.isOpen(), tab });
     api.want = (next) => {
       wanted = next;
       if (thumbs) arrive();
     };
     api.open = (name) => {
-      if (open) show(name);
+      if (slide.isOpen()) show(name);
       else { tab = name; setOpen(true); }
     };
     for (const [name, b] of Object.entries(tabs)) b.onclick = () => show(name);
@@ -214,14 +204,8 @@
       api.thumbs = thumbs;
       button.disabled = false;
       if (wanted) arrive();
-      else if (open) show(tab);
-      else if (first && saved?.open) {
-        // Reading the width makes the browser apply it before the slide is switched back on, so the panel starts open.
-        panel.classList.add('still');
-        setOpen(true);
-        panel.getBoundingClientRect();
-        panel.classList.remove('still');
-      }
+      else if (slide.isOpen()) show(tab);
+      else if (first && saved?.open) slide.still(() => setOpen(true));
       first = false;
     });
     eventBus.on('pagesdestroy', () => {

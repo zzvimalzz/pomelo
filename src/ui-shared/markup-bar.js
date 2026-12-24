@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The parts of the markup option bar that do not touch pdf.js: its buttons and groups, and the colours. Each colour row shows three colours
-// and a fourth button that opens a panel of the whole palette. A classic script that adds window.pomeloMarkupBar.
+// and a fourth button that opens a panel of all of them. A classic script that adds window.pomeloMarkupBar.
 (() => {
   const { el, icon } = window.pomeloUi;
 
@@ -11,21 +11,17 @@
     ['Aqua', '#18ffff'], ['Lemon', '#f4ff30'], ['Tangerine', '#ff6d00'], ['Crimson', '#ff003c'], ['Lilac', '#d77dff'], ['Grey', '#c7c7cf'],
   ];
   const BLACK = ['Black', '#000000'], RED = ['Red', '#e5202b'], BLUE = ['Blue', '#1a6dff'];
-  // defaults: the three in the row. groups: what the panel shows, as [caption, colours].
-  const HIGHLIGHT = { defaults: HIGHLIGHT_COLOURS.slice(0, 3), groups: [['', HIGHLIGHT_COLOURS]] };
+  // defaults: the three in the row. all: what the panel shows, six in a row.
+  const HIGHLIGHT = { defaults: HIGHLIGHT_COLOURS.slice(0, 3), all: HIGHLIGHT_COLOURS };
   const INK = {
     defaults: [BLACK, RED, BLUE],
-    groups: [
-      ['Basic', [
-        BLACK, ['White', '#ffffff'], ['Grey', '#8e8e93'], RED, ['Orange', '#fb7a00'], ['Yellow', '#ffd60a'],
-        ['Green', '#1fab3f'], ['Teal', '#0fa3a3'], BLUE, ['Purple', '#8e3bd9'], ['Pink', '#ff6fb5'], ['Brown', '#8b5a2b'],
-      ]],
-      ['Pomelo', [['Pomelo', '#e84d6f'], ['Deep pomelo', '#bf2f4f'], ['Blush', '#f7a8b8'], ['Pith', '#fdeee6'], ['Leaf', '#94a92f'], ['Rind', '#5f7a1f']]],
-      ['More', [
-        ['Light grey', '#d1d1d6'], ['Dark grey', '#4a4a50'], ['Maroon', '#7d1128'], ['Coral', '#ff6b57'], ['Peach', '#ffb38a'], ['Amber', '#f5a300'],
-        ['Beige', '#e8d3b0'], ['Olive', '#7a7a1f'], ['Lime', '#8fd11f'], ['Dark green', '#14532d'], ['Mint', '#6fdcb0'], ['Cyan', '#12b5d6'],
-        ['Sky', '#5db7ff'], ['Navy', '#12275c'], ['Indigo', '#4338ca'], ['Violet', '#7c5cff'], ['Lavender', '#c3aef8'], ['Magenta', '#d6249f'],
-      ]],
+    all: [
+      BLACK, ['White', '#ffffff'], ['Grey', '#8e8e93'], RED, ['Orange', '#fb7a00'], ['Yellow', '#ffd60a'],
+      ['Green', '#1fab3f'], ['Teal', '#0fa3a3'], BLUE, ['Purple', '#8e3bd9'], ['Pink', '#ff6fb5'], ['Brown', '#8b5a2b'],
+      ['Pomelo', '#e84d6f'], ['Deep pomelo', '#bf2f4f'], ['Blush', '#f7a8b8'], ['Pith', '#fdeee6'], ['Leaf', '#94a92f'], ['Rind', '#5f7a1f'],
+      ['Light grey', '#d1d1d6'], ['Dark grey', '#4a4a50'], ['Maroon', '#7d1128'], ['Coral', '#ff6b57'], ['Peach', '#ffb38a'], ['Amber', '#f5a300'],
+      ['Beige', '#e8d3b0'], ['Olive', '#7a7a1f'], ['Lime', '#8fd11f'], ['Dark green', '#14532d'], ['Mint', '#6fdcb0'], ['Cyan', '#12b5d6'],
+      ['Sky', '#5db7ff'], ['Navy', '#12275c'], ['Indigo', '#4338ca'], ['Violet', '#7c5cff'], ['Lavender', '#c3aef8'], ['Magenta', '#d6249f'],
     ],
   };
 
@@ -98,13 +94,9 @@
     if (!inDefaults) more.style.background = current;
     row.append(more);
     if (open === name) {
-      const panel = el('div', 'menu palette');
-      for (const [caption, choices] of set.groups) {
-        const part = group(caption || 'More colours', 'shades');
-        part.append(...choices.map(([title, value]) => swatch(title, value, current, pick)));
-        if (caption) panel.append(el('div', 'cap', caption));
-        panel.append(part);
-      }
+      const panel = el('div', 'menu palette'), shades = group('More colours', 'shades');
+      shades.append(...set.all.map(([title, value]) => swatch(title, value, current, pick)));
+      panel.append(shades);
       panel.addEventListener('keydown', (e) => arrows(e, [...panel.querySelectorAll('.sw')], 6));
       row.append(panel);
     }

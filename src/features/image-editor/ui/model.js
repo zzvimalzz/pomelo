@@ -3,6 +3,7 @@
 // a list of snapshots with the one on show. Nothing here touches the page. A classic script that adds window.editorModel.
 (() => {
   const MAX_ENTRIES = 100;
+  const MAX_POINTS = 8;
   // Each adjustment is [lowest, highest, step]. All of them are neutral at 0.
   const RANGES = {
     exposure: [-4, 4, 0.01],
@@ -85,6 +86,23 @@
   const copy = (edit) => JSON.stringify({ ...edit, geometry: undefined, redact: undefined, marks: undefined });
   const paste = (edit, taken) => ({ ...edit, ...JSON.parse(taken) });
 
+  // The look of an edit: what it does to the colours, and nothing that belongs to the picture it was made on. A look may come from the
+  // settings file, so it is built from the ranges, and a part that is missing or makes no sense is neutral.
+  function cleanLook(raw) {
+    const look = JSON.parse(copy(neutral()));
+    const number = (value, [low, high]) => (Number.isFinite(value) ? Math.min(Math.max(value, low), high) : 0);
+    const isCurve = (points) => Array.isArray(points) && points.length >= 2 && points.length <= MAX_POINTS && points[0]?.[0] === 0 && points.at(-1)?.[0] === 1
+      && points.every((p, i) => Array.isArray(p) && p.length === 2 && p.every((v) => v >= 0 && v <= 1 && Number.isFinite(v)) && (i === 0 || p[0] > points[i - 1][0]));
+    for (const key of Object.keys(RANGES)) look[key] = number(raw?.[key], RANGES[key]);
+    for (const region of REGIONS) look.grading[region] = { hue: number(raw?.grading?.[region]?.hue, [0, 360]), amount: number(raw?.grading?.[region]?.amount, [0, 100]) };
+    look.grading.balance = number(raw?.grading?.balance, [-100, 100]);
+    for (const channel of CHANNELS) if (isCurve(raw?.curve?.[channel])) look.curve[channel] = raw.curve[channel].map(([x, y]) => [x, y]);
+    for (const band of BANDS) for (const part of Object.keys(look.mixer[band])) look.mixer[band][part] = number(raw?.mixer?.[band]?.[part], [-100, 100]);
+    const preset = PRESETS.find(({ id }) => id === raw?.preset?.id);
+    if (preset) look.preset = { id: preset.id, amount: number(raw.preset.amount, [0, 100]), values: cleanValues(preset, raw.preset.values) };
+    return look;
+  }
+
   // Undo steps through results, not through every move. A change made with the same control as the last one folds into the last
   // entry, and arriving back at an earlier snapshot (four quarter turns) drops the entries in between, unless `keep`: a redaction or a mark
   // drawn and deleted can be brought back.
@@ -124,5 +142,5 @@
     };
   }
 
-  window.editorModel = { RANGES, NAMES, BANDS, REGIONS, CHANNELS, PRESETS, tuning, cleanValues, neutral, adjusted, effective, copy, paste, createHistory };
+  window.editorModel = { MAX_POINTS, RANGES, NAMES, BANDS, REGIONS, CHANNELS, PRESETS, tuning, cleanValues, cleanLook, neutral, adjusted, effective, copy, paste, createHistory };
 })();

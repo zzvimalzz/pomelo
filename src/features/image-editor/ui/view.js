@@ -6,12 +6,12 @@
 // { width, height, alpha, pixels, edit, view } and keeps its texture while it is on show.
 (() => {
   const { bind, fill } = window.editorKeys;
-  const { panelOpen, setPanel, isFull } = window.editorPanel;
+  const panels = window.editorPanel;
   const api = window.editorApi;
   const geometryOf = window.editorGeometry;
   const $ = (id) => document.getElementById(id);
   const well = $('well'), canvas = $('canvas'), marks = $('marks'), snap = $('snap'), stage = $('stage'), checker = $('checker');
-  const panel = $('panel'), pill = $('pill'), toolUi = document.getElementsByClassName('toolui');
+  const pill = $('pill'), toolUi = document.getElementsByClassName('toolui');
 
   const AIR = 32;
   const CROP_AIR = 48;
@@ -19,6 +19,8 @@
   const CROP_DOCK = 112;
   // More CSS pixels kept free above and below the picture for the two pills of Markup, which are taller than the one the picture has.
   const MARKUP_ROOM = [16, 104];
+  // In a well narrower than this the options of a text take a second row, as high as this.
+  const NARROW = 840, ROW = 38;
   const GLIDE_MS = 450;
   const MAX_ZOOM = 8;
   const STEPS = [0.125, 0.25, 1 / 3, 0.5, 2 / 3, 1, 1.5, 2, 3, 4, 6, 8];
@@ -35,10 +37,10 @@
   let comparing = false;
   let tool = null;
   let cropping = false;
-  let tucked = false;
   let cropK = 0;
   let roomK = 0;
-  let stopCropGlide = () => {}, stopRoomGlide = () => {}, stopSettling = () => {};
+  let rowK = 0, narrow = false;
+  let stopCropGlide = () => {}, stopRoomGlide = () => {}, stopRowGlide = () => {}, stopSettling = () => {};
   let held = null;
   let settling = null;
   let cropShown = null;
@@ -50,8 +52,10 @@
   const geometry = (tab) => shownEdit(tab).geometry;
   const sizeOf = (tab) => geometryOf.outputSize(geometry(tab), tab.width, tab.height);
   // The canvas pixels taken from the well's height for the pills, and how far that moves the middle of the picture up.
-  const taken = () => (MARKUP_ROOM[0] + MARKUP_ROOM[1]) * ease(roomK) * dpr();
-  const lift = () => (MARKUP_ROOM[1] - MARKUP_ROOM[0]) / 2 * ease(roomK) * dpr();
+  const extraRow = () => ROW * ease(rowK);
+  const below = () => MARKUP_ROOM[1] + extraRow();
+  const taken = () => (MARKUP_ROOM[0] + below()) * ease(roomK) * dpr();
+  const lift = () => (below() - MARKUP_ROOM[0]) / 2 * ease(roomK) * dpr();
   const fitZoom = (tab) => { const [w, h] = sizeOf(tab); return Math.max(0.01, Math.min(1, (canvas.width - 2 * AIR * dpr()) / w, (canvas.height - 2 * AIR * dpr() - taken()) / h)); };
   const zoomOf = (tab) => (tab.view.fit ? fitZoom(tab) : tab.view.zoom);
   // The crop view fills its room with the frame, enlarging a small one.
@@ -186,6 +190,11 @@
     const d = dpr();
     const width = Math.max(1, Math.round(well.clientWidth * d)), height = Math.max(1, Math.round(well.clientHeight * d));
     if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+    if (well.clientWidth < NARROW !== narrow) {
+      narrow = !narrow;
+      stopRowGlide();
+      stopRowGlide = glide(rowK, narrow ? 1 : 0, (k) => { rowK = k; });
+    }
     draw();
   }
   new ResizeObserver(resize).observe(well);
@@ -194,11 +203,10 @@
     const off = !renderer || lost || !!shown?.gpu;
     well.classList.toggle('gpu-off', off);
     $('gpu').hidden = !off;
-    panel.classList.toggle('off', off);
     pill.classList.toggle('away', off || !!tool);
     pill.inert = off || !!tool;
     for (const part of toolUi) part.inert = part.classList.toggle('away', off || !part.dataset.for.split(' ').includes(tool));
-    panel.inert = off || !panelOpen();
+    panels.setOff(off);
   }
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; gpuState(); });
 
@@ -358,7 +366,7 @@
   bind('escape', () => {
     if (zoomMenu.isOpen()) zoomMenu.close();
     else if (tool) return false;
-    else if (isFull()) api.fullScreen(false);
+    else if (panels.isFull()) api.fullScreen(false);
     else return false;
     return true;
   });
@@ -391,18 +399,16 @@
     });
   }
 
-  // Gives the well to a tool ('crop', 'markup' or 'redact'), or back to the picture with null. A tool slides the panel away,
-  // which is not remembered, and gives it back.
+  // Gives the well to a tool ('crop', 'markup' or 'redact'), or back to the picture with null.
   function setTool(next) {
     const was = tool;
     tool = next;
     well.dataset.tool = next ?? '';
     zoomMenu.close();
-    if (next) tucked = panelOpen();
     setCropping(next === 'crop');
     gpuState();
     if (next === 'markup' || was === 'markup') { stopRoomGlide(); stopRoomGlide = glide(roomK, next === 'markup' ? 1 : 0, (k) => { roomK = k; }); }
-    setPanel(!next && tucked, { remember: false });
+    panels.setTool(next);
   }
 
   // The point of the shown picture under the pointer.
@@ -415,5 +421,5 @@
   // read.
   const sample = (edit, size) => (renderer && !lost && shown?.texture ? renderer.sample(shown, edit, size) : null);
 
-  window.editorView = { show, dispose, change, crossfade, sample, setCompare, setTool, holdView, releaseView, cropFloor, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, pointAt, onDraw: (listener) => drawn.push(listener) };
+  window.editorView = { show, dispose, change, crossfade, sample, setCompare, setTool, holdView, releaseView, cropFloor, extraRow, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, pointAt, onDraw: (listener) => drawn.push(listener) };
 })();

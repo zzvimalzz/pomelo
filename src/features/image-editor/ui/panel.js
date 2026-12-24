@@ -1,30 +1,71 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The side panel that hides and what it shows, and full screen. A classic script that adds window.editorPanel.
+// Which side panels are open, Layers on the left and Edit or Shapes on the right, their buttons in the title row, and full screen. A tool
+// that works on the picture hides Edit, and Layers unless it is Markup, and gives them back. A classic script that adds window.editorPanel.
 (() => {
   const { bind, fill } = window.editorKeys;
   const api = window.editorApi;
   const $ = (id) => document.getElementById(id);
-  const well = $('well'), panel = $('panel'), panelButton = $('panelbtn'), body = document.body;
+  const left = $('layers'), right = $('panel'), layersButton = $('layersbtn'), editButton = $('editbtn'), body = document.body;
+  // Below this the window has room for one panel, and the right one takes the place of Layers.
+  const wide = matchMedia('(min-width: 1100px)');
 
-  // What the panel shows when it is next open, the id of a part of it. It keeps what it shows while it slides away.
-  let content = 'inner';
-  const panelOpen = () => panel.classList.contains('open');
-  function setPanel(on, { remember = true, still = false } = {}) {
-    if (still) {
-      panel.classList.add('still');
-      well.classList.add('still');
-      requestAnimationFrame(() => requestAnimationFrame(() => { panel.classList.remove('still'); well.classList.remove('still'); }));
-    }
-    if (on) for (const part of panel.children) part.hidden = part.id !== content;
-    panel.classList.toggle('open', on);
-    body.classList.toggle('shut', !on);
-    panel.inert = !on || panel.classList.contains('off');
-    fill(panelButton, 'panel', on ? 'Hide panel' : 'Show panel', 'panel');
-    if (remember && content === 'inner') api.setView({ panel: on });
+  let edit = true, layers = false, shapes = false;
+  let tool = null, off = false, leaveTool = null, placed = () => {};
+  const slides = {
+    left: window.pomeloSidePanel.create(left, { button: layersButton, closer: $('layersclose'), shut: () => { toggleLayers(); layersButton.focus({ preventScroll: true }); } }),
+    right: window.pomeloSidePanel.create(right, { closer: $('editclose'), shut: () => { toggleEdit(); editButton.focus({ preventScroll: true }); } }),
+  };
+
+  // The part of the right panel that is on show, or null.
+  const rightPart = () => (!tool ? edit && 'inner' : tool === 'markup' && shapes && 'shapes') || null;
+  const layersOpen = () => layers && (!tool || tool === 'markup') && (wide.matches || !rightPart());
+
+  function place() {
+    const part = rightPart(), up = layersOpen();
+    slides.right.set(!!part, part ? $(part) : undefined);
+    slides.left.set(up);
+    right.inert = off || !part;
+    left.inert = off || !up;
+    editButton.setAttribute('aria-pressed', String(part === 'inner'));
+    placed();
   }
-  const setContent = (next) => { content = next; };
-  panelButton.onclick = () => setPanel(!panelOpen());
-  bind('panel', () => setPanel(!panelOpen()));
+  const remember = () => api.setView({ panel: edit, layers });
+
+  function showEdit() {
+    edit = true;
+    place();
+    remember();
+  }
+  // Both leave a tool that hides the panel, with what it changed.
+  function toggleEdit() {
+    edit = rightPart() !== 'inner';
+    if (tool) leaveTool();
+    place();
+    remember();
+  }
+  function toggleLayers() {
+    layers = !layersOpen();
+    if (tool && tool !== 'markup') leaveTool();
+    if (layers && !wide.matches) { if (tool) shapes = false; else edit = false; }
+    place();
+    remember();
+  }
+  fill(layersButton, 'layers', 'Layers', 'layers');
+  fill(editButton, 'sliders', 'Edit', 'adjust');
+  layersButton.onclick = toggleLayers;
+  editButton.onclick = toggleEdit;
+  bind('layers', toggleLayers);
+  bind('panel', toggleEdit);
+  wide.addEventListener('change', place);
+
+  // view: the remembered view. leave(): ends the tool in use and keeps what it changed. placed(): a panel may have opened or shut.
+  function start(view, { leave, placed: told }) {
+    edit = view.panel !== false;
+    layers = view.layers === true;
+    leaveTool = leave;
+    placed = told;
+    slides.left.still(() => slides.right.still(place));
+  }
 
   // In CSS pixels: only the very top of the screen brings the title row down, not the way to the buttons in the corners of the well.
   const TOP_EDGE = 4;
@@ -41,5 +82,15 @@
   document.documentElement.addEventListener('mouseleave', () => body.classList.remove('reveal-top'));
   bind('fullScreen', () => api.fullScreen(!isFull()));
 
-  window.editorPanel = { panelOpen, setPanel, setContent, isFull };
+  window.editorPanel = {
+    start, isFull, showEdit, toggleEdit, layersOpen,
+    editOpen: () => rightPart() === 'inner',
+    shapesOpen: () => rightPart() === 'shapes',
+    setShapes(on) { shapes = on; place(); },
+    // Whether Shapes can open without taking the place of Layers.
+    roomForShapes: () => wide.matches || !layersOpen(),
+    setTool(next) { tool = next; place(); },
+    // With no picture that can be shown there is nothing for the panels to change.
+    setOff(on) { off = on; for (const panel of [left, right]) panel.classList.toggle('off', on); place(); },
+  };
 })();

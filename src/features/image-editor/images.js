@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The pictures the editor has open, one for each tab. A picture is decoded once, when it is opened; the page reads the pixels in pieces
 // and then says it has them, which frees the main process's copy. An entry also keeps what Save needs: the file, what it was when it
-// was read, and whether the page has changes to save. The page never gets a path. No Electron in here.
+// was read, and whether the page has changes to save. A picture put on another one as a layer has no tab and is kept only until the page
+// has its pixels. The page never gets a path. No Electron in here.
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -24,17 +25,18 @@ function createImages({ readImage, extOf }) {
     return image;
   };
 
+  const tabs = () => [...byToken.values()].filter((i) => !i.layer);
   // Windows paths are not case-sensitive, so two spellings of one file are one picture.
-  const find = (file) => { const image = [...byToken.values()].find((i) => i.key === keyOf(file)); return image ? info(image) : null; };
-  const list = () => [...byToken.values()].map(info);
+  const find = (file) => { const image = tabs().find((i) => i.key === keyOf(file)); return image ? info(image) : null; };
+  const list = () => tabs().map(info);
 
-  async function open(file) {
+  async function open(file, { layer = false } = {}) {
     if (!(await fs.promises.stat(file)).isFile()) throw Object.assign(new Error('not a file'), { code: 'ENOTFILE' });
     const identity = await fileIdentity(file);
     const { data, width, height, hasAlpha } = await readImage(file, { maxEdge: MAX_EDGE });
     const image = {
       token: crypto.randomBytes(32).toString('hex'), file, key: keyOf(file), name: path.basename(file), ext: extOf(file),
-      width, height, alpha: hasAlpha, data, identity, dirty: false, saving: false,
+      width, height, alpha: hasAlpha, data, identity, layer, dirty: false, saving: false,
     };
     byToken.set(image.token, image);
     return info(image);
@@ -70,7 +72,7 @@ function createImages({ readImage, extOf }) {
     return incoming && incoming.at === incoming.data.length ? incoming.data : null;
   }
 
-  const pixelsDone = (token) => { get(token).data = null; };
+  const pixelsDone = (token) => { const image = get(token); image.data = null; if (image.layer) byToken.delete(token); };
   const fileOf = (token) => get(token).file;
   const setDirty = (token, dirty) => { get(token).dirty = dirty; };
   const close = (token) => { byToken.delete(get(token).token); };

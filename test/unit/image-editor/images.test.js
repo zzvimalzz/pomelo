@@ -53,6 +53,13 @@ const readImage = async (file, limits) => {
   expect('once the page has the pixels the main process lets go of its copy', (() => { try { images.pixels(info.token, 0, 4); return false; } catch { return true; } })());
   expect('and the picture is still open', images.find(jpg)?.token === info.token && images.fileOf(info.token) === jpg);
 
+  console.log('a picture to put on another one');
+  const layer = await images.open(jpg, { layer: true });
+  expect('it is no tab: not listed, and not found as an open file', images.list().length === MAX_TABS && images.list().every((i) => i.token !== layer.token) && images.find(jpg).token === info.token);
+  expect('its pixels are read as those of a tab are', images.pixels(layer.token, 0, 24).length === 24);
+  images.pixelsDone(layer.token);
+  expect('and nothing of it is kept once the page has them', (() => { try { images.get(layer.token); return false; } catch { return true; } })());
+
   console.log('what Save needs');
   const entry = images.get(info.token);
   expect('the file and what it was when it was read are kept for the main process', entry.file === jpg && entry.identity.size === 1 && typeof entry.identity.ino === 'string');

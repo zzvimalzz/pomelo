@@ -4,18 +4,21 @@
 const { ipcMain } = require('electron');
 
 // images: the open pictures (images.js). state(): what the page starts from. closeImage(token): close a tab's picture, and the window
-// with the last one. openDropped(paths): open the pictures among the paths of a drop. showInFolder(token): show the file in Explorer.
+// with the last one. openDropped(paths): open the pictures among the paths of a drop. addImages(): ask for pictures to add as layers and
+// decode them. showInFolder(token): show the file in Explorer.
 // setView(patch): keep the valid fields of the view (view.js). setFullScreen(on): enter or leave full screen. save(token, options): write
 // the picture the page rendered and sent with images.receive (save.js). setDirty(token, dirty): whether the page has changes to save. closeWindow(): close the window now that
-// the page has dealt with unsaved changes. timings(times): log when the page reached each step of opening.
+// the page has dealt with unsaved changes. timings(times): log when the page reached each step of opening. took(what, ms, count,
+// slowest): log how long something in the page took (TOOK in index.js).
 // isEditor(sender): is this the editor window's page.
-function registerEditorIpc({ images, state, closeImage, openDropped, showInFolder, setView, setFullScreen, save, setDirty, closeWindow, timings, isEditor }) {
+function registerEditorIpc({ images, state, closeImage, openDropped, addImages, showInFolder, setView, setFullScreen, save, setDirty, closeWindow, timings, took, isEditor }) {
   const guard = (e) => { if (!isEditor(e.sender)) throw new Error('not the editor window'); };
   ipcMain.handle('imged:state', (e) => { guard(e); return state(); });
   ipcMain.handle('imged:pixels', (e, token, begin, end) => { guard(e); return images.pixels(token, begin, end); });
   ipcMain.handle('imged:pixels-done', (e, token) => { guard(e); images.pixelsDone(token); });
   ipcMain.handle('imged:close', (e, token) => { guard(e); closeImage(token); });
   ipcMain.handle('imged:drop', (e, paths) => { guard(e); openDropped(paths); });
+  ipcMain.handle('imged:add-images', (e) => { guard(e); return addImages(); });
   ipcMain.handle('imged:show', (e, token) => { guard(e); showInFolder(token); });
   ipcMain.handle('imged:view', (e, patch) => { guard(e); setView(patch); });
   ipcMain.handle('imged:full-screen', (e, on) => { guard(e); setFullScreen(on === true); });
@@ -24,6 +27,7 @@ function registerEditorIpc({ images, state, closeImage, openDropped, showInFolde
   ipcMain.handle('imged:dirty', (e, token, dirty) => { guard(e); setDirty(token, dirty); });
   ipcMain.handle('imged:close-window', (e) => { guard(e); closeWindow(); });
   ipcMain.handle('imged:timings', (e, times) => { guard(e); timings(times); });
+  ipcMain.handle('imged:took', (e, what, ...numbers) => { guard(e); took(what, numbers); });
 }
 
 module.exports = { registerEditorIpc };

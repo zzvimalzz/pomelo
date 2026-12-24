@@ -11,6 +11,13 @@ const { registerEditorIpc } = require('./editor.ipc');
 
 const OPENING_STEPS = ['page', 'scripts', 'pixels', 'first picture'];
 
+// What the page says took a while, as a line of the log: how many milliseconds, how many layers there are or were added, and the longest frame.
+const TOOK = {
+  'layers drawn': (ms, count) => `layers drawn in ${ms} ms: ${count}`,
+  'images added': (ms, count) => `images added as layers in ${ms} ms: ${count}`,
+  'layer moved': (ms, count, slowest) => `layer dragged for ${ms} ms, longest frame ${slowest} ms, of ${count}`,
+};
+
 const REASONS = {
   ENOENT: 'The file is no longer there.', ENOTFILE: 'This is not a file.',
   EACCES: "Windows won't let Pomelo read this file.", EPERM: "Windows won't let Pomelo read this file.", EBUSY: "Windows won't let Pomelo read this file.",
@@ -26,8 +33,8 @@ const REFUSALS = {
 // show a file in Explorer. writeImage(rgba, out, format, options) and uniquePath(dir, base, ext): the conversion feature's. qualities: its
 // default quality for each format that has one. extOf(file): the format a file name stands for, with spellings like .jpeg folded in.
 // solid: draw an opaque window; by default only before Windows 11. chooseSavePath(suggested, format): where a copy goes, or null; by
-// default the Save dialog on the editor window.
-function createEditor({ asset, getSettings, setSettings, notify, log, readImage, writeImage, uniquePath, qualities, showInFolder, extOf, solid, chooseSavePath }) {
+// default the Save dialog on the editor window. chooseImages(): the files to add as layers; by default the Open dialog on it.
+function createEditor({ asset, getSettings, setSettings, notify, log, readImage, writeImage, uniquePath, qualities, showInFolder, extOf, solid, chooseSavePath, chooseImages }) {
   const images = createImages({ readImage, extOf });
   const canEdit = (file) => editable(extOf(file));
   let win = null;
@@ -73,6 +80,19 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     return win;
   }
 
+  // Decodes one picture: { image }, or { refusal } with what to tell the user.
+  async function read(file, options) {
+    try {
+      const started = Date.now();
+      const image = await images.open(file, options);
+      log('image decoded in', took(started), `${image.width}x${image.height}`, image.ext);
+      return { image };
+    } catch (e) {
+      log('cannot open image:', path.extname(file), e.code || e.message);
+      return { refusal: REFUSALS[e.code] || { title: "Can't open this image", detail: REASONS[e.code] || 'The file could not be read.' } };
+    }
+  }
+
   async function add(paths) {
     // A new window comes up before its pictures are read, which can take seconds on a slow PC.
     const made = paths.length && (!win || win.isDestroyed()) ? createWindow() : null;
@@ -82,15 +102,9 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
       const known = images.find(file);
       if (known) { shown.push(known); continue; }
       if (images.list().length >= MAX_TABS) { refusal = { title: 'Too many images open', detail: 'Close one to open another.' }; break; }
-      try {
-        const started = Date.now();
-        const image = await images.open(file);
-        log('image decoded in', took(started), `${image.width}x${image.height}`, image.ext);
-        shown.push(image);
-      } catch (e) {
-        log('cannot open image:', path.extname(file), e.code || e.message);
-        refusal ??= REFUSALS[e.code] || { title: "Can't open this image", detail: REASONS[e.code] || 'The file could not be read.' };
-      }
+      const { image, refusal: why } = await read(file);
+      if (image) shown.push(image);
+      refusal ??= why;
     }
     if (refusal) notify(refusal);
     if (made) {
@@ -106,6 +120,24 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
 
   async function openDialog() {
     await open(await require('./editor.window').choosePictures(win && !win.isDestroyed() ? win : null));
+  }
+
+  // Asks for pictures to put on the one on show, and decodes them for the page. The dialog lists only what can be edited, but any name can
+  // be typed into it.
+  async function addImages() {
+    const asker = win;
+    const files = await (chooseImages ?? (() => require('./editor.window').choosePictures(asker, 'Add images')))();
+    const added = [];
+    let refusal = files.length > MAX_TABS ? { title: 'Too many images', detail: `Add up to ${MAX_TABS} at a time.` } : null;
+    for (const file of files.slice(0, MAX_TABS)) {
+      const { image, refusal: why } = canEdit(file) ? await read(file, { layer: true }) : { refusal: { title: "Can't add this file", detail: 'Pomelo adds images only.' } };
+      if (image) added.push(image);
+      refusal ??= why;
+    }
+    if (refusal) notify(refusal);
+    // Closed while they were being read: they go with it.
+    if (asker.isDestroyed()) for (const { token } of added) images.close(token);
+    return added;
   }
 
   function openDropped(paths) {
@@ -132,6 +164,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     state: () => ({ images: images.list(), view: cleanView(getSettings().imageView), piece: PIECE, quality: qualities }),
     closeImage,
     openDropped,
+    addImages,
     showInFolder: (token) => showInFolder(images.fileOf(token)),
     setView: rememberView,
     setFullScreen: (on) => win?.setFullScreen(on),
@@ -139,6 +172,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     setDirty: (token, dirty) => images.setDirty(token, dirty === true),
     closeWindow: () => { leaving = true; win?.close(); },
     timings: (times) => log('image window:', pageTimes(times, OPENING_STEPS, asked)),
+    took: (what, numbers) => { if (Object.hasOwn(TOOK, what) && numbers.every((n) => n === undefined || Number.isFinite(n))) log(TOOK[what](...numbers.map(Math.round))); },
     isEditor:(sender) => !!win && !win.isDestroyed() && win.webContents === sender,
   });
 

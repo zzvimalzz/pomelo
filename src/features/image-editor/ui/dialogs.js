@@ -131,5 +131,31 @@
     });
   }
 
-  window.editorDialogs = { choose, saveCopy };
+  // Asks for the name of a look, with `name` filled in; draw(canvas) draws the look on the picture. Resolves with the name, or null when the
+  // user cancels.
+  function nameLook(title, name, draw) {
+    const { box, close } = frame();
+    heading(box, title);
+    const canvas = el('canvas', 'lookshot'), input = el('input', 'tfield'), row = el('div', 'row');
+    const cancel = el('button', 'btn', 'Cancel'), save = el('button', 'btn primary', 'Save');
+    input.maxLength = 40;
+    input.value = name;
+    input.setAttribute('aria-label', 'Name');
+    row.append(cancel, save);
+    box.append(canvas, input, row);
+    draw(canvas);
+    input.select();
+    return new Promise((resolve) => {
+      const done = (answer) => { close(); resolve(answer); };
+      cancel.onclick = () => done(null);
+      save.onclick = () => done(input.value.trim() || name);
+      box.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); done(null); }
+        else if (e.key === 'Enter' && e.target === input) { e.preventDefault(); save.click(); }
+        else if (e.key === 'Tab') loop(e, [input, cancel, save]);
+      });
+    });
+  }
+
+  window.editorDialogs = { choose, saveCopy, nameLook };
 })();

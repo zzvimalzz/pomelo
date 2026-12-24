@@ -8,7 +8,7 @@
   const shaping = window.editorShaping;
   const { isLine, isLetters, peaks, covers } = window.editorMarks;
   const { isBox, lookOf: shapeLook, ratioOf } = window.editorShapes;
-  const { panelOpen, setPanel, setContent } = window.editorPanel;
+  const panels = window.editorPanel;
   const { INK } = window.pomeloMarkupBar;
   const { el } = window.pomeloUi;
   const { bind } = window.editorKeys;
@@ -16,6 +16,8 @@
   const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
   // The size of a new emoji, as a share of the short side of the shown picture.
   const EMOJI_SIZE = 0.18;
+  // How much of the shown picture an added one fills at most, across or down, and how far apart several of them stand.
+  const IMAGE_SIZE = 0.5, IMAGE_STEP = 0.04;
   // In CSS pixels on screen: a press takes a mark within GRAB, or a line within LINE_GRAB where there is nothing else, the eraser reaches as
   // far as ERASER, and a mark being moved is drawn to a middle or an edge within SNAP. A line shorter than SHORT has smaller handles, so
   // there is some of it left to take hold of.
@@ -25,8 +27,8 @@
   const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
 
   // tab(): the tab on show. live(marks): shows the marks for the tab without a history step. commit(marks, key): makes them a step.
-  // restore(marks): goes back to the marks there were.
-  function create({ tab, live, commit, restore }) {
+  // restore(marks): goes back to the marks there were. painted(): the marks or the chosen one may have changed.
+  function create({ tab, live, commit, restore, painted }) {
     const well = document.getElementById('well'), stage = document.getElementById('stage'), clear = document.getElementById('markupclear');
     const drag = window.editorDrag.create(tab);
     const guides = ['x', 'y'].map((axis) => { const line = el('i', `guide ${axis}`); line.hidden = true; stage.append(line); return line; });
@@ -70,7 +72,7 @@
     });
 
     const shown = (shapes) => { const next = active && tab() ? look() : null; return next && isShape(next) === shapes ? next : null; };
-    const bars = window.editorMarkupBars.create({ tool: () => now.tool, look: () => shown(false), pick, set: setLook, emoji: addEmoji, size: sliders.size, redraw: () => paint() });
+    const bars = window.editorMarkupBars.create({ tool: () => now.tool, look: () => shown(false), pick, set: setLook, emoji: addEmoji, flip: mirror, size: sliders.size, redraw: () => paint() });
     const shapePanel = window.editorShapePanel.create({
       now: () => shown(true), next: () => (now.tool === 'shapes' ? now.shape : null), pick: pickShape, set: setLook, sliders,
       flip: () => { const mark = marks()[chosen]; return mark && isBox(mark.kind) ? () => { settle(); commit(swap(chosen, { ...mark, flip: !mark.flip }), null); } : null; },
@@ -82,7 +84,7 @@
       return next && !isLetters(next) ? next.size * layout.zoom : null;
     }, { colour: () => { const next = look(); return next ? `${next.colour}${next.kind === 'marker' ? '66' : ''}` : ''; }, follows: () => now.tool !== 'select' });
     const { frame, buttons, paint: paintSelection } = window.editorSelection.create({
-      tool: 'markup', dockRoom: 124, turns: true,
+      tool: 'markup', dockRoom: () => 124 + window.editorView.extraRow(), turns: true,
       actions: [['forward', 'Bring forward', 'forward', () => restack(1)], ['backward', 'Send back', 'backward', () => restack(-1)], ['copy', 'Duplicate', 'duplicate', duplicate], ['trash', 'Delete', 'remove', remove]],
     });
 
@@ -109,7 +111,11 @@
     }
 
     function paint() {
-      if (!active) { paintFrame(); return; }
+      if (active) paintTool();
+      paintFrame();
+      painted();
+    }
+    function paintTool() {
       if (!marks()[chosen]) chosen = null;
       well.dataset.markup = now.tool;
       clear.disabled = !marks().length;
@@ -117,7 +123,6 @@
       bars.paint();
       shapePanel.paint();
       brush.paint();
-      paintFrame();
     }
     const focus = () => frame.focus({ preventScroll: true });
     function choose(i) {
@@ -127,13 +132,12 @@
     }
 
     // The panel of shapes is there while one is being drawn or is chosen, and stays until something else is. It never moves while the pointer
-    // is down, because the picture moves with it.
+    // is down, because the picture moves with it. In a window with room for one panel, choosing a shape leaves Layers where it is.
     function sidebar() {
       const next = look(), up = next ? isShape(next) : shapesUp && now.tool === 'select';
-      if (up === shapesUp && !(now.tool === 'shapes' && !panelOpen())) return;
+      if (up === shapesUp && !(now.tool === 'shapes' && !panels.shapesOpen())) return;
       shapesUp = up;
-      setContent(up ? 'shapes' : 'inner');
-      setPanel(up, { remember: false });
+      panels.setShapes(up && (now.tool === 'shapes' || panels.roomForShapes()));
     }
 
     // Ends typing, a drag and a slider moved with the keys.
@@ -167,6 +171,21 @@
       settle();
       add(shaping.lettered({ kind: 'emoji', ...one, size: short() * EMOJI_SIZE, colour: INK.defaults[0][1] }, middle(), places()));
     }
+    // added: pictures as { token, name, width, height }, whose pixels are in marks.js. They are one step, also while the tool is closed.
+    function addImages(added) {
+      settle();
+      const [width, height] = shownSize(), [x, y] = middle();
+      const made = added.map(({ token, name, width: w, height: h }, i) => {
+        const k = IMAGE_SIZE * Math.min(width / w, height / h) / 2, by = i * IMAGE_STEP * short();
+        const mark = shaping.boxed({ kind: 'image', image: token, name, flipH: false, flipV: false, size: 0 }, [x - k * w, y - k * h], [x + k * w, y + k * h], places());
+        return shaping.moved(mark, by, by, places(), [tab().width, tab().height]);
+      });
+      commit([...marks(), ...made], null);
+      if (!active) return;
+      choose(marks().length - 1);
+      sidebar();
+      focus();
+    }
     // A shape of the usual size round a point.
     function put(look, [x, y]) {
       const half = short() / 8, wide = Math.sqrt(isBox(look.kind) ? ratioOf(look.kind) : 1);
@@ -199,18 +218,26 @@
       typing.focus();
     }
 
+    // Shows the marks in another order or without one of them, with the same one chosen as before while it is there.
+    function arrange(show, next) {
+      const at = next.indexOf(marks()[chosen]);
+      chosen = at < 0 ? null : at;
+      show(next, null);
+    }
+    const take = (i) => arrange(commit, marks().filter((mark, n) => n !== i));
     function remove() {
       settle();
-      if (chosen === null) return;
-      const rest = marks().filter((mark, i) => i !== chosen);
-      chosen = null;
-      commit(rest, null);
+      if (chosen !== null) take(chosen);
     }
     function duplicate() {
       settle();
       if (chosen === null) return;
       const by = short() * 0.04;
       add(shaping.moved(marks()[chosen], by, by, places(), [tab().width, tab().height]));
+    }
+    function mirror(way) {
+      settle();
+      commit(swap(chosen, shaping.mirrored(marks()[chosen], way, places())), null);
     }
     function restack(way) {
       settle();
@@ -314,9 +341,19 @@
       paint,
       settle,
       begin() { session++; active = true; chosen = null; shapesUp = false; entry = marks(); paint(); sidebar(); },
-      end() { bars.close(); active = false; setContent('inner'); delete well.dataset.markup; brush.paint(); paint(); },
+      end() { bars.close(); active = false; panels.setShapes(false); delete well.dataset.markup; brush.paint(); paint(); },
       cancel() { settle(); if (tab()) restore(entry); },
       apply: settle,
+      // What the Layers panel does, by the place of a mark in the list; moving, taking and adding also while the tool is closed. A move is
+      // seen at once and becomes a step with keep().
+      isOpen: () => active,
+      chosen: () => (active ? chosen : null),
+      choose(i) { if (active && marks()[i]) { choose(i); sidebar(); } },
+      write(i) { if (active) write(i); },
+      move(from, to) { const next = [...marks()]; next.splice(to, 0, ...next.splice(from, 1)); arrange(live, next); paint(); },
+      take,
+      addImages,
+      keep: () => commit(marks(), null),
     };
   }
 

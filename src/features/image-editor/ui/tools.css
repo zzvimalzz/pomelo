@@ -124,8 +124,11 @@
 .optrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .optrow .swatches { position: relative; display: flex; gap: 9px; }
 .optrow .seg3 { flex: 1; }
+.optrow .seg3 button { display: grid; place-items: center; }
+.optrow .seg3 .i { width: 20px; height: 20px; }
 .optrow .ib { width: 34px; border-radius: 9px; }
 .shapeopts .pair { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; margin-top: -4px; }
+.shapeopts .pair > :only-child { grid-column: 1 / -1; }
 .shapeopts .palette { right: -4px; bottom: calc(100% + 12px); width: max-content; min-width: 0; padding: 12px 14px 14px; }
 #markupopts .dgroup { flex: none; gap: 6px; }
 #markupopts .fonts { left: 0; right: auto; min-width: 190px; }

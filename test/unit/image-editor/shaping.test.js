@@ -18,7 +18,7 @@ const at = (mark, places) => { const b = s.boxOf(mark, places); return [b.cx, b.
 const each = (test) => Object.entries(WAYS).filter(([, way]) => !test(placesOf(way))).map(([name]) => name);
 const all = (name, test) => { const wrong = each(test); expect(name, wrong.length === 0, wrong.join(', ')); };
 
-const rect = { kind: 'rect', cx: 600, cy: 400, w: 200, h: 80, angle: 0, size: 6, colour: '#e84d6f', dash: 'solid', fill: null, strength: 100, corner: 0, flip: false };
+const rect = { kind: 'rect', cx: 600, cy: 400, w: 200, h: 80, angle: 0, size: 6, colour: '#e84d6f', dash: 'solid', fill: null, strength: 100, corner: 'sharp', flip: false };
 const line = { kind: 'line', size: 6, colour: '#e84d6f', dash: 'solid', bend: 0 };
 
 console.log('angles');
@@ -33,7 +33,15 @@ const put = (cx, cy, w = 200) => { const m = s.kept({ ...rect, w, cx, cy }, plai
 expect('one that grew over the right or bottom edge is moved back onto the picture', near(put(1150, 300), [1100, 300]) && near(put(600, 780), [600, 760]) && near(put(400, 300), [400, 300]));
 expect('but never further than its left side allows', near(put(900, 300, 1400), [700, 300]), String(put(900, 300, 1400)));
 
+console.log('mirroring');
+all('another picture flipped across leans the other way in the same place, and twice is as it was', (p) => {
+  const image = { ...rect, kind: 'image', angle: 20, flipH: false, flipV: false }, once = s.mirrored(image, 'flipH', p), twice = s.mirrored(once, 'flipH', p), turn = (m) => s.boxOf(m, p).angle;
+  const lean = ((turn(once) + turn(image)) % 360 + 360) % 360;
+  return once.flipH && !once.flipV && near(at(once, p), at(image, p)) && Math.min(lean, 360 - lean) < 0.1 && !twice.flipH && Math.abs((twice.angle - image.angle) % 360) < 0.1;
+});
+
 console.log('resizing');
+all('another picture keeps its shape', (p) => { const { w, h } = s.resized({ kind: 'image', image: 'a', name: 'a.png', cx: 600, cy: 400, w: 200, h: 80, angle: 20, size: 0 }, [1, 1], 60, 5, false, p); return Math.abs(w - 200) > 5 && near([w / h], [2.5], 0.01); });
 all('a corner follows the pointer and the opposite one stays', (p) => {
   const from = s.boxOf(rect, p), to = s.boxOf(s.resized(rect, [1, 1], 40, 30, false, p), p), turn = from.angle * Math.PI / 180;
   const corner = (b, x, y) => [b.cx + x * b.w / 2 * Math.cos(turn) - y * b.h / 2 * Math.sin(turn), b.cy + x * b.w / 2 * Math.sin(turn) + y * b.h / 2 * Math.cos(turn)];
