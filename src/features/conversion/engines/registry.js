@@ -13,7 +13,7 @@ const oxipng = require('./oxipng');
 const subtitle = require('./subtitle');
 const builtin = require('./builtin');
 
-// Keys of the engines map, in this order: soffice, pandoc, pdf, ocr, heic, ffmpeg, sevenZip, oxipng. Each is a path, or null when not
+// Keys of the engines map, in this order: soffice, pandoc, pdf, ocr, unlock, cutout, heic, ffmpeg, sevenZip, oxipng. Each is a path, or null when not
 // found. An engine's detect() always answers with all of its keys, so the map is complete without a list of keys here.
 const DETECTED = [libreoffice, pandoc, pdfPython, heicPython, ffmpeg, archive, oxipng];
 

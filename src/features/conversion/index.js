@@ -58,13 +58,27 @@ async function writeImage(rgba, out, to, options) {
   });
 }
 
+const printedJson = (printed) => JSON.parse(printed.slice(printed.indexOf('{'), printed.lastIndexOf('}') + 1));
+
 // The text and the codes in a JPG, for the image editor: { lines, codes }, as python/read_picture.py describes them. Throws code NO_ENGINE
 // when the OCR engine is not installed.
 async function readPicture(jpg) {
   const python = getEngines().ocr;
   if (!python) throw Object.assign(new Error('The OCR engine is not installed'), { code: 'NO_ENGINE' });
   const printed = await runHelper(python, 'read_picture.py', [], { timeout: 300000, input: jpg });
-  return JSON.parse(printed.slice(printed.indexOf('{'), printed.lastIndexOf('}') + 1));
+  return printedJson(printed);
+}
+
+// Which part of a JPG is its subject, for the image editor: { width, height, data }, where data is the mask python/cut_out.py writes, or null when
+// there is no clear subject. `signal` stops it and rejects with CancelledError. Throws code NO_ENGINE when background removal is not
+// installed.
+function findSubject(jpg, { signal } = {}) {
+  const { cutout, ocr } = getEngines();
+  if (!cutout) return Promise.reject(Object.assign(new Error('Background removal is not installed'), { code: 'NO_ENGINE' }));
+  return withContext({ signal, outputs: [] }, () => withTempFile('bin', async (out) => {
+    const found = printedJson(await runHelper(ocr, 'cut_out.py', [cutout, out], { timeout: 300000, input: jpg }));
+    return found.width ? { ...found, data: await fs.promises.readFile(out) } : null;
+  }));
 }
 
 // How many pages a PDF has, which pdf-lib can tell without the PDF engine. For the PDF window's list of files to insert.
@@ -79,4 +93,4 @@ const workerFile = require.resolve('./worker');
 // extensions that start slowly (LibreOffice) or are pictures.
 const timingFormats = { extOf, kinds: { office: new Set(Object.values(OFFICE).flat()), picture: new Set(extsInGroup('image')) } };
 
-module.exports = { workerFile, htmlToPdf, countPages, uniquePath, runPdfTool, readPicture, readImage, writeImage, QUALITY, detectEngines, getEngines, targetsFor, canConvert, asPdf, pdfSourceExts, convertFile, probeLocked, checkPassword, plansFor, explainNoTargets, extOf, groupOf, labelOf, timingFormats, sourceExts, shownQualities };
+module.exports = { workerFile, htmlToPdf, countPages, uniquePath, runPdfTool, readPicture, findSubject, readImage, writeImage, QUALITY, detectEngines, getEngines, targetsFor, canConvert, asPdf, pdfSourceExts, convertFile, probeLocked, checkPassword, plansFor, explainNoTargets, extOf, groupOf, labelOf, timingFormats, sourceExts, shownQualities };

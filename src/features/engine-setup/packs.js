@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The optional engines Pomelo can install, as three packs. The one place for their names, keys, weights and where they come from.
-// An engine key (pdf, ocr, heic, soffice, pandoc) names the engine the user asked for; the pack is what gets installed.
+// The optional engines Pomelo can install, as four packs. The one place for their names, keys, weights and where they come from.
+// An engine key (pdf, ocr, heic, soffice, pandoc, cutout) names the engine the user asked for; the pack is what gets installed.
 // A pack is unpacked from zip into `folder` of the engines folder, and `program` is the file that says a copy is there.
-// `flag` is the pack's key in manifest.json, for the two that have one.
+// `flag` is the pack's key in manifest.json, for the two that have one. `inside` is the folder in the zip that holds the pack, when it is not the
+// zip itself. `needs` is an engine of another pack that this one cannot work without, which is installed first when it is missing.
 // weight is roughly the seconds an install takes, for one progress bar over several. The Python packages are in python/requirements.txt.
 
 const PACKS = {
@@ -35,13 +36,24 @@ const PACKS = {
   // The official release archive, unpacked into Pomelo's own folder.
   pandoc: {
     label: 'Pandoc', busy: 'Pandoc', short: 'Pandoc', weight: 5, keys: ['pandoc'],
-    folder: 'pandoc', program: 'pandoc.exe',
+    folder: 'pandoc', program: 'pandoc.exe', inside: 'pandoc-3.14',
     inUse: 'Pandoc is in use. Wait for conversions to finish and try again',
     zip: {
       version: '3.14',
       url: 'https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-windows-x86_64.zip',
       sha256: '0144b96e8c7b023fd382ec5ef5bdc475e873f1019d6fa72502492df2c9a94a3b',
       size: 43614099,
+    },
+  },
+  // The model that finds the subject of a picture, as tools/build-cut-out-pack.py makes it. It runs on the Python of the OCR engine.
+  cutout: {
+    label: 'Background removal', busy: 'background removal', short: 'background removal', weight: 10, keys: ['cutout'],
+    folder: 'cutout', program: 'model.onnx', needs: 'ocr',
+    inUse: 'Background removal is in use. Wait for it to finish and try again',
+    zip: {
+      url: 'https://github.com/zzvimalzz/pomelo/releases/download/cut-out-engine-1/pomelo-cut-out.zip',
+      sha256: '10d9e96db3532d15652f9b7e6274a8075a3ca00f48a31bc6bfe9b5d8eda97d2e',
+      size: 82029959,
     },
   },
 };

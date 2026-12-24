@@ -16,6 +16,7 @@ const ENGINES = [
   { key: 'heic', name: 'HEIC export', role: 'Write HEIC photos (reading is built in)', install: true },
   { key: 'soffice', name: 'LibreOffice', role: 'Office formats and high-fidelity PDF export', install: true },
   { key: 'pandoc', name: 'Pandoc', role: 'Markdown, HTML, RTF and ODT', install: true },
+  { key: 'cutout', name: 'Background removal', role: 'Cuts out the subject of a picture', install: true },
 ];
 
 let state;                    // { settings, engines, installing, pending, version, os }
