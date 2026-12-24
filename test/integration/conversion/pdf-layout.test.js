@@ -2086,6 +2086,19 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
   expect('all the text is there', !missingFrom(d.text, ['left edge of the sheet', 'Text inside the sheet']).length);
   fs.rmSync(docx);
 
+  console.log('a PDF with a very long title and subject, and a control character in the title');
+  {
+    const wordy = path.join(dir, 'wordy.pdf');
+    execFileSync(engines.pdf, ['-W', 'ignore', '-c', 'import pymupdf, sys\nd = pymupdf.open(); d.new_page().insert_text((60, 100), "Body text")\nd.set_metadata({"author": "A. Writer", "subject": "s" * 256, "keywords": "k" * 255})\nd.xref_set_key(int(d.xref_get_key(-1, "Info")[1].split()[0]), "Title", "(Ti\\\\013tle " + "t" * 300 + ")"); d.save(sys.argv[1])', wordy], { windowsHide: true });
+    [docx] = await convert.convertFile(wordy, 'docx');
+    d = await read(docx);
+    const core = await d.zip.file('docProps/core.xml').async('string');
+    const prop = (tag) => (new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(core) || [])[1];
+    expect('its layout is kept, with the first 255 characters of each and no control character', d.text === 'Body text' && prop('dc:title') === `Title ${'t'.repeat(249)}`
+      && prop('dc:creator') === 'A. Writer' && prop('dc:subject') === 's'.repeat(255) && prop('cp:keywords') === 'k'.repeat(255), core);
+    fs.rmSync(docx);
+  }
+
   console.log('portrait and landscape sheets in one document');
   [docx] = await convert.convertFile(draw('mixed', 'mixed'), 'docx');
   d = await read(docx);
