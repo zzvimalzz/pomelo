@@ -19,6 +19,7 @@ MIN_CHARS = 25
 SCAN_COVER = 0.35
 BOX_NOISE = 1.5               # degrees; the angle of an OCR box on a short line, measured on lines of a level scan
 FAINT = 40                   # print is at least 60 grey levels darker than its paper; the show-through of the other side of a sheet is under 25
+SURE = 0.75                  # the recogniser's score; on 134 scanned pages the lines under it were misread, icons or a pen's writing, apart from a few single figures
 COPY_ID = "19869de063b97343198a3ff4d0a6116d352c5c375efc0fa08874bb6de8cb2169"
 JOINED = re.compile(r"(?<=[a-z][.,;!?])(?=[A-Z][a-z])|(?<=[a-z]:)(?=[A-Z])")      # the recogniser often drops the space after a full stop or a colon
 
@@ -82,8 +83,8 @@ def contrast(gray, box):
 
 
 def read_page(page):
-    """[(text, x0, y0, x1, y1, shown)] in points, for the text found on a scanned page. A line that is not shown is slanted against the others (a stamp), or the page
-    is a photograph: its words are kept, but are not to be printed over the picture."""
+    """[(text, x0, y0, x1, y1, shown)] in points, for the text found on a scanned page. A line that is not shown is slanted against the others (a stamp), the recogniser
+    is not sure of it (a signature, a smudged line), or the page is a photograph: its words are kept, but are not to be printed over the picture."""
     pix = page.get_pixmap(dpi=DPI, alpha=False)
     result = engine()(pix.tobytes("png"))
     if result is None or result.txts is None or result.boxes is None:
@@ -101,9 +102,9 @@ def read_page(page):
             continue
         along, across = math.dist(box[0], box[1]), math.dist(box[1], box[2])
         angle = math.degrees(math.atan2(box[1][1] - box[0][1], box[1][0] - box[0][0])) if along >= 4 * across else None
-        found.append((txt, min(xs) * k, min(ys) * k, max(xs) * k, max(ys) * k, angle))
+        found.append((txt, min(xs) * k, min(ys) * k, max(xs) * k, max(ys) * k, angle, score is None or float(score) >= SURE))
     tilt, photo = lean([f[5] for f in found if f[5] is not None], BOX_NOISE)
-    return [f[:5] + (not photo and (f[5] is None or abs(f[5] - tilt) <= 1.5 + BOX_NOISE),) for f in found]
+    return [f[:5] + (not photo and f[6] and (f[5] is None or abs(f[5] - tilt) <= 1.5 + BOX_NOISE),) for f in found]
 
 
 def write_page(out, page, lines, font_file, font):
