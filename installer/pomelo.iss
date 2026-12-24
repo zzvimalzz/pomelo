@@ -2,7 +2,7 @@
 ; Pomelo installer: per-user (no administrator rights), two screens: location and shortcuts.
 ; Build it with:  npm run package  then  npm run build:installer      (needs Inno Setup 6.3 or later)
 ; One script, two files, told apart by /DUpdateBuild:
-;   Pomelo-Setup-x64.exe    the app and the three engine packs, which it installs from its own copies: no download
+;   Pomelo-Setup-x64.exe    the app and the four engine packs, which it installs from its own copies: no download
 ;   Pomelo-Update-x64.exe   the app only, for Pomelo's own updater, which fetches the packs that changed after it restarts
 ;
 ; Silent install:   Pomelo-Setup-x64.exe /VERYSILENT                  the app and all engines
@@ -368,7 +368,7 @@ var
   Engines: String;
 begin
   Result := '';
-  Engines := ExpandConstant('{param:ENGINES|pdf,soffice,pandoc}');
+  Engines := ExpandConstant('{param:ENGINES|pdf,soffice,pandoc,cutout}');
   if Engines <> '' then
     Result := RunEngineStep('--install-engines=' + Engines + ' "--engines-from=' + ExpandConstant('{tmp}\engines') + '"',
       WizardForm.StatusLabel, WizardForm.FilenameLabel, WizardForm.ProgressGauge);

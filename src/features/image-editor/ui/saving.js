@@ -2,7 +2,10 @@
 // Saving from the page: Save, Save a copy, the question before a file is written over, and the one before changes are given up. A
 // classic script that adds window.editorSaving.
 (() => {
-  const { choose, saveCopy } = window.editorDialogs;
+  const { NO_CLEAR, choose, saveCopy } = window.editorDialogs;
+
+  // Whether what a tab shows can only be saved as a copy: its file would lose what is under the redactions, or cannot be clear where the background was.
+  const onlyCopy = ({ edit, ext }) => edit.redact.length > 0 || (!!edit.cutout && NO_CLEAR.includes(ext));
 
   // piece: the most bytes in one message. qualities: the default quality of each format that has one. tabs: the open tabs. active(): the
   // one on show. settleEdits(): finish a drag or a slider before the picture is read. saved(tab): the file now holds the tab's edit.
@@ -14,14 +17,14 @@
     // Draws the picture and sends it to be saved.
     async function rendered(tab, how) {
       const started = performance.now();
-      const { rgba, marked, width, height } = window.editorRender.exportPixels({ width: tab.width, height: tab.height, pixels: tab.pixels }, tab.edit);
+      const { rgba, marked, width, height } = window.editorRender.exportPixels({ width: tab.width, height: tab.height, pixels: tab.pixels, mask: tab.mask }, tab.edit);
       const drawn = Math.round(performance.now() - started) - marked;
       // slice, not subarray: a view would carry its whole buffer with every piece.
       for (let at = 0; at < rgba.length; at += piece) await window.editorApi.savePixels(tab.token, rgba.length, at, rgba.slice(at, at + piece));
       return window.editorApi.save(tab.token, { ...how, width, height, rendered: drawn, marked });
     }
 
-    // Saves the tab's picture over its file, or as a copy, and always as a copy when something is redacted or Pomelo cannot write the format. When
+    // Saves the tab's picture over its file, or as a copy, and always as a copy when onlyCopy says so or Pomelo cannot write the format. When
     // only the details changed no pixels are sent, and every format that holds details can be written.
     // The first save over a file asks once whether to replace it. Resolves true when what was asked is done, false when it was not (the user
     // said no, or the main process said why in the corner notice).
@@ -30,7 +33,7 @@
       settleEdits();
       const redacted = tab.edit.redact.length > 0;
       const only = tab.history.onlyDetails(), changes = tab.edit.details;
-      copy ||= redacted || !(tab.writable || (only && tab.holdsDetails));
+      copy ||= onlyCopy(tab) || !(tab.writable || (only && tab.holdsDetails));
       if (!copy && !tab.replaceAsked) {
         const answer = await choose('Replace the original?', `Save over ${tab.name}, or keep it as it is and save a copy.`, [{ label: 'Cancel', value: null }, { label: 'Save a copy', value: 'copy' }, { label: 'Replace', value: 'replace', primary: true }]);
         if (!answer) return false;
@@ -38,7 +41,7 @@
         tab.replaceAsked = true;
       }
       const [width, height] = window.editorGeometry.outputSize(tab.edit.geometry, tab.width, tab.height);
-      const options = copy ? await saveCopy({ ext: tab.ext, writable: tab.writable, only, width, height, redacted }, qualities) : { format: 'same', quality: null, longEdge: null, untouched: only };
+      const options = copy ? await saveCopy({ ext: tab.ext, writable: tab.writable, only, width, height, redacted, cut: !!tab.edit.cutout }, qualities) : { format: 'same', quality: null, longEdge: null, untouched: only };
       if (!options) return false;
       tab.saving = true;
       document.body.classList.add('busy');
@@ -72,12 +75,12 @@
 
     // Resolves true when the tab's changes are saved or given up, false when the user cancels or saving fails.
     async function settle(tab) {
-      const answer = await choose(`Save changes to ${tab.name}?`, '', [{ label: 'Cancel', value: null }, { label: "Don't save", value: 'discard' }, { label: tab.edit.redact.length ? 'Save a copy' : 'Save', value: 'save', primary: true }]);
+      const answer = await choose(`Save changes to ${tab.name}?`, '', [{ label: 'Cancel', value: null }, { label: "Don't save", value: 'discard' }, { label: onlyCopy(tab) ? 'Save a copy' : 'Save', value: 'save', primary: true }]);
       return answer === 'discard' || (answer === 'save' && save(tab));
     }
 
     return { save, settle };
   }
 
-  window.editorSaving = { create };
+  window.editorSaving = { create, onlyCopy };
 })();

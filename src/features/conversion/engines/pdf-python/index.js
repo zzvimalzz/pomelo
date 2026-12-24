@@ -14,14 +14,17 @@ const { findPython, runHelper } = require('../../engine-kit/python');
 const { currentContext } = require('../../engine-kit/context');
 const { pick } = require('../../catalog/compress-levels');
 const { withTempFile } = require('#shared/node/fs');
+const { enginesRoot, vendorRoots } = require('#shared/node/paths');
 const { pdfToPptx } = require('./to-pptx');
 const { pdfToXlsx } = require('./to-xlsx');
 
 // The PDF scripts run in the Python found for `pdf`, and they do the OCR themselves, so prefer one that has RapidOCR as well.
 // Otherwise a PC with an older environment (no OCR) and a newer one would show OCR as ready and then fail to use it.
+// unlock: opening a PDF or an Office file that has a password. cutout: the model that finds the subject of a picture, which runs in the Python found for `ocr`.
 function detect() {
-  const pdf = findPython('pymupdf, docx, rapidocr') || findPython('pymupdf, docx');
-  return { pdf, ocr: findPython('rapidocr'), unlock: pdf && findPython('pymupdf, msoffcrypto') };      // unlock: opening a PDF or an Office file that has a password
+  const pdf = findPython('pymupdf, docx, rapidocr') || findPython('pymupdf, docx'), ocr = findPython('rapidocr');
+  const model = [...vendorRoots(), enginesRoot()].map((root) => path.join(root, 'cutout', 'model.onnx')).find((file) => fs.existsSync(file));
+  return { pdf, ocr, unlock: pdf && findPython('pymupdf, msoffcrypto'), cutout: (ocr && model) || null };
 }
 
 // Markdown, HTML, plain text and EPUB all come from one reading of the PDF (python/pdf_to_text.py), so they

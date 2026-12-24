@@ -5,6 +5,10 @@ const MAX_EDGE = 16384;                  // the largest texture most graphics ca
 const EDITABLE = ['png', 'jpg', 'webp', 'avif', 'tiff', 'bmp', 'heic', 'svg'];
 const WRITABLE = ['png', 'jpg', 'webp', 'avif', 'tiff', 'bmp'];
 
-const editable = (ext) => EDITABLE.includes(ext);
+const MAX_JPG = 32 * 1048576;           // a JPG of 16 million pixels of noise is 20 MB
 
-module.exports = { MAX_TABS, MAX_EDGE, EDITABLE, WRITABLE, editable };
+const editable = (ext) => EDITABLE.includes(ext);
+// Whether the page sent a JPG that can go to a helper program.
+const isJpg = (data) => data instanceof Uint8Array && data.length <= MAX_JPG && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
+
+module.exports = { MAX_TABS, MAX_EDGE, EDITABLE, WRITABLE, editable, isJpg };

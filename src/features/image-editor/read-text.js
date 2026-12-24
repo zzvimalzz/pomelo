@@ -2,11 +2,9 @@
 // Reading the text and the codes in a picture for the page, and what the page does with them: copying, and opening the address in a code. A code is hostile input,
 // so what it holds is only ever text here, and an address is checked before it is offered and again before it is opened. No Electron.
 const { linkTarget } = require('#shared/core/links');
+const { isJpg } = require('./limits');
 
-const MAX_BYTES = 32 * 1048576;           // a JPG of 16 million pixels of noise is 20 MB
 const MAX_TEXT = 1048576;
-
-const isJpg = (data) => data instanceof Uint8Array && data.length <= MAX_BYTES && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
 
 // images: the open pictures (images.js). readPicture(jpg): the text and the codes in a JPG, as python/read_picture.py gives them; it throws code NO_ENGINE when the
 // engine is not installed. openExternal(url), copyText(text): the system's. notify, log: as in index.js.

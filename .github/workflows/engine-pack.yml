@@ -1,11 +1,11 @@
 name: Engine packs
 
-# Push a tag like pdf-engine-1 or libreoffice-engine-1 to build the archive Pomelo installs that engine from, and publish it. It
-# is a prerelease, so Pomelo's update check, which reads the latest full release, never takes it for a new version. Pomelo
-# installs it only when it matches the size and SHA-256 written in src/features/engine-setup/packs.js.
+# Push a tag like pdf-engine-1, libreoffice-engine-1 or cut-out-engine-1 to build the archive Pomelo installs that engine from, and
+# publish it. It is a prerelease, so Pomelo's update check, which reads the latest full release, never takes it for a new version.
+# Pomelo installs it only when it matches the size and SHA-256 written in src/features/engine-setup/packs.js.
 on:
   push:
-    tags: ['pdf-engine-*', 'libreoffice-engine-*']
+    tags: ['pdf-engine-*', 'libreoffice-engine-*', 'cut-out-engine-*']
 
 permissions:
   contents: write
@@ -57,3 +57,30 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/engine-pack/pomelo-libreoffice-x64.zip dist/engine-pack/SHA256SUMS.txt \
             --prerelease --latest=false --title "LibreOffice pack ${GITHUB_REF_NAME#libreoffice-engine-}" \
             --notes "LibreOffice from its official installer, without what a conversion never uses. Pomelo downloads it by itself; there is nothing here to run. LibreOffice's licences are at the top of the archive (LICENSE.html, NOTICE), its source is at https://download.documentfoundation.org/libreoffice/src/."
+
+  cut-out:
+    name: Build the background removal pack
+    if: startsWith(github.ref_name, 'cut-out-engine-')
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build it, and compare its mask with that of the published model
+        shell: bash
+        run: |
+          python -m pip install "$(grep '^onnxruntime==' python/requirements.txt | tr -d '\r')"
+          python tools/build-cut-out-pack.py dist/engine-pack
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/engine-pack/pomelo-cut-out.zip
+      - name: Publish it as a prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/engine-pack/pomelo-cut-out.zip dist/engine-pack/SHA256SUMS.txt \
+            --prerelease --latest=false --title "Background removal pack ${GITHUB_REF_NAME#cut-out-engine-}" \
+            --notes "The model Pomelo removes a picture's background with: BiRefNet_lite (MIT), changed to need less memory. Pomelo downloads it by itself; there is nothing here to run. Its licence is in the archive, and tools/build-cut-out-pack.py shows how it was made."

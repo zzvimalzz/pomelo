@@ -11,8 +11,6 @@
   const api = window.editorApi;
   const $ = (id) => document.getElementById(id);
   const over = $('lines'), list = $('textview'), well = $('well');
-  // The most the reader is sent. A larger copy takes longer and finds little more, and a canvas cannot be much longer than this side.
-  const MAX_PIXELS = 16e6, MAX_SIDE = 16000;
   const KINDS = { qr: 'QR code', barcode: 'Barcode' };
   // What can stand before a line (python/read_picture.py), the weakest first.
   const GAPS = ['', ' ', '\t', '\n', '\n\n'];
@@ -23,19 +21,11 @@
   // CSS pixels between a code and its button, and kept free at the bottom of the well for the pill.
   const TAG_GAP = 8, PILL_ROOM = 76;
 
-  // The picture as a JPG for the reader, on white where it is clear, and mirrored when it is shown mirrored: letters can only be read the right way round. Also
-  // toSource, from a point of the copy to one of the source, and the scale between them.
-  async function copyOf({ pixels, width, height }, mirrored) {
-    const scale = Math.min(1, MAX_SIDE / Math.max(width, height), Math.sqrt(MAX_PIXELS / (width * height))), w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
-    const picture = await createImageBitmap(new ImageData(new Uint8ClampedArray(pixels.buffer), width, height), { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' });
-    const canvas = new OffscreenCanvas(w, h), context = canvas.getContext('2d');
-    context.fillStyle = '#fff';
-    context.fillRect(0, 0, w, h);
-    if (mirrored) context.setTransform(-1, 0, 0, 1, w, 0);
-    context.drawImage(picture, 0, 0);
-    picture.close();
-    const jpg = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.95 })).arrayBuffer());
-    return { jpg, scale, toSource: ([x, y]) => [(mirrored ? w - x : x) * width / w, y * height / h] };
+  // The copy for the reader, mirrored when the picture is shown mirrored: letters can only be read the right way round. Also toSource, from a point of the copy to
+  // one of the source, and the scale between them.
+  async function copyOf(tab, mirrored) {
+    const { jpg, scale, width: w, height: h } = await window.editorPictureCopy.create(tab, mirrored);
+    return { jpg, scale, toSource: ([x, y]) => [(mirrored ? w - x : x) * tab.width / w, y * tab.height / h] };
   }
 
   // tab(): the tab on show, whose `found` holds what was read, for the picture as it is ('plain') and mirrored.
@@ -64,7 +54,7 @@
 
     async function install() {
       if (!textOpen() || card.isOpen()) return;
-      const run = (onNote) => { const stop = api.onInstallNote(onNote); return api.installEngine().finally(stop); };
+      const run = (onNote) => { const stop = api.onInstallNote(onNote); return api.installEngine('text').finally(stop); };
       if (!await card.engine(well, 'Reading text needs the PDF engine', { install: run, back: () => $('textbtn').focus({ preventScroll: true }) })) return;
       missing = false;
       paint();

@@ -9,6 +9,7 @@ const { MAX_TABS, editable } = require('./limits');
 const { cleanView } = require('./view');
 const { createSave } = require('./save');
 const { createReader } = require('./read-text');
+const { createCutter } = require('./cut-out');
 const { createDetails, describe } = require('./details');
 const { examine } = require('./hidden');
 const { registerEditorIpc } = require('./editor.ipc');
@@ -21,7 +22,11 @@ const TOOK = {
   'images added': (ms, count) => `images added as layers in ${ms} ms: ${count}`,
   'layer moved': (ms, count, slowest) => `layer dragged for ${ms} ms, longest frame ${slowest} ms, of ${count}`,
   'text read': (ms, lines, codes) => `text read in ${ms} ms: ${lines} lines, ${codes} codes`,
+  'background removed': (ms, width, height) => `background removed in ${ms} ms: ${width}x${height}`,
 };
+
+// The engines the page can ask to install, by what it wants to do.
+const ENGINE_FOR = { __proto__: null, text: 'ocr', cutOut: 'cutout' };
 
 const REASONS = {
   ENOENT: 'The file is no longer there.', ENOTFILE: 'This is not a file.',
@@ -39,12 +44,13 @@ const REFUSALS = {
 // default quality for each format that has one. extOf(file): the format a file name stands for, with spellings like .jpeg folded in.
 // solid: draw an opaque window; by default only before Windows 11. chooseSavePath(suggested, format): where a copy goes, or null; by
 // default the Save dialog on the editor window. chooseImages(): the files to add as layers; by default the Open dialog on it. readPicture(jpg),
-// openExternal(url), copyText(text): see read-text.js. installEngine(key, onNote): install an engine as the Engines page does, calling
-// onNote(note, fraction) as it goes, and resolve { ok, message }.
-function createEditor({ asset, getSettings, setSettings, notify, log, readImage, writeImage, uniquePath, qualities, showInFolder, extOf, solid, chooseSavePath, chooseImages, readPicture, openExternal, copyText, installEngine }) {
+// openExternal(url), copyText(text): see read-text.js. findSubject(jpg, { signal }): see cut-out.js. installEngine(key, onNote): install an
+// engine as the Engines page does, calling onNote(note, fraction) as it goes, and resolve { ok, message }.
+function createEditor({ asset, getSettings, setSettings, notify, log, readImage, writeImage, uniquePath, qualities, showInFolder, extOf, solid, chooseSavePath, chooseImages, readPicture, findSubject, openExternal, copyText, installEngine }) {
   const images = createImages({ readImage, extOf });
   const canEdit = (file) => editable(extOf(file));
   const reader = createReader({ images, readPicture, openExternal, copyText, notify, log });
+  const cutter = createCutter({ images, findSubject, log });
   let win = null;
   let asked = 0;
   let queue = Promise.resolve();
@@ -84,7 +90,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
       e.preventDefault();
       win.webContents.send('imged:closing');
     });
-    win.on('closed', () => { win = null; leaving = false; images.closeAll(); });
+    win.on('closed', () => { win = null; leaving = false; cutter.stopAll(); images.closeAll(); });
     return win;
   }
 
@@ -163,12 +169,14 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
   }
 
   function closeImage(token) {
+    cutter.stop(token);
     images.close(token);
     if (!images.list().length) win?.close();
   }
 
-  async function installReader() {
-    const { ok, message } = await installEngine('ocr', (note, fraction) => win?.webContents.send('imged:install-note', { note, fraction }));
+  async function installFor(purpose) {
+    if (!ENGINE_FOR[purpose]) throw new Error('unknown engine');
+    const { ok, message } = await installEngine(ENGINE_FOR[purpose], (note, fraction) => win?.webContents.send('imged:install-note', { note, fraction }));
     return { ok, message };
   }
 
@@ -180,8 +188,9 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     addImages,
     showInFolder: (token) => showInFolder(images.fileOf(token)),
     reader,
+    cutter,
     details: createDetails({ images, log }),
-    installReader,
+    installFor,
     setView: rememberView,
     setFullScreen: (on) => win?.setFullScreen(on),
     save: (token, options) => saver.save(token, images.received(token), options),

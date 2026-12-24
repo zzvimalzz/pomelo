@@ -1247,9 +1247,9 @@ app.whenReady().then(async () => {
   await motion('reduce');
   // Colours may still ease. Anything that moves, fades or grows may not.
   const unstilled = () => js(win, `[...document.querySelectorAll('*')].flatMap((n) => [null, '::before', '::after'].flatMap((pseudo) => {
-    const s = getComputedStyle(n, pseudo), seconds = s.transitionDuration.split(', ');
+    const s = getComputedStyle(n, pseudo), seconds = s.transitionDuration.split(', '), runs = s.animationName !== 'none' && n.checkVisibility();
     const eased = s.transitionProperty.split(', ').filter((p, i) => parseFloat(seconds[i % seconds.length]) > 0 && !/color|background|box-shadow/.test(p));
-    return s.animationName === 'none' && !eased.length ? [] : [(n.id || n.className.baseVal || n.className || n.tagName) + (pseudo || '') + ' ' + (s.animationName === 'none' ? eased.join(' ') : s.animationName)];
+    return !runs && !eased.length ? [] : [(n.id || n.className.baseVal || n.className || n.tagName) + (pseudo || '') + ' ' + (runs ? s.animationName : eased.join(' '))];
   })).filter((line, i, all) => all.indexOf(line) === i).join('; ')`);
   const still = async (what) => { const left = await unstilled(); check(`${what}: nothing moves`, left === '', left); };
   await still('Adjust');

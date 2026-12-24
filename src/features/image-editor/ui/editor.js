@@ -54,6 +54,11 @@
   });
   const layers = window.editorLayers.create({ tab: () => active, markup, open: () => tools.start('markup'), addImages, sample: view.sample, took: api.took });
 
+  const cutOut = window.editorCutOut.create({
+    tab: () => active,
+    live: (cutout) => { active.edit = { ...active.edit, cutout }; view.redraw(); },
+    commit: (cutout, key) => commit({ ...active.edit, cutout }, key, null, true),
+  });
   const reader = window.editorReadText.create({ tab: () => active });
   const details = window.editorDetails.create({ tab: () => active, commit: (changes, key) => commit({ ...active.edit, details: changes }, key) });
 
@@ -75,7 +80,7 @@
     mine: state.view.mine ?? [],
     remember: api.setView,
   });
-  const settleEdits = () => { layers.settle(); crop.settle(); markup.settle(); redact.settle(); adjust.settle(); presets.settle(); };
+  const settleEdits = () => { layers.settle(); crop.settle(); markup.settle(); redact.settle(); cutOut.settle(); adjust.settle(); presets.settle(); };
 
   function paintGeometry() {
     resetButton.disabled = !active || geometry.isNeutral(active.edit.geometry);
@@ -90,13 +95,14 @@
     paintGeometry();
     markup.paint();
     redact.paint();
+    cutOut.paint();
     adjust.paint();
     presets.paint();
     reader.paint();
     details.paint();
     const changed = !!history?.dirty();
     dot.hidden = saveButton.hidden = !changed;
-    saveButton.textContent = active?.edit.redact.length ? 'Save a copy' : 'Save';
+    saveButton.textContent = active && window.editorSaving.onlyCopy(active) ? 'Save a copy' : 'Save';
     saveButton.title = `${saveButton.textContent} (${label('save')})`;
     line.hidden = tabs.length > 1;
     name.textContent = active?.name ?? '';
@@ -153,6 +159,7 @@
     adjust.edited();
     presets.edited();
     layers.paint();
+    cutOut.paint();
     reader.paint();
   }
 
@@ -174,7 +181,7 @@
 
   function add(info) {
     const history = window.editorModel.createHistory();
-    const tab = { ...info, history, edit: history.current(), reported: false, replaceAsked: false, saving: false, pixels: null, images: [], found: {}, info: null, reading: false, texture: null, view: { fit: true, zoom: 1, panX: 0, panY: 0 }, shownBefore: false };
+    const tab = { ...info, history, edit: history.current(), reported: false, replaceAsked: false, saving: false, pixels: null, images: [], found: {}, info: null, reading: false, mask: null, cutting: null, texture: null, view: { fit: true, zoom: 1, panX: 0, panY: 0 }, shownBefore: false };
     tab.loading = read(info).then((pixels) => { tab.pixels = pixels; }, () => close(info.token));
     tabs.push(tab);
     return tab;
@@ -291,7 +298,7 @@
   switcher.addEventListener('click', (e) => { const button = e.target.closest('button'); if (button) setTool(button.dataset.tool); });
   for (const id of PANEL_TOOLS) bind(id, () => (panels.editOpen() && tool === id ? panels.toggleEdit() : setTool(id)));
 
-  panels.start(state.view, { leave: () => tools.end(true), placed: () => { layers.paint(); reader.paint(); details.paint(); } });
+  panels.start(state.view, { leave: () => tools.end(true), placed: () => { layers.paint(); cutOut.paint(); reader.paint(); details.paint(); } });
   // A new window comes up before its first picture has been read, so there may be none yet, and the panel has nothing to change.
   $('inner').inert = !state.images.length;
   refresh();

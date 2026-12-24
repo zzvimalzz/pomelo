@@ -99,11 +99,11 @@ jobs:
       - run: npm ci
       - run: python -m compileall -q python
       # The same code behind the Install button and Setup's engine step: a private Python environment with PyMuPDF,
-      # python-docx, RapidOCR (its models are fetched here) and pillow-heif.
-      - name: Install the PDF engine with Pomelo's own installer code
+      # python-docx, RapidOCR (its models are fetched here) and pillow-heif, and the model that removes backgrounds.
+      - name: Install the PDF and background removal engines with Pomelo's own installer code
         shell: pwsh
         run: |
-          $out = (npx electron . --install-engines=pdf 2>&1 | Out-String)
+          $out = (npx electron . --install-engines=pdf,cutout 2>&1 | Out-String)
           $code = $LASTEXITCODE
           Write-Host $out
           if ($code -ne 0) {
@@ -143,8 +143,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci
-      # Without the engine the PDF window skips its page grid, signatures and annotation checks.
-      - run: npx electron . --install-engines=pdf
+      # Without the engines the PDF window skips its page grid, signatures and annotation checks, and the image editor the real cut-out.
+      - run: npx electron . --install-engines=pdf,cutout
       - run: node test/run.js --tier=ui --no-skip=LibreOffice
       - name: Gather the screenshots and the debug log
         if: failure()

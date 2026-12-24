@@ -6,6 +6,7 @@
   const FORMATS = [['same', 'Same'], ['jpg', 'JPG'], ['png', 'PNG'], ['webp', 'WebP'], ['avif', 'AVIF'], ['heic', 'HEIC'], ['tiff', 'TIFF'], ['bmp', 'BMP'], ['gif', 'GIF'], ['pdf', 'PDF']];
   const WITH_QUALITY = ['jpg', 'webp', 'avif'];
   const HOLD_DETAILS = ['jpg', 'png', 'webp', 'avif', 'heic', 'tiff'];
+  const NO_CLEAR = ['jpg', 'bmp'];
   const MIN_EDGE = 16;
   const formatName = (ext) => FORMATS.find(([value]) => value === ext)?.[1] ?? ext.toUpperCase();
 
@@ -63,21 +64,23 @@
     return row;
   };
 
-  // The picture is { ext, writable, only, width, height, redacted }: its format, whether Save can write that format, whether nothing but its details
-  // changed, the size it will have, and whether the card says that a redacted picture keeps no details. `qualities` is the default quality of each
-  // format that has one. Resolves { format, quality, longEdge, details, untouched } (null where it does not apply; untouched: the copy can have the
+  // The picture is { ext, writable, only, width, height, redacted, cut }: its format, whether Save can write that format, whether nothing but its details
+  // changed, the size it will have, whether the card says that a redacted picture keeps no details, and whether its background is removed. `qualities` is the
+  // default quality of each format that has one. Resolves { format, quality, longEdge, details, untouched } (null where it does not apply; untouched: the copy can have the
   // very pixels of the file), or null when the user cancels.
-  function saveCopy({ ext, writable, only, width, height, redacted }, qualities) {
+  function saveCopy({ ext, writable, only, width, height, redacted, cut }, qualities) {
     const { box, close } = frame();
     heading(box, 'Save a copy');
     const long = Math.max(width, height);
-    const chosen = { format: writable || only ? 'same' : (ext === 'svg' ? 'png' : 'jpg'), quality: null, custom: false, edge: String(long), details: 'keep' };
+    const chosen = { format: cut && (!writable || NO_CLEAR.includes(ext)) ? 'png' : writable || only ? 'same' : (ext === 'svg' ? 'png' : 'jpg'), quality: null, custom: false, edge: String(long), details: 'keep' };
     const effective = () => (chosen.format === 'same' ? ext : chosen.format);
     const hasQuality = () => WITH_QUALITY.includes(effective());
     const reset = () => { chosen.quality = qualities[effective()] ?? null; };
     reset();
 
     const format = chips('Format', FORMATS.filter(([value]) => writable || only || value !== 'same'), () => chosen.format, (value) => { chosen.format = value; reset(); sync(); });
+    const white = el('p', 'white', 'Transparent parts become white');
+    white.setAttribute('role', 'status');
     const slider = el('input', 'range');
     slider.type = 'range';
     slider.min = '1';
@@ -100,7 +103,7 @@
     const save = el('button', 'btn primary', 'Save…');
     const row = el('div', 'row');
     row.append(cancel, save);
-    box.append(field('Format', format.group), quality, sizes, custom, field('Details', kept.group, locked), row);
+    box.append(field('Format', format.group), white, quality, sizes, custom, field('Details', kept.group, locked), row);
 
     const edgeValue = () => Number(chosen.edge);
     const edgeOk = () => Number.isInteger(edgeValue()) && edgeValue() >= MIN_EDGE && edgeValue() <= long;
@@ -111,6 +114,7 @@
       locked.hidden = !redacted && HOLD_DETAILS.includes(effective());
       kept.group.hidden = !locked.hidden;
       sizes.hidden = fixed();
+      white.hidden = !cut || !NO_CLEAR.includes(effective());
       quality.hidden = !hasQuality();
       slider.value = String(chosen.quality ?? 100);
       level.textContent = slider.value;
@@ -166,5 +170,5 @@
     });
   }
 
-  window.editorDialogs = { formatName, choose, saveCopy, nameLook };
+  window.editorDialogs = { NO_CLEAR, formatName, choose, saveCopy, nameLook };
 })();

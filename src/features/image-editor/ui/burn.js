@@ -87,6 +87,13 @@
   }
   const covers = (shapes, x, y) => runsOf(shapes.filter((s) => x + 1 > s.left && x < s.right), y, x, x + 1).length > 0;
 
+  // Calls use(y, first, end) for each run of pixels an item covers in a picture of this size.
+  function eachRun(item, width, height, use) {
+    const shapes = shapesOf(item), box = boundsOf(shapes, width, height);
+    if (!box) return;
+    for (let y = box.y; y < box.y + box.h; y++) for (const [first, end] of runsOf(shapes, y, box.x, box.x + box.w)) use(y, first, end);
+  }
+
   // The whole pixels an item can reach inside a picture, as { x, y, w, h }; null when it lies outside.
   function boundsOf(shapes, width, height) {
     const x = Math.max(0, Math.floor(Math.min(...shapes.map((s) => s.left)))), y = Math.max(0, Math.floor(Math.min(...shapes.map((s) => s.top))));
@@ -242,5 +249,5 @@
     return false;
   }
 
-  window.editorBurn = { create, changed, meets, covers: (item, x, y) => covers(shapesOf(item), Math.floor(x), Math.floor(y)) };
+  window.editorBurn = { GROW, create, changed, meets, eachRun, covers: (item, x, y) => covers(shapesOf(item), Math.floor(x), Math.floor(y)) };
 })();

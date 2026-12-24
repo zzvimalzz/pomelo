@@ -3,7 +3,7 @@
 // Zoom is canvas pixels for each picture pixel, so 100 % is one picture pixel for each screen pixel. In the crop view the
 // crop frame is fitted in the middle of the well with the rest of the picture darkened round it, and the view glides between the two. The
 // marks are on a canvas of their own over the picture. A classic script that adds window.editorView; show(tab) takes a tab
-// { width, height, alpha, pixels, edit, view } and keeps its texture while it is on show.
+// { width, height, alpha, pixels, mask, edit, view } and keeps its texture while it is on show.
 (() => {
   const { bind, fill } = window.editorKeys;
   const panels = window.editorPanel;
@@ -42,6 +42,8 @@
   let roomK = 0;
   let rowK = 0, narrow = false;
   let stopCropGlide = () => {}, stopRoomGlide = () => {}, stopRowGlide = () => {}, stopSettling = () => {};
+  let brushing = false;
+  let seen = 0, stopSeeing = () => {};
   let held = null;
   let settling = null;
   let cropShown = null;
@@ -93,7 +95,7 @@
   const want = () => { if (!frame) frame = requestAnimationFrame(draw); };
 
   function place(tab, x, y, w, h) {
-    checker.hidden = !tab.alpha;
+    checker.hidden = !tab.alpha && !shownEdit(tab).cutout;
     Object.assign(checker.style, { left: `${x / dpr()}px`, top: `${y / dpr()}px`, width: `${w / dpr()}px`, height: `${h / dpr()}px` });
   }
 
@@ -131,7 +133,7 @@
     cropShown = mix({ zoom, cx: f.cx - v.panX / zoom, cy: f.cy + (lift() - v.panY) / zoom }, framed(tab), e, f.cx, f.cy);
     // Left unrounded, unlike outside the crop view: snapping to whole pixels makes a glide shiver.
     const x = canvas.width / 2 + (f.left - cropShown.cx) * cropShown.zoom, y = canvas.height / 2 + (f.top - cropShown.cy) * cropShown.zoom;
-    renderer.draw(tab, { edit: shownEdit(tab), zoom: cropShown.zoom, x, y, veil: e });
+    renderer.draw(tab, { edit: shownEdit(tab), zoom: cropShown.zoom, x, y, veil: e, seen });
     const [w, h] = cutSize(tab).map((side) => side * cropShown.zoom);
     place(tab, x, y, w, h);
     showMarks(tab, { x, y, w, h, zoom: cropShown.zoom }, e);
@@ -180,7 +182,7 @@
       const [shownWidth, shownHeight] = sizeOf(tab);
       const w = Math.round(shownWidth * zoom), h = Math.round(shownHeight * zoom);
       const x = Math.round((canvas.width - w) / 2 + tab.view.panX), y = Math.round((canvas.height - h) / 2 - lift() + tab.view.panY);
-      renderer.draw(tab, { edit: shownEdit(tab), zoom, x, y });
+      renderer.draw(tab, { edit: shownEdit(tab), zoom, x, y, seen });
       place(tab, x, y, w, h);
       showMarks(tab, { x, y, w, h, zoom }, 0);
       layout = { on: false, comparing, x: x / dpr(), y: y / dpr(), zoom: zoom / dpr() };
@@ -337,11 +339,11 @@
   const aboutPointer = (e) => { const b = well.getBoundingClientRect(), d = dpr(); return [(e.clientX - b.left - b.width / 2) * d, (e.clientY - b.top - b.height / 2) * d + lift()]; };
 
   well.addEventListener('wheel', (e) => {
-    if (!shown?.texture || (!e.ctrlKey && (!tool || cropping))) return;
+    if (!shown?.texture || (!e.ctrlKey && ((!tool && !brushing) || cropping))) return;
     e.preventDefault();
     if (cropping) return;
     if (e.ctrlKey) { zoomNow(here() * wheelZoom(e), ...aboutPointer(e)); return; }
-    // Markup and Redact draw with the drag that pans outside them, so there the wheel pans.
+    // Markup, Redact and the brushes of Background draw with the drag that pans outside them, so there the wheel pans.
     cancelAnimationFrame(tween);
     shown.view.panX -= e.deltaX * dpr();
     shown.view.panY -= e.deltaY * dpr();
@@ -349,12 +351,12 @@
   }, { passive: false });
 
   well.addEventListener('dblclick', (e) => {
-    if (e.target.closest('.pill, .zmenu, .veil, .lines span, .tag, .selbar') || !shown?.texture || tool) return;
+    if (e.target.closest('.pill, .zmenu, .veil, .lines span, .tag, .selbar') || !shown?.texture || tool || brushing) return;
     zoomTo(shown.view.fit ? 1 : 'fit', ...aboutPointer(e));
   });
 
   well.addEventListener('pointerdown', (e) => {
-    if (!well.classList.contains('pan') || tool || e.button !== 0 || e.target.closest('.pill, .zmenu, .veil, .lines span, .tag, .selbar')) return;
+    if (!well.classList.contains('pan') || tool || brushing || e.button !== 0 || e.target.closest('.pill, .zmenu, .veil, .lines span, .tag, .selbar')) return;
     cancelAnimationFrame(tween);
     well.setPointerCapture(e.pointerId);
     well.classList.add('panning');
@@ -426,6 +428,20 @@
     panels.setTool(next);
   }
 
+  // Whether a drag draws while no tool has the well.
+  function setBrushing(on) {
+    brushing = on;
+    well.classList.toggle('brushing', on);
+  }
+
+  // Lets the background that was removed come into sight or go: `to` and `from` are how much of it is seen, from 0 to 1.
+  function showRemoved(to, from = seen) {
+    stopSeeing();
+    seen = from;
+    draw();
+    stopSeeing = glide(0, 1, (t) => { seen = from + (to - from) * ease(t); });
+  }
+
   // The point of the shown picture under the pointer.
   function pointAt(e) {
     const box = well.getBoundingClientRect();
@@ -436,5 +452,5 @@
   // read.
   const sample = (edit, size) => (renderer && !lost && shown?.texture ? renderer.sample(shown, edit, size) : null);
 
-  window.editorView = { show, dispose, change, crossfade, sample, setCompare, setTool, holdView, releaseView, cropFloor, extraRow, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, pointAt, showPoint, onDraw: (listener) => drawn.push(listener) };
+  window.editorView = { show, dispose, change, crossfade, sample, setCompare, setTool, setBrushing, showRemoved, holdView, releaseView, cropFloor, extraRow, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, pointAt, showPoint, onDraw: (listener) => drawn.push(listener) };
 })();
