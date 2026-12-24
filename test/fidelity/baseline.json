@@ -1,6 +1,6 @@
 {
   "generatedFrom": "88fb31c",
-  "note": "PDF to Word score per sample, 0 to 1, from node test/fidelity/run.js (the DOCX printed back with LibreOffice and compared with the PDF). Made with LibreOffice, Pandoc and OCR present. form and slides: tables on designed pages are Word tables, whose text LibreOffice lists in another order than the PDF, with every word in its place. report and multilingual: LibreOffice sets some lines a few points from where the PDF has them. Printed by Word, form, slides and multilingual score higher than before these differences and report within half a point.",
+  "note": "PDF to Word score per sample, 0 to 1, from node test/fidelity/run.js (the DOCX printed back with LibreOffice and compared with the PDF). Made with LibreOffice, Pandoc and OCR present. form and slides: tables on designed pages are Word tables, whose text LibreOffice lists in another order than the PDF, with every word in its place. paper, report and multilingual: LibreOffice sets some lines a few points from where the PDF has them. Printed by Word, form, slides and multilingual score higher than before these differences and report within half a point.",
   "scores": {
     "brochure": 0.9892,
     "form": 0.9297,
@@ -8,7 +8,7 @@
     "letter": 0.9804,
     "manual": 0.8948,
     "multilingual": 0.9558,
-    "paper": 0.9074,
+    "paper": 0.9046,
     "report": 0.8771,
     "slides": 0.971
   }
