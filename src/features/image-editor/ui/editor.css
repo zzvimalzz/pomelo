@@ -98,19 +98,36 @@ body.full .well { margin-top: 8px; }
 #panel #text { padding: 2px 0 8px; }
 #text .sidehead { padding: 0 9px 6px 16px; }
 #text h3 { padding: 0; font-size: 14px; }
-#textview { padding: 2px 8px 12px 12px; scrollbar-gutter: stable; }
-#textview section { margin-bottom: 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--field-line); background: var(--field); }
-#textview h4 { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin: 0 0 6px; font-size: 13px; font-weight: 700; }
+#text .sidehead .btn { height: 28px; padding: 0 10px; border-color: transparent; }
+#text .sidehead .btn[hidden] { display: none; }
+.para .sm span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#textview { padding: 2px 4px 16px 8px; scrollbar-gutter: stable; scroll-behavior: smooth; }
+#textview section { margin: 0 4px 12px; padding: 12px 14px 14px; border-radius: 12px; border: 1px solid var(--field-line); background: var(--field); }
+#textview h4 { margin: 0; font-size: 13px; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
 #textview .btn { height: 28px; padding: 0 10px; }
 .rowbtns { display: flex; gap: 8px; margin-top: 10px; }
-.held, .found { margin: 0; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; cursor: text; }
-.held { max-height: 200px; overflow-y: auto; font-weight: 600; }
+.held { max-height: 120px; margin: 2px 0 0; overflow-y: auto; font-size: 12px; font-weight: 400; line-height: 1.5; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; cursor: text; }
+.para { position: relative; padding: 7px 34px 7px 10px; border-radius: 10px; transition: background .15s; }
+.para p { margin: 0; font-size: 13px; font-weight: 400; line-height: 1.55; white-space: pre-wrap; tab-size: 4; overflow-wrap: anywhere; user-select: text; cursor: text; }
+.para.large p { font-size: 15px; font-weight: 650; line-height: 1.4; }
+.para p span { border-radius: 4px; transition: background .15s; }
+.para p .on { background: rgba(77, 141, 255, .3); }
+.para:is(:hover, :focus-within) { background: var(--tab-hover); }
+.para .sm { position: absolute; top: 3px; right: 3px; width: 28px; height: 28px; opacity: 0; }
+.para:is(:hover, :focus-within) .sm { opacity: 1; }
+.para .sm:hover { background: var(--off); }
 .waiting { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 46px 12px; color: var(--muted); font-weight: 600; text-align: center; }
-.waiting .spin { width: 18px; height: 18px; border-color: var(--line); border-top-color: var(--accent); }
+.waiting:has(+ .bones) { align-items: start; padding: 6px 10px 12px; font-weight: 400; }
+.bones { display: grid; gap: 11px; padding: 0 10px; }
+.bones i { height: 11px; border-radius: 6px; background: var(--off); animation: bone 1.2s ease-in-out infinite alternate; }
+.bones i:nth-child(3n) { width: 62%; margin-bottom: 14px; }
+.bones i:nth-child(3n + 2) { width: 88%; animation-delay: .15s; }
+@keyframes bone { to { opacity: .45; } }
 .lines { position: absolute; left: 0; top: 0; z-index: 2; overflow: hidden; transform-origin: 0 0; pointer-events: none; white-space: pre; }
 .lines.away { visibility: hidden; }
-.lines span { position: absolute; left: 0; top: 0; border-radius: calc(4 * var(--px)); background: rgba(77, 141, 255, .2); box-shadow: inset 0 0 0 calc(1 * var(--px)) rgba(77, 141, 255, .6); color: transparent; line-height: 1; transform-origin: 0 0; pointer-events: auto; user-select: text; cursor: text; animation: lines-in .3s both; }
-.lines span:hover { background: rgba(77, 141, 255, .32); }
+.lines span { position: absolute; left: 0; top: 0; border-radius: calc(4 * var(--px)); background: rgba(77, 141, 255, .14); box-shadow: inset 0 0 0 calc(1 * var(--px)) rgba(77, 141, 255, .45); color: transparent; line-height: 1; transform-origin: 0 0; pointer-events: auto; user-select: text; cursor: text; transition: background .15s, box-shadow .15s; animation: lines-in .3s both; }
+.lines span:is(:hover, .on) { background: rgba(77, 141, 255, .34); box-shadow: inset 0 0 0 calc(1.5 * var(--px)) rgba(77, 141, 255, .95); }
+.lines::selection { background: none; }
 .lines span::selection { background: rgba(47, 124, 246, .55); color: transparent; }
 .codering { position: absolute; left: 0; top: 0; box-sizing: border-box; border: calc(2.5 * var(--px)) solid var(--accent); border-radius: calc(8 * var(--px)); box-shadow: 0 0 0 calc(1 * var(--px)) rgba(255, 255, 255, .8); transform-origin: 0 0; animation: lines-in .3s both; }
 .sweep { position: absolute; inset: 0 auto 0 0; width: 45%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .4), transparent); animation: sweep 1.1s var(--in-out) infinite; }
@@ -286,5 +303,6 @@ body.full .well { margin-top: 8px; }
 
 @media (prefers-reduced-motion: reduce) {
   .sweep { display: none; }
-  .lines span, .codering, .shot, .shot canvas, .tick, .tune, .strength, .strength.open .secbody > div, .well, #panel, .pill, .zmenu, .stage.first, .mmenu, #layers, .layers.moving .layer:not(.held, .base), .views[data-turn] .view:not([hidden]), .nameline small, .sechead .rs, body.full .titlerow, .chev, .curve circle, .curvechips .chip, .gw, :is(.bands, .dots) .sw, .secbody, .secbody > div, .sec.open .secbody > div, .track .knob { animation: none; transition: none; }
+  #textview { scroll-behavior: auto; }
+  .lines span, .bones i, .para, .para p span, .codering, .shot, .shot canvas, .tick, .tune, .strength, .strength.open .secbody > div, .well, #panel, .pill, .zmenu, .stage.first, .mmenu, #layers, .layers.moving .layer:not(.held, .base), .views[data-turn] .view:not([hidden]), .nameline small, .sechead .rs, body.full .titlerow, .chev, .curve circle, .curvechips .chip, .gw, :is(.bands, .dots) .sw, .secbody, .secbody > div, .sec.open .secbody > div, .track .knob { animation: none; transition: none; }
 }

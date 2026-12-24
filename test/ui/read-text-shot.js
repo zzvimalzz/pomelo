@@ -22,12 +22,13 @@ const W = 1200, H = 900;
 const ADDRESS = 'https://example.com/a?b=1';
 // The middle of each line and its size, as drawn below.
 const LINES = [['Opening hours', 300, 120, 400, 60], ['Monday to Friday', 300, 240, 400, 50], ['9 to 5', 850, 240, 150, 50], ['Closed on Sunday', 300, 360, 400, 50]];
-const line = ([text, cx, cy, w, h]) => ({ text, cx, cy, w, h, angle: 0 });
+const GAPS = ['', '\n\n', '\t', '\n'];
+const line = ([text, cx, cy, w, h], i) => ({ text, before: GAPS[i], cx, cy, w, h, angle: 0 });
 const HOURS = {
-  rows: [[line(LINES[0])], [line(LINES[1]), line(LINES[2])], [line(LINES[3])]],
+  lines: LINES.map(line),
   codes: [{ kind: 'qr', text: ADDRESS, cx: 250, cy: 650, w: 200, h: 200, angle: 0 }, { kind: 'qr', text: 'WIFI:T:WPA;S:Home;P:secret;;', cx: 850, cy: 650, w: 200, h: 200, angle: 0 }],
 };
-const WHOLE = LINES.slice(0, 2).map((l) => l[0]).join('\n') + ' 9 to 5\nClosed on Sunday';
+const WHOLE = 'Opening hours\n\nMonday to Friday\t9 to 5\nClosed on Sunday';
 
 (async () => {
   await app.whenReady();
@@ -35,7 +36,7 @@ const WHOLE = LINES.slice(0, 2).map((l) => l[0]).join('\n') + ' 9 to 5\nClosed o
   const sign = path.join(root, 'sign.png'), other = path.join(root, 'other.png');
   const letters = LINES.map(([text, cx, cy, , h]) => `<text x="${cx}" y="${cy + h * 0.27}" font-family="Arial" font-size="${h * 0.8}" text-anchor="middle">${text}</text>`).join('');
   await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="100%" height="100%" fill="#f4efe4"/>${letters}<rect x="150" y="550" width="200" height="200" fill="#222"/><rect x="750" y="550" width="200" height="200" fill="#222"/></svg>`)).png().toFile(sign);
-  await sharp({ create: { width: 5000, height: 2500, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toFile(other);
+  await sharp({ create: { width: 7500, height: 2500, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toFile(other);
 
   let editor, win, errors, asked, copied, opened, read, install;
   const start = async (theme, { files = [sign], view = {}, size = [1240, 820] } = {}) => {
@@ -55,7 +56,7 @@ const WHOLE = LINES.slice(0, 2).map((l) => l[0]).join('\n') + ' 9 to 5\nClosed o
   };
   const { place, mouse, drag, press, click } = hand(() => win);
   const open = (id) => js(win, `document.getElementById('${id}').getAttribute('aria-pressed') === 'true'`);
-  const found = () => js(win, `document.querySelector('#textview .found')?.textContent ?? ''`);
+  const found = () => js(win, `[...document.querySelectorAll('.para p')].map((n) => n.textContent).join('\\n\\n')`);
   const over = () => js(win, `document.getElementById('lines').hidden ? 'hidden' : [...document.querySelectorAll('#lines span')].map((n) => n.textContent).join('|')`);
   const boxOf = (selector, i = 0) => js(win, `(() => { const r = document.querySelectorAll(${JSON.stringify(selector)})[${i}].getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })()`);
   const shows = () => until('the text', async () => !!(await found()), 5000);
@@ -80,17 +81,29 @@ const WHOLE = LINES.slice(0, 2).map((l) => l[0]).join('\n') + ' 9 to 5\nClosed o
     answer();
     await shows();
     await sleep(500);
-    check(`${theme}: the list has the lines in reading order, those side by side in one line`, await found() === WHOLE, await found());
-    check(`${theme}: and the codes above them with what they hold; only an address can be opened`, await js(win, `[...document.querySelectorAll('#textview section')].map((s) => [...s.querySelectorAll('h4, .held, .rowbtns .btn')].map((n) => n.textContent.trim()).join('/')).join('|')`) === `QR code/${ADDRESS}/Open/Copy|QR code/WIFI:T:WPA;S:Home;P:secret;;/Copy|TextCopy all`);
+    check(`${theme}: the list has the paragraphs in reading order, with a row of a table in one line`, await found() === WHOLE, await found());
+    check(`${theme}: and the codes above them with what they hold; only an address can be opened`, await js(win, `[...document.querySelectorAll('#textview section')].map((s) => [...s.querySelectorAll('h4, .held, .rowbtns .btn')].map((n) => n.textContent.trim()).join('/')).join('|')`) === `example.com/${ADDRESS}/Open/Copy|QR code/WIFI:T:WPA;S:Home;P:secret;;/Copy`);
     for (const i of LINES.keys()) check(`${theme}: "${LINES[i][0]}" is highlighted where it stands`, close(await boxOf('#lines span', i), await drawn(LINES[i])), `${await boxOf('#lines span', i)} for ${await drawn(LINES[i])}`);
     check(`${theme}: and a code has a ring round it`, close(await boxOf('#lines .codering'), [...await place(150, 550), ...await place(350, 750)]));
-    const inks = await js(win, `(() => { ${SEEN} return ['#textview h4', '#textview .held', '#textview .found', '#textview .btn', '#text h3'].map((s) => { const n = document.querySelector(s); return [s, ink(n)]; }); })()`);
+    const inks = await js(win, `(() => { ${SEEN} return ['#textview h4', '#textview .held', '.para p', '#textview .btn', '#text h3'].map((s) => { const n = document.querySelector(s); return [s, ink(n)]; }); })()`);
     for (const [name, { text, back }] of inks) check(`${theme}: ${name} can be read`, contrast(text, back) >= 4.5, contrast(text, back).toFixed(1));
     await shot(theme);
 
     console.log('copying and opening');
-    await click('#textview h4 .btn');
-    check(`${theme}: Copy all copies all of it and says so`, copied.join() === WHOLE && await js(win, `document.querySelector('#textview h4 .btn').textContent === 'Copied'`));
+    await click('#text .sidehead .btn');
+    check(`${theme}: Copy all copies all of it and says so`, copied.join() === WHOLE && await js(win, `document.querySelector('#text .sidehead .btn').textContent === 'Copied'`));
+    const [px, py] = await js(win, `(() => { const r = document.querySelectorAll('.para')[1].getBoundingClientRect(); return [r.left + 60, r.top + 14]; })()`);
+    mouse('mouseMove', [px, py]);
+    await sleep(350);
+    check(`${theme}: a paragraph under the pointer marks its lines on the picture and shows a button`, await js(win, `[...document.querySelectorAll('#lines .on')].map((n) => n.textContent).join() === 'Monday to Friday,9 to 5,Closed on Sunday' && getComputedStyle(document.querySelectorAll('.para .sm')[1]).opacity === '1'`));
+    const lit = await js(win, `(() => { ${SEEN} const n = document.querySelectorAll('.para')[1]; return [ink(n.querySelector('p')), ink(n.querySelector('.sm'))]; })()`);
+    for (const { text, back } of lit) check(`${theme}: and both can be read there`, contrast(text, back) >= 4.5, contrast(text, back).toFixed(1));
+    await shot(`${theme}-hover`);
+    await click('.para:nth-of-type(2) .sm');
+    check(`${theme}: which copies that paragraph alone`, copied.at(-1) === 'Monday to Friday\t9 to 5\nClosed on Sunday', JSON.stringify(copied.at(-1)));
+    mouse('mouseMove', await place(850, 240));
+    await sleep(350);
+    check(`${theme}: a line under the pointer is marked in the list`, await js(win, `[...document.querySelectorAll('.para p .on')].map((n) => n.textContent).join() === '9 to 5'`));
     await js(win, `[...document.querySelectorAll('#textview .rowbtns .btn')].at(-1).click()`);
     await sleep(100);
     check(`${theme}: Copy copies what a code holds`, copied.at(-1) === 'WIFI:T:WPA;S:Home;P:secret;;');
@@ -109,6 +122,10 @@ const WHOLE = LINES.slice(0, 2).map((l) => l[0]).join('\n') + ' 9 to 5\nClosed o
     await drag([[first[0] + 2, (first[1] + first[3]) / 2], [last[2] + 40, (first[3] + last[1]) / 2], [last[2] - 1, (last[1] + last[3]) / 2]]);
     check(`${theme}: a drag from the first line to the last selects the lines between, as on a page`, (await selected()) === WHOLE, JSON.stringify(await selected()));
     await shot(`${theme}-selected`);
+    check(`${theme}: and nothing is marked where there is no line`, await js(win, `getComputedStyle(document.getElementById('lines'), '::selection').backgroundColor === 'rgba(0, 0, 0, 0)'`));
+    check(`${theme}: with a button to copy it beside it, inside the picture's area`, await js(win, `(() => { const r = document.querySelector('.selbar .btn')?.getBoundingClientRect(), w = document.getElementById('well').getBoundingClientRect(); return !!r && r.left >= w.left && r.right <= w.right && r.top >= w.top && r.bottom <= w.bottom; })()`));
+    await click('.selbar .btn');
+    check(`${theme}: which copies it and leaves it selected`, copied.at(-1) === WHOLE && (await selected()) === WHOLE, JSON.stringify(copied.at(-1)));
     const zoom = await js(win, `document.getElementById('zoomval').textContent`), word = [first[0] + 20, (first[1] + first[3]) / 2];
     for (const clickCount of [1, 2]) for (const type of ['mouseDown', 'mouseUp']) mouse(type, word, false, { clickCount });
     await sleep(400);
@@ -164,7 +181,7 @@ const WHOLE = LINES.slice(0, 2).map((l) => l[0]).join('\n') + ' 9 to 5\nClosed o
   await drag([await place(560, 330), await place(480, 380)]);
   await click('#tooldone');
   await sleep(700);
-  check('a redaction over part of a line takes the whole line away, in the list and on the picture', await found() === 'Opening hours\nMonday to Friday 9 to 5' && await over() === 'Opening hours|Monday to Friday|9 to 5', `${await found()} ${await over()}`);
+  check('a redaction over part of a line takes the whole line away, in the list and on the picture', await found() === 'Opening hours\n\nMonday to Friday\t9 to 5' && await over() === 'Opening hours|Monday to Friday|9 to 5', `${await found()} ${await over()}`);
   await js(win, `document.getElementById('compare').dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }))`);
   await sleep(200);
   check('Compare hides the lines', await js(win, `getComputedStyle(document.getElementById('lines')).visibility === 'hidden'`));
@@ -202,13 +219,13 @@ const WHOLE = LINES.slice(0, 2).map((l) => l[0]).join('\n') + ' 9 to 5\nClosed o
   console.log('large and clear pictures, and another tab');
   await start('light', { files: [other, sign] });
   let release;
-  read = () => new Promise((resolve) => { release = () => resolve({ rows: [], codes: [] }); });
+  read = () => new Promise((resolve) => { release = () => resolve({ lines: [], codes: [] }); });
   await js(win, `document.querySelectorAll('.tab')[0].click()`);
   await sleep(700);
   await key(win, 't');
   await until('the reader', () => !!release, 15000);
   const size = await sharp(Buffer.from(asked[0])).metadata(), corner = await sharp(Buffer.from(asked[0])).extract({ left: 0, top: 0, width: 1, height: 1 }).raw().toBuffer();
-  check('a large picture is sent 4000 pixels wide, as a JPG on white', size.format === 'jpeg' && size.width === 4000 && size.height === 2000 && corner[0] > 250, `${size.width}x${size.height} ${[...corner]}`);
+  check('a large picture is sent with 16 million pixels, as a JPG on white', size.format === 'jpeg' && size.width === 6928 && size.height === 2309 && corner[0] > 250, `${size.width}x${size.height} ${[...corner]}`);
   read = async () => HOURS;
   await js(win, `document.querySelectorAll('.tab')[1].click()`);
   await sleep(700);
@@ -260,7 +277,7 @@ const WHOLE = LINES.slice(0, 2).map((l) => l[0]).join('\n') + ' 9 to 5\nClosed o
     await shows();
     await sleep(500);
     check(`${theme}: Text takes the place of Layers`, await open('textbtn') && !(await open('layersbtn')));
-    const fits = await js(win, `(() => { const p = document.getElementById('text').getBoundingClientRect(); return [...document.querySelectorAll('#textview .btn, #textview .held')].every((n) => { const r = n.getBoundingClientRect(); return r.left >= p.left && r.right <= p.right; }) && p.right <= innerWidth; })()`);
+    const fits = await js(win, `(() => { const p = document.getElementById('text').getBoundingClientRect(); return [...document.querySelectorAll('#textview .btn, #textview .held, .para, #text .sidehead .btn')].every((n) => { const r = n.getBoundingClientRect(); return r.left >= p.left && r.right <= p.right; }) && p.right <= innerWidth; })()`);
     check(`${theme}: and everything in it fits`, fits);
     await shot(`${theme}-small`);
     await closeAll(editor);
@@ -275,7 +292,7 @@ const WHOLE = LINES.slice(0, 2).map((l) => l[0]).join('\n') + ' 9 to 5\nClosed o
     await key(win, 't');
     await until('the text', async () => !!(await found()), 30000);
     await sleep(400);
-    check('it finds the lines of the picture', await found() === WHOLE, await found());
+    check('it finds the lines of the picture', await found() === WHOLE.replace('\nClosed', '\n\nClosed'), await found());
     const middle = ([left, top, right, bottom]) => [(left + right) / 2, (top + bottom) / 2], off = [];
     for (const i of LINES.keys()) { const [a, b] = [middle(await boxOf('#lines span', i)), middle(await drawn(LINES[i]))]; off.push(Math.round(Math.hypot(a[0] - b[0], a[1] - b[1]))); }
     check('and where they stand, level', off.every((d) => d < 6) && await js(win, `[...document.querySelectorAll('#lines span')].every((n) => n.style.transform.includes('rotate(0deg)'))`), off.join());

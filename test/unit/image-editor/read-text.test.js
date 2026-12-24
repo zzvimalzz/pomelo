@@ -9,7 +9,7 @@ const JPG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0]);
 const WEB = ['https://example.com/a?b=1', 'mailto:a@example.com'];
 const OTHER = ['javascript:alert(1)', 'file:///C:/notes.txt', '\\\\server\\share\\a.txt', 'WIFI:T:WPA;S:Home;P:secret;;', 'BEGIN:VCARD\nURL:https://example.com\nEND:VCARD', 'tel:+60123456789', '4006381333931'];
 const opened = [], copied = [], notices = [], logged = [];
-let answer = async () => ({ rows: [[{ text: 'Hello' }]], codes: [...WEB, ...OTHER].map((text) => ({ kind: 'qr', text })) });
+let answer = async () => ({ lines: [{ text: 'Hello' }], codes: [...WEB, ...OTHER].map((text) => ({ kind: 'qr', text })) });
 let openExternal = async (url) => { opened.push(url); };
 const reader = createReader({
   images: { get(token) { if (token !== 'open') throw new Error('unknown image'); } },
@@ -20,8 +20,12 @@ const refused = (...args) => reader.read(...args).then(() => false, () => true);
 (async () => {
   console.log('what is read');
   const found = await reader.read('open', JPG), links = found.codes.map((code) => code.link);
-  expect('the lines come back as they are', JSON.stringify(found.rows) === '[[{"text":"Hello"}]]');
+  expect('the lines come back as they are', JSON.stringify(found.lines) === '[{"text":"Hello"}]');
   expect('only a web or mail address can be opened, whatever else a code holds', JSON.stringify(links) === JSON.stringify([...WEB, ...OTHER.map(() => null)]), JSON.stringify(links));
+  const twice = 'https://example.com/shop \r\n\r\nMEBKM:TITLE:Shop;URL:https\\://example.com/shop;;';
+  answer = async () => ({ lines: [], codes: [{ kind: 'qr', text: twice }] });
+  const [code] = (await reader.read('open', JPG)).codes;
+  expect('an address with something after it is opened without that, which is still shown', code.link === 'https://example.com/shop' && code.text === twice, JSON.stringify(code));
   expect('a picture that is not open is refused', await refused('closed', JPG) && await refused(undefined, JPG));
   const large = new Uint8Array(32 * 1048576 + 1);
   large.set(JPG);

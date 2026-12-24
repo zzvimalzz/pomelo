@@ -58,12 +58,12 @@ async function writeImage(rgba, out, to, options) {
   });
 }
 
-// The text and the codes in a JPG, for the image editor: { rows, codes }, as python/read_picture.py describes them. Throws code NO_ENGINE
+// The text and the codes in a JPG, for the image editor: { lines, codes }, as python/read_picture.py describes them. Throws code NO_ENGINE
 // when the OCR engine is not installed.
 async function readPicture(jpg) {
   const python = getEngines().ocr;
   if (!python) throw Object.assign(new Error('The OCR engine is not installed'), { code: 'NO_ENGINE' });
-  const printed = await runHelper(python, 'read_picture.py', [], { timeout: 120000, input: jpg });
+  const printed = await runHelper(python, 'read_picture.py', [], { timeout: 300000, input: jpg });
   return JSON.parse(printed.slice(printed.indexOf('{'), printed.lastIndexOf('}') + 1));
 }
 

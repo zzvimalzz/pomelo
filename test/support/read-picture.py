@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Pictures with text and codes for the read-picture test, drawn at run time, and what python/read_picture.py finds in them.
 
-  python read-picture.py <python folder>            prints JSON: { name: { rows, codes } } for each picture below
+  python read-picture.py <python folder>            prints JSON: { name: { lines, codes } } for each picture below
   python read-picture.py <python folder> <out.jpg>  writes the page of codes
 """
 import json
@@ -62,7 +62,22 @@ def main():
     columns = text((1600, 700), [(200, 30, 46, "A title that stands over both of the columns")]
                    + [(x, 150 + i * 70, 32, "%s column line %d runs on" % (side, i + 1)) for side, x in (("Left", 80), ("Right", 860)) for i in range(7)])
     receipt = text((900, 500), [spot for i in range(5) for spot in ((60, 60 + i * 80, 34, "Oat milk number %d" % (i + 1)), (720, 60 + i * 80, 34, "%d.50" % (i + 3)))])
-    pictures = {"columns": columns, "receipt": receipt, "blank": np.full((300, 400, 3), 255, np.uint8), "codes": codes(), "codes on their side": np.rot90(codes()).copy()}
+    # a screenshot of a long page, whose letters are 8 pixels high when the whole of it is made small enough for the engine
+    tall = text((1300, 5600), [(80, 60 + i * 110, 22, "Entry number %d of the long page is here" % (i + 1)) for i in range(50)])
+    story = text((1000, 620), [(60, 40, 44, "The morning ferry")] + [(60, 130 + i * 40, 28, words) for i, words in enumerate(
+        ["The boat leaves at seven and calls at both of the", "islands before noon. Bring a coat, because the wind", "is cold.", "Tickets are sold on board."])]
+        + [(60, 360, 28, "Dogs travel free of charge."), (60, 460, 28, "Adult"), (500, 460, 28, "12.50"), (60, 500, 28, "Child"), (500, 500, 28, "6.25")])
+    badge = text((1000, 460), [(60, 120 + i * 45, 32, words) for i, words in enumerate(["Sample Person", "12 Example Road", "Example Park", "10000 Sampletown"])]
+                 + [(640, 145 + i * 45, 32, words) for i, words in enumerate(["Visitor", "Day pass"])])
+    icons = Image.fromarray(text((700, 420), [(110, 40 + i * 90, 26, words) for i, words in enumerate(["Lecture notes", "Practice quiz", "Reading list", "Final grade: 0"])]))
+    for i in range(4):
+        ImageDraw.Draw(icons).rounded_rectangle((60, 44 + i * 90, 82, 66 + i * 90), 4, outline="black", width=2)
+    # a barcode that is a small part of a photo and stands at an angle
+    row = np.array([[0 if bar == "1" else 255 for bar in "0" * 12 + ean13("4006381333931") + "0" * 12]], np.uint8)
+    small = cv2.resize(row, (row.shape[1] * 3, 140), interpolation=cv2.INTER_NEAREST)
+    place = cv2.getRotationMatrix2D((small.shape[1] / 2, 70), 30, 1) + np.array([[0, 0, 1900], [0, 0, 1400]])
+    far = cv2.cvtColor(cv2.GaussianBlur(cv2.warpAffine(small, place, (4000, 3000), borderValue=255), (0, 0), 1), cv2.COLOR_GRAY2BGR)
+    pictures = {"far": far, "columns": columns, "receipt": receipt, "tall": tall, "story": story, "badge": badge, "icons": np.array(icons), "blank": np.full((300, 400, 3), 255, np.uint8), "codes": codes(), "codes on their side": np.rot90(codes()).copy()}
     for angle in (90, 180, 270, 8):
         pictures["turned %d" % angle] = turned(columns, angle)
     print(json.dumps({name: read(image) for name, image in pictures.items()}))
