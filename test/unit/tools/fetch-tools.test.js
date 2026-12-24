@@ -17,8 +17,8 @@ const BIN = path.join(__dirname, '..', '..', '..', 'native', 'bin');
   expect('FFmpeg, 7-Zip, oxipng and ExifTool are listed', TOOLS.map((t) => t.exe).join() === 'ffmpeg.exe,7za.exe,oxipng.exe,exiftool', TOOLS.map((t) => t.exe).join());
   for (const t of TOOLS) {
     expect(`${t.name}: the SHA-256 is 64 hex characters`, /^[0-9a-f]{64}$/.test(t.sha256), t.sha256);
-    const release = t.url.startsWith('https://github.com/') && [t.version, `v${t.version}`].some((v) => t.url.includes(`/download/${v}/`));
-    expect(`${t.name}: the download is version ${t.version} from GitHub or SourceForge over https, and the source is an https link`, (release || (t.url.startsWith('https://sourceforge.net/projects/') && t.url.includes(`-${t.version}_`))) && t.source.startsWith('https://'), t.url);
+    const release = [t.version, `v${t.version}`, `${t.exe}-${t.version}`].some((tag) => t.url.includes(`/download/${tag}/`));
+    expect(`${t.name}: the download is an https GitHub release of version ${t.version}, and the source is an https link`, t.url.startsWith('https://github.com/') && release && t.source.startsWith('https://'), t.url);
   }
 
   const realFetch = global.fetch;

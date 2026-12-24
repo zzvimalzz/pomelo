@@ -32,9 +32,10 @@ const TOOLS = [
   },
   {
     // A folder: a Perl of its own with ExifTool as a script. The small launcher beside it is left out, because stopping it leaves its Perl running.
-    name: 'ExifTool', version: '13.71', source: 'https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.71.tar.gz/download',
+    // The file is a copy of the official one, because SourceForge keeps only about the last twelve versions.
+    name: 'ExifTool', version: '13.71', source: 'https://github.com/exiftool/exiftool/tree/13.71',
     exe: 'exiftool', member: 'exiftool-13.71_64/exiftool_files',
-    url: 'https://sourceforge.net/projects/exiftool/files/exiftool-13.71_64.zip/download',
+    url: 'https://github.com/zzvimalzz/pomelo/releases/download/exiftool-13.71/exiftool-13.71_64.zip',
     sha256: '5f3fbd6803f8e5850aa7c998e3d482b7c3cd6bd2729d642cfa3d7fd85953bd09',
   },
 ];

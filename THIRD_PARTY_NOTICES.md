@@ -24,7 +24,7 @@ The installer includes FFmpeg, 7-Zip, oxipng, ExifTool, LibreOffice and Pandoc a
 - FFmpeg 9.1: <https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz>. The build in the installer is the one at <https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip>.
 - 7-Zip 26.06: <https://github.com/ip7z/7zip/releases/download/26.06/7z2606-src.7z>. The build in the installer is the one at <https://github.com/ip7z/7zip/releases/download/26.06/7z2606-extra.7z>.
 - oxipng 10.2.1: <https://github.com/shssoichiro/oxipng/archive/refs/tags/v10.2.1.tar.gz>. The build in the installer is the one at <https://github.com/shssoichiro/oxipng/releases/download/v10.2.1/oxipng-10.2.1-x86_64-pc-windows-msvc.zip>.
-- ExifTool 13.71: <https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.71.tar.gz/download>. The build in the installer is the one at <https://sourceforge.net/projects/exiftool/files/exiftool-13.71_64.zip/download>.
+- ExifTool 13.71: <https://github.com/exiftool/exiftool/tree/13.71>. The build in the installer is the one at <https://github.com/zzvimalzz/pomelo/releases/download/exiftool-13.71/exiftool-13.71_64.zip>.
 - LibreOffice 26.8.3.1: <https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.3.1/src/>. The build in the installer is its official one without the parts a conversion never uses, from <https://github.com/zzvimalzz/pomelo/releases/download/libreoffice-engine-1/pomelo-libreoffice-x64.zip>; its licence texts are at the top of that archive.
 - Pandoc 3.14: <https://github.com/jgm/pandoc/archive/refs/tags/3.14.tar.gz>. The build in the installer is the one at <https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-windows-x86_64.zip>.
 
