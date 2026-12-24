@@ -67,21 +67,25 @@
   // How much of a side a corner of 90 degrees leaves to the handles of the curve that rounds it, so it is a part of a circle.
   const ROUND = 0.4477;
 
-  // The path of a shape with its middle at 0. corner: how round its corners are, from 0 to 100, where 100 makes a pill of a rectangle.
+  // How far each choice of corners goes along the edges beside one: at most this share of the shorter side of the shape, and this share of half
+  // the shorter of the two edges. More than that turns a triangle or a hexagon into a circle, so only a rectangle is rounded all the way.
+  const CORNERS = { sharp: [0, 0], soft: [0.1, 0.5], round: [0.22, 0.75] }, PILL = [0.5, 1];
+
+  // The path of a shape with its middle at 0. corner: one of CORNERS.
   function outline(kind, w, h, corner) {
     const path = new Path2D(), [, , form] = BOXES[kind];
     if (!Array.isArray(form)) {
       path.addPath(new Path2D(form), new DOMMatrix([w / 100, 0, 0, h / 100, -w / 2, -h / 2]));
       return path;
     }
-    const points = form.map(([x, y]) => [(x - 0.5) * w, (y - 0.5) * h]), n = points.length, most = corner / 200 * Math.min(w, h);
-    points.forEach((point, i) => {
-      const [before, after] = [points[(i + n - 1) % n], points[(i + 1) % n]].map((other) => {
-        const long = Math.hypot(other[0] - point[0], other[1] - point[1]), share = long ? Math.min(most / long, 0.5) : 0;
-        return (k) => [point[0] + (other[0] - point[0]) * share * k, point[1] + (other[1] - point[1]) * share * k];
-      });
+    const points = form.map(([x, y]) => [(x - 0.5) * w, (y - 0.5) * h]), n = points.length;
+    const [ofSide, ofEdge] = kind === 'rect' && corner === 'round' ? PILL : CORNERS[corner], most = ofSide * Math.min(w, h);
+    points.forEach(([x, y], i) => {
+      const beside = [points[(i + n - 1) % n], points[(i + 1) % n]], edges = beside.map(([ox, oy]) => Math.hypot(ox - x, oy - y));
+      const cut = Math.min(most, ofEdge / 2 * Math.min(...edges));
+      const [before, after] = beside.map(([ox, oy], side) => { const share = cut && cut / edges[side]; return (k) => [x + (ox - x) * share * k, y + (oy - y) * share * k]; });
       path[i ? 'lineTo' : 'moveTo'](...before(1));
-      if (most) path.bezierCurveTo(...before(ROUND), ...after(ROUND), ...after(1));
+      if (cut) path.bezierCurveTo(...before(ROUND), ...after(ROUND), ...after(1));
     });
     path.closePath();
     return path;

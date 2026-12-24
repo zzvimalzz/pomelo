@@ -59,7 +59,7 @@ require(path.join(features, 'pdf-workspace', 'workspace.ipc')).registerWorkspace
 const imaged = [];
 require(path.join(features, 'image-editor', 'editor.ipc')).registerEditorIpc({
   images: { pixels: (...args) => { imaged.push(['pixels', ...args]); return 'bytes'; }, pixelsDone: (token) => imaged.push(['pixels-done', token]) },
-  state: () => ({ images: [] }), closeImage: (token) => imaged.push(['close', token]), openDropped: (paths) => imaged.push(['drop', paths]), showInFolder: (token) => imaged.push(['show', token]),
+  state: () => ({ images: [] }), closeImage: (token) => imaged.push(['close', token]), openDropped: (paths) => imaged.push(['drop', paths]), addImages: () => imaged.push(['add-images']), showInFolder: (token) => imaged.push(['show', token]),
   setView: (patch) => imaged.push(['view', patch]), setFullScreen: (on) => imaged.push(['full-screen', on]), closeWindow: () => imaged.push(['close-window']), timings: (times) => imaged.push(['timings', times]), isEditor:(sender) => sender === 'the editor page',
 });
 require(path.join(features, 'engine-setup', 'engine-setup.ipc')).registerEngineSetupIpc({ installer: {}, getEngines: noop, allowed: fromSettings, ...quiet });
@@ -114,11 +114,11 @@ for (const [channel, ...args] of revisionCalls) handlers[`pdfws:${channel}`]({ s
 expect('the workspace page can', JSON.stringify(revisions.map((r) => r[0])) === '["put","apply","undo","redo","save","save-as","convert-targets","convert","reload","close-window","properties","details","rename","show","engine","install-engine","choose-sources","drop-sources","unlock-source","extract","signatures","save-signature","forget-signature","order-signatures","default-signature","unsaved","timings"]' && revisions[0][1] === 'token' && revisions[0][2].length === 4, JSON.stringify(revisions));
 
 // Only the image editor's own page may ask for a picture's pixels or change its window.
-const editorCalls = [['state'], ['pixels', 'token', 0, 4], ['pixels-done', 'token'], ['close', 'token'], ['drop', ['C:/a.png']], ['show', 'token'], ['view', { panel: true }], ['full-screen', true], ['close-window'], ['timings', { page: 1 }]];
+const editorCalls = [['state'], ['pixels', 'token', 0, 4], ['pixels-done', 'token'], ['close', 'token'], ['drop', ['C:/a.png']], ['add-images'], ['show', 'token'], ['view', { panel: true }], ['full-screen', true], ['close-window'], ['timings', { page: 1 }]];
 expect('another page cannot ask the editor for anything', editorCalls.every(([channel, ...args]) => refused(() => handlers[`imged:${channel}`]({ sender: 'another page' }, ...args))) && imaged.length === 0);
 for (const [channel, ...args] of editorCalls) handlers[`imged:${channel}`]({ sender: 'the editor page' }, ...args);
 handlers['imged:full-screen']({ sender: 'the editor page' }, 'yes');
-expect('the editor page can, and full screen is only ever on or off', JSON.stringify(imaged.map((c) => c[0])) === '["pixels","pixels-done","close","drop","show","view","full-screen","close-window","timings","full-screen"]' && imaged.at(-1)[1] === false && imaged[0][1] === 'token', JSON.stringify(imaged));
+expect('the editor page can, and full screen is only ever on or off', JSON.stringify(imaged.map((c) => c[0])) === '["pixels","pixels-done","close","drop","add-images","show","view","full-screen","close-window","timings","full-screen"]' && imaged.at(-1)[1] === false && imaged[0][1] === 'token', JSON.stringify(imaged));
 
 // Only the wheel page may send a password, and only in the one shape the card uses.
 const unlockBad = [['another page', { token: 't', password: 'p', all: false }], ['the wheel page', null], ['the wheel page', { token: 1, password: 'p', all: false }], ['the wheel page', { token: 't', password: 5, all: false }], ['the wheel page', { token: 't', password: 'p', all: 'yes' }]];

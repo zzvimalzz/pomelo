@@ -22,12 +22,14 @@
 
   function titleOf(mark) {
     if (mark.kind === 'text') return mark.text.trim().split('\n')[0] || 'Text';
+    if (mark.kind === 'image') return mark.name;
     if (mark.kind === 'emoji') return window.editorPomelo.list.find(([id]) => id === mark.art)?.[1] ?? 'Emoji';
     return { pen: 'Pen', marker: 'Highlighter' }[mark.kind] ?? nameOf(mark.bend ? CURVED[mark.kind] : mark.kind);
   }
 
   const channels = (colour) => [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
   function behind(mark) {
+    if (mark.kind === 'image') return GREY;
     const [a, b] = [mark.colour, GREY].map(channels);
     return mark.kind === 'marker' || a.every((v, i) => Math.abs(v - b[i]) < CLOSE) ? LIGHT : GREY;
   }
@@ -35,7 +37,7 @@
   function draw(canvas, mark, places) {
     let shown = mark;
     if (mark.kind === 'text') { shown = { ...mark, text: 'Aa', angle: places.angleToSource(0) }; Object.assign(shown, measure(shown)); }
-    const lined = !['text', 'emoji'].includes(mark.kind), [left, top, right, bottom] = bounds(shown, places);
+    const lined = !['text', 'emoji', 'image'].includes(mark.kind), [left, top, right, bottom] = bounds(shown, places);
     const zoom = Math.min(ROOM[0] / (right - left), ROOM[1] / (bottom - top), lined ? THICK / mark.size : Infinity);
     if (lined) shown = { ...mark, size: Math.max(mark.size, THIN / zoom) };
     [canvas.width, canvas.height] = PICTURE;
@@ -45,9 +47,10 @@
     paintMarks(ctx, [shown], places, { x: PICTURE[0] / 2 - (left + right) / 2 * zoom, y: PICTURE[1] / 2 - (top + bottom) / 2 * zoom, zoom });
   }
 
-  // tab(): the tab on show. markup: the Markup tool, which chooses, moves and deletes marks (markup.js). open(): opens Markup. sample(edit,
-  // size): a small copy of the picture as `edit` shows it, or null. took(what, ms, count, slowest): writes how long something took to the log.
-  function create({ tab, markup, open, sample, took }) {
+  // tab(): the tab on show. markup: the Markup tool, which chooses, moves and deletes marks (markup.js). open(): opens Markup. addImages():
+  // asks for pictures and puts them on this one, and says whether there are any. sample(edit, size): a small copy of the picture as `edit`
+  // shows it, or null. took(what, ms, count, slowest): writes how long something took to the log.
+  function create({ tab, markup, open, addImages, sample, took }) {
     const view = document.getElementById('layerview');
     const list = el('div', 'layers'), add = el('button', 'btn'), said = el('span', 'unseen'), peek = el('i', 'peek');
     list.setAttribute('role', 'listbox');
@@ -55,7 +58,11 @@
     add.type = 'button';
     add.innerHTML = icon('plus');
     add.append('Add');
-    add.onclick = open;
+    add.title = 'Add images from this PC';
+    add.onclick = async () => {
+      add.disabled = true;
+      try { if (await addImages() && !markup.isOpen() && panels.layersOpen()) focus(rows[0].node); } finally { add.disabled = false; }
+    };
     said.setAttribute('role', 'status');
     peek.hidden = true;
     view.append(list, add, said);
@@ -235,7 +242,6 @@
         row.node.setAttribute('aria-selected', String(on));
       }
       if (!nodes().some((node) => node.tabIndex === 0)) nodes()[0].tabIndex = 0;
-      add.hidden = markup.isOpen();
       if (!rows.includes(pointed)) pointed = null;
       paintPeek();
       copied(t);

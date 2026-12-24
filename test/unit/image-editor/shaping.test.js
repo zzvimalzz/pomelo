@@ -18,7 +18,7 @@ const at = (mark, places) => { const b = s.boxOf(mark, places); return [b.cx, b.
 const each = (test) => Object.entries(WAYS).filter(([, way]) => !test(placesOf(way))).map(([name]) => name);
 const all = (name, test) => { const wrong = each(test); expect(name, wrong.length === 0, wrong.join(', ')); };
 
-const rect = { kind: 'rect', cx: 600, cy: 400, w: 200, h: 80, angle: 0, size: 6, colour: '#e84d6f', dash: 'solid', fill: null, strength: 100, corner: 0, flip: false };
+const rect = { kind: 'rect', cx: 600, cy: 400, w: 200, h: 80, angle: 0, size: 6, colour: '#e84d6f', dash: 'solid', fill: null, strength: 100, corner: 'sharp', flip: false };
 const line = { kind: 'line', size: 6, colour: '#e84d6f', dash: 'solid', bend: 0 };
 
 console.log('angles');
@@ -34,6 +34,7 @@ expect('one that grew over the right or bottom edge is moved back onto the pictu
 expect('but never further than its left side allows', near(put(900, 300, 1400), [700, 300]), String(put(900, 300, 1400)));
 
 console.log('resizing');
+all('another picture keeps its shape', (p) => { const { w, h } = s.resized({ kind: 'image', image: 'a', name: 'a.png', cx: 600, cy: 400, w: 200, h: 80, angle: 20, size: 0 }, [1, 1], 60, 5, false, p); return Math.abs(w - 200) > 5 && near([w / h], [2.5], 0.01); });
 all('a corner follows the pointer and the opposite one stays', (p) => {
   const from = s.boxOf(rect, p), to = s.boxOf(s.resized(rect, [1, 1], 40, 30, false, p), p), turn = from.angle * Math.PI / 180;
   const corner = (b, x, y) => [b.cx + x * b.w / 2 * Math.cos(turn) - y * b.h / 2 * Math.sin(turn), b.cy + x * b.w / 2 * Math.sin(turn) + y * b.h / 2 * Math.cos(turn)];

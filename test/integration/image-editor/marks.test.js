@@ -15,7 +15,7 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
   await win.loadURL('about:blank');
   for (const file of ['geometry', 'model', 'curves', 'shaders', 'burn', 'pomelo-emoji', 'shapes', 'marks', 'render', 'shaping']) await win.webContents.executeJavaScript(`${fs.readFileSync(path.join(ui, `${file}.js`), 'utf8')};0`);
-  const page = (code) => win.webContents.executeJavaScript(`(() => { ${code} })()`);
+  const page = (code) => win.webContents.executeJavaScript(`(async () => { ${code} })()`);
 
   await page(`
     const W = 640, H = 420, G = window.editorGeometry, S = window.editorShaping;
@@ -29,8 +29,12 @@ app.whenReady().then(async () => {
     const spot = ({ width, rgba }, plain) => { let n = 0, x = 0, y = 0; for (let i = 0; i < rgba.length; i += 4) if (Math.abs(rgba[i] - plain[i]) + Math.abs(rgba[i + 1] - plain[i + 1]) + Math.abs(rgba[i + 2] - plain[i + 2]) > 30) { n++; x += i / 4 % width; y += Math.floor(i / 4 / width); } return { n, x: x / n, y: y / n }; };
     const places = G.places(G.neutral(), W, H), wave = Array.from({ length: 60 }, (_, i) => [90 + i * 7, 200 + Math.sin(i / 6) * 70]);
     const letters = (text, more) => S.lettered({ kind: 'text', text, size: 64, colour: '#e84d6f', font: 'Segoe UI', bold: true, align: 'left', style: 'plain', ...more }, [320, 210], places);
-    const line = { size: 11, dash: 'solid', bend: 0 }, box = { size: 8, dash: 'solid', fill: null, strength: 100, corner: 0, flip: false };
+    const line = { size: 11, dash: 'solid', bend: 0 }, box = { size: 8, dash: 'solid', fill: null, strength: 100, corner: 'sharp', flip: false };
+    // Red on its left half and blue on its right, so a mirrored one can be told.
+    const halves = picture(80, 40, (x) => (x < 40 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+    window.editorMarks.images.set('halves', await createImageBitmap(new ImageData(new Uint8ClampedArray(halves.pixels.buffer), 80, 40)));
     const MARKS = {
+      'another picture': { ...S.boxed({ kind: 'image', image: 'halves', name: 'halves.png', size: 0 }, [200, 130], [440, 250], places), angle: 20 },
       pen: S.stroke({ kind: 'pen', size: 12, colour: '#e84d6f' }, wave, places),
       'pen with pressure': S.stroke({ kind: 'pen', size: 24, colour: '#1c1c1e' }, wave.map((p, i) => [...p, 0.2 + 0.8 * Math.abs(Math.sin(i / 9))]), places),
       highlighter: S.stroke({ kind: 'marker', size: 40, colour: '#ffee00' }, wave, places),
@@ -39,7 +43,7 @@ app.whenReady().then(async () => {
       'bent dashed arrow both ways': S.between({ ...line, kind: 'double', colour: '#1e9e5a', bend: 0.3, dash: 'dashed' }, [80, 300], [500, 200], places),
       rectangle: { ...S.boxed({ ...box, kind: 'rect', colour: '#2b6cd4' }, [120, 90], [480, 300], places), angle: 12 },
       ellipse: S.boxed({ ...box, kind: 'ellipse', colour: '#f59f00', fill: '#f59f00' }, [150, 110], [430, 330], places),
-      'dotted star with a see-through fill': S.boxed({ ...box, kind: 'star5', colour: '#7c5cff', fill: '#ffd60a', strength: 40, corner: 30, dash: 'dotted' }, [150, 60], [480, 380], places),
+      'dotted star with a see-through fill': S.boxed({ ...box, kind: 'star5', colour: '#7c5cff', fill: '#ffd60a', strength: 40, corner: 'round', dash: 'dotted' }, [150, 60], [480, 380], places),
       text: letters('Hello there'), 'outlined text': letters('Two lines\\nof it', { style: 'outline', font: 'Georgia', align: 'center' }), 'text on a label': letters('Label', { style: 'label', font: 'Impact' }),
       'emoji of Pomelo': S.lettered({ kind: 'emoji', art: 'love', size: 160, colour: '#000000' }, [320, 210], places),
       emoji: S.lettered({ kind: 'emoji', text: '\\u{1F680}', size: 120, colour: '#1c1c1e' }, [320, 210], places),
@@ -81,6 +85,17 @@ app.whenReady().then(async () => {
   expect('an emoji stands in the middle of its box', fits.emoji.every((off) => off <= 4), fits.emoji.join());
   expect('an outline is found only where its line is, and a filled shape all over but not in the corners round it', fits.outline && fits.filled && fits.corner, JSON.stringify(fits));
 
+  const corners = await page(`const { W, H, S, places, save, apart, picture, box } = window.t, glass = picture(W, H, () => [0, 0, 0, 0]), alike = [];
+    let tried = 0;
+    for (const kind of window.editorShapes.GROUPS.slice(1).flatMap(([, ids]) => ids).filter(window.editorShapes.hasCorners)) {
+      const [sharp, soft, round] = ['sharp', 'soft', 'round'].map((corner) => save(glass, [S.boxed({ ...box, kind, corner, colour: '#000000', fill: '#000000' }, [120, 90], [500, 330], places)]).rgba);
+      tried++;
+      const least = Math.min(apart(sharp, soft).clear, apart(soft, round).clear);
+      if (least < 0.0004) alike.push([kind, least]);
+    }
+    return { tried, alike };`);
+  expect(`Sharp, Soft and Round differ on every one of the ${corners.tried} shapes with corners`, corners.tried === 24 && corners.alike.length === 0, JSON.stringify(corners));
+
   console.log('a picture turned after it was marked');
   const WAYS = { 'turned right': { rotate: 90 }, 'turned round': { rotate: 180 }, 'flipped across': { flipH: true }, 'turned left and flipped down': { rotate: 270, flipV: true }, 'levelled': { angle: 8 }, 'cropped': { crop: { x: 0.25, y: 0.2, w: 0.5, h: 0.6 } }, 'all of it': { rotate: 90, flipH: true, angle: -11, crop: { x: 0.2, y: 0.25, w: 0.55, h: 0.5 } } };
   const fixed = await page(`const { flat, save, apart, MARKS } = window.t, shot = flat(), drawn = ['pen', 'pen with pressure', 'highlighter', 'line', 'arrow', 'rectangle', 'ellipse'];
@@ -95,6 +110,10 @@ app.whenReady().then(async () => {
       const p = G.places({ ...G.neutral(), ...way }, W, H), [cx, cy] = p.toShown([mark.cx, mark.cy]);
       return apart(save(shot, [mark], way).rgba, save(shot, [{ ...mark, cx, cy }]).rgba).clear;
     });`);
+  const held = await page(`const { flat, save, MARKS } = window.t, mark = { ...MARKS['another picture'], angle: 0 }, { rgba, width } = save(flat(), [mark], { flipH: true });
+    const at = (x) => [...rgba.slice((190 * width + x) * 4, (190 * width + x) * 4 + 3)].join();
+    return [at(250), at(390)];`);
+  expect('nor is another picture', held.join(' ') === '255,0,0 0,0,255', held.join(' '));
   expect('letters are not mirrored in a flipped picture', read.every((share) => share < 0.001), read.join());
 
   console.log('large pictures');

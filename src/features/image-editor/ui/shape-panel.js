@@ -8,6 +8,7 @@
   const { GROUPS, isBox, hasCorners, nameOf, icon: picture } = window.editorShapes;
   const COLUMNS = 6;
   const STROKES = [['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted']];
+  const CORNERS = [['sharp', 'Sharp'], ['soft', 'Soft'], ['round', 'Round']];
 
   // now(): the look the options show, a mark or what the next one will be, or null for neither. next(): the id of the shape the tool draws,
   // or null while it is not in use. pick(id, byKey): a shape was chosen, by a key press or not. set(patch): a part of the look was changed.
@@ -44,17 +45,21 @@
 
     const colours = (name, label, current, key, none) => bar.colours({ set: bar.INK, name, label, current, none, pick: (value) => { bar.closePanel(); set({ [key]: value }); }, redraw: () => paint() });
     const row = (...parts) => { const line = el('div', 'optrow'); line.append(...parts); return line; };
+    const seg = (name, choices, current, key) => {
+      const group = bar.group(name, 'seg3');
+      for (const [value, text] of choices) { const b = bar.radio('', text, value === current, () => set({ [key]: value })); b.textContent = text; group.append(b); }
+      return group;
+    };
     function parts(look) {
-      const box = isBox(look.kind), turn = flip(), pair = el('div', 'pair'), strokes = bar.group('Line style', 'seg3');
-      for (const [value, text] of STROKES) { const b = bar.radio('', text, value === look.dash, () => set({ dash: value })); b.textContent = text; strokes.append(b); }
+      const box = isBox(look.kind), turn = flip(), pair = el('div', 'pair');
       pair.append(sliders.thickness.el);
       if (!box) pair.append(sliders.bend.el);
       if (look.fill) pair.append(sliders.strength.el);
-      if (hasCorners(look.kind)) pair.append(sliders.corner.el);
       return [
         row('Line', colours('shape-line', 'Line colour', look.colour, 'colour')),
         ...(box ? [row('Fill', colours('shape-fill', 'Fill colour', look.fill, 'fill', 'No fill'))] : []),
-        row(strokes, ...(turn ? [button('fliph', 'Flip', turn)] : [])),
+        row(seg('Line style', STROKES, look.dash, 'dash'), ...(turn ? [button('fliph', 'Flip', turn)] : [])),
+        ...(hasCorners(look.kind) ? [row('Corners', seg('Corners', CORNERS, look.corner, 'corner'))] : []),
         pair,
       ];
     }
@@ -66,7 +71,7 @@
       if (!look) return;
       for (const slider of Object.values(sliders)) slider.paint();
       // Built again only when it shows something else, so a slider outlives its own drag.
-      const { kind, colour, fill, dash } = look, state = JSON.stringify([kind, colour, fill, dash, !!flip(), bar.panelUp()]);
+      const { kind, colour, fill, dash, corner } = look, state = JSON.stringify([kind, colour, fill, dash, corner, !!flip(), bar.panelUp()]);
       if (state === drawn) return;
       drawn = state;
       // From a colour of the palette that closes, the focus goes back to the button that opened it.

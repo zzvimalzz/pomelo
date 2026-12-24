@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('editorApi', {
   pixels: (token, begin, end) => ipcRenderer.invoke('imged:pixels', token, begin, end),
   pixelsDone: (token) => ipcRenderer.invoke('imged:pixels-done', token),
   close: (token) => ipcRenderer.invoke('imged:close', token),
+  addImages: () => ipcRenderer.invoke('imged:add-images'),
   showInFolder: (token) => ipcRenderer.invoke('imged:show', token),
   setView: (patch) => ipcRenderer.invoke('imged:view', patch),
   fullScreen: (on) => ipcRenderer.invoke('imged:full-screen', on),

@@ -10,6 +10,7 @@
   const panels = window.editorPanel;
   const { bind, fill, label } = window.editorKeys;
   const { el } = window.pomeloUi;
+  const { images } = window.editorMarks;
   const $ = (id) => document.getElementById(id);
   const name = $('imgname');
   const line = $('nameline');
@@ -51,7 +52,7 @@
     restore: (marks) => commit({ ...active.edit, marks }, null),
     painted: () => layers.paint(),
   });
-  const layers = window.editorLayers.create({ tab: () => active, markup, open: () => tools.start('markup'), sample: view.sample, took: api.took });
+  const layers = window.editorLayers.create({ tab: () => active, markup, open: () => tools.start('markup'), addImages, sample: view.sample, took: api.took });
 
   const adjust = window.editorAdjust.create({
     tab: () => active,
@@ -106,6 +107,29 @@
     return pixels;
   }
 
+  // Asks for pictures and puts them on the one on show. No more of their pixels are kept than its longer side can show.
+  async function addImages() {
+    const tab = active;
+    if (!tab?.texture) return false;
+    const added = await api.addImages(), started = performance.now();
+    for (const info of added) {
+      const pixels = new ImageData(new Uint8ClampedArray((await read(info)).buffer), info.width, info.height);
+      const k = Math.min(1, Math.max(tab.width, tab.height) / Math.max(info.width, info.height)), side = (v) => Math.max(1, Math.round(v * k));
+      images.set(info.token, await createImageBitmap(pixels, { resizeWidth: side(info.width), resizeHeight: side(info.height), resizeQuality: 'high' }));
+      tab.images.push(info.token);
+    }
+    if (!tabs.includes(tab)) forget(tab);
+    if (!added.length || !tabs.includes(tab)) return false;
+    api.took('images added', performance.now() - started, added.length);
+    if (active !== tab) await activate(tab);
+    markup.addImages(added);
+    return true;
+  }
+  function forget(tab) {
+    for (const token of tab.images) { images.get(token).close(); images.delete(token); }
+    tab.images = [];
+  }
+
   // Shows a tab once its pixels are here; a tab that was closed or replaced as the one on show meanwhile is left alone.
   async function activate(tab) {
     settleEdits();
@@ -132,6 +156,7 @@
     const at = tabs.indexOf(tab);
     tabs.splice(at, 1);
     view.dispose(tab);
+    forget(tab);
     api.close(token);
     if (active === tab) {
       active = null;
@@ -143,14 +168,14 @@
 
   function add(info) {
     const history = window.editorModel.createHistory();
-    const tab = { ...info, history, edit: history.current(), reported: false, replaceAsked: false, saving: false, pixels: null, texture: null, view: { fit: true, zoom: 1, panX: 0, panY: 0 }, shownBefore: false };
+    const tab = { ...info, history, edit: history.current(), reported: false, replaceAsked: false, saving: false, pixels: null, images: [], texture: null, view: { fit: true, zoom: 1, panX: 0, panY: 0 }, shownBefore: false };
     tab.loading = read(info).then((pixels) => { tab.pixels = pixels; }, () => close(info.token));
     tabs.push(tab);
     return tab;
   }
 
-  function open(images) {
-    const shown = images.map((info) => find(info.token) ?? add(info));
+  function open(infos) {
+    const shown = infos.map((info) => find(info.token) ?? add(info));
     if (shown.length) activate(shown[shown.length - 1]);
   }
 

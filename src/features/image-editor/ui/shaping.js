@@ -75,8 +75,8 @@
     return clean({ ...mark, cx: Math.min(Math.max(cx, 0), width), cy: Math.min(Math.max(cy, 0), height) });
   }
 
-  // The mark with the corner [sx, sy] (-1 or 1 each) of its box moved by (dx, dy). `even` keeps its shape; letters always do. A line has its
-  // end sx moved instead, and `even` keeps it to whole steps.
+  // The mark with the corner [sx, sy] (-1 or 1 each) of its box moved by (dx, dy). `even` keeps its shape; letters and pictures always do.
+  // A line has its end sx moved instead, and `even` keeps it to whole steps.
   function resized(mark, corner, dx, dy, even, places) {
     if (isLine(mark)) {
       const ends = endsOf(mark, places), at = corner[0] < 0 ? 0 : 1, to = [ends[at][0] + dx, ends[at][1] + dy];
@@ -85,7 +85,7 @@
     }
     const box = boxOf(mark, places), least = isStroke(mark) ? mark.size : LEAST;
     let next = geo.stretch(box, corner, dx, dy, least);
-    if (even || isLetters(mark)) {
+    if (even || isLetters(mark) || mark.kind === 'image') {
       const k = Math.max(next.w / box.w, next.h / box.h), turn = box.angle * Math.PI / 180;
       const x = corner[0] * (k - 1) * box.w, y = corner[1] * (k - 1) * box.h;
       next = geo.stretch(box, corner, x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn), least);

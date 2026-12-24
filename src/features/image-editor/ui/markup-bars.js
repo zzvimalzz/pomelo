@@ -113,7 +113,7 @@
         button.setAttribute('aria-checked', String(on));
         button.classList.toggle('on', on);
       }
-      options.hidden = !now || now.kind === 'emoji';
+      options.hidden = !now || now.kind === 'emoji' || now.kind === 'image';
       size.paint();
       if (options.hidden) return;
       // The bar is built again only when it shows something else, so the slider and the open menu outlive a drag.

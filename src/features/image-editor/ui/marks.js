@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// What is drawn on top of the picture: strokes, lines, shapes, text and emoji. One function paints them, for the screen and for the saved
+// What is on top of the picture: strokes, lines, shapes, text, emoji and other pictures. One function paints them, for the screen and the saved
 // file alike. A mark is { kind, cx, cy, w, h, angle, size, colour }: its middle in pixels of the source, its box and its angle there in
 // degrees, and the width of its line or the height of its letters. A stroke ('pen' or 'marker') adds points, [x, y] or
 // [x, y, pressure] from its middle. A line ('line', 'arrow' or 'double') runs along its box from left to right and adds bend, how far its
 // middle stands off it as a share of its length. The shapes of shapes.js add fill (a colour or null), strength (how solid the fill is),
 // corner and flip. Lines and shapes add dash. 'text' adds text, font, bold, align and style; 'emoji' adds text, or art for one of Pomelo's own
-// (pomelo-emoji.js). A classic script that adds window.editorMarks.
+// (pomelo-emoji.js). 'image' adds image, the key of its pixels in `images`, and name. A classic script that adds window.editorMarks.
 (() => {
   const FONTS = ['Segoe UI', 'Georgia', 'Bahnschrift', 'Consolas', 'Segoe Print', 'Impact'];
   const STROKES = ['pen', 'marker'], LINES = ['line', 'arrow', 'double'], LETTERS = ['text', 'emoji'];
@@ -25,6 +25,9 @@
   // A tile this large is drawn at a time when the picture is saved, so a very large picture needs no second canvas of its own size.
   // It is painted with an edge round it that is not used: a curve cut off by the side of a canvas is drawn a little differently near the cut.
   const TILE = 2048, EDGE = 64;
+
+  // The pixels of the pictures put on the picture, each an ImageBitmap. A mark holds only the key, because the history copies marks as JSON.
+  const images = new Map();
 
   const isStroke = (mark) => STROKES.includes(mark.kind);
   const isLine = (mark) => LINES.includes(mark.kind);
@@ -161,8 +164,16 @@
     });
   }
 
+  function paintImage(ctx, mark) {
+    const image = images.get(mark.image);
+    if (!image) return;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, -mark.w / 2, -mark.h / 2, mark.w, mark.h);
+  }
+
   // Paints the marks in order. places: from the source to the shown picture (geometry.js). The shown picture's top-left corner is at (x, y)
-  // on the canvas and one of its pixels is `zoom` wide there. Letters are never mirrored, so they can be read in a flipped picture.
+  // on the canvas and one of its pixels is `zoom` wide there. Letters and other pictures are never mirrored, so they can be read in a flipped
+  // picture.
   function paint(ctx, marks, places, { x, y, zoom }) {
     for (const mark of marks) {
       const [cx, cy] = places.toShown([mark.cx, mark.cy]);
@@ -171,14 +182,15 @@
       ctx.scale(zoom, zoom);
       ctx.rotate(places.angleToShown(mark.angle) * Math.PI / 180);
       ctx.lineCap = ctx.lineJoin = 'round';
-      if (mark.kind === 'emoji') paintEmoji(ctx, mark);
+      if (mark.kind === 'image') paintImage(ctx, mark);
+      else if (mark.kind === 'emoji') paintEmoji(ctx, mark);
       else if (isLetters(mark)) paintLetters(ctx, mark);
       else {
         ctx.scale(...places.mirror);
         if (mark.kind === 'marker') ctx.globalAlpha = MARKER_OPACITY;
         ctx.strokeStyle = mark.colour;
         // The corners of a rectangle are square when they are not rounded; the points of other shapes would stand out of their box.
-        if (mark.kind === 'rect' && !mark.corner) ctx.lineJoin = 'miter';
+        if (mark.kind === 'rect' && mark.corner === 'sharp') ctx.lineJoin = 'miter';
         for (const [width, path, dash = 'solid'] of shapeOf(mark)) {
           if (mark.fill) {
             ctx.globalAlpha = mark.strength / 100;
@@ -227,10 +239,10 @@
   // Whether the mark is at a point of the shown picture, or less than `slack` pixels from it. An outline is only where its line is.
   function covers(mark, places, [px, py], slack = 0) {
     const [cx, cy] = places.toShown([mark.cx, mark.cy]), turn = places.angleToShown(mark.angle) * Math.PI / 180;
-    const cos = Math.cos(turn), sin = Math.sin(turn), flip = isLetters(mark) ? [1, 1] : places.mirror;
+    const cos = Math.cos(turn), sin = Math.sin(turn), whole = isLetters(mark) || mark.kind === 'image', flip = whole ? [1, 1] : places.mirror;
     const x = flip[0] * ((px - cx) * cos + (py - cy) * sin), y = flip[1] * ((py - cy) * cos - (px - cx) * sin);
     if (isStroke(mark) || isLine(mark)) return spines(mark).some((points) => points.some((point, i) => toSegment(x, y, points[Math.max(0, i - 1)], point) <= mark.size / 2 + slack));
-    if (isLetters(mark)) return Math.abs(x) <= mark.w / 2 + slack && Math.abs(y) <= mark.h / 2 + slack;
+    if (whole) return Math.abs(x) <= mark.w / 2 + slack && Math.abs(y) <= mark.h / 2 + slack;
     const [[width, path]] = shapeOf(mark);
     tester ??= new OffscreenCanvas(1, 1).getContext('2d');
     tester.lineWidth = width + 2 * slack;
@@ -288,5 +300,5 @@
     ctx.restore();
   }
 
-  window.editorMarks = { FONTS, PAD, isStroke, isLine, isLetters, fontOf, inkOn, measure, paint, peaks, bounds, covers, burnIn, show };
+  window.editorMarks = { FONTS, PAD, images, isStroke, isLine, isLetters, fontOf, inkOn, measure, paint, peaks, bounds, covers, burnIn, show };
 })();

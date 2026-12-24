@@ -19,8 +19,8 @@ function create({ asset, solid, saved, onBounds }) {
 
 const FILTERS = { jpg: ['jpg', 'jpeg'], tiff: ['tiff', 'tif'], heic: ['heic', 'heif'] };
 
-async function choosePictures(parent) {
-  const options = { title: 'Edit a picture', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Pictures', extensions: EDITABLE.flatMap((format) => FILTERS[format] ?? [format]) }] };
+async function choosePictures(parent, title = 'Edit a picture') {
+  const options = { title, properties: ['openFile', 'multiSelections'], filters: [{ name: 'Pictures', extensions: EDITABLE.flatMap((format) => FILTERS[format] ?? [format]) }] };
   const picked = await (parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options));
   return picked.canceled ? [] : picked.filePaths;
 }

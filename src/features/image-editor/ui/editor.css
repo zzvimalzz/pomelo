@@ -116,7 +116,8 @@ body.full .well { margin-top: 8px; }
 .layer.base:not(:first-child) { margin-top: 17px; }
 .layer.base:not(:first-child)::before { content: ''; position: absolute; left: 8px; right: 4px; top: -9px; height: 1px; background: var(--line); }
 #layerview > .btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: calc(100% - 8px); height: 38px; margin: 14px 0 0 4px; }
-#layerview > .btn[hidden], .peek[hidden] { display: none; }
+.peek[hidden] { display: none; }
+#layerview > .btn:disabled { opacity: .45; pointer-events: none; }
 #layerview > .btn .i { width: 14px; height: 14px; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .peek { position: absolute; z-index: 2; border-radius: 4px; pointer-events: none; box-shadow: 0 0 0 2px var(--accent), 0 0 0 3.5px rgba(255, 255, 255, .85); }

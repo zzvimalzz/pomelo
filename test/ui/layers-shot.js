@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Drives the Layers panel in the real image editor: its rows, moving them with the mouse and the keys, deleting, choosing in both directions,
-// Cancel and Undo, the picture that stays at the back, the panels beside each other and in a small window, and 200 layers. Saves light and
-// dark screenshots.
+// Cancel and Undo, the picture that stays at the back, other pictures added as layers, the panels beside each other and in a small window,
+// and 200 layers. Saves light and dark screenshots.
 //   npx electron test/ui/layers-shot.js
 const { app, nativeTheme } = require('electron');
 const fs = require('fs');
@@ -11,7 +11,7 @@ const { expect: check } = require('../support/expect');
 const finish = require('../support/finish');
 const { contrast, SEEN } = require('../support/contrast');
 const { dir } = require('../support/tmp');
-const { stored, fresh, closeAll, windowOf, js, key, until, firstShown, hand, sleep } = require('../support/editor-window');
+const { stored, fresh, closeAll, windowOf, js, key, until, firstShown, hand, sleep, notices } = require('../support/editor-window');
 
 app.on('window-all-closed', () => {});
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -27,11 +27,17 @@ const CROSSING = [500, 300];
   const photo = path.join(root, 'photo.png');
   await sharp({ create: { width: 1200, height: 900, channels: 3, background: 'rgb(120,160,200)' } }).png().toFile(photo);
 
-  let suggested = null, editor, win, errors;
+  const logo = path.join(root, 'logo.png'), wide = path.join(root, 'wide.jpg'), broken = path.join(root, 'broken.png'), words = path.join(root, 'words.txt');
+  // Red on its left half and blue on its right.
+  await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="200" height="200" fill="#e5202b"/><rect x="200" width="200" height="200" fill="#1f6bff"/></svg>')).png().toFile(logo);
+  await sharp({ create: { width: 3000, height: 1000, channels: 3, background: 'rgb(0,0,0)' } }).jpeg().toFile(wide);
+  for (const file of [broken, words]) fs.writeFileSync(file, 'not a picture');
+
+  let suggested = null, picked = [], editor, win, errors;
   const start = async (theme, view = {}, size = [1240, 820]) => {
     nativeTheme.themeSource = theme;
     stored.settings = { imageView: { window: null, ...view } };
-    editor = fresh(async (file) => (suggested = file));
+    editor = fresh(async (file) => (suggested = file), undefined, async () => picked);
     await editor.open([photo]);
     win = windowOf();
     win.setSize(...size);
@@ -81,9 +87,9 @@ const CROSSING = [500, 300];
   await sleep(500);
   check('L opens it beside Edit, which is remembered', await open('layers') && await open('panel') && stored.settings.imageView.layers === true, JSON.stringify(stored.settings.imageView));
   check('with nothing added there is only the picture and Add', (await rows()).join() === 'Picture' && await js(win, `!document.querySelector('#layerview .btn').hidden`));
-  await click('#layerview > .btn');
+  await key(win, 'm');
   await sleep(700);
-  check('Add opens Markup, which keeps Layers', await markup() && await open('layers') && !(await open('panel')) && await js(win, `document.querySelector('#layerview .btn').hidden`));
+  check('Markup keeps Layers', await markup() && await open('layers') && !(await open('panel')));
 
   console.log('the rows');
   await strokes();
@@ -191,6 +197,54 @@ const CROSSING = [500, 300];
   await sleep(500);
   const { data } = await sharp(suggested).removeAlpha().extract({ left: CROSSING[0], top: CROSSING[1], width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true });
   check('the list, the screen and the saved file have the same layer in front', order.split(',')[0] === seen && nearest([...data]) === seen, `${order} ${seen} ${[...data]}`);
+  check('the page has no error', errors.length === 0, errors.join('\n'));
+  await closeAll(editor);
+
+  console.log('adding images');
+  await start('light', { layers: true });
+  const add = async (...files) => { picked = files; await click('#layerview > .btn'); await until('Add to be ready again', () => js(win, `!document.querySelector('#layerview > .btn').disabled`)); await sleep(500); };
+  const frame = () => js(win, `(() => { const n = document.querySelectorAll('.sel')[1], r = n.getBoundingClientRect(); return n.hidden ? null : { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+  await add();
+  check('choosing nothing changes nothing', (await rows()).join() === 'Picture' && await js(win, `document.getElementById('undo').disabled`) && notices.length === 0);
+  await add(logo);
+  const halves = async (at) => [nearest(await colourAt(await at(400, 450))), nearest(await colourAt(await at(800, 450)))].join();
+  check('an image is a layer named after its file, in the middle, and Markup stays shut', (await rows()).join() === 'logo.png,Picture' && !(await markup()) && await halves(place) === 'Red,Blue' && Math.hypot(...(await colourAt(await place(280, 450))).map((v, i) => v - [120, 160, 200][i])) < 20, `${await rows()} ${await halves(place)}`);
+  check('its row has the focus, and no tab was opened for it', await focused() === 0 && await js(win, `document.querySelectorAll('#tabs .tab').length < 2 && document.getElementById('imgname').textContent === 'photo.png'`));
+  await shot('light-image');
+  await key(win, 'z', true);
+  await sleep(300);
+  check('one Undo takes it away', (await rows()).join() === 'Picture');
+  await key(win, 'y', true);
+  await sleep(300);
+  check('and Redo brings it back', (await rows()).join() === 'logo.png,Picture' && await halves(place) === 'Red,Blue');
+  await (await lift(0, 0))();
+  await sleep(700);
+  let box = await frame();
+  check('a click on the row chooses it in Markup, without options for a colour', await markup() && box && Math.abs(box.w / box.h - 2) < 0.02 && await js(win, `document.getElementById('markupopts').hidden`) && !(await open('panel')), JSON.stringify(box));
+  await drag([[box.x + box.w, box.y + box.h], [box.x + box.w - 120, box.y + box.h - 10]]);
+  const smaller = await frame();
+  check('a corner resizes it and keeps its shape', smaller.w < box.w - 10 && Math.abs(smaller.w / smaller.h - 2) < 0.02, JSON.stringify(smaller));
+  await drag([[smaller.x + 40, smaller.y + 40], [smaller.x + 10, smaller.y - 30]]);
+  box = await frame();
+  check('and it moves with the pointer', Math.abs(box.x - smaller.x + 30) < 8 && Math.abs(box.y - smaller.y + 70) < 8, JSON.stringify(box));
+  await add(logo, words, broken, wide);
+  check('in Markup the images of one choice are added together, the last one chosen', (await rows()).join() === 'wide.jpg,logo.png,logo.png,Picture' && await on() === 0 && await markup(), (await rows()).join());
+  check('and what is not an image is refused, in one notice', notices.length === 1 && notices[0].title === "Can't add this file", JSON.stringify(notices));
+  await shot('light-images');
+  await click('#toolcancel');
+  await sleep(700);
+  check('Cancel takes back what was added since Markup was opened', (await rows()).join() === 'logo.png,Picture' && await halves(place) === 'Red,Blue', (await rows()).join());
+  await add(broken);
+  check('an image that cannot be read is refused with a reason', notices.length === 2 && notices[1].title === "Can't open this image" && (await rows()).length === 2, JSON.stringify(notices));
+  suggested = null;
+  await key(win, 'S', true, true);
+  await until('the save card', () => js(win, `!!document.querySelector('.card')`), 3000);
+  await sleep(200);
+  await js(win, `[...document.querySelectorAll('.card .btn')].at(-1)?.click()`);
+  await until('the copy', () => suggested && fs.existsSync(suggested), 20000);
+  await sleep(500);
+  const saved = await sharp(suggested).removeAlpha().raw().toBuffer({ resolveWithObject: true }), savedAt = (x, y) => [...saved.data.subarray((y * saved.info.width + x) * 3, (y * saved.info.width + x) * 3 + 3)];
+  check('the saved file has it where it was', nearest(savedAt(400, 450)) === 'Red' && nearest(savedAt(800, 450)) === 'Blue' && Math.hypot(...savedAt(280, 450).map((v, i) => v - [120, 160, 200][i])) < 3 && saved.info.width === 1200, `${savedAt(400, 450)} ${savedAt(800, 450)}`);
   check('the page has no error', errors.length === 0, errors.join('\n'));
   await closeAll(editor);
 

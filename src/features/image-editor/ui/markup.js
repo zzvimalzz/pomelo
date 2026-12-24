@@ -16,6 +16,8 @@
   const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
   // The size of a new emoji, as a share of the short side of the shown picture.
   const EMOJI_SIZE = 0.18;
+  // How much of the shown picture an added one fills at most, across or down, and how far apart several of them stand.
+  const IMAGE_SIZE = 0.5, IMAGE_STEP = 0.04;
   // In CSS pixels on screen: a press takes a mark within GRAB, or a line within LINE_GRAB where there is nothing else, the eraser reaches as
   // far as ERASER, and a mark being moved is drawn to a middle or an edge within SNAP. A line shorter than SHORT has smaller handles, so
   // there is some of it left to take hold of.
@@ -168,6 +170,21 @@
     function addEmoji(one) {
       settle();
       add(shaping.lettered({ kind: 'emoji', ...one, size: short() * EMOJI_SIZE, colour: INK.defaults[0][1] }, middle(), places()));
+    }
+    // added: pictures as { token, name, width, height }, whose pixels are in marks.js. They are one step, also while the tool is closed.
+    function addImages(added) {
+      settle();
+      const [width, height] = shownSize(), [x, y] = middle();
+      const made = added.map(({ token, name, width: w, height: h }, i) => {
+        const k = IMAGE_SIZE * Math.min(width / w, height / h) / 2, by = i * IMAGE_STEP * short();
+        const mark = shaping.boxed({ kind: 'image', image: token, name, size: 0 }, [x - k * w, y - k * h], [x + k * w, y + k * h], places());
+        return shaping.moved(mark, by, by, places(), [tab().width, tab().height]);
+      });
+      commit([...marks(), ...made], null);
+      if (!active) return;
+      choose(marks().length - 1);
+      sidebar();
+      focus();
     }
     // A shape of the usual size round a point.
     function put(look, [x, y]) {
@@ -323,14 +340,15 @@
       end() { bars.close(); active = false; panels.setShapes(false); delete well.dataset.markup; brush.paint(); paint(); },
       cancel() { settle(); if (tab()) restore(entry); },
       apply: settle,
-      // What the Layers panel does, by the place of a mark in the list; moving and taking also while the tool is closed. A move is seen at once
-      // and becomes a step with keep().
+      // What the Layers panel does, by the place of a mark in the list; moving, taking and adding also while the tool is closed. A move is
+      // seen at once and becomes a step with keep().
       isOpen: () => active,
       chosen: () => (active ? chosen : null),
       choose(i) { if (active && marks()[i]) { choose(i); sidebar(); } },
       write(i) { if (active) write(i); },
       move(from, to) { const next = [...marks()]; next.splice(to, 0, ...next.splice(from, 1)); arrange(live, next); paint(); },
       take,
+      addImages,
       keep: () => commit(marks(), null),
     };
   }
