@@ -2013,6 +2013,43 @@ if kind == "parts":                                 # tables that run over page 
             page.insert_text((60, 781), "1", fontname="helv", fontsize=6.5)
             page.insert_text((66, 784), sheet["note"], fontname="helv", fontsize=9)
     doc.save(sys.argv[1]); sys.exit()
+if kind == "ledger":                                # tables with rules across them and none down them; extra: a list of pages, each what differs from \`usual\`
+    import json
+    usual = {"y": 100, "x0": 60, "x1": 535, "cols": [[60, "l"], [110, "l"], [380, "r"], [450, "r"], [535, "r"]], "head": [["Date", "Description", "Paid out", "Paid in", "Balance"]], "top": True, "shade": False,
+             "rows": [["1 May", "Balance brought forward", "", "", "500.00"], ["2 May", "Card payment\\nCorner shop\\nReference 7001", "12.50", "", "487.50"], ["", "Salary", "", "1,300.00", "1,787.50"], ["9 May", "Rent", "900.00", "", "887.50"]],
+             "lines": [-1], "before": "", "after": "", "labels": 0}
+    for more in json.loads(sys.argv[3]):
+        p = dict(usual, **more)
+        page = doc.new_page(width=595, height=842)
+        rule = lambda y: page.draw_line((p["x0"], y), (p["x1"], y), color=(0, 0, 0), width=0.7)
+        def put(row, y, font):
+            for (x, side), words in zip(p["cols"], row):
+                for k, line in enumerate(words.split("\\n")):
+                    page.insert_text((x - (pymupdf.get_text_length(line, fontname=font, fontsize=9) if side == "r" else 0), y + 12 * k), line, fontname=font, fontsize=9)
+            return y + 12 * max(words.count("\\n") + 1 for words in row)
+        y = p["y"]
+        if p["before"]:
+            page.insert_text((60, y - 30), p["before"], fontname="helv", fontsize=11)
+        if p["shade"]:
+            page.draw_rect(pymupdf.Rect(p["x0"], y, p["x1"], y + 6 + 12 * len(p["head"])), color=None, fill=(0.93, 0.94, 0.97))
+        elif p["top"]:
+            rule(y)
+        y += 12
+        for row in p["head"]:
+            y = put(row, y, "hebo")
+        if not p["shade"]:
+            rule(y - 6)
+        y += 8
+        for r, row in enumerate(p["rows"]):
+            y = put(row, y, "helv") + (6 if p["lines"] == "all" else 0)
+            if p["lines"] == "all" or r - len(p["rows"]) in p["lines"]:
+                rule(y - (13 if p["lines"] == "all" else 8)); y += 4
+        for n in range(p["labels"]):
+            page.draw_circle((70 + n * 83 % 440, 520 + n * 14), 12, color=None, fill=(0.2, 0.4, 0.7))
+            page.insert_text((86 + n * 83 % 440, 523 + n * 14), "Label %d" % (n + 1), fontname="helv", fontsize=9)
+        if p["after"]:
+            page.insert_text((60, y + 30), p["after"], fontname="helv", fontsize=11)
+    doc.save(sys.argv[1]); sys.exit()
 page = doc.new_page(width=595, height=842)
 if kind == "banner":
     page.draw_rect(pymupdf.Rect(40, 40, 555, 140), color=None, fill=(0.1, 0.2, 0.45))           # a coloured banner
@@ -3760,6 +3797,58 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     }
     const six = await convertParts('six', ['Rent', 'Food', 'Travel', 'Books', 'Repairs', 'Gifts'].map((before) => ({ before, rows: 27 })));
     expect('six tables under headings of their own stay six', six.tables.length === 6 && six.margins.length === 6 && !six.said, six.summary);
+  }
+
+  console.log('a table with rules across it and none down it');
+  {
+    const ledger = async (name, pages) => {
+      const [file] = await convert.convertFile(draw(`ledger-${name.replace(/\W+/g, '-')}`, 'ledger', JSON.stringify(pages)), 'docx');
+      const { xml, text } = await read(file);
+      fs.rmSync(file);
+      const cells = (row) => row.match(/<w:tc>.*?<\/w:tc>/gs).map((c) => c.replace(/<w:br\/>|<\/w:p>(?=<w:p>)/g, ' / ').replace(/<[^>]+>/g, '').trim());
+      const tables = (xml.match(/<w:tbl>.*?<\/w:tbl>/gs) || []).map((t) => t.match(/<w:tr>.*?<\/w:tr>/gs).map((r) => cells(r).join(' | ')));
+      return { xml, text, tables, summary: tables.map((t) => t.join(' // ')).join(' ### ') || 'no table' };
+    };
+    const heading = 'Date | Description | Paid out | Paid in | Balance';
+    const rows = ['1 May | Balance brought forward |  |  | 500.00', '2 May | Card payment / Corner shop / Reference 7001 | 12.50 |  | 487.50', ' | Salary |  | 1,300.00 | 1,787.50', '9 May | Rent | 900.00 |  | 887.50'];
+    const all = [heading, ...rows].join(' // ');
+    const plain = [['1 May', 'Card payment', '12.50', '', '487.50'], ['2 May', 'Salary', '', '1,300.00', '1,787.50'], ['9 May', 'Rent', '900.00', '', '887.50'], ['12 May', 'Books', '20.00', '', '867.50']];
+
+    // [what, how it is drawn, the rows of its table]
+    for (const [what, page, wanted] of [
+      ['rules above and below the heading and at the end', { before: 'Statement of May', after: 'Kept for seven years' }, all],
+      ['no rule above the heading', { top: false }, all],
+      ['a shaded heading and a rule under each row', { shade: true, lines: 'all' }, all],
+      ['a heading in two languages', { head: [['Tarikh', 'Urus niaga', 'Debit', 'Kredit', 'Baki'], ['Date', 'Transaction', 'Debit', 'Credit', 'Balance']] }, ['Tarikh / Date | Urus niaga / Transaction | Debit / Debit | Kredit / Credit | Baki / Balance', ...rows].join(' // ')],
+      ['a total under the last rule', { lines: [-2], rows: [...plain, ['Total', '', '932.50', '1,300.00', '']] }, [heading, ...plain.map((r) => r.join(' | ')), 'Total |  | 932.50 | 1,300.00 |'].join(' // ')],
+      ['labels without a heading', { cols: [[60, 'l'], [400, 'r'], [535, 'r']], head: [['', 'This year', 'Last year']], rows: [['Income', '4,000', '3,500'], ['Costs', '1,000', '900'], ['Tax', '700', '610']] }, ' | This year | Last year // Income | 4,000 | 3,500 // Costs | 1,000 | 900 // Tax | 700 | 610'],
+    ]) {
+      const d = await ledger(what, [page]);
+      expect(`${what}: one table with a row for each entry, and every figure in its column`, d.tables.length === 1 && d.tables[0].map((r) => r.trim()).join(' // ') === wanted.split(' // ').map((r) => r.trim()).join(' // '), d.summary);
+      expect(`${what}: the rest of the page stays outside the table`, !missingFrom(d.text, [page.before, page.after].filter(Boolean)).length && !/Statement of May|seven years/.test(d.summary), d.summary);
+    }
+
+    const shape = (await ledger('its look', [{}])).xml.match(/<w:tbl>.*?<\/w:tbl>/s)[0];
+    expect('the amounts are set flush right and the rules are borders of the cells', (shape.match(/<w:jc w:val="right"\/>/g) || []).length >= 8 && /<w:top w:val="single"/.test(shape) && /<w:bottom w:val="single"/.test(shape) && !/<w:(?:left|right) w:val="single"/.test(shape), shape.slice(0, 300));
+
+    const month = (from, n) => Array.from({ length: n }, (_, i) => [`${from + i}`, `Payment ${from + i}`, `${from + i}.00`, '', `${1000 - from - i}.00`]);
+    const two = await ledger('two pages', [{ y: 60, rows: month(1, 57) }, { y: 60, rows: month(58, 8) }]);
+    expect('a list over two pages: one table with every entry once and in order', two.tables.length === 1 && two.tables[0].slice(1).map((r) => r.split(' | ')[0]).join() === month(1, 65).map((r) => r[0]).join(), two.summary.slice(0, 300));
+
+    const drawn = await ledger('labels at points', [{ labels: 18 }]);
+    expect('labels set at points of the page: they stay where they are, and the list above them is a table', drawn.tables.length === 1 && drawn.tables[0].map((r) => r.trim()).join(' // ') === all.split(' // ').map((r) => r.trim()).join(' // ')
+      && (drawn.xml.match(/<wp:anchor |<w:framePr /g) || []).length >= 18, `${(drawn.xml.match(/<wp:anchor |<w:framePr /g) || []).length} placed | ${drawn.summary}`);
+
+    // [what, how it is drawn]: what stands between rules and is no ledger
+    const words = [['North', 'The river path\nis closed', 'Use the bridge\nby the mill'], ['South', 'The gate opens\nat eight', 'Ask the porter\nfor a key'], ['West', 'Mind the steps\nin the rain', 'Hold the rail\non the left']];
+    for (const [what, page] of [
+      ['columns of running text', { cols: [[60, 'l'], [180, 'l'], [380, 'l']], head: [['Side', 'What to know', 'What to do']], rows: words }],
+      ['rules that belong to the figures only, their labels beside them', { x0: 330, cols: [[60, 'l'], [380, 'r'], [450, 'r'], [535, 'r']], head: [['', 'Spring', 'Summer', 'Autumn']], rows: plain.map((r, i) => [r[1], '1,200', '1,300', `1,40${i}`]) }],
+    ]) {
+      const d = await ledger(what, [page]);
+      const texts = page.rows.flat().flatMap((t) => t.split('\n'));
+      expect(`${what}: not made a table, and no word is lost`, !d.tables.length && !missingFrom(d.text, texts).length, d.summary);
+    }
   }
 
   console.log('light text has something darker under it in every PDF drawn above');

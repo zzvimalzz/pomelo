@@ -15,7 +15,8 @@ from pdf_spans import dedupe, hexcolor
 
 from .bidi import reading_order
 from .common import HI_DPI, area, cluster, esc, inside, is_white, nearest, overlap, rgb_hex, tw
-from .lines import attach_markers, cut_at_cells, cut_at_rects, even_sizes, field_marks, hangs, is_bold, is_italic, merge_rows, read_lines, split_leader, split_marker
+from .ledger import ledgers
+from .lines import attach_markers, base_rows, cut_at_cells, cut_at_rects, even_sizes, field_marks, hangs, is_bold, is_italic, merge_rows, read_lines, split_leader, split_marker
 from .maths import inline_run
 from .shapes import Box, Tbl, bent, corner_radius, field_borders, piece_areas, polygon_area, rect_shapes, segments_of
 
@@ -379,6 +380,8 @@ class Page:
                 continue                                   # the frame and gridlines of a plot, read as a grid
             self.tbls.append(Tbl(bbox, xs, ys, cells_ok))
         self.tagged_tables()
+        self.ledgers = ledgers(self)
+        self.tbls += self.ledgers
         # nested or overlapping finds: keep the larger
         keep = []
         for t in sorted(self.tbls, key=lambda t: -area(t.bbox)):
@@ -561,21 +564,14 @@ class Page:
         for l in self.upright:
             if l.block is not None and not l.marker and not any(inside(l.bbox, g, 1.0) for g in grid):
                 blocks.setdefault(l.block, []).append(l)
-        return [t for lines in blocks.values() for t in self.table_runs(sorted(lines, key=lambda l: (l.base, l.x0)))]
+        return [t for lines in blocks.values() for t in self.table_runs(lines)]
 
     def table_runs(self, lines):
         columns = [x for x in cluster([l.x0 for l in lines], 2.0) if sum(abs(l.x0 - x) <= 2.0 for l in lines) >= 3]
         col = lambda l: next((i for i, x in enumerate(columns) if abs(l.x0 - x) <= 2.0), None)
         others = [o for o in self.upright if o not in lines]
-        rows = []
-        for l in lines:
-            if rows and abs(rows[-1][0].base - l.base) <= 0.3 * min(rows[-1][0].size, l.size):
-                rows[-1].append(l)
-            else:
-                rows.append([l])
         runs, run = [], []
-        for r in rows:
-            r.sort(key=lambda l: l.x0)
+        for r in base_rows(lines):
             if len(r) >= 2 and all(col(l) is not None for l in r) and all(b.x0 - a.x1 > 2 for a, b in zip(r, r[1:])):
                 if run and r[0].y0 - max(l.y1 for l in run[-1]) > 0.7 * r[0].size:
                     runs.append(run)
@@ -1008,10 +1004,10 @@ def page_kind(P):
     panel = lambda l: any(inside(l.bbox, b.bbox, 1.0) and area(b.bbox) <= 0.15 * P.w * P.h for b in P.box_items if b.border)
     bits = [l for l in loose if not LETTERS.search(l.text) and not panel(l)]       # pieces of mathematics and labels that are no word, placed at points: only a text box keeps them where they are; those in a small outlined panel (a chart, an infobox) are the panel's
     drawn = P.imgs or P.figs or P.box_items                         # fraction bars and roots are rules too
-    if drawn and not P.tbls and len(loose) >= 15 and len(cluster([l.x0 for l in loose], 6)) >= 6:
-        if art and words(short) > 0.5 * words(loose):
+    if drawn and len(loose) >= 15 and len(cluster([l.x0 for l in loose], 6)) >= 6:
+        if art and all(t in P.ledgers for t in P.tbls) and words(short) > 0.5 * words(loose):
             return "design", "%d short pieces of text at %d left edges" % (len(short), len(cluster([l.x0 for l in loose], 6)))
-        if len(bits) >= 0.4 * len(loose) and len(cluster([l.x0 for l in bits], 6)) >= 6:
+        if not P.tbls and len(bits) >= 0.4 * len(loose) and len(cluster([l.x0 for l in bits], 6)) >= 6:
             return "design", "%d pieces that are no word at %d left edges" % (len(bits), len(cluster([l.x0 for l in bits], 6)))
     return "document", "pictures and colour cover %d%% of the sheet" % round(share * 100)
 
