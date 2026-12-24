@@ -29,7 +29,7 @@
     editButton.setAttribute('aria-pressed', String(part === 'inner'));
     placed();
   }
-  const remember = () => api.setView({ panel: edit, layers });
+  const remember = () => api.setView({ panel: edit });
 
   function showEdit() {
     edit = true;
@@ -48,7 +48,6 @@
     if (tool && tool !== 'markup') leaveTool();
     if (layers && !wide.matches) { if (tool) shapes = false; else edit = false; }
     place();
-    remember();
   }
   fill(layersButton, 'layers', 'Layers', 'layers');
   fill(editButton, 'sliders', 'Edit', 'adjust');
@@ -61,7 +60,6 @@
   // view: the remembered view. leave(): ends the tool in use and keeps what it changed. placed(): a panel may have opened or shut.
   function start(view, { leave, placed: told }) {
     edit = view.panel !== false;
-    layers = view.layers === true;
     leaveTool = leave;
     placed = told;
     slides.left.still(() => slides.right.still(place));
