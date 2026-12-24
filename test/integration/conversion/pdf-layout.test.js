@@ -1336,6 +1336,20 @@ if kind == "badmap":                                # a font whose text map give
     doc.update_stream(x, cmap.encode(), new=True)
     doc.xref_set_key(doc.get_page_fonts(0)[0][0], "ToUnicode", "%d 0 R" % x)
     doc.save(sys.argv[1]); sys.exit()
+if kind == "lostlig":                               # words set with one glyph for two letters, which the text map leaves out; extra: the name the font has for that glyph, of three or six letters, more: the size
+    size = float(sys.argv[4])
+    page = doc.new_page(width=595, height=842)
+    font = pymupdf.Font("tiro")
+    old, code = ("sun", 0x263c) if len(sys.argv[3]) == 3 else ("female", 0x2640)
+    xref = page.insert_font(fontname="lg", fontbuffer=font.buffer.replace(old.encode(), sys.argv[3].encode()))
+    doc.xref_set_key(xref, "BaseFont", "/ABCDEF+NimbusRoman-Regular")
+    glyphs = lambda t: "".join("%04x" % font.has_glyph(code if c == "#" else ord(c)) for c in t)
+    lines = ("Give up on the target a#er this long", "The last word of this line is micro-so#", "# begins this line")
+    page.insert_text((72, 100), " ", fontname="helv")
+    drawn = "q 0 0 300 842 re W n BT /lg 11 Tf 280 500 Td <%s> Tj ET Q " % glyphs("aaa bbb ccc ddd")
+    drawn += " ".join("BT /lg %g Tf 72 %g Td <%s> Tj ET" % (size, 742 - i * 2 * size, glyphs(t)) for i, t in enumerate(lines))
+    doc.update_stream(page.get_contents()[0], drawn.encode())
+    doc.save(sys.argv[1]); sys.exit()
 if kind == "turnedclip":                            # a column head turned upright that a clip path hides whole, over an upright head; extra: the size
     size = float(sys.argv[3])
     page = doc.new_page(width=595, height=842)
@@ -3020,6 +3034,20 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
   }
 
   const parasOf = (xml) => (xml.match(/<w:p[ >].*?<\/w:p>/gs) || []).map((p) => [...p.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map((m) => m[1]).join(''));
+
+  console.log('a ligature that the text map leaves out');
+  for (const [name, size, letters] of [['f_t', '12', 'ft'], ['T_h.sc', '9.5', 'Th']]) {
+    [docx] = await convert.convertFile(draw(`lostlig-${name}`, 'lostlig', name, size), 'docx');
+    d = await read(docx);
+    const wanted = [`Give up on the target a${letters}er this long`, `The last word of this line is micro-so${letters}`, `${letters} begins this line`];
+    expect(`its words are whole, spelled from the font's name for the glyph (${name}, ${size} pt)`, !missingFrom(d.text, wanted).length && !d.text.includes('\ufffd'), d.text);
+    expect(`its letters are not taken for text that a clip path hides (${name}, ${size} pt)`, !new RegExp(`<w:vanish/>(?:(?!</w:r>).)*<w:t[^>]*>[^<]*[${letters}]`, 's').test(d.xml));
+    fs.rmSync(docx);
+  }
+  [docx] = await convert.convertFile(draw('lostlig-other', 'lostlig', 'x12', '12'), 'docx');
+  d = await read(docx);
+  expect('a lost glyph with any other name is not spelled out', !d.text.includes('x12') && !missingFrom(d.text, ['er this long']).length, d.text);
+  fs.rmSync(docx);
 
   console.log('a turned head that a clip path hides whole');
   for (const size of ['9', '12']) {

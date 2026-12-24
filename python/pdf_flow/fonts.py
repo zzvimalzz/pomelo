@@ -1,19 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Measuring text in the fonts Word will use, so a line breaks where it did in the PDF."""
 
-import re
-
 import pymupdf
 
 from pdf_fonts import installed, installed_font, installed_name, latin, line_height, math_font, norm, stand_in, word_family
 from pdf_spans import TEXT_FLAGS
 
+from .common import bare
 from .lines import is_bold, is_italic
-
-
-def bare(name):
-    """A font name without the six letters that mark a subset."""
-    return re.sub(r"^[A-Z]{6}\+", "", name)
 
 
 class FontMeter:

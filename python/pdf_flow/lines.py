@@ -11,7 +11,7 @@ from pdf_fonts import MATH_ITALIC, kind_of, symbol_glyphs, word_family
 from pdf_spans import RTL, TEXT_FLAGS, has_unmapped_symbols
 
 from .bidi import left_to_right, ligatures
-from .common import BULLETS, NUMBER, ZERO_WIDTH, spot
+from .common import BULLETS, NUMBER, ZERO_WIDTH, bare, spot
 
 
 class Line:
@@ -193,6 +193,37 @@ def name_dingbats(page, blocks):
                 c["c"] = known.get(numbers.get(spot(c["origin"])), c["c"])
 
 
+LIGATURE = re.compile(r"((?:[A-Za-z]_)+[A-Za-z])(?:\.\w+)?")
+
+
+def spell_ligatures(page, blocks):
+    """No character stands for "ft", so a text map can leave its glyph out, which then reads as U+FFFD. The font still names the glyph by its letters, as in f_t. The letters
+    after the first get no width and stand where the glyph ends, as MuPDF gives those of a ligature that the map does hold."""
+    lost = [s for b in blocks for ln in b.get("lines", ()) for s in ln["spans"] if any(c["c"] == "�" for c in s["chars"])]
+    if not lost:
+        return
+    numbers, copies = glyph_numbers(page), {}
+    for xref, _, _, name, *_ in page.get_fonts():
+        name = bare(name[:31])                                         # MuPDF keeps 31 letters of a font's name
+        data = page.parent.extract_font(xref)[3] if any(s["font"] == name for s in lost) else None
+        if data:
+            try:
+                copies.setdefault(name, []).append(pymupdf.Font(fontbuffer=data))
+            except Exception:
+                pass
+    for s in lost:
+        chars = []
+        for c in s["chars"]:
+            letters, number = c["c"], numbers.get(spot(c["origin"]), -1)
+            if letters == "�" and number >= 0:                    # MuPDF crashes on a negative number
+                names = {pymupdf.mupdf.fz_get_glyph_name2(f.this, number) for f in copies.get(s["font"], ())}
+                found = LIGATURE.fullmatch(names.pop()) if len(names) == 1 else None
+                letters = found[1].replace("_", "") if found else letters
+            _, y0, x1, y1 = c["bbox"]
+            chars += [dict(c, c=letters[0])] + [dict(c, c=more, origin=(x1, c["origin"][1]), bbox=(x1, y0, x1, y1)) for more in letters[1:]]
+        s["chars"] = chars
+
+
 def read_lines(page, clip=None, hidden_ok=False):
     out = []
     tags = struct_tags(page, clip)
@@ -201,6 +232,7 @@ def read_lines(page, clip=None, hidden_ok=False):
     off = lambda c: c["bbox"][0] < r.x0 or c["bbox"][1] < r.y0 or c["bbox"][2] > r.x1 or c["bbox"][3] > r.y1
     chars = lambda bs, keep: {(round(c["origin"][0], 2), round(c["origin"][1], 2)) for b in bs for ln in b.get("lines", ()) for s in ln["spans"] for c in s["chars"] if keep(c)}
     shown = page.get_text("rawdict", flags=TEXT_FLAGS | pymupdf.TEXT_CLIP, clip=clip)["blocks"]
+    spell_ligatures(page, blocks + shown)
     # None when no letter is cut away; the sheet's own edge cuts letters too, and those are left as they are
     seen = None if shown == blocks else chars(shown, lambda c: True) | chars(blocks, off)
     recover_symbols(page, blocks)
