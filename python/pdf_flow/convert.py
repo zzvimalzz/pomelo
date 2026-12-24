@@ -20,6 +20,7 @@ from .ahead import read_ahead, readers
 from .builder import Builder
 from .common import HI_DPI, NS, area, inside, overlap, tw
 from .fonts import FontMeter
+from .join import join
 from .lines import HEADINGS, attach_markers, even_sizes, is_tagged, merge_rows, para_tag, read_lines
 from .lists import Lists
 from .maths import equations
@@ -117,7 +118,7 @@ def convert(src, dst, progress=lambda f: None, log=lambda m: None, original=None
 
     n = len(doc)
     furniture = Furniture(doc, turns) if n > 1 else None
-    states = []
+    states, ends = [], []
     count = 0 if scans is not None else readers(src, n)
     if count:
         log("%d processes read the pages" % count)
@@ -128,15 +129,16 @@ def convert(src, dst, progress=lambda f: None, log=lambda m: None, original=None
         meter.register(page)
         source = scans[pno] if scans is not None and page_needs_ocr(scans[pno]) else None
         try:
-            xml, sect, furn = convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt, n, log, furniture, turn=turns.get(pno, 0), source=source, ahead=ahead)
+            xml, sect, furn, end = convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt, n, log, furniture, turn=turns.get(pno, 0), source=source, ahead=ahead)
         except Exception as e:                                         # one odd page must not lose the document: its text is kept
             log("page %d could not be rebuilt in full (%s); kept as text" % (pno + 1, type(e).__name__))
-            xml, sect, furn = convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt, n, log, None, safe=True, turn=turns.get(pno, 0), source=source)
+            xml, sect, furn, end = convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt, n, log, None, safe=True, turn=turns.get(pno, 0), source=source)
         sections = xml.count("<w:sectPr>") + (pno == n - 1)
         if len(furn) != sections:
             log("page %d has %d sections but %d header and footer states" % (pno + 1, sections, len(furn)))
             furn = (list(furn) + list(furn[-1:]) * sections)[:sections]
         states.extend(furn)
+        ends.append(end)
         for el in list(parse_xml(f'<w:body {NS}>{xml}</w:body>')):
             body.insert(-1, el)
         if pno == n - 1:
@@ -145,6 +147,9 @@ def convert(src, dst, progress=lambda f: None, log=lambda m: None, original=None
         log("page %d took %.1f s" % (pno + 1, time.perf_counter() - started))
     if not any(map("".join, states)) and not any((t.text or "").strip() for t in body.iter(qn("w:t"))) and next(body.iter(qn("w:drawing"), qn("w:tbl")), None) is None:
         return False
+    started = time.perf_counter()
+    join(body, states, ends, list(lists.looks), meter, log)
+    log("joining tables took %.1f s" % (time.perf_counter() - started))
     set_styles(out, font, half, lists.looks, meter.hyphenating)
     even_spacing(out)
     add_notes(out, lists.notes)
@@ -494,7 +499,7 @@ def read_plain(pno):
 
 
 def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt, n_pages, log, furniture, safe=False, turn=0, source=None, notes_ok=True, ahead=None):
-    """-> (the page's XML, its section's properties, the XML of the header and of the footer of each of its sections).
+    """-> (the page's XML, its section's properties, the XML of the header and of the footer of each of its sections, where its text ends or None).
     safe: only the text, as paragraphs (what a page falls back to when something exotic in it cannot be rebuilt).
     turn: the /Rotate of the page; it is built upright and shown turned, in a text box the size of the sheet.
     source: the page of the original PDF whose picture is the scan this page's text was read from.
@@ -509,7 +514,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
             if any(inside(f, t.bbox, 0) for t in P.tbls):
                 sys.stderr.write("page %d: figure inside a table at %s\n" % (pno + 1, tuple(round(v) for v in f)))
     if P.kind == "design" and not (safe or scan):
-        return (*design_page(P, out, meter, lists, pno, n_pages, turn), [("", "")])
+        return (*design_page(P, out, meter, lists, pno, n_pages, turn), [("", "")], None)
     if notes and not scan:
         P.apply_notes(notes, lists, out.part)
     logos = []
@@ -777,7 +782,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
     columns_end = bool(re.search("\x01SECT:[^\x01]*\x01</w:pPr></w:p>$", lead + xml))
     xml, count = end_sections(lead + xml, props)
     closing, sect = close_page(props, floats, pno, n_pages, count, columns_end)
-    return xml + closing, sect, [furn] * (count + 1)
+    return xml + closing, sect, [furn] * (count + 1), cursor
 
 
 def page_props(sheet_w, sheet_h, margins):

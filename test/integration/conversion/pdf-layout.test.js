@@ -1985,6 +1985,34 @@ if kind == "undertable":                            # a ruled grid and, half a p
     box = page.get_text("dict")["blocks"][-1]["lines"][0]["bbox"]
     page.insert_text((left, 400 + 172.5 - (box[1] + box[3]) / 2), "Notes: the figures above are rounded to the nearest whole number for every row", fontname="helv", fontsize=size)
     doc.save(sys.argv[1]); sys.exit()
+if kind == "parts":                                 # tables that run over page breaks, their rows numbered through; extra: a list of pages, each what differs from \`usual\`
+    import json
+    usual = {"size": [595, 842], "left": 60, "cols": [120, 220, 130], "head": ["Date", "Description", "Amount"], "dark": True, "gap": 0, "rows": 29, "high": 24, "shade": False, "before": "", "after": "", "foot": "", "note": "", "then": []}
+    done = 0
+    for more in json.loads(sys.argv[3]):
+        sheet, y = dict(usual, **more), 60
+        page = doc.new_page(width=sheet["size"][0], height=sheet["size"][1])
+        for p in [sheet] + [dict(usual, **part) for part in sheet["then"]]:
+            edges = [p["left"] + sum(p["cols"][:c]) for c in range(len(p["cols"]) + 1)]
+            if p["before"]:
+                page.insert_text((p["left"], y + 12), p["before"], fontname="hebo", fontsize=12); y += 30
+            for r in range(-1 if p["head"] else 0, p["rows"]):
+                dark, words = r < 0 and p["dark"], p["head"] if r < 0 else ["entry %d" % (done + 1), "row %d of the list" % (done + 1), "%d.50" % (100 + done)]
+                for c in range(len(p["cols"])):
+                    rect = pymupdf.Rect(edges[c], y, edges[c + 1], y + p["high"])
+                    page.draw_rect(rect, color=(0.4, 0.4, 0.4), fill=(0.1, 0.3, 0.5) if dark else (0.9, 0.93, 1) if p["shade"] and r % 2 == 1 else None, width=0.8)
+                    page.insert_text((rect.x0 + 8, y + p["high"] / 2 + 4), words[c % 3], fontname="hebo" if dark else "helv", fontsize=10, color=(1, 1, 1) if dark else (0, 0, 0))
+                done += r >= 0
+                y += p["high"] + (p["gap"] if r < 0 else 0)
+            if p["after"]:
+                page.insert_text((p["left"], y + 30), p["after"], fontname="helv", fontsize=11); y += 60
+        page.insert_text((535 - pymupdf.get_text_length(sheet["foot"], fontsize=9), 812), sheet["foot"], fontname="helv", fontsize=9)
+        if sheet["note"]:
+            page.insert_text((61 + pymupdf.get_text_length(sheet["before"], fontname="hebo", fontsize=12), 67.5), "1", fontname="helv", fontsize=7)
+            page.draw_line((60, 770), (204, 770), width=0.5)
+            page.insert_text((60, 781), "1", fontname="helv", fontsize=6.5)
+            page.insert_text((66, 784), sheet["note"], fontname="helv", fontsize=9)
+    doc.save(sys.argv[1]); sys.exit()
 page = doc.new_page(width=595, height=842)
 if kind == "banner":
     page.draw_rect(pymupdf.Rect(40, 40, 555, 140), color=None, fill=(0.1, 0.2, 0.45))           # a coloured banner
@@ -3667,6 +3695,71 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     expect(`${name} is not a stamp: the page text and the note stay text`, /Body line 1 of the page text/.test(textOf(shown(d.xml))) && !hiddenRuns(d.xml).length
       && (kind !== 'free' || /Reviewer note here/.test(textOf(shown(d.xml)))), hiddenOf(d.xml));
     fs.rmSync(docx);
+  }
+
+  console.log('a table that runs over page breaks');
+  {
+    // the debug log of the conversion, the rows of each table of the PDF, and the bottom margin of each section in points
+    const convertParts = async (name, pages) => {
+      const pdf = draw(`parts-${name.replace(/\W+/g, '-')}`, 'parts', JSON.stringify(pages)), file = path.join(dir, 'parts.docx');
+      const r = spawnSync(engines.pdf, ['-W', 'ignore', scriptPath('pdf_to_docx.py'), pdf, file], { encoding: 'utf8', env: { ...process.env, POMELO_DEBUG: '1' }, windowsHide: true });
+      const { xml, text } = await read(file);
+      const tables = xml.match(/<w:tbl>.*?<\/w:tbl>/gs).filter((t) => t.includes('<w:tblStyle')).map((t) => t.match(/<w:tr>.*?<\/w:tr>/gs));
+      const margins = [...xml.matchAll(/<w:pgMar [^>]*w:bottom="(\d+)"/g)].map((m) => m[1] / 20);
+      const said = (String(r.stderr).match(/pages .*table.*/g) || []).join('; ');
+      return { xml, text, tables, margins, said, summary: `${tables.map((rows) => `${rows.length} rows, ${headers(rows)} headers`).join(' | ')} | margins ${margins.join(' ')} | ${said}` };
+    };
+    const headers = (rows) => rows.filter((r) => r.includes('<w:tblHeader/>')).length;
+    const entries = (rows) => rows.map((r) => (/>entry (\d+)</.exec(r) || [])[1]).filter(Boolean).join();
+    const numbers = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i).join();
+    const last = { rows: 5 }, bare = { head: null };
+
+    // [what, its pages, how many rows of the table are not entries, how many of them Word repeats, the bottom margins between which every row stays on its page]
+    for (const [what, pages, extra, repeat, low, high] of [
+      ['three pages under a repeated header', [{}, {}, last], 1, 1, 38, 62],
+      ['two pages without a header', [{ ...bare, rows: 30 }, { ...bare, rows: 5 }], 0, 0, 38, 62],
+      ['a header on the first page only', [{}, { ...bare, rows: 5 }], 1, 0, 38, 62],
+      ['a heading above the table on the first page, text under it on the last', [{ before: 'Payments of the year', rows: 27 }, {}, { ...last, after: 'Checked by the office' }], 1, 1, 38, 62],
+      ['columns 1.5 pt apart', [{}, { left: 61.5, rows: 5 }], 1, 1, 38, 62],
+      ['pages that end well above the foot of the sheet', [{ rows: 25 }, { rows: 25 }, last], 1, 1, 134, 158],
+      ['low rows, which Word sets a quarter of a point higher', [{ high: 15, rows: 47 }, { high: 15, rows: 5 }], 1, 1, 34.8, 50],
+      ['a later header with a little room under it', [{}, { gap: 3, rows: 5 }], 1, 1, 38, 62],
+      ['a row with the words of the header but not its look', [{}, { dark: false, rows: 5 }], 2, 0, 38, 62],
+    ]) {
+      const t = await convertParts(what, pages);
+      const total = pages.reduce((n, p) => n + (p.rows ?? 29), 0);
+      expect(`${what}: one table in one section, every row once and in order`, t.tables.length === 1 && entries(t.tables[0]) === numbers(1, total) && t.margins.length === 1, t.summary);
+      expect(`${what}: ${repeat ? 'one header, which Word repeats' : 'no row is repeated'}`, headers(t.tables[0]) === repeat && t.tables[0].length === total + extra, t.summary);
+      expect(`${what}: the bottom margin keeps every row on its page`, t.margins[0] > low && t.margins[0] < high, t.summary);
+      expect(`${what}: the rest of the text is there`, !missingFrom(t.text, pages.flatMap((p) => [p.before, p.after]).filter(Boolean)).length);
+    }
+
+    const shaded = await convertParts('shaded', [{ shade: true }, { shade: true, rows: 6 }]);
+    const [, ...rows] = shaded.tables[0];
+    expect('every second row keeps its colour when a later page starts on the other one', rows.length === 35 && rows.slice(29).every((r, i) => r.includes(i % 2 ? 'w:fill="E5EDFF"' : 'w:fill="auto"')), shaded.summary);
+
+    const chain = await convertParts('a chain', [{}, { rows: 5, after: 'Now the second list', then: [{ cols: [200, 270], head: ['Name', 'Where'], rows: 20 }] }, { cols: [200, 270], head: ['Name', 'Where'], rows: 5 }]);
+    expect('a page that ends one table and starts the next: two tables, each over its page break, in one section', chain.margins.length === 1
+      && chain.tables.map(entries).join('|') === `${numbers(1, 34)}|${numbers(35, 59)}` && chain.tables.every((t) => headers(t) === 1), chain.summary);
+
+    const tenth = await convertParts('a tenth page', [...Array.from({ length: 8 }, (_, i) => ({ foot: `Page ${i + 1}`, before: 'Contents', after: 'A page of text', ...bare, rows: 0 })), { foot: 'Page 9' }, { foot: 'Page 10', rows: 5 }]);
+    expect('a page number that gets a digit more is still the same footer', tenth.tables.length === 1 && tenth.margins.length === 9, tenth.summary);
+
+    // [what, its pages, what the log says]
+    for (const [what, pages, why] of [
+      ['columns 4 pt apart', [{}, { left: 64, rows: 5 }], 'the columns differ'],
+      ['other columns', [{}, { cols: [120, 150, 100, 100], rows: 5 }], 'the columns differ'],
+      ['the same columns under another header', [{}, { head: ['Name', 'Place', 'Price'], rows: 5 }], 'the second table has a header of its own'],
+      ['a landscape page', [{}, { size: [842, 595], rows: 5 }], 'the pages have other sizes'],
+      ['a first page with room for more rows', [{ rows: 12 }, {}], 'the next row had room on the page'],
+      ['a page with a footnote', [{ before: 'Payments of the year', rows: 26, note: 'The method is set out in the annual report.' }, { rows: 5 }], 'a page has footnotes'],
+      ['rows lower than a line of their text', [{ high: 10, rows: 70 }, { high: 10, rows: 5 }], 'the rows would not stay on their pages'],
+    ]) {
+      const t = await convertParts(what, pages);
+      expect(`${what}: two tables on pages of their own, and the log says why`, t.tables.length === 2 && t.margins.length === 2 && t.said === `pages 1 and 2: table not joined, ${why}`, t.summary);
+    }
+    const six = await convertParts('six', ['Rent', 'Food', 'Travel', 'Books', 'Repairs', 'Gifts'].map((before) => ({ before, rows: 27 })));
+    expect('six tables under headings of their own stay six', six.tables.length === 6 && six.margins.length === 6 && !six.said, six.summary);
   }
 
   console.log('light text has something darker under it in every PDF drawn above');
