@@ -58,7 +58,7 @@ body.busy, body.busy * { cursor: progress; }
 .well:has(> .veil) .pill { opacity: 0; pointer-events: none; }
 
 .tsep { width: 1px; height: 18px; margin: 6px 8px 0; background: var(--line); }
-:is(#layersbtn, #editbtn)[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+:is(#layersbtn, #editbtn, #textbtn)[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 
 .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
@@ -93,6 +93,29 @@ body.full .titlerow { position: absolute; z-index: 8; inset: 0 0 auto 0; backgro
 body.full.reveal-top .titlerow, body.full:has(#mmenu:not([hidden])) .titlerow { transform: none; }
 body.full .titletools { margin-right: 8px; }
 body.full .well { margin-top: 8px; }
+
+/* The text and codes of the picture, and the lines over it. These are laid out in pixels of the picture and scaled with it; --px is one pixel of the screen. */
+#panel #text { padding: 2px 0 8px; }
+#text .sidehead { padding: 0 9px 6px 16px; }
+#text h3 { padding: 0; font-size: 14px; }
+#textview { padding: 2px 8px 12px 12px; scrollbar-gutter: stable; }
+#textview section { margin-bottom: 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--field-line); background: var(--field); }
+#textview h4 { display: flex; align-items: center; justify-content: space-between; min-height: 28px; margin: 0 0 6px; font-size: 13px; font-weight: 700; }
+#textview .btn { height: 28px; padding: 0 10px; }
+.rowbtns { display: flex; gap: 8px; margin-top: 10px; }
+.held, .found { margin: 0; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; cursor: text; }
+.held { max-height: 200px; overflow-y: auto; font-weight: 600; }
+.waiting { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 46px 12px; color: var(--muted); font-weight: 600; text-align: center; }
+.waiting .spin { width: 18px; height: 18px; border-color: var(--line); border-top-color: var(--accent); }
+.lines { position: absolute; left: 0; top: 0; z-index: 2; overflow: hidden; transform-origin: 0 0; pointer-events: none; white-space: pre; }
+.lines.away { visibility: hidden; }
+.lines span { position: absolute; left: 0; top: 0; border-radius: calc(4 * var(--px)); background: rgba(77, 141, 255, .2); box-shadow: inset 0 0 0 calc(1 * var(--px)) rgba(77, 141, 255, .6); color: transparent; line-height: 1; transform-origin: 0 0; pointer-events: auto; user-select: text; cursor: text; animation: lines-in .3s both; }
+.lines span:hover { background: rgba(77, 141, 255, .32); }
+.lines span::selection { background: rgba(47, 124, 246, .55); color: transparent; }
+.codering { position: absolute; left: 0; top: 0; box-sizing: border-box; border: calc(2.5 * var(--px)) solid var(--accent); border-radius: calc(8 * var(--px)); box-shadow: 0 0 0 calc(1 * var(--px)) rgba(255, 255, 255, .8); transform-origin: 0 0; animation: lines-in .3s both; }
+.sweep { position: absolute; inset: 0 auto 0 0; width: 45%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .4), transparent); animation: sweep 1.1s var(--in-out) infinite; }
+@keyframes lines-in { from { opacity: 0; } }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(330%); } }
 
 /* The list of layers. The drawings are 104 x 76 pixels (layers.js). */
 #layers .inner { padding: 2px 0 8px; }
@@ -262,5 +285,6 @@ body.full .well { margin-top: 8px; }
 @media (prefers-color-scheme: dark) { .disc { filter: saturate(.8) brightness(.9); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .shot, .shot canvas, .tick, .tune, .strength, .strength.open .secbody > div, .well, #panel, .pill, .zmenu, .stage.first, .mmenu, #layers, .layers.moving .layer:not(.held, .base), .views[data-turn] .view:not([hidden]), .nameline small, .sechead .rs, body.full .titlerow, .chev, .curve circle, .curvechips .chip, .gw, :is(.bands, .dots) .sw, .secbody, .secbody > div, .sec.open .secbody > div, .track .knob { animation: none; transition: none; }
+  .sweep { display: none; }
+  .lines span, .codering, .shot, .shot canvas, .tick, .tune, .strength, .strength.open .secbody > div, .well, #panel, .pill, .zmenu, .stage.first, .mmenu, #layers, .layers.moving .layer:not(.held, .base), .views[data-turn] .view:not([hidden]), .nameline small, .sechead .rs, body.full .titlerow, .chev, .curve circle, .curvechips .chip, .gw, :is(.bands, .dots) .sw, .secbody, .secbody > div, .sec.open .secbody > div, .track .knob { animation: none; transition: none; }
 }

@@ -54,6 +54,8 @@
   });
   const layers = window.editorLayers.create({ tab: () => active, markup, open: () => tools.start('markup'), addImages, sample: view.sample, took: api.took });
 
+  const reader = window.editorReadText.create({ tab: () => active });
+
   const adjust = window.editorAdjust.create({
     tab: () => active,
     live: (patch) => { active.edit = { ...active.edit, ...patch }; view.redraw(); adjust.paint(); },
@@ -89,6 +91,7 @@
     redact.paint();
     adjust.paint();
     presets.paint();
+    reader.paint();
     const changed = !!history?.dirty();
     dot.hidden = saveButton.hidden = !changed;
     saveButton.textContent = active?.edit.redact.length ? 'Save a copy' : 'Save';
@@ -148,6 +151,7 @@
     adjust.edited();
     presets.edited();
     layers.paint();
+    reader.paint();
   }
 
   function close(token) {
@@ -168,7 +172,7 @@
 
   function add(info) {
     const history = window.editorModel.createHistory();
-    const tab = { ...info, history, edit: history.current(), reported: false, replaceAsked: false, saving: false, pixels: null, images: [], texture: null, view: { fit: true, zoom: 1, panX: 0, panY: 0 }, shownBefore: false };
+    const tab = { ...info, history, edit: history.current(), reported: false, replaceAsked: false, saving: false, pixels: null, images: [], found: {}, texture: null, view: { fit: true, zoom: 1, panX: 0, panY: 0 }, shownBefore: false };
     tab.loading = read(info).then((pixels) => { tab.pixels = pixels; }, () => close(info.token));
     tabs.push(tab);
     return tab;
@@ -285,7 +289,7 @@
   switcher.addEventListener('click', (e) => { const button = e.target.closest('button'); if (button) setTool(button.dataset.tool); });
   for (const id of PANEL_TOOLS) bind(id, () => (panels.editOpen() && tool === id ? panels.toggleEdit() : setTool(id)));
 
-  panels.start(state.view, { leave: () => tools.end(true), placed: layers.paint });
+  panels.start(state.view, { leave: () => tools.end(true), placed: () => { layers.paint(); reader.paint(); } });
   // A new window comes up before its first picture has been read, so there may be none yet, and the panel has nothing to change.
   $('inner').inert = !state.images.length;
   refresh();

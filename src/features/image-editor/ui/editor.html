@@ -15,7 +15,7 @@
 <body>
   <div class="window">
     <header class="titlerow">
-      <div class="titleleft"><button class="ib" id="undo" type="button"></button><button class="ib" id="redo" type="button"></button><i class="tsep"></i><button class="ib" id="layersbtn" type="button" aria-pressed="false"></button><button class="ib" id="editbtn" type="button" aria-pressed="false"></button></div>
+      <div class="titleleft"><button class="ib" id="undo" type="button"></button><button class="ib" id="redo" type="button"></button><i class="tsep"></i><button class="ib" id="layersbtn" type="button" aria-pressed="false"></button><button class="ib" id="editbtn" type="button" aria-pressed="false"></button><button class="ib" id="textbtn" type="button" aria-pressed="false"></button></div>
       <div class="nameline" id="nameline"><span class="imgname" id="imgname"></span><i class="dot" id="imgdot" title="Unsaved changes" hidden></i><small id="imgsaved" role="status"></small></div>
       <div class="tabs" id="tabs" role="tablist" aria-label="Images" hidden></div>
       <div class="titletools"><button class="btn primary" id="savebtn" type="button" hidden>Save</button><button class="ib" id="more" type="button" aria-expanded="false"></button></div>
@@ -26,7 +26,7 @@
         <div class="scrolly" id="layerview"></div>
       </div></aside>
       <main class="well" id="well">
-        <div class="stage" id="stage"><div class="checker" id="checker" hidden></div><canvas id="canvas"></canvas><canvas id="marks"></canvas><canvas id="snap"></canvas>
+        <div class="stage" id="stage"><div class="checker" id="checker" hidden></div><canvas id="canvas"></canvas><canvas id="marks"></canvas><canvas id="snap"></canvas><div class="lines" id="lines" hidden></div>
           <div class="frame" id="frame"><i class="grid"></i><i class="fine"></i><b class="h nw" data-h="nw"></b><b class="h ne" data-h="ne"></b><b class="h sw" data-h="sw"></b><b class="h se" data-h="se"></b><b class="h n" data-h="n"></b><b class="h s" data-h="s"></b><b class="h w" data-h="w"></b><b class="h e" data-h="e"></b></div>
         </div>
         <div class="gpu" id="gpu" hidden><span id="gpuicon"></span><b>Can't show this image</b><span>Editing needs graphics acceleration, which is off on this PC.</span></div>
@@ -54,7 +54,10 @@
           <div class="view" id="view-adjust"></div><div class="view" id="view-presets" hidden></div>
           <div class="strength off" id="strength" inert></div>
         </div>
-      </div><div class="inner" id="shapes" role="group" aria-label="Shapes" hidden></div></aside>
+      </div><div class="inner" id="shapes" role="group" aria-label="Shapes" hidden></div><div class="inner" id="text" role="group" aria-label="Text" hidden>
+        <div class="sidehead"><h3>Text</h3><button class="sm" id="textclose" type="button"></button></div>
+        <div class="scrolly" id="textview"></div>
+      </div></aside>
     </div>
     <div class="mmenu" id="mmenu" role="menu" aria-label="More" hidden></div>
   </div>
@@ -96,6 +99,7 @@
   <script src="markup.js"></script>
   <script src="reorder.js"></script>
   <script src="layers.js"></script>
+  <script src="read-text.js"></script>
   <script src="histogram.js"></script>
   <script src="grading.js"></script>
   <script src="curve-editor.js"></script>

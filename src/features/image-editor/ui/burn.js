@@ -231,5 +231,16 @@
     return parts.map((item) => boundsOf(shapesOf(item), width, height)).filter(Boolean);
   }
 
-  window.editorBurn = { create, changed, covers: (item, x, y) => covers(shapesOf(item), Math.floor(x), Math.floor(y)) };
+  // Whether a redaction covers any part of a box { cx, cy, w, h, angle }.
+  function meets(item, box) {
+    const area = plank(box.cx, box.cy, box.angle * Math.PI / 180, box.w / 2, box.h / 2);
+    const near = shapesOf(item).filter((s) => s.left < area.right && s.right > area.left && s.top < area.bottom && s.bottom > area.top);
+    for (let y = Math.floor(area.top); near.length && y < area.bottom; y++) {
+      const span = area.row(y + 0.5);
+      if (span && runsOf(near, y, Math.floor(span[0]), Math.ceil(span[1])).length) return true;
+    }
+    return false;
+  }
+
+  window.editorBurn = { create, changed, meets, covers: (item, x, y) => covers(shapesOf(item), Math.floor(x), Math.floor(y)) };
 })();

@@ -9,13 +9,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const asset = (n) => path.join(__dirname, '..', '..', 'assets', n);
 const stored = { settings: { imageView: { window: null } } };
 const notices = [];
-const channels = ['state', 'pixels', 'pixels-done', 'close', 'drop', 'show', 'view', 'full-screen', 'save-pixels', 'save', 'dirty', 'add-images', 'close-window', 'timings', 'took'].map((c) => `imged:${c}`);
+const channels = ['state', 'pixels', 'pixels-done', 'close', 'drop', 'show', 'view', 'full-screen', 'save-pixels', 'save', 'dirty', 'add-images', 'close-window', 'timings', 'took', 'read-text', 'copy-text', 'open-link', 'install-engine'].map((c) => `imged:${c}`);
 
-// One editor per scenario: the IPC handlers belong to one at a time.
-function fresh(chooseSavePath = async () => null, read = readImage, chooseImages = undefined) {
+// One editor per scenario: the IPC handlers belong to one at a time. more: what the scenario hands to the editor besides.
+function fresh(chooseSavePath = async () => null, read = readImage, chooseImages = undefined, more = {}) {
   for (const channel of channels) ipcMain.removeHandler(channel);
   notices.length = 0;
-  const editor = createEditor({ asset, getSettings: () => stored.settings, setSettings: (patch) => { stored.settings = { ...stored.settings, ...patch }; }, notify: (m) => notices.push(m), log: () => {}, readImage: read, writeImage, uniquePath, qualities: QUALITY, showInFolder: () => {}, extOf, solid: true, chooseSavePath, chooseImages });
+  const editor = createEditor({ asset, getSettings: () => stored.settings, setSettings: (patch) => { stored.settings = { ...stored.settings, ...patch }; }, notify: (m) => notices.push(m), log: () => {}, readImage: read, writeImage, uniquePath, qualities: QUALITY, showInFolder: () => {}, extOf, solid: true, chooseSavePath, chooseImages, ...more });
   editor.registerIpc();
   return editor;
 }

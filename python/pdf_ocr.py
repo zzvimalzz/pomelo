@@ -81,24 +81,32 @@ def contrast(gray, box):
     return max(seen[int(len(seen) * 0.8)] - seen[int(len(seen) * 0.03)], seen[int(len(seen) * 0.97)] - seen[int(len(seen) * 0.2)]) if seen else 0
 
 
-def read_page(page):
-    """[(text, x0, y0, x1, y1, shown)] in points, for the text found on a scanned page. A line that is not shown is slanted against the others (a stamp), or the page
-    is a photograph: its words are kept, but are not to be printed over the picture."""
-    pix = page.get_pixmap(dpi=DPI, alpha=False)
-    result = engine()(pix.tobytes("png"))
+def seen(result, gray):
+    """[(text, its four corners)] in pixels, for the lines the OCR engine is sure enough of and that stand out from what is round them. The text runs from the first
+    corner to the second."""
     if result is None or result.txts is None or result.boxes is None:
         return []
-    gray = pymupdf.Pixmap(pymupdf.csGRAY, pix)
-    k = 72.0 / DPI
     found = []
     for txt, box, score in zip(result.txts, result.boxes, result.scores):
         txt = JOINED.sub(" ", (txt or "").strip())
         if not txt or (score is not None and float(score) < 0.45):
             continue
-        xs = [float(p[0]) for p in box]
-        ys = [float(p[1]) for p in box]
-        if contrast(gray, (min(xs), min(ys), max(xs), max(ys))) < FAINT:
-            continue
+        box = [(float(p[0]), float(p[1])) for p in box]
+        xs, ys = zip(*box)
+        if contrast(gray, (min(xs), min(ys), max(xs), max(ys))) >= FAINT:
+            found.append((txt, box))
+    return found
+
+
+def read_page(page):
+    """[(text, x0, y0, x1, y1, shown)] in points, for the text found on a scanned page. A line that is not shown is slanted against the others (a stamp), or the page
+    is a photograph: its words are kept, but are not to be printed over the picture."""
+    pix = page.get_pixmap(dpi=DPI, alpha=False)
+    lines = seen(engine()(pix.tobytes("png")), pymupdf.Pixmap(pymupdf.csGRAY, pix))
+    k = 72.0 / DPI
+    found = []
+    for txt, box in lines:
+        xs, ys = zip(*box)
         along, across = math.dist(box[0], box[1]), math.dist(box[1], box[2])
         angle = math.degrees(math.atan2(box[1][1] - box[0][1], box[1][0] - box[0][0])) if along >= 4 * across else None
         found.append((txt, min(xs) * k, min(ys) * k, max(xs) * k, max(ys) * k, angle))

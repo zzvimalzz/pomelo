@@ -52,14 +52,17 @@
       mirror: [g.flipH ? -1 : 1, g.flipV ? -1 : 1],
     };
   }
-  // A box { cx, cy, w, h, angle } taken to where `to` sends its points. Its angle stays within 45 degrees, so after a quarter turn it is a
-  // level box with its sides swapped.
-  function carry(box, to) {
+  // A box { cx, cy, w, h, angle } taken to where `to` sends its points, with the angle its own x axis then has.
+  function moved(box, to) {
     const turn = box.angle * Math.PI / 180;
     const [cx, cy] = to([box.cx, box.cy]), [x, y] = to([box.cx + Math.cos(turn), box.cy + Math.sin(turn)]);
-    const angle = Math.atan2(y - cy, x - cx) * 180 / Math.PI, quarters = Math.round(angle / 90);
+    return { ...box, cx, cy, angle: Math.atan2(y - cy, x - cx) * 180 / Math.PI };
+  }
+  // The same with its angle kept within 45 degrees, so after a quarter turn it is a level box with its sides swapped.
+  function carry(box, to) {
+    const next = moved(box, to), quarters = Math.round(next.angle / 90);
     const [w, h] = quarters % 2 ? [box.h, box.w] : [box.w, box.h];
-    return { ...box, cx, cy, w, h, angle: angle - quarters * 90 };
+    return { ...next, w, h, angle: next.angle - quarters * 90 };
   }
   // The box { cx, cy, w, h, angle } with the corner [sx, sy] (-1 or 1 each) moved by (dx, dy), and the opposite corner where it was. No side
   // gets shorter than `least`.
@@ -198,5 +201,5 @@
     return { x: x0 / w, y: y0 / h, w: width / w, h: height / h };
   }
 
-  window.editorGeometry = { neutral, isNeutral, isWhole, tidy, turnedSize, cutSize, outputSize, matrix, places, carry, stretch, rotate, flip, inside, between, limit, shrinkInside, ratioOf, fitRatio, moveFrame, zoomFrame, resizeFrame };
+  window.editorGeometry = { neutral, isNeutral, isWhole, tidy, turnedSize, cutSize, outputSize, matrix, places, moved, carry, stretch, rotate, flip, inside, between, limit, shrinkInside, ratioOf, fitRatio, moveFrame, zoomFrame, resizeFrame };
 })();

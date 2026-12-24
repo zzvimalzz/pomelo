@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Pictures with text and codes for the read-picture test, drawn at run time, and what python/read_picture.py finds in them.
+
+  python read-picture.py <python folder>            prints JSON: { name: { rows, codes } } for each picture below
+  python read-picture.py <python folder> <out.jpg>  writes the page of codes
+"""
+import json
+import sys
+
+import cv2
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+LEFT = "0001101 0011001 0010011 0111101 0100011 0110001 0101111 0111011 0110111 0001011".split()
+RIGHT = ["".join("10"[int(bar)] for bar in bars) for bars in LEFT]
+OTHER = [bars[::-1] for bars in RIGHT]
+SIDES = "LLLLLL LLGLGG LLGGLG LLGGGL LGLLGG LGGLLG LGGGLL LGLGLG LGLGGL LGGLGL".split()
+
+
+def text(size, lines):
+    """A white picture with [(x, y, height, words)] on it."""
+    image = Image.new("RGB", size, "white")
+    draw = ImageDraw.Draw(image)
+    for x, y, height, words in lines:
+        draw.text((x, y), words, font=ImageFont.truetype("arial.ttf", height), fill="black")
+    return np.array(image)[:, :, ::-1].copy()
+
+
+def turned(image, angle):
+    return np.array(Image.fromarray(image).rotate(angle, expand=True, fillcolor="white"))
+
+
+def ean13(digits):
+    pairs = zip(SIDES[int(digits[0])], digits[1:7])
+    return "101" + "".join((LEFT if side == "L" else OTHER)[int(d)] for side, d in pairs) + "01010" + "".join(RIGHT[int(d)] for d in digits[7:]) + "101"
+
+
+def ean8(digits):
+    return "101" + "".join(LEFT[int(d)] for d in digits[:4]) + "01010" + "".join(RIGHT[int(d)] for d in digits[4:]) + "101"
+
+
+def codes():
+    page = np.full((1200, 1800, 3), 255, np.uint8)
+    for i, held in enumerate(["https://example.com/a?b=1", "WIFI:T:WPA;S:Home;P:secret;;", "javascript:alert(1)"]):
+        code = cv2.copyMakeBorder(cv2.QRCodeEncoder.create().encode(held), 4, 4, 4, 4, cv2.BORDER_CONSTANT, value=255)
+        code = cv2.resize(code, None, fx=8, fy=8, interpolation=cv2.INTER_NEAREST)
+        page[100:100 + code.shape[0], 60 + i * 560:60 + i * 560 + code.shape[1]] = code[:, :, None]
+    for i, bars in enumerate([ean13("4006381333931"), ean13("0036000291452"), ean8("96385074")]):
+        row = np.array([[0 if bar == "1" else 255 for bar in "0" * 12 + bars + "0" * 12]], np.uint8)
+        row = cv2.resize(row, (row.shape[1] * 4, 160), interpolation=cv2.INTER_NEAREST)
+        page[600 + i // 2 * 260:760 + i // 2 * 260, 80 + i % 2 * 800:80 + i % 2 * 800 + row.shape[1]] = row[:, :, None]
+    return page
+
+
+def main():
+    if len(sys.argv) > 2:
+        cv2.imwrite(sys.argv[2], codes())
+        return
+    sys.path.insert(0, sys.argv[1])
+    from read_picture import read
+
+    columns = text((1600, 700), [(200, 30, 46, "A title that stands over both of the columns")]
+                   + [(x, 150 + i * 70, 32, "%s column line %d runs on" % (side, i + 1)) for side, x in (("Left", 80), ("Right", 860)) for i in range(7)])
+    receipt = text((900, 500), [spot for i in range(5) for spot in ((60, 60 + i * 80, 34, "Oat milk number %d" % (i + 1)), (720, 60 + i * 80, 34, "%d.50" % (i + 3)))])
+    pictures = {"columns": columns, "receipt": receipt, "blank": np.full((300, 400, 3), 255, np.uint8), "codes": codes(), "codes on their side": np.rot90(codes()).copy()}
+    for angle in (90, 180, 270, 8):
+        pictures["turned %d" % angle] = turned(columns, angle)
+    print(json.dumps({name: read(image) for name, image in pictures.items()}))
+
+
+main()

@@ -179,7 +179,7 @@
       renderer.draw(tab, { edit: shownEdit(tab), zoom, x, y });
       place(tab, x, y, w, h);
       showMarks(tab, { x, y, w, h, zoom }, 0);
-      layout = { on: false, x: x / dpr(), y: y / dpr(), zoom: zoom / dpr() };
+      layout = { on: false, comparing, x: x / dpr(), y: y / dpr(), zoom: zoom / dpr() };
     }
     placed = layout;
     for (const listener of drawn) listener(layout);
@@ -334,12 +334,12 @@
   }, { passive: false });
 
   well.addEventListener('dblclick', (e) => {
-    if (e.target.closest('.pill, .zmenu, .veil') || !shown?.texture || tool) return;
+    if (e.target.closest('.pill, .zmenu, .veil, .lines span') || !shown?.texture || tool) return;
     zoomTo(shown.view.fit ? 1 : 'fit', ...aboutPointer(e));
   });
 
   well.addEventListener('pointerdown', (e) => {
-    if (!well.classList.contains('pan') || tool || e.button !== 0 || e.target.closest('.pill, .zmenu, .veil')) return;
+    if (!well.classList.contains('pan') || tool || e.button !== 0 || e.target.closest('.pill, .zmenu, .veil, .lines span')) return;
     cancelAnimationFrame(tween);
     well.setPointerCapture(e.pointerId);
     well.classList.add('panning');
