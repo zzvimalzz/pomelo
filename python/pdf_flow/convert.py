@@ -14,7 +14,7 @@ from docx.oxml.ns import nsdecls, qn
 import pymupdf
 
 from pdf_ocr import lean, page_needs_ocr
-from pdf_spans import dominant_size, hexcolor, redact_text
+from pdf_spans import BAD_XML, dominant_size, hexcolor, redact_text
 
 from .ahead import read_ahead, readers
 from .builder import Builder
@@ -152,11 +152,8 @@ def convert(src, dst, progress=lambda f: None, log=lambda m: None, original=None
     captions(out)
     attach(out, states, log, furniture and furniture.pictures)
     meta = doc.metadata or {}
-    props = out.core_properties
-    props.title = meta.get("title") or ""
-    props.author = meta.get("author") or ""
-    props.subject = meta.get("subject") or ""
-    props.keywords = meta.get("keywords") or ""
+    for key in ("title", "author", "subject", "keywords"):
+        setattr(out.core_properties, key, BAD_XML.sub("", meta.get(key) or "")[:255])          # python-docx refuses a longer one
     out.save(dst)
     if scans is not None:
         scans.close()
