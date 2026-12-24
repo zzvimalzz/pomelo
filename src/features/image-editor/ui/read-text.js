@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Text panel: reads the picture on show when it opens, lists its codes and paragraphs, and lays the lines over the picture, where they can be selected. A line
-// under the pointer is marked in both places. What was read stays with the tab in pixels of the source, so it follows a crop or a turn. A classic script that adds
+// The Text panel: reads the picture on show when it opens, lists its codes and paragraphs, and lays the lines over the picture, where they can be selected. What
+// a code holds is a button beside it on the picture. What is under the pointer or was clicked is marked in both places. What was read stays with the tab in pixels of the source, so it follows a crop or a turn. A classic script that adds
 // window.editorReadText.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, icon, addressParts } = window.pomeloUi;
   const { places, outputSize, moved } = window.editorGeometry;
   const { meets } = window.editorBurn;
   const { textOpen } = window.editorPanel;
@@ -20,6 +20,8 @@
   const LARGE = 1.35;
   const COPIED_MS = 1400;
   const BONES = 9;
+  // CSS pixels between a code and its button, and kept free at the bottom of the well for the pill.
+  const TAG_GAP = 8, PILL_ROOM = 76;
 
   // The picture as a JPG for the reader, on white where it is clear, and mirrored when it is shown mirrored: letters can only be read the right way round. Also
   // toSource, from a point of the copy to one of the source, and the scale between them.
@@ -38,7 +40,7 @@
 
   // tab(): the tab on show, whose `found` holds what was read, for the picture as it is ('plain') and mirrored.
   function create({ tab }) {
-    let reading = null, missing = false, shown = '';
+    let reading = null, missing = false, shown = '', chosen = [], placedAt = null, tagged = [];
 
     async function read(t, way) {
       reading = t;
@@ -68,15 +70,17 @@
       paint();
     }
 
-    function button(glyph, text, run) {
-      const made = el('button', 'btn');
+    // A small one shows its icon alone.
+    function button(glyph, text, run, small) {
+      const made = el('button', small ? 'sm' : 'btn');
       made.type = 'button';
       made.innerHTML = icon(glyph);
       made.append(el('span', '', text));
+      if (small) made.title = text;
       made.onclick = run;
       return made;
     }
-    // text(): what it copies. A small one shows its icon alone.
+    // text(): what it copies.
     function copier(label, text, small) {
       let back = null;
       const say = (glyph, words) => { made.firstChild.outerHTML = icon(glyph); made.lastChild.textContent = words; };
@@ -85,8 +89,7 @@
         say('check', 'Copied');
         clearTimeout(back);
         back = setTimeout(() => say('copy', label), COPIED_MS);
-      });
-      if (small) { made.className = 'sm'; made.title = label; }
+      }, small);
       made.lastChild.setAttribute('role', 'status');
       return made;
     }
@@ -94,22 +97,44 @@
       if (await card.link(well, address, { copy: api.copyText, back: () => from.focus({ preventScroll: true }) })) api.openLink(address);
     }
 
-    function codePart({ kind, text, link }) {
-      const part = el('section'), buttons = el('div', 'rowbtns');
-      if (link) { const open = button('external', 'Open', () => openLink(link, open)); buttons.append(open); }
-      buttons.append(copier('Copy', () => text));
-      const site = link && new URL(link).hostname;
-      part.append(el('h4', '', site || KINDS[kind]), el('p', 'held', text.trim()), buttons);
-      return part;
-    }
     const joined = (lines) => lines.map(({ before, text }, i) => (i ? before : '') + text).join('');
+    // One row of the list. nodes: what it lights on the picture; middle: where that is, in pixels of the picture.
+    function entry(cls, what, buttons, nodes, middle) {
+      const row = el('div', `entry ${cls}`), acts = el('div', 'acts');
+      acts.append(...buttons);
+      row.append(...what, acts);
+      const light = (on) => { for (const node of nodes) node.classList.toggle('on', on); };
+      row.onpointerenter = () => light(true);
+      row.onpointerleave = () => light(false);
+      row.onclick = (e) => { if (!e.target.closest('button') && getSelection().isCollapsed) { choose(row, nodes); window.editorView.showPoint(middle()); } };
+      return row;
+    }
+    function choose(row, nodes) {
+      for (const node of chosen) node.classList.remove('now');
+      chosen = [row, ...nodes];
+      for (const node of chosen) node.classList.add('now');
+    }
+    function codeRow({ kind, text, link, ring, tag, at }) {
+      const [name, rest, glyph] = link ? addressParts(link) : [text.trim(), '', 'qr'];
+      const mark = el('i'), words = el('p');
+      mark.innerHTML = icon(glyph);
+      words.append(el('b', '', name), rest);
+      const open = link && button('external', 'Open link', () => openLink(link, open), true);
+      const row = entry('code', [mark, words, el('small', '', KINDS[kind])], [copier('Copy', () => text, true), ...(link ? [open] : [])], [ring, tag], () => [at.cx, at.cy]);
+      tag.onpointerenter = tag.onpointerleave = (e) => row.classList.toggle('on', e.type === 'pointerenter');
+      return row;
+    }
     function paragraph(lines, usual) {
-      const part = el('div', 'para'), words = el('p');
-      part.classList.toggle('large', lines.every((line) => line.h > usual * LARGE));
+      const words = el('p');
       for (const [i, line] of lines.entries()) words.append(i ? line.before : '', line.word);
-      part.append(words, copier('Copy paragraph', () => joined(lines), true));
-      part.onpointerenter = part.onpointerleave = (e) => { for (const { node } of lines) node.classList.toggle('on', e.type === 'pointerenter'); };
-      return part;
+      const nodes = lines.map((line) => line.node);
+      const row = entry('para', [words], [copier('Copy paragraph', () => joined(lines), true)], nodes, () => [lines[0].at.cx, lines[0].at.cy]);
+      row.classList.toggle('large', lines.every((line) => line.h > usual * LARGE));
+      for (const { node, word } of lines) {
+        node.onpointerenter = node.onpointerleave = (e) => word.classList.toggle('on', e.type === 'pointerenter');
+        node.onclick = () => { if (getSelection().isCollapsed) { choose(row, nodes); word.scrollIntoView({ block: 'nearest' }); } };
+      }
+      return row;
     }
     function paragraphs(lines) {
       const usual = lines.map((line) => line.h).sort((a, b) => a - b)[lines.length >> 1], groups = [];
@@ -131,6 +156,11 @@
       }
       return left;
     }
+    function counted(n, what) {
+      const head = el('div', 'viewhead');
+      head.append(el('span', 'total', `${n} ${what}${n === 1 ? '' : 's'}`));
+      return n ? [head] : [];
+    }
     function note(text, ...more) {
       const line = el('div', 'waiting');
       line.setAttribute('role', 'status');
@@ -138,22 +168,47 @@
       return line;
     }
 
-    // The words of a line are clear and as wide as the line on the picture, so what is selected is what is seen.
+    // Gives the lines and codes on show their places, and lays them over the picture. The words of a line are clear and as wide as the line on the picture, so what
+    // is selected is what is seen.
     function layOver(lines, codes, toShown) {
-      const made = lines.map((line) => ({ node: line.node, at: moved(line, toShown) }));
-      const rings = codes.map((code) => ({ node: el('i', 'codering'), at: moved(code, toShown) }));
-      for (const { node, at } of made) node.style.fontSize = `${at.h}px`;
-      for (const { node, at } of rings) Object.assign(node.style, { width: `${at.w}px`, height: `${at.h}px` });
-      for (const { node, word } of lines) {
-        node.onpointerenter = node.onpointerleave = (e) => word.classList.toggle('on', e.type === 'pointerenter');
-        node.onclick = () => { if (getSelection().isCollapsed) word.scrollIntoView({ block: 'nearest' }); };
-      }
+      for (const item of [...lines, ...codes]) item.at = moved(item, toShown);
+      for (const { node, at } of lines) node.style.fontSize = `${at.h}px`;
+      for (const { ring, at } of codes) Object.assign(ring.style, { width: `${at.w}px`, height: `${at.h}px`, transform: `translate(${at.cx}px, ${at.cy}px) rotate(${at.angle}deg) translate(-50%, -50%)` });
       // What stands between the lines is for what is copied: a selection leaves nothing between elements that are placed by hand.
-      over.replaceChildren(...lines.flatMap(({ before, node }) => [before, node]), ...rings.map(({ node }) => node));
-      const widths = made.map(({ node }) => node.offsetWidth);
-      made.forEach(({ node, at }, i) => { node.style.transform = `translate(${at.cx}px, ${at.cy}px) rotate(${at.angle}deg) scaleX(${at.w / widths[i]}) translate(-50%, -50%)`; });
-      for (const { node, at } of rings) node.style.transform = `translate(${at.cx}px, ${at.cy}px) rotate(${at.angle}deg) translate(-50%, -50%)`;
+      over.replaceChildren(...lines.flatMap(({ before, node }) => [before, node]), ...codes.map(({ ring }) => ring));
+      const widths = lines.map(({ node }) => node.offsetWidth);
+      lines.forEach(({ node, at }, i) => { node.style.transform = `translate(${at.cx}px, ${at.cy}px) rotate(${at.angle}deg) scaleX(${at.w / widths[i]}) translate(-50%, -50%)`; });
+      tags.replaceChildren(...codes.map(({ tag }) => tag));
+      tagged = codes.map(({ tag, at }) => {
+        tag.style.minWidth = `${tag.offsetWidth}px`;
+        const turn = at.angle * Math.PI / 180, cos = Math.abs(Math.cos(turn)), sin = Math.abs(Math.sin(turn));
+        return { tag, x: at.cx, y: at.cy, halfW: (at.w * cos + at.h * sin) / 2, halfH: (at.w * sin + at.h * cos) / 2, width: tag.offsetWidth, height: tag.offsetHeight };
+      });
+      placeTags();
     }
+
+    // What a code holds, on the picture as a button: it opens an address, after the card, and copies anything else.
+    function tagOf({ text, link }) {
+      const [name, , glyph] = link ? addressParts(link) : [];
+      const tag = link ? button(glyph, name, () => openLink(link, tag)) : copier(text.trim(), () => text);
+      tag.className = 'tag';
+      tag.title = link || text;
+      return tag;
+    }
+    // Under its code, or over it where there is no room, and out of sight with it. The size on screen stays the same at any zoom.
+    function placeTags() {
+      if (!placedAt) return;
+      const { x: left, y: top, zoom } = placedAt, right = well.clientWidth, end = well.clientHeight - PILL_ROOM;
+      for (const { tag, x, y, halfW, halfH, width, height } of tagged) {
+        const cx = left + x * zoom, cy = top + y * zoom, w = halfW * zoom, h = halfH * zoom, under = cy + h + TAG_GAP;
+        tag.classList.toggle('away', cx + w < 0 || cx - w > right || cy + h < 0 || cy - h > well.clientHeight);
+        const at = [cx - width / 2, under + height < end ? under : cy - h - TAG_GAP - height], most = [right - width - TAG_GAP, end - height];
+        tag.style.transform = `translate(${at.map((v, i) => `${Math.round(Math.max(TAG_GAP, Math.min(v, most[i])))}px`).join()})`;
+      }
+    }
+
+    const tags = el('div', 'tags');
+    well.append(tags);
 
     // Beside what was selected on the picture, until the selection or the view changes.
     const offer = el('div', 'selbar');
@@ -177,7 +232,7 @@
 
     function paint() {
       const t = textOpen() && tab()?.texture ? tab() : null;
-      over.hidden = !t;
+      over.hidden = tags.hidden = !t;
       if (!textOpen()) missing = false;
       if (!t) { shown = ''; if (textOpen()) list.replaceChildren(); return; }
       const { geometry, redact } = t.edit, way = geometry.flipH === geometry.flipV ? 'plain' : 'mirrored', found = t.found[way];
@@ -188,6 +243,9 @@
       onShow = [];
       copyAll.hidden = true;
       offer.remove();
+      chosen = [];
+      tagged = [];
+      tags.replaceChildren();
 
       const [width, height] = outputSize(geometry, t.width, t.height), { toShown } = places(geometry, t.width, t.height);
       Object.assign(over.style, { width: `${width}px`, height: `${height}px` });
@@ -203,20 +261,23 @@
         return;
       }
       const seen = (item) => { const [x, y] = toShown([item.cx, item.cy]); return x >= 0 && y >= 0 && x <= width && y <= height && !redact.some((cover) => meets(cover, item)); };
-      const codes = found.codes.filter(seen);
+      const codes = found.codes.filter(seen).map((code) => ({ ...code, ring: el('i', 'codering'), tag: tagOf(code) }));
       onShow = kept(found.lines, seen);
       copyAll.hidden = !onShow.length;
       layOver(onShow, codes, toShown);
-      list.replaceChildren(...codes.map(codePart), ...paragraphs(onShow));
+      const rows = paragraphs(onShow);
+      list.replaceChildren(...counted(codes.length, 'code'), ...codes.map(codeRow), ...counted(rows.length, 'paragraph'), ...rows);
       if (!list.children.length) list.append(note('No text or codes in this picture'));
     }
 
     // Compare shows the picture without its crop and its redactions, where the lines would not fit.
     window.editorView.onDraw(({ x, y, zoom, comparing }) => {
       offer.remove();
+      placedAt = { x, y, zoom };
+      placeTags();
       over.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
       over.style.setProperty('--px', `${1 / zoom}px`);
-      over.classList.toggle('away', !!comparing);
+      for (const layer of [over, tags]) layer.classList.toggle('away', !!comparing);
     });
 
     return { paint };

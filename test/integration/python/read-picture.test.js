@@ -53,6 +53,11 @@ const tmp = require('../../support/tmp');
     const codes = found[name].codes.map((code) => `${code.kind} ${code.text}`).sort();
     expect(`${name}: three QR codes, an EAN-13, a UPC-A and an EAN-8, each once`, codes.join() === held.join(), codes.join());
   }
+  const upright = copied('card');
+  expect('a card with a pattern behind its letters is read whole', upright === 'SAMPLE PERSON\nFLAT 12\nTHE EXAMPLE BUILDING\nLONG SAMPLE STREET\n10000 SAMPLETOWN\nEXAMPLE COUNTY', JSON.stringify(upright));
+  for (const [name, angle] of [['card on its side', -90], ['card on its other side', 90]]) {
+    expect(`and so is a ${name}`, copied(name) === upright && found[name].lines.every((line) => near(line.angle, angle, 3)), JSON.stringify(found[name].lines.map((line) => [line.text, line.angle])));
+  }
   const [far] = found.far.codes;
   expect('a small barcode at an angle in a large photo is found where it stands', found.far.codes.length === 1 && far.text === '4006381333931' && near(far.cx, 1900 + 357 / 2, 30) && near(far.cy, 1470, 30) && near(Math.max(far.w, far.h), 285, 90), JSON.stringify(found.far.codes));
   expect('the squares of a code are not taken for letters', found.codes.lines.length === 0, words('codes').join(' / '));

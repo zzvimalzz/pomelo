@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Drives the Text panel in the real image editor: the lines and codes on the picture and in the list, selecting and copying them, the card before an address is opened,
+// Drives the Text panel in the real image editor: the lines and codes on the picture and in the list, the button of a code, selecting and copying them, the card before an address is opened,
 // a crop, a turn, a flip and a redaction after reading, the engine that is not installed, and a picture that cannot be read. The answers of the reader are made up,
 // but for one picture that the real one reads when its engine is installed. Saves light and dark screenshots.
 //   npx electron test/ui/read-text-shot.js
@@ -82,10 +82,13 @@ const WHOLE = 'Opening hours\n\nMonday to Friday\t9 to 5\nClosed on Sunday';
     await shows();
     await sleep(500);
     check(`${theme}: the list has the paragraphs in reading order, with a row of a table in one line`, await found() === WHOLE, await found());
-    check(`${theme}: and the codes above them with what they hold; only an address can be opened`, await js(win, `[...document.querySelectorAll('#textview section')].map((s) => [...s.querySelectorAll('h4, .held, .rowbtns .btn')].map((n) => n.textContent.trim()).join('/')).join('|')`) === `example.com/${ADDRESS}/Open/Copy|QR code/WIFI:T:WPA;S:Home;P:secret;;/Copy`);
+    check(`${theme}: and the codes above them with what they hold; only an address can be opened`, await js(win, `[...document.querySelectorAll('.entry.code')].map((s) => [...s.querySelectorAll('p, small, .sm')].map((n) => n.textContent).join(' ')).join('|')`) === 'example.com/a?b=1 QR code Copy Open link|WIFI:T:WPA;S:Home;P:secret;; QR code Copy');
+    check(`${theme}: each kind under its count`, await js(win, `[...document.querySelectorAll('#textview .total')].map((n) => n.textContent + ', then ' + n.parentNode.nextSibling.className).join('|')`) === '2 codes, then entry code|2 paragraphs, then entry para');
     for (const i of LINES.keys()) check(`${theme}: "${LINES[i][0]}" is highlighted where it stands`, close(await boxOf('#lines span', i), await drawn(LINES[i])), `${await boxOf('#lines span', i)} for ${await drawn(LINES[i])}`);
     check(`${theme}: and a code has a ring round it`, close(await boxOf('#lines .codering'), [...await place(150, 550), ...await place(350, 750)]));
-    const inks = await js(win, `(() => { ${SEEN} return ['#textview h4', '#textview .held', '.para p', '#textview .btn', '#text h3'].map((s) => { const n = document.querySelector(s); return [s, ink(n)]; }); })()`);
+    check(`${theme}: what the codes hold stands under them on the picture`, await js(win, `[...document.querySelectorAll('.tag')].map((n) => n.textContent).join('|')`) === 'example.com|WIFI:T:WPA;S:Home;P:secret;;');
+    for (const [i, x] of [250, 850].entries()) { const [left, top, right] = await boxOf('.tag', i), [cx, end] = await place(x, 750); check(`${theme}: in the middle, clear of the code`, Math.abs((left + right) / 2 - cx) < 2 && top > end && top < end + 20, `${left} ${top} ${right} for ${cx} ${end}`); }
+    const inks = await js(win, `(() => { ${SEEN} return ['.code p b', '.code p', '.code small', '.viewhead .total', '.para p', '.tag', '#text h3'].map((s) => { const n = document.querySelector(s); return [s, ink(n)]; }); })()`);
     for (const [name, { text, back }] of inks) check(`${theme}: ${name} can be read`, contrast(text, back) >= 4.5, contrast(text, back).toFixed(1));
     await shot(theme);
 
@@ -95,24 +98,43 @@ const WHOLE = 'Opening hours\n\nMonday to Friday\t9 to 5\nClosed on Sunday';
     const [px, py] = await js(win, `(() => { const r = document.querySelectorAll('.para')[1].getBoundingClientRect(); return [r.left + 60, r.top + 14]; })()`);
     mouse('mouseMove', [px, py]);
     await sleep(350);
-    check(`${theme}: a paragraph under the pointer marks its lines on the picture and shows a button`, await js(win, `[...document.querySelectorAll('#lines .on')].map((n) => n.textContent).join() === 'Monday to Friday,9 to 5,Closed on Sunday' && getComputedStyle(document.querySelectorAll('.para .sm')[1]).opacity === '1'`));
+    check(`${theme}: a paragraph under the pointer marks its lines on the picture and shows a button`, await js(win, `[...document.querySelectorAll('#lines .on')].map((n) => n.textContent).join() === 'Monday to Friday,9 to 5,Closed on Sunday' && getComputedStyle(document.querySelectorAll('.para .acts')[1]).opacity === '1'`));
     const lit = await js(win, `(() => { ${SEEN} const n = document.querySelectorAll('.para')[1]; return [ink(n.querySelector('p')), ink(n.querySelector('.sm'))]; })()`);
     for (const { text, back } of lit) check(`${theme}: and both can be read there`, contrast(text, back) >= 4.5, contrast(text, back).toFixed(1));
     await shot(`${theme}-hover`);
-    await click('.para:nth-of-type(2) .sm');
+    await js(win, `document.querySelectorAll('.para .sm')[1].click()`);
+    await sleep(100);
     check(`${theme}: which copies that paragraph alone`, copied.at(-1) === 'Monday to Friday\t9 to 5\nClosed on Sunday', JSON.stringify(copied.at(-1)));
     mouse('mouseMove', await place(850, 240));
     await sleep(350);
     check(`${theme}: a line under the pointer is marked in the list`, await js(win, `[...document.querySelectorAll('.para p .on')].map((n) => n.textContent).join() === '9 to 5'`));
-    await js(win, `[...document.querySelectorAll('#textview .rowbtns .btn')].at(-1).click()`);
+    await js(win, `[...document.querySelectorAll('.code .sm')].at(-1).click()`);
     await sleep(100);
     check(`${theme}: Copy copies what a code holds`, copied.at(-1) === 'WIFI:T:WPA;S:Home;P:secret;;');
-    await click('#textview .rowbtns .btn');
-    check(`${theme}: Open shows the whole address first`, (await card()).includes('Open this link?') && (await card()).includes(ADDRESS) && opened.length === 0);
+    copied.pop();
+    const wide = await boxOf('.tag', 1);
+    await click('.tag:last-child');
+    check(`${theme}: so does its button on the picture, which says so and keeps its place`, copied.at(-1) === 'WIFI:T:WPA;S:Home;P:secret;;' && await js(win, `document.querySelector('.tag:last-child').textContent === 'Copied'`) && (await boxOf('.tag', 1)).join() === wide.join());
+    await js(win, `document.querySelectorAll('.para p')[1].click()`);
+    mouse('mouseMove', [5, 300]);
+    await sleep(350);
+    check(`${theme}: a paragraph that was clicked stays marked, in the list and on the picture`, await js(win, `[...document.querySelectorAll('.now')].map((n) => n.className.split(' ')[0] + ':' + n.textContent.slice(0, 6)).join()`) === 'now:Monday,now:9 to 5,now:Closed,entry:Monday');
+    const raised = await js(win, `(() => { ${SEEN} return ink(document.querySelector('.entry.now p')); })()`);
+    check(`${theme}: and can be read`, contrast(raised.text, raised.back) >= 4.5, contrast(raised.text, raised.back).toFixed(1));
+    await shot(`${theme}-current`);
+    await js(win, `document.querySelector('.entry.code').click()`);
+    check(`${theme}: until another row is`, await js(win, `[...document.querySelectorAll('.now')].map((n) => n.className).join()`) === 'codering now,tag now,entry code now');
+    await click('.tag');
+    check(`${theme}: the button of an address opens nothing by itself and shows the whole address`, (await card()).includes('Open this link?') && (await card()).includes(ADDRESS) && opened.length === 0);
+    await shot(`${theme}-tag`);
+    await press('Escape');
+    await js(win, `document.querySelector('.code .sm:last-child').click()`);
+    await sleep(100);
+    check(`${theme}: Open link shows the whole address first`, (await card()).includes('Open this link?') && (await card()).includes(ADDRESS) && opened.length === 0);
     await shot(`${theme}-link`);
     await press('Escape');
-    check(`${theme}: Esc opens nothing and gives the focus back`, !(await card()) && opened.length === 0 && await js(win, `document.activeElement.textContent === 'Open'`));
-    await click('#textview .rowbtns .btn');
+    check(`${theme}: Esc opens nothing and gives the focus back`, !(await card()) && opened.length === 0 && await js(win, `document.activeElement.textContent === 'Open link'`));
+    await click('.tag');
     await js(win, `document.querySelector('.card .btn.primary').click()`);
     await sleep(150);
     check(`${theme}: Open in the card opens it`, opened.join() === ADDRESS && !(await card()));
@@ -137,6 +159,19 @@ const WHOLE = 'Opening hours\n\nMonday to Friday\t9 to 5\nClosed on Sunday';
     await drag([gap, [gap[0] - 40, gap[1] - 30]]);
     const after = await boxOf('#lines span', 0);
     check(`${theme}: a drag beside the text still moves the picture, and the lines go with it`, after[0] < before[0] && Math.abs((after[0] - before[0]) - (await boxOf('#lines .codering'))[0] + (await boxOf('#lines .codering'))[0]) < 60 && after[2] - after[0] > first[2] - first[0], `${before} ${after}`);
+    for (let i = 0; i < 4; i++) { await key(win, '=', true); await sleep(300); }
+    await js(win, 'getSelection().removeAllRanges()');
+    await click('.para');
+    await sleep(700);
+    const top = await boxOf('#lines span', 0);
+    await click('.entry.code + .entry.code');
+    await sleep(700);
+    const [cl, ct, cr, cb] = await boxOf('#lines .codering', 1), wellBox = await boxOf('#well');
+    check(`${theme}: a row whose place is out of sight brings it into sight`, (cl + cr) / 2 > wellBox[0] && (cl + cr) / 2 < wellBox[2] && (ct + cb) / 2 > wellBox[1] && (ct + cb) / 2 < wellBox[3] && (await boxOf('#lines span', 0))[1] !== top[1], `${[cl, ct, cr, cb]} in ${wellBox}`);
+    const tagBox = await boxOf('.tag', 1);
+    check(`${theme}: with its button inside the picture's area, no larger than before`, tagBox[0] >= wellBox[0] && tagBox[2] <= wellBox[2] && tagBox[3] <= wellBox[3] && Math.round(tagBox[3] - tagBox[1]) === 32, `${tagBox}`);
+    await click('.tag:last-child');
+    check(`${theme}: which still works on a zoomed picture`, await js(win, `document.querySelector('.tag:last-child').textContent === 'Copied'`));
     check(`${theme}: the page has no error`, errors.length === 0, errors.join('\n'));
     await closeAll(editor);
   }
@@ -184,7 +219,7 @@ const WHOLE = 'Opening hours\n\nMonday to Friday\t9 to 5\nClosed on Sunday';
   check('a redaction over part of a line takes the whole line away, in the list and on the picture', await found() === 'Opening hours\n\nMonday to Friday\t9 to 5' && await over() === 'Opening hours|Monday to Friday|9 to 5', `${await found()} ${await over()}`);
   await js(win, `document.getElementById('compare').dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }))`);
   await sleep(200);
-  check('Compare hides the lines', await js(win, `getComputedStyle(document.getElementById('lines')).visibility === 'hidden'`));
+  check('Compare hides the lines and the buttons', await js(win, `['.lines', '.tag'].every((s) => getComputedStyle(document.querySelector(s)).visibility === 'hidden')`));
   await js(win, `window.editorView.setCompare(false)`);
   await key(win, 'z', true);
   await sleep(600);
@@ -277,7 +312,7 @@ const WHOLE = 'Opening hours\n\nMonday to Friday\t9 to 5\nClosed on Sunday';
     await shows();
     await sleep(500);
     check(`${theme}: Text takes the place of Layers`, await open('textbtn') && !(await open('layersbtn')));
-    const fits = await js(win, `(() => { const p = document.getElementById('text').getBoundingClientRect(); return [...document.querySelectorAll('#textview .btn, #textview .held, .para, #text .sidehead .btn')].every((n) => { const r = n.getBoundingClientRect(); return r.left >= p.left && r.right <= p.right; }) && p.right <= innerWidth; })()`);
+    const fits = await js(win, `(() => { const p = document.getElementById('text').getBoundingClientRect(); return [...document.querySelectorAll('.entry, .entry > *, #text .sidehead .btn')].every((n) => { const r = n.getBoundingClientRect(); return r.left >= p.left && r.right <= p.right; }) && p.right <= innerWidth; })()`);
     check(`${theme}: and everything in it fits`, fits);
     await shot(`${theme}-small`);
     await closeAll(editor);

@@ -76,6 +76,8 @@ html.solid .window { background: var(--solid); }
 .sidehead { flex: none; display: flex; align-items: center; gap: 6px; }
 .sidehead .seg3 { flex: 1; }
 .sidehead h3 { flex: 1; padding-left: 8px; font-size: 13px; font-weight: 700; line-height: 34px; }
+.viewhead { position: relative; flex: none; display: flex; align-items: center; gap: 10px; height: 32px; margin: 6px 0 4px; padding: 0 4px 0 8px; }
+.viewhead .total { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .scanline { position: absolute; left: 8px; right: 4px; bottom: -3px; height: 2px; border-radius: 1px; background: var(--hover); overflow: hidden; }
 .scanline[hidden] { display: none; }
 .scanline::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--done, 0%); border-radius: 1px; background: var(--accent); transition: width .2s; }

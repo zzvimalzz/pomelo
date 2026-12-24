@@ -4,22 +4,12 @@
 // arrow; the circle in the heading selects or clears them all and the Copy button copies the selected addresses, one to a line. A classic
 // script that adds window.workspaceLinkList.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, icon, addressParts } = window.pomeloUi;
   const WEB = /^(?:https?:|mailto:)/i;
   const TEXT_URL = /https?:\/\/[^\s<>"]+/gi;
   const TRAILING = /[.,;:!?)\]}'"]+$/;
   const SHOWN = 1400;
   const FINISHED = 3;
-
-  function parts(url) {
-    try {
-      const u = new URL(url);
-      if (u.protocol === 'mailto:') return [decodeURIComponent(u.pathname), '', 'mail'];
-      return [u.host, `${u.pathname === '/' ? '' : u.pathname}${u.search}${u.hash}`, 'globe'];
-    } catch {
-      return [url, '', 'globe'];
-    }
-  }
 
   // The links of one page, top to bottom: those the file marks, then web addresses written in the text that no link covers.
   async function readPage(pdf, n) {
@@ -110,7 +100,7 @@
       pick.setAttribute('role', 'checkbox');
       pick.setAttribute('aria-checked', 'false');
       pick.setAttribute('aria-label', 'Select this link');
-      const [host, rest, kind] = parts(entry.url);
+      const [host, rest, kind] = addressParts(entry.url);
       pick.innerHTML = icon(kind) + icon('check');
       const go = el('button', 'linkgo');
       go.type = 'button';

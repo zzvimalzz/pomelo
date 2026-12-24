@@ -72,12 +72,17 @@ def main():
     icons = Image.fromarray(text((700, 420), [(110, 40 + i * 90, 26, words) for i, words in enumerate(["Lecture notes", "Practice quiz", "Reading list", "Final grade: 0"])]))
     for i in range(4):
         ImageDraw.Draw(icons).rounded_rectangle((60, 44 + i * 90, 82, 66 + i * 90), 4, outline="black", width=2)
+    # a card with a fine pattern behind its letters, photographed on its side
+    card = text((1600, 900), [(80, 120 + i * 42, 44, words) for i, words in enumerate(["SAMPLE PERSON", "FLAT 12", "THE EXAMPLE BUILDING", "LONG SAMPLE STREET", "10000 SAMPLETOWN", "EXAMPLE COUNTY"])])
+    y, x = np.mgrid[0:900, 0:1600]
+    waves = 30 * np.sin(x / 3 + 6 * np.sin(y / 40)) + 30 * np.sin(y / 4 + 5 * np.sin(x / 50))
+    card = np.clip(card * 0.55 + 90 + waves[:, :, None], 0, 255).astype(np.uint8)
     # a barcode that is a small part of a photo and stands at an angle
     row = np.array([[0 if bar == "1" else 255 for bar in "0" * 12 + ean13("4006381333931") + "0" * 12]], np.uint8)
     small = cv2.resize(row, (row.shape[1] * 3, 140), interpolation=cv2.INTER_NEAREST)
     place = cv2.getRotationMatrix2D((small.shape[1] / 2, 70), 30, 1) + np.array([[0, 0, 1900], [0, 0, 1400]])
     far = cv2.cvtColor(cv2.GaussianBlur(cv2.warpAffine(small, place, (4000, 3000), borderValue=255), (0, 0), 1), cv2.COLOR_GRAY2BGR)
-    pictures = {"far": far, "columns": columns, "receipt": receipt, "tall": tall, "story": story, "badge": badge, "icons": np.array(icons), "blank": np.full((300, 400, 3), 255, np.uint8), "codes": codes(), "codes on their side": np.rot90(codes()).copy()}
+    pictures = {"card": card, "card on its side": np.rot90(card).copy(), "card on its other side": np.rot90(card, 3).copy(), "far": far, "columns": columns, "receipt": receipt, "tall": tall, "story": story, "badge": badge, "icons": np.array(icons), "blank": np.full((300, 400, 3), 255, np.uint8), "codes": codes(), "codes on their side": np.rot90(codes()).copy()}
     for angle in (90, 180, 270, 8):
         pictures["turned %d" % angle] = turned(columns, angle)
     print(json.dumps({name: read(image) for name, image in pictures.items()}))

@@ -74,30 +74,31 @@ def lines_of(image, found, sure):
     return placed(found)
 
 
-def lines_in(image):
+def lines_in(image, turned=False):
     """The lines of a picture of any size. The engine works on a copy whose longer side is `max_side_len`, so a picture whose letters are small on that copy is read
-    in parts at its full size, cut between its lines. A line in what two parts share is taken from the part that has more of what is round it."""
+    in parts at its full size, cut between its lines. A line in what two parts share is taken from the part that has more of what is round it. A picture on its side
+    is turned first: the engine cuts lines that run down a picture into pieces, or misses them all, when there is a pattern behind them."""
     (height, width), size = image.shape[:2], engine().max_side_len
     longer, whole = max(height, width), []
     if longer <= size or height < TALL * width:
         found, sure = read_lines(image)
         whole = placed(found)
+        if not turned and (not whole or 45 < abs(statistics.median_low(line["angle"] for line in whole)) < 135):
+            return [{**line, "cx": width - line["cy"], "cy": line["cx"], "angle": (line["angle"] + 270) % 360 - 180} for line in lines_in(cv2.rotate(image, cv2.ROTATE_90_COUNTERCLOCKWISE), True)]
         if longer <= size or not whole or statistics.median(line["h"] for line in whole) * size / longer >= SMALL:
             return lines_of(image, found, sure)
-    sideways = whole and 45 < abs(statistics.median_low(line["angle"] for line in whole)) < 135
-    length, along = (width, "cx") if sideways else (height, "cy")
-    count = max(1, math.ceil((length - SHARED) / (PART - SHARED)))
-    step = (length - SHARED) / count
+    count = max(1, math.ceil((height - SHARED) / (PART - SHARED)))
+    step = (height - SHARED) / count
     large = [line for line in whole if line["h"] > SHARED / 2]
     lines = list(large)
     engine().max_side_len = longer
     for i in range(count):
         start = round(i * step)
         end = round(start + step + SHARED)
-        part = image[:, start:end] if sideways else image[start:end]
+        part = image[start:end]
         for line in lines_of(part, *read_lines(part)):
-            line[along] += start
-            if (i == 0 or line[along] >= start + SHARED / 2) and (i == count - 1 or line[along] < end - SHARED / 2) and not any(inside(line, other) for other in large):
+            line["cy"] += start
+            if (i == 0 or line["cy"] >= start + SHARED / 2) and (i == count - 1 or line["cy"] < end - SHARED / 2) and not any(inside(line, other) for other in large):
                 lines.append(line)
     engine().max_side_len = size
     return lines

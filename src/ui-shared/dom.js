@@ -9,6 +9,16 @@ window.pomeloUi = {
     if (text !== undefined) n.textContent = text;
     return n;
   },
+  // An address as [site or mail address, the rest of it, the icon of its kind].
+  addressParts(url) {
+    try {
+      const u = new URL(url);
+      if (u.protocol === 'mailto:') return [decodeURIComponent(u.pathname), '', 'mail'];
+      return [u.host, `${u.pathname === '/' ? '' : u.pathname}${u.search}${u.hash}`, 'globe'];
+    } catch {
+      return [url, '', 'globe'];
+    }
+  },
   // When the page started and each of its performance.mark()s, as { name: ms since 1970 }. The first mark of a name counts.
   times() {
     const at = { page: performance.timeOrigin };
