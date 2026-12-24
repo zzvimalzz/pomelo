@@ -60,7 +60,7 @@ const imaged = [];
 require(path.join(features, 'image-editor', 'editor.ipc')).registerEditorIpc({
   images: { pixels: (...args) => { imaged.push(['pixels', ...args]); return 'bytes'; }, pixelsDone: (token) => imaged.push(['pixels-done', token]) },
   state: () => ({ images: [] }), closeImage: (token) => imaged.push(['close', token]), openDropped: (paths) => imaged.push(['drop', paths]), addImages: () => imaged.push(['add-images']), showInFolder: (token) => imaged.push(['show', token]),
-  reader: { read: (...args) => imaged.push(['read-text', ...args]), copy: (text) => imaged.push(['copy-text', text]), open: (url) => imaged.push(['open-link', url]) }, installReader: () => imaged.push(['install-engine']),
+  reader: { read: (...args) => imaged.push(['read-text', ...args]), copy: (text) => imaged.push(['copy-text', text]), open: (url) => imaged.push(['open-link', url]) }, cutter: { find: (...args) => imaged.push(['cut-out', ...args]), stop: (token) => imaged.push(['stop-cut-out', token]) }, installFor: () => imaged.push(['cut-out', 'token', new Uint8Array(4)], ['stop-cut-out', 'token'], ['install-engine']),
   setView: (patch) => imaged.push(['view', patch]), setFullScreen: (on) => imaged.push(['full-screen', on]), closeWindow: () => imaged.push(['close-window']), timings: (times) => imaged.push(['timings', times]), isEditor:(sender) => sender === 'the editor page',
 });
 require(path.join(features, 'engine-setup', 'engine-setup.ipc')).registerEngineSetupIpc({ installer: {}, getEngines: noop, allowed: fromSettings, ...quiet });
@@ -119,7 +119,7 @@ const editorCalls = [['state'], ['pixels', 'token', 0, 4], ['pixels-done', 'toke
 expect('another page cannot ask the editor for anything', editorCalls.every(([channel, ...args]) => refused(() => handlers[`imged:${channel}`]({ sender: 'another page' }, ...args))) && imaged.length === 0);
 for (const [channel, ...args] of editorCalls) handlers[`imged:${channel}`]({ sender: 'the editor page' }, ...args);
 handlers['imged:full-screen']({ sender: 'the editor page' }, 'yes');
-expect('the editor page can, and full screen is only ever on or off', JSON.stringify(imaged.map((c) => c[0])) === '["pixels","pixels-done","close","drop","add-images","show","read-text","copy-text","open-link","install-engine","view","full-screen","close-window","timings","full-screen"]' && imaged.at(-1)[1] === false && imaged[0][1] === 'token', JSON.stringify(imaged));
+expect('the editor page can, and full screen is only ever on or off', JSON.stringify(imaged.map((c) => c[0])) === '["pixels","pixels-done","close","drop","add-images","show","read-text","copy-text","open-link","cut-out","stop-cut-out","install-engine","view","full-screen","close-window","timings","full-screen"]' && imaged.at(-1)[1] === false && imaged[0][1] === 'token', JSON.stringify(imaged));
 
 // Only the wheel page may send a password, and only in the one shape the card uses.
 const unlockBad = [['another page', { token: 't', password: 'p', all: false }], ['the wheel page', null], ['the wheel page', { token: 1, password: 'p', all: false }], ['the wheel page', { token: 't', password: 5, all: false }], ['the wheel page', { token: 't', password: 'p', all: 'yes' }]];

@@ -27,6 +27,7 @@
     forward: { keys: ['Ctrl+]'], label: 'Ctrl+]' },
     backward: { keys: ['Ctrl+['], label: 'Ctrl+[' },
     layers: { keys: ['l', 'L'], label: 'L' },
+    background: { keys: ['b', 'B'], label: 'B' },
     text: { keys: ['t', 'T'], label: 'T' },
     info: { keys: ['i', 'I'], label: 'I' },
     panel: { keys: ['Ctrl+b', 'Ctrl+B'], label: 'Ctrl+B' },

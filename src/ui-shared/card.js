@@ -83,7 +83,7 @@
     });
   }
 
-  // Resolves true once the PDF engine has been installed from the card, false when the user says Not now. While it installs the card
+  // Resolves true once an engine has been installed from the card, false when the user says Not now. While it installs the card
   // cannot be closed; a failed install says why in the card and the button offers Retry. install(onNote): installs it, telling
   // onNote({ note, fraction }) how far it is, and resolves { ok, message }.
   function engine(host, heading, { install: run, back }) {
@@ -135,7 +135,7 @@
         if (result.ok) { done(true); return; }
         rest(false);
         note.textContent = 'A one-time download. It runs on this PC and works offline.';
-        message.textContent = result.message || 'The PDF engine could not be installed';
+        message.textContent = result.message || 'It could not be installed';
         room.classList.add('on');
         install.focus();
       };

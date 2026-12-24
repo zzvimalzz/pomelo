@@ -27,7 +27,7 @@
     }
     well.addEventListener('pointermove', (e) => {
       const box = well.getBoundingClientRect();
-      at = e.target.closest('.toolui') ? null : [e.clientX - box.left, e.clientY - box.top];
+      at = e.target.closest('.toolui, .pill, .zmenu') ? null : [e.clientX - box.left, e.clientY - box.top];
       paint();
     });
     well.addEventListener('pointerleave', () => { at = null; paint(); });

@@ -79,6 +79,7 @@ Drop a picture on **Edit**, choose **Edit in Pomelo** from Explorer, or pick **E
 - **Effects and detail:** clarity, dehaze, vignette, grain, fade, sharpening and noise reduction.
 - **Crop and straighten**, rotate and flip.
 - **Markup:** pen, highlighter, straight and bent arrows, shapes, text and emoji.
+- **Remove the background** in one click, and touch up the edge with two brushes.
 - **Text and codes:** select and copy the words in a picture, and see what a QR code or barcode holds.
 - **Fifteen looks** drawn from your own picture, and copy and paste of edits between pictures.
 - **Save** over the file or as a copy in JPG, PNG, WebP, AVIF, HEIC, TIFF, BMP, GIF or PDF. Hold **Compare** to see the original.
@@ -120,7 +121,7 @@ Download **Pomelo-Setup-x64.exe** from the [latest release](https://github.com/z
 1. **Where to install.** The default is per-user (`%LOCALAPPDATA%\Programs\Pomelo`).
 2. **Shortcuts.** A desktop shortcut and "Start Pomelo with Windows", then **Install**.
 
-The installer is about 600 MB because it carries the three [engines](#optional-engines), and installs them after the program files with a progress bar. Pomelo takes about 560 MB once installed, and the engines add about 450 MB (PDF, OCR and HEIC), 600 MB (LibreOffice) and 250 MB (Pandoc).
+The installer is about 640 MB because it carries the four [engines](#optional-engines), and installs them after the program files with a progress bar. Pomelo takes about 560 MB once installed, and the engines add about 450 MB (PDF, OCR and HEIC), 600 MB (LibreOffice), 250 MB (Pandoc) and 100 MB (background removal).
 
 Every release lists the SHA-256 checksum of its files. Early releases may not be code-signed yet, in which case Windows SmartScreen can show "Windows protected your PC": check the checksum, then choose **More info > Run anyway**. Uninstall from Windows Settings > Apps, or from Pomelo's own Settings > About. Both remove only what Pomelo installed.
 
@@ -162,7 +163,7 @@ Found a vulnerability? Please report it privately, see [SECURITY.md](SECURITY.md
 
 ## Optional engines
 
-Pomelo works out of the box for images, video, audio, archives, subtitles, EPUB, Markdown/HTML/TXT, CSV/XLSX and basic DOCX/PDF, and for reading PDFs and editing pictures. Optional engines add fidelity. The installer puts all three in place. In **Settings > Engines**, anything not installed shows an **Install** button. The PDF engine, OCR and HEIC export share one private Python environment in `%LOCALAPPDATA%\Pomelo\engines`, installed from an archive on this repository's releases page; your PC needs no Python of its own. LibreOffice (an archive built from its official installer, on the same page) and Pandoc (its official release) are unpacked into that same folder, with no administrator permission and no extra shortcuts. Pomelo remembers what it installed, so **Uninstall** removes only that. Engines you installed yourself are detected automatically (PATH, standard install folders, or a `vendor/` folder) and never removed.
+Pomelo works out of the box for images, video, audio, archives, subtitles, EPUB, Markdown/HTML/TXT, CSV/XLSX and basic DOCX/PDF, and for reading PDFs and editing pictures. Optional engines add fidelity, and background removal in the image editor. The installer puts all of them in place. In **Settings > Engines**, anything not installed shows an **Install** button. The PDF engine, OCR and HEIC export share one private Python environment in `%LOCALAPPDATA%\Pomelo\engines`, installed from an archive on this repository's releases page; your PC needs no Python of its own. LibreOffice (an archive built from its official installer, on the same page), Pandoc (its official release) and the background removal model (on the same page as well) are unpacked into that same folder, with no administrator permission and no extra shortcuts. Pomelo remembers what it installed, so **Uninstall** removes only that. Engines you installed yourself are detected automatically (PATH, standard install folders, or a `vendor/` folder) and never removed.
 
 <details>
 <summary>Install the engines from a terminal</summary>
@@ -189,6 +190,7 @@ npm run setup:pdf                                  # developer setup: PDF to Wor
 | [Pandoc](https://pandoc.org) (optional) | GPL-2.0-or-later, separate process | Markdown / HTML / RTF / ODT / DOCX / EPUB |
 | [python-docx](https://github.com/python-openxml/python-docx) (optional, Python) | MIT | Writes the Word file for PDF to DOCX (`python/pdf_flow/`) |
 | [RapidOCR](https://github.com/RapidAI/RapidOCR) with ONNX Runtime (optional, Python) | Apache-2.0 / MIT | Reads scanned PDF pages (`python/pdf_ocr.py`); its PP-OCR models are fetched once when the engine is installed |
+| [BiRefNet_lite](https://github.com/ZhengPeng7/BiRefNet) with ONNX Runtime (optional, Python) | MIT | Finds the subject of a picture when its background is removed (`python/cut_out.py`) |
 | [PyMuPDF](https://pymupdf.readthedocs.io) (optional, Python) | AGPL-3.0-or-later or Artifex commercial; separate process | Reads every PDF: PDF to Word (`python/pdf_flow/`), PowerPoint, Markdown, HTML, text, EPUB and Excel (`python/pdf_to_text.py`, `pdf_structure.py`, `pdf_layout.py`, `pdf_to_tables.py`, `pdf_grid.py`). Makes the PDF window's page, comment and clean-up changes (`python/pdf_edit.py`) |
 | [msoffcrypto-tool](https://github.com/nolze/msoffcrypto-tool) (optional, Python) | MIT | Opens password-protected Word, Excel and PowerPoint files (`python/unlock.py`) |
 | [pillow-heif](https://github.com/bigcat88/pillow_heif) (optional, Python) | BSD-3 (bundles libheif and the GPL x265 encoder) | Writing HEIC. Reading HEIC works without it |

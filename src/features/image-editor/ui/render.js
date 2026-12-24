@@ -17,7 +17,10 @@
   const luma = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
   const hueColour = (hue) => [5, 3, 1].map((n) => { const k = (n + hue / 60) % 6; return 1 - Math.max(0, Math.min(k, 4 - k, 1)); });
 
-  function program(gl, source) {
+  // The outline of a cut-out moves by its edge value in pixels of a picture this long.
+  const EDGE_LONGEST = 1600;
+
+  function program(gl, source, around = vertex) {
     const build = (type, source) => {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, source);
@@ -26,7 +29,7 @@
       return shader;
     };
     const p = gl.createProgram();
-    gl.attachShader(p, build(gl.VERTEX_SHADER, vertex));
+    gl.attachShader(p, build(gl.VERTEX_SHADER, around));
     gl.attachShader(p, build(gl.FRAGMENT_SHADER, source));
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
@@ -40,7 +43,7 @@
     const prog = program(gl, fragment);
     const blurProg = program(gl, blur);
     const locate = (of, names) => Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(of, name)]));
-    const uniform = locate(prog, ['uSource', 'uCanvas', 'uOrigin', 'uOut', 'uZoom', 'uGeom', 'uFlip', 'uVeil', 'uOn', 'uGain', 'uTone', 'uContrast', 'uColour', 'uUse', 'uLut', 'uMixer', 'uShade', 'uBalance', 'uWide', 'uLocal', 'uFinish']);
+    const uniform = locate(prog, ['uSource', 'uCanvas', 'uOrigin', 'uOut', 'uZoom', 'uGeom', 'uFlip', 'uVeil', 'uOn', 'uGain', 'uTone', 'uContrast', 'uColour', 'uUse', 'uLut', 'uMixer', 'uShade', 'uBalance', 'uWide', 'uLocal', 'uFinish', 'uCut', 'uMask', 'uEdge', 'uFront', 'uBack']);
     const blurUniform = locate(blurProg, ['uSize', 'uStep', 'uSigma', 'uFromPicture']);
     const blurred = new Map();
     const burned = new Map();
@@ -51,6 +54,10 @@
     gl.uniform1i(uniform.uSource, 0);
     gl.uniform1i(uniform.uLut, 1);
     gl.uniform1i(uniform.uWide, 2);
+    gl.uniform1i(uniform.uMask, 3);
+    gl.uniform1i(uniform.uFront, 4);
+    gl.uniform1i(uniform.uBack, 5);
+    const masks = window.editorMask.create(gl, { program: (around, source) => program(gl, source, around), sample: (picture, redact, longest) => sample(picture, { ...neutral(), redact }, longest) });
     gl.clearColor(0, 0, 0, 0);
 
     function sheet(width, height) {
@@ -116,8 +123,9 @@
       }
       return true;
     }
-    function follow(picture, redact) {
-      if (burned.get(picture.texture) !== redact && burn(picture.texture, picture, redact)) derive(picture.texture, picture.width, picture.height);
+    function follow(picture, edit) {
+      if (burned.get(picture.texture) !== edit.redact && burn(picture.texture, picture, edit.redact)) derive(picture.texture, picture.width, picture.height);
+      if (edit.cutout && masks.follow(picture, edit)) gl.useProgram(prog);
     }
 
     function upload(picture, redact) {
@@ -138,6 +146,7 @@
       gl.deleteTexture(blurred.get(texture) ?? null);
       blurred.delete(texture);
       burned.delete(texture);
+      masks.drop(texture);
       gl.deleteTexture(texture);
     }
 
@@ -187,16 +196,25 @@
       gl.uniform3f(uniform.uFinish, edit.fade / 100, edit.vignette / 100, edit.grain / 100);
     }
 
-    // picture: { texture, width, height, pixels }; edit: the picture's redactions, its turn, flips, level and crop (its geometry) and its
-    // adjustments; zoom: target pixels for each picture pixel; x, y: the shown picture's top-left corner on the target; flip: draw the rows
-    // from the bottom, for reading the pixels back; veil: how much of what the crop leaves out is drawn round it, darkened (0 to 1); size:
-    // the target, the canvas unless given. A null picture clears the canvas.
-    function draw(picture, { edit, zoom, x, y, flip = false, veil = 0, size = [canvas.width, canvas.height] }) {
-      if (picture) follow(picture, edit.redact);
+    // How the background is removed. seen: how much of it stays in sight.
+    function cutting(picture, { cutout }, zoom, seen) {
+      masks.textures(cutout && picture.texture).forEach((texture, i) => { gl.activeTexture(gl.TEXTURE3 + i); gl.bindTexture(gl.TEXTURE_2D, texture); });
+      const reach = cutout ? cutout.edge * Math.max(picture.width, picture.height) / EDGE_LONGEST : 0;
+      gl.uniform3f(uniform.uCut, cutout ? 1 : 0, cutout ? Math.max(0, Math.log2(picture.mask.width / picture.width / zoom)) : 0, seen);
+      gl.uniform2f(uniform.uEdge, reach / picture.width, reach / picture.height);
+    }
+
+    // picture: { texture, width, height, pixels, mask }, the mask as cut-out.js keeps it; edit: the picture's redactions, its cut-out, its turn, flips, level
+    // and crop (its geometry) and its adjustments; zoom: target pixels for each picture pixel; x, y: the shown picture's top-left corner on the target; flip: draw the rows
+    // from the bottom, for reading the pixels back; veil: how much of what the crop leaves out is drawn round it, darkened (0 to 1); seen: how much of a
+    // removed background is drawn (0 to 1); size: the target, the canvas unless given. A null picture clears the canvas.
+    function draw(picture, { edit, zoom, x, y, flip = false, veil = 0, seen = 0, size = [canvas.width, canvas.height] }) {
+      if (picture) follow(picture, edit);
       gl.viewport(0, 0, size[0], size[1]);
       gl.clear(gl.COLOR_BUFFER_BIT);
       if (!picture) return;
       const { geometry } = edit;
+      cutting(picture, edit, zoom, seen);
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, blurred.get(picture.texture));
       gl.activeTexture(gl.TEXTURE0);
@@ -224,8 +242,8 @@
     // side of a copy of the whole picture, or [width, height] of a box the picture fills, cut about its middle. It is drawn off screen,
     // so the canvas is left as it was.
     function sample(picture, edit, size) {
-      // Before the target is bound: the blurred copy is made with a target of its own.
-      follow(picture, edit.redact);
+      // Before the target is bound: the blurred copy and the mask are made with targets of their own.
+      follow(picture, edit);
       const [w, h] = geometryOf.outputSize(edit.geometry, picture.width, picture.height);
       const [width, height] = Array.isArray(size) ? size : [w, h].map((side) => Math.max(1, Math.round(side * Math.min(1, size / Math.max(w, h)))));
       const zoom = Math.max(width / w, height / h);
@@ -248,7 +266,7 @@
     return { fits: (width, height) => width <= maxSide && height <= maxSide, upload, drop, draw, read, sample, release };
   }
 
-  // picture: { width, height, pixels }. Returns the picture as it is shown, as { width, height, rgba } with the top row first, and as
+  // picture: { width, height, pixels, mask }. Returns the picture as it is shown, as { width, height, rgba } with the top row first, and as
   // `marked` how many ms its marks took. The pixels are read in the task that draws them, because the browser may clear a canvas after it has
   // been shown.
   function exportPixels(picture, edit) {
