@@ -16,7 +16,7 @@ function createCutter({ images, findSubject, log }) {
     const stopping = new AbortController();
     working.set(token, stopping);
     const turn = last.then(() => search(jpg, stopping.signal)).finally(() => working.delete(token));
-    last = turn;
+    last = turn.then(() => {});               // without the mask, which would stay in memory
     return turn;
   }
 

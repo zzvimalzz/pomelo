@@ -37,6 +37,7 @@ const endless = (jpg, { signal }) => new Promise((resolve, reject) => { signal.a
   cutter.stop('three');
   cutter.stop('one');
   expect('one that is stopped says so, and is not logged', JSON.stringify(await first) === '{"stopped":true}' && logged.length === 1);
+  await new Promise(setImmediate);
   cutter.stop('nobody');
   cutter.stopAll();
   expect('all can be stopped, also those that had not begun', JSON.stringify(await Promise.all([second, third])) === '[{"stopped":true},{"stopped":true}]' && started === 1, String(started));
