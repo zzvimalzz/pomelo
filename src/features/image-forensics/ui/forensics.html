@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; worker-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pomelo</title>
+  <link rel="stylesheet" href="../../../ui-shared/tokens.css">
+  <link rel="stylesheet" href="../../../ui-shared/wheel-look.css">
+  <link rel="stylesheet" href="../../../ui-shared/controls.css">
+  <link rel="stylesheet" href="../../../ui-shared/window.css">
+  <link rel="stylesheet" href="forensics.css">
+</head>
+<body>
+  <div class="window">
+    <header class="titlerow">
+      <div class="nameline"><span class="name" id="name" hidden></span></div>
+      <div class="tabs" id="tabs" role="tablist" aria-label="Pictures" hidden></div>
+      <div class="titletools"><button class="ib" id="panelbtn" type="button" aria-pressed="false" hidden></button></div>
+    </header>
+    <div class="body">
+      <main class="well" id="well">
+        <div id="under" hidden></div><canvas id="canvas" hidden></canvas><div id="sweep" hidden></div>
+        <div class="mid" id="mid" hidden></div>
+        <div class="pill" id="pill" hidden><button class="ib" id="zoomout" type="button"></button><button class="zv" id="zoomval" type="button"></button><button class="ib" id="zoomin" type="button"></button></div>
+      </main>
+      <aside class="panel" id="panel"><div class="inner" hidden>
+        <div class="sidehead">
+          <div class="seg3" id="seg" role="radiogroup" aria-label="Panel"><button type="button" role="radio" aria-checked="true" data-view="findings">Findings</button><button type="button" role="radio" aria-checked="false" data-view="details">Details</button></div>
+          <div class="scanline" id="busy" hidden></div>
+        </div>
+        <div class="views" id="views"><div class="box" id="findings"></div><div class="box" id="details" hidden></div></div>
+      </div></aside>
+    </div>
+  </div>
+  <script src="../../../ui-shared/dom.js"></script>
+  <script src="../../../ui-shared/icons.js"></script>
+  <script src="../../../ui-shared/tabs.js"></script>
+  <script src="../../../ui-shared/side-panel.js"></script>
+  <script src="../../../ui-shared/section.js"></script>
+  <script src="../../../ui-shared/histogram.js"></script>
+  <script src="findings.js"></script>
+  <script src="picture.js"></script>
+  <script src="panel.js"></script>
+  <script src="forensics.js"></script>
+</body>
+</html>

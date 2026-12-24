@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Forensic: a window that examines pictures, one tab for each. It only reads: no file is changed, and nothing found in one is opened. The rest
+// of the app uses only this file. The window code is loaded the first time a picture is examined.
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const { PIECE, pieceOf } = require('#shared/core/pieces');
+const { took, pageTimes } = require('#shared/node/log');
+const { MAX_FILE, createScan } = require('./scan');
+const { registerForensicsIpc } = require('./forensics.ipc');
+
+const EXAMINED = ['jpg', 'png', 'webp', 'avif', 'tiff', 'bmp', 'heic', 'gif'];
+const MAX_TABS = 10;
+// The longest side of a picture that is shown, the same as in the image editor.
+const MAX_EDGE = 16384;
+const MAX_COPIED = 8 * 1048576;
+const OPENING_STEPS = ['page', 'scripts', 'file read', 'picture', 'findings', 'checked'];
+const TOOK = { layout: 'layout of the file drawn' };
+
+// asset(name): path of a file shipped in assets/. getSettings(), setSettings(patch): the stored settings. notify({ title, detail }): the notice in
+// the corner of the screen. log(...). readImage(file, { maxEdge }): decode a picture to upright RGBA. extOf(file): the format a file name
+// stands for. readDetails, findHidden: see scan.js. copyText(text): put it on the clipboard. solid: draw an opaque window; by default only
+// before Windows 11. choosePictures(): the files to examine; by default the Open dialog on the window.
+function createForensics({ asset, getSettings, setSettings, notify, log, readImage, extOf, readDetails, findHidden, copyText, solid, choosePictures }) {
+  const pictures = new Map();
+  const scan = createScan({ readDetails, findHidden, log });
+  let win = null;
+  let asked = 0;
+  let queue = Promise.resolve();
+
+  const examines = (file) => EXAMINED.includes(extOf(file));
+  // What the page is told of a picture. It never gets a path.
+  const info = ({ token, name, ext, size }) => ({ token, name, ext, size, tooLarge: size > MAX_FILE });
+  function get(token) {
+    const picture = typeof token === 'string' ? pictures.get(token) : null;
+    if (!picture) throw new Error('unknown picture');
+    return picture;
+  }
+
+  function createWindow() {
+    asked = Date.now();
+    win = require('./forensics.window').create({
+      asset, solid, saved: getSettings().forensicsView?.window,
+      onBounds: (bounds) => setSettings({ forensicsView: { window: bounds } }),
+    });
+    win.on('closed', () => { win = null; pictures.clear(); });
+  }
+
+  // Opens each picture as a tab, in the open window or in a new one, and brings the window to the front. Calls are served one at a time.
+  function open(paths) {
+    const turn = queue.then(() => add(paths));
+    queue = turn.catch(() => {});
+    return turn;
+  }
+
+  async function add(paths) {
+    const shown = [];
+    let refusal = null;
+    for (const file of paths) {
+      const known = [...pictures.values()].find((picture) => picture.file.toLowerCase() === path.resolve(file).toLowerCase());
+      if (known) { shown.push(known); continue; }
+      if (pictures.size >= MAX_TABS) { refusal = { title: 'Too many pictures open', detail: 'Close one to open another.' }; break; }
+      const stat = await fs.promises.stat(file).catch(() => null);
+      if (!stat?.isFile()) { refusal = { title: "Can't examine this picture", detail: 'The file could not be read.' }; continue; }
+      const picture = { token: crypto.randomBytes(32).toString('hex'), file: path.resolve(file), name: path.basename(file), ext: extOf(file), size: stat.size };
+      pictures.set(picture.token, picture);
+      shown.push(picture);
+    }
+    if (refusal) notify(refusal);
+    if (!shown.length) return;
+    if (!win) { createWindow(); return; }
+    win.webContents.send('forensics:opened', shown.map(info));
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  }
+
+  function openDropped(paths) {
+    const files = Array.isArray(paths) ? paths.filter((file) => typeof file === 'string' && path.isAbsolute(file) && examines(file)) : [];
+    if (files.length) return open(files);
+    notify({ title: 'Pictures only', detail: 'Drop a picture to examine it.' });
+  }
+
+  async function openDialog() {
+    const files = await (choosePictures ?? (() => require('./forensics.window').choosePictures(win)))();
+    if (files.length) await openDropped(files);
+  }
+
+  // A file over the limit is refused here as well as in the page.
+  function examined(token) {
+    const picture = get(token);
+    if (picture.size > MAX_FILE) throw new Error('too large to examine');
+    return picture;
+  }
+
+  async function file(token) {
+    const picture = examined(token), { data, hashes, failed } = await scan.read(picture);
+    if (failed) return { failed };
+    picture.bytes = data;
+    return { length: data.length, hashes };
+  }
+
+  // Resolves { length, width, height, alpha } of the decoded picture, or { failed: true } for one that cannot be shown.
+  async function pixels(token) {
+    const picture = examined(token), started = Date.now();
+    try {
+      const { data, width, height, hasAlpha } = await readImage(picture.file, { maxEdge: MAX_EDGE });
+      log(`forensic: picture decoded in ${took(started)}: ${width}x${height}`);
+      picture.pixels = data;
+      return { length: data.length, width, height, alpha: hasAlpha };
+    } catch (e) {
+      log(`forensic: picture not decoded after ${took(started)}:`, e.code || e.name);
+      return { failed: true };
+    }
+  }
+
+  const held = (what) => { if (!['bytes', 'pixels'].includes(what)) throw new Error('unknown part'); return what; };
+
+  function done(token, what) {
+    const picture = get(token);
+    picture[held(what)] = null;
+    if (what === 'bytes') scan.release(picture);
+  }
+
+  const registerIpc = () => registerForensicsIpc({
+    state: () => ({ pictures: [...pictures.values()].map(info), piece: PIECE }),
+    file, pixels, done,
+    details: (token) => scan.details(examined(token)),
+    carried: (token) => scan.carried(examined(token)),
+    piece: (token, what, begin, end) => pieceOf(get(token)[held(what)], begin, end),
+    close: (token) => { pictures.delete(get(token).token); },
+    openDropped, openDialog,
+    copy: (text) => { if (typeof text === 'string' && text.length <= MAX_COPIED) copyText(text); },
+    timings: (times) => log('forensic window:', pageTimes(times, OPENING_STEPS, asked)),
+    took: (what, ms, count) => { if (Object.hasOwn(TOOK, what) && Number.isFinite(ms) && Number.isFinite(count)) log(`forensic: ${TOOK[what]} in ${Math.round(ms)} ms: ${Math.round(count)}`); },
+    isForensics: (sender) => !!win && !win.isDestroyed() && win.webContents === sender,
+  });
+
+  return { open, registerIpc, examines, closeAll: () => pictures.clear() };
+}
+
+module.exports = { createForensics };

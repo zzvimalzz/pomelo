@@ -259,11 +259,16 @@ app.whenReady().then(async () => {
     const slider = (which) => `document.querySelector('.slider[data-level="${KEYS[which]}"]')`;
     const state = (which) => js(win, `({ level: ${slider(which)}.value, text: ${slider(which)}.getAttribute('aria-valuetext'), name: document.getElementById('${KEYS[which]}Name').textContent })`);
     const key = async (keyCode) => { win.webContents.sendInputEvent({ type: 'keyDown', keyCode }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode }); await sleep(250); };
-    const page = await js(win, `({ title: document.querySelector('.page:not([hidden]) h1').textContent, group: document.querySelector('.page:not([hidden]) h2').textContent,
+    const page = await js(win, `({ title: document.querySelector('.page:not([hidden]) h1').textContent, groups: [...document.querySelectorAll('.page:not([hidden]) h2')].map((n) => n.textContent).join(), rows: [...document.querySelectorAll('.page:not([hidden]) .row b')].map((n) => n.textContent).join(),
       sliders: document.querySelectorAll('.slider').length, labels: [...document.querySelectorAll('.level-head b')].map((b) => b.textContent).join(), ends: [...document.querySelectorAll('.ends')].map((e) => e.textContent).join('|'),
       sentences: document.querySelectorAll('.page:not([hidden]) small, .page:not([hidden]) p, .page:not([hidden]) button').length, nav: document.querySelector('.nav[data-v="customize"] svg path')?.getAttribute('d') })`);
-    check('the page is four sliders, Images, Documents, Audio and Video, with only their end names under them and no other text or buttons', page.title === 'Customise' && page.group === 'Compress' && page.sliders === 4 && page.labels === 'Images,Documents,Audio,Video' && page.ends === Array(4).fill('Smallest fileBest quality').join('|') && page.sentences === 0, JSON.stringify(page));
+    check('the page is the Forensic switch and four sliders, Images, Documents, Audio and Video, with only their end names under them and no other text or buttons', page.title === 'Customise' && page.groups === 'Tools on the wheel,Compress' && page.rows === 'Forensic' && page.sliders === 4 && page.labels === 'Images,Documents,Audio,Video' && page.ends === Array(4).fill('Smallest fileBest quality').join('|') && page.sentences === 0, JSON.stringify(page));
     check('its sidebar icon is the wand, not the sliders General uses', page.nav?.startsWith('m21.64 3.64') && !(await js(win, `document.querySelector('.nav[data-v="general"] svg').innerHTML`)).includes('m21.64 3.64'), String(page.nav));
+    const forensic = `document.querySelector('.switch[data-bind="forensics"]')`;
+    const wasOff = await js(win, `!${forensic}.checked`);
+    await js(win, `${forensic}.click()`);
+    await sleep(150);
+    check('Forensic is off at first, and its switch stores that it is on', wasOff && current.settings.forensics === true && await js(win, `${forensic}.checked`), String(current.settings.forensics));
     const all = [await state('images'), await state('pdf'), await state('audio'), await state('video')];
     check('with nothing stored all four sliders are on Balanced', JSON.stringify(all) === JSON.stringify(Array(4).fill({ level: '3', text: 'Balanced', name: 'Balanced' })), JSON.stringify(all));
     const marks = (which) => js(win, `(() => { const t = ${slider(which)}.parentElement; return { ticks: t.querySelectorAll('.ticks i').length, past: t.querySelectorAll('.ticks .past').length, at: t.querySelectorAll('.ticks .at').length, bubble: t.querySelector('.bubble').textContent, shown: +getComputedStyle(t.querySelector('.bubble')).opacity, rec: !document.getElementById('${KEYS[which]}Rec').hidden }; })()`);

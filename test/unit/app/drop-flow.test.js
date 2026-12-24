@@ -24,7 +24,8 @@ const conversion = {
   canConvert: (ext, to) => to === 'compress' && ['jpg', 'png', 'gif', 'pdf'].includes(ext),
 };
 let keys = true;
-const pictures = { canEdit: (file) => editable(extOf(file)), openImages: record('openImages') };
+let forensics = false;
+const pictures = { canEdit: (file) => editable(extOf(file)), openImages: record('openImages'), canExamine: (file) => forensics && ['jpg', 'png', 'gif'].includes(extOf(file)), examine: record('examine') };
 const flow = createDropFlow({
   conversion, log: () => {}, ...pictures,
   getWheel: () => ({ openWheel: record('openWheel'), switchWheel: record('switchWheel') }),
@@ -169,6 +170,18 @@ await flow.onDrop(['C:\\a.jpg', 'C:\\b.docx', 'C:\\Windows'], 'edit');
 expect('of a mix only the pictures are opened', json(take()) === json([['openImages', ['C:\\a.jpg']]]));
 await flow.onDrop(['C:\\b.docx'], 'edit');
 expect('files that are not pictures open nothing', json(take()) === '[]');
+const FORENSIC = [{ id: 'forensic', label: 'Forensic', icon: 'fingerprint' }];
+const tools = (...files) => { flow.onOpen(files, false, 'open'); return json(take()[0]?.[2]); };
+expect('Forensic is not on the wheel while it is switched off', tools('C:\\a.jpg') === json([...EDIT, ...COMPRESS]));
+forensics = true;
+expect('switched on it stands between Edit and Compress', tools('C:\\a.jpg', 'C:\\b.png') === json([...EDIT, ...FORENSIC, ...COMPRESS]));
+expect('and is offered only when every file is a picture it takes', !tools('C:\\a.jpg', 'C:\\b.pdf').includes('forensic') && !tools('C:\\a.pdf').includes('forensic'));
+expect('an animation that Edit does not take can still be examined', tools('C:\\a.gif') === json([...FORENSIC, ...COMPRESS]));
+await flow.onDrop(['C:\\a.jpg', 'C:\\b.docx', 'C:\\c.png'], 'forensic');
+expect('pictures dropped on it are examined, and nothing is converted', json(take()) === json([['examine', ['C:\\a.jpg', 'C:\\c.png']]]));
+forensics = false;
+await flow.onDrop(['C:\\a.jpg'], 'forensic');
+expect('a drop after it was switched off does nothing', json(take()) === '[]');
 const compressing = (...files) => json(files.map((f) => ['addConversion', f, 'compress', 'Compress']));
 let probes = 0;
 conversion.probeLocked = async (file) => { probes++; return locks[file] || null; };

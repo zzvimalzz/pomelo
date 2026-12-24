@@ -62,7 +62,7 @@ A window that shows pictures, one tab for each. It opens from the Edit wheel (dr
 |---|---|
 | `index.js` | `createEditor`: opening, the queue, notices, the window, the remembered view. The only file the app requires |
 | `images.js` | The open pictures and those being added as layers, their tokens, pieces of pixels. No Electron |
-| `limits.js` | Ten tabs, 16 384 pixels a side, 16 MiB pieces, the formats that can be edited and the ones that can be written |
+| `limits.js` | Ten tabs, 16 384 pixels a side, the formats that can be edited and the ones that can be written |
 | `save.js` | Checks the pixels the page sends, encodes them and puts the file in place. No Electron |
 | `save-options.js` | `check`: a clean copy of the save options, or an error. No Electron |
 | `view.js` | `cleanView`: the valid fields of `imageView`. No Electron |
@@ -81,7 +81,7 @@ A window that shows pictures, one tab for each. It opens from the Edit wheel (dr
 | `ui/read-text.js` | The Text panel: the copy to read, the list, the lines and outlines over the picture |
 | `ui/details.js`, `details.css` | The Info panel: its cards, the places to choose from, the list of all details |
 | `ui/menu.js` | Opening, closing and the keys of the More menu, the zoom menu and the menu of a saved look |
-| `ui/adjust.js`, `sliders.js`, `histogram.js` | The Adjust tool: the sections, the slider row every tool shares, the histogram |
+| `ui/adjust.js`, `sliders.js` | The Adjust tool: the sections and the slider row every tool shares. The histogram is `src/ui-shared/histogram.js` |
 | `ui/grading.js`, `curve-editor.js`, `mixer.js`, `curves.js` | The Colour grading wheels, the Curve box, the Colour mixer, and the curve maths and table |
 | `ui/tools.js`, `drag.js`, `selection.js` | Crop, Markup and Redact, one at a time, with Cancel and Done; following a drag on the picture; the frame, handles and buttons round what is chosen in Markup and Redact |
 | `ui/redact.js`, `burn.js`, `brush-size.js` | The Redact tool and its dock; the pixels a redaction covers and what replaces them; the brush at its true size |

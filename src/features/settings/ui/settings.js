@@ -55,7 +55,7 @@ const slider = (key, title, formats, kind) =>
     `<span class="ticks" aria-hidden="true">${'<i></i>'.repeat(LEVELS.length)}</span><span class="bubble" aria-hidden="true"></span></div>` +
     `<div class="ends" aria-hidden="true"><span>${LEVELS[0]}</span><span>${LEVELS[4]}</span></div></div>`;
 
-const customize = () => group([
+const customize = () => group([row('Forensic', '', toggle('forensics', 'Forensic'), { tip: 'See what the file of a picture holds besides the picture' })], 'Tools on the wheel') + group([
   slider('compressImageLevel', 'Images', 'JPG, WEBP, AVIF, HEIC and GIF', 'images'),
   slider('compressPdfLevel', 'Documents', 'PDF, Word, Excel, PowerPoint, OpenDocument and EPUB', 'pdf'),
   slider('compressAudioLevel', 'Audio', 'MP3, M4A, AAC, OGG, OPUS and FLAC', 'audio'),

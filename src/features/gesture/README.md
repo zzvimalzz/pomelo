@@ -1,6 +1,6 @@
 # Gesture
 
-Drag a file, tap a key, drop it on a format, or tap Shift and drop a PDF on Open, a picture on Edit, or either on Compress. This feature reads the mouse and keyboard, decides when to open a wheel, and draws it.
+Drag a file, tap a key, drop it on a format, or tap Shift and drop a PDF on Open, a picture on Edit or Forensic, or either on Compress. This feature reads the mouse and keyboard, decides when to open a wheel, and draws it.
 
 ## How it works
 

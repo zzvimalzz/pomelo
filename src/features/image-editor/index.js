@@ -2,9 +2,10 @@
 // The image editor: a window that shows pictures, one tab for each. The rest of the app uses only this file. The window code is loaded
 // the first time a picture is opened, so a Pomelo that never opens one pays nothing for it.
 const path = require('path');
+const { PIECE } = require('#shared/core/pieces');
 const { took, pageTimes } = require('#shared/node/log');
 const { createImages } = require('./images');
-const { MAX_TABS, PIECE, editable } = require('./limits');
+const { MAX_TABS, editable } = require('./limits');
 const { cleanView } = require('./view');
 const { createSave } = require('./save');
 const { createReader } = require('./read-text');
