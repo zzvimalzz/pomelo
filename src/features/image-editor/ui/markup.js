@@ -7,7 +7,7 @@
   const geo = window.editorGeometry;
   const shaping = window.editorShaping;
   const { isLine, isLetters, peaks, covers } = window.editorMarks;
-  const { isBox, lookOf: shapeLook, ratioOf } = window.editorShapes;
+  const { isBox, ratioOf } = window.editorShapes;
   const panels = window.editorPanel;
   const { INK } = window.pomeloMarkupBar;
   const { el } = window.pomeloUi;
@@ -47,7 +47,7 @@
     const keyed = (name) => `markup-${name}${session}-${chosen}`;
     const typingKey = () => keyed('typing');
 
-    const { now, of: lookOf, sliders, flush } = window.editorMarkupLook.create({
+    const { now, of: lookOf, renew, sliders, flush } = window.editorMarkupLook.create({
       mark: () => marks()[chosen],
       short,
       change: (mark) => live(swap(chosen, mark)),
@@ -195,6 +195,7 @@
     function pick(tool, again) {
       settle();
       now.tool = tool;
+      if (tool === 'shapes' && !again) renew(now.shape);
       chosen = null;
       paint();
       sidebar();
@@ -202,8 +203,7 @@
       else if (again && tool === 'shapes') add(put(lookOf(tool), middle()));
     }
     function pickShape(id, byKey) {
-      now.shape = id;
-      now.bend = shapeLook(id).bend ?? 0;
+      renew(id);
       pick('shapes', byKey);
     }
 
