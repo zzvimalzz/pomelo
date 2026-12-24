@@ -8,8 +8,9 @@
   const TOOLS = [['select', 'cursor', 'Select'], [], ['pen', 'pen', 'Pen'], ['marker', 'highlight', 'Highlighter'], ['shapes', 'shapes', 'Shapes'], ['text', 'type', 'Text'], ['emoji', 'smile', 'Emoji'], [], ['eraser', 'eraser', 'Eraser']];
   // tool(): the tool in use. look(): what the options show, a mark or what the next one will be, or null for none. pick(tool, again): a tool
   // was chosen, `again` when by a key press on the one in use. set(patch): a part of the look was changed. emoji(one): put it on the picture.
-  // size: the Size slider. redraw(): something open over the bars or the Shapes panel was closed.
-  function create({ tool, look, pick, set, emoji, size, redraw }) {
+  // flip(way): mirror the chosen picture, 'flipH' or 'flipV'. size: the Size slider.
+  // redraw(): something open over the bars or the Shapes panel was closed.
+  function create({ tool, look, pick, set, emoji, flip, size, redraw }) {
     const dock = document.getElementById('markupdock'), options = document.getElementById('markupopts');
     const sep = () => el('i', 'sep');
     const mini = el('div', 'mini');
@@ -81,7 +82,17 @@
       group.append(...choices.map(([value, glyph, text]) => { const b = bar.radio('ib', text, value === current, () => choose(value)); b.innerHTML = icon(glyph); return b; }));
       return group;
     };
+    const press = (glyph, name, run) => {
+      const b = el('button', 'ib');
+      b.type = 'button';
+      b.innerHTML = icon(glyph);
+      b.title = name;
+      b.setAttribute('aria-label', name);
+      b.onclick = run;
+      return b;
+    };
     function parts(now) {
+      if (now.kind === 'image') return [press('fliph', 'Flip horizontal', () => flip('flipH')), press('flipv', 'Flip vertical', () => flip('flipV'))];
       const marker = now.kind === 'marker', list = [];
       list.push(bar.colours({ set: marker ? bar.HIGHLIGHT : bar.INK, name: marker ? 'marker' : 'ink', label: 'Colour', current: now.colour, pick: (colour) => { bar.closePanel(); set({ colour }); }, redraw: () => paint() }), sep());
       if (now.kind === 'text') {
@@ -92,13 +103,8 @@
         font.setAttribute('aria-haspopup', 'menu');
         font.setAttribute('aria-expanded', 'false');
         holder.append(font);
-        const bold = el('button', 'ib');
-        bold.type = 'button';
-        bold.innerHTML = icon('bold');
-        bold.title = 'Bold';
-        bold.setAttribute('aria-label', 'Bold');
+        const bold = press('bold', 'Bold', () => set({ bold: !now.bold }));
         bold.setAttribute('aria-pressed', String(now.bold));
-        bold.onclick = () => set({ bold: !now.bold });
         const style = bar.group('Style', 'seg3');
         for (const [value, text] of [['plain', 'Plain'], ['outline', 'Outline'], ['label', 'Label']]) { const b = bar.radio('', text, value === now.style, () => set({ style: value })); b.textContent = text; style.append(b); }
         list.push(holder, bold, sep(), radios('Align', [['left', 'alignleft', 'Left'], ['center', 'aligncenter', 'Centre'], ['right', 'alignright', 'Right']], now.align, (align) => set({ align })), sep(), style, sep());
@@ -113,7 +119,7 @@
         button.setAttribute('aria-checked', String(on));
         button.classList.toggle('on', on);
       }
-      options.hidden = !now || now.kind === 'emoji' || now.kind === 'image';
+      options.hidden = !now || now.kind === 'emoji';
       size.paint();
       if (options.hidden) return;
       // The bar is built again only when it shows something else, so the slider and the open menu outlive a drag.

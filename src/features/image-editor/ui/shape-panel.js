@@ -7,8 +7,8 @@
   const { setShapes } = window.editorPanel;
   const { GROUPS, isBox, hasCorners, nameOf, icon: picture } = window.editorShapes;
   const COLUMNS = 6;
-  const STROKES = [['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted']];
-  const CORNERS = [['sharp', 'Sharp'], ['soft', 'Soft'], ['round', 'Round']];
+  const STROKES = [['solid', 'linesolid', 'Solid'], ['dashed', 'linedashed', 'Dashed'], ['dotted', 'linedotted', 'Dotted']];
+  const CORNERS = [['sharp', 'cornersharp', 'Sharp'], ['soft', 'cornersoft', 'Soft'], ['round', 'cornerround', 'Round']];
 
   // now(): the look the options show, a mark or what the next one will be, or null for neither. next(): the id of the shape the tool draws,
   // or null while it is not in use. pick(id, byKey): a shape was chosen, by a key press or not. set(patch): a part of the look was changed.
@@ -47,7 +47,7 @@
     const row = (...parts) => { const line = el('div', 'optrow'); line.append(...parts); return line; };
     const seg = (name, choices, current, key) => {
       const group = bar.group(name, 'seg3');
-      for (const [value, text] of choices) { const b = bar.radio('', text, value === current, () => set({ [key]: value })); b.textContent = text; group.append(b); }
+      for (const [value, glyph, text] of choices) { const b = bar.radio('', text, value === current, () => set({ [key]: value })); b.innerHTML = icon(glyph); group.append(b); }
       return group;
     };
     function parts(look) {

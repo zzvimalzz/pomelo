@@ -72,7 +72,7 @@
     });
 
     const shown = (shapes) => { const next = active && tab() ? look() : null; return next && isShape(next) === shapes ? next : null; };
-    const bars = window.editorMarkupBars.create({ tool: () => now.tool, look: () => shown(false), pick, set: setLook, emoji: addEmoji, size: sliders.size, redraw: () => paint() });
+    const bars = window.editorMarkupBars.create({ tool: () => now.tool, look: () => shown(false), pick, set: setLook, emoji: addEmoji, flip: mirror, size: sliders.size, redraw: () => paint() });
     const shapePanel = window.editorShapePanel.create({
       now: () => shown(true), next: () => (now.tool === 'shapes' ? now.shape : null), pick: pickShape, set: setLook, sliders,
       flip: () => { const mark = marks()[chosen]; return mark && isBox(mark.kind) ? () => { settle(); commit(swap(chosen, { ...mark, flip: !mark.flip }), null); } : null; },
@@ -177,7 +177,7 @@
       const [width, height] = shownSize(), [x, y] = middle();
       const made = added.map(({ token, name, width: w, height: h }, i) => {
         const k = IMAGE_SIZE * Math.min(width / w, height / h) / 2, by = i * IMAGE_STEP * short();
-        const mark = shaping.boxed({ kind: 'image', image: token, name, size: 0 }, [x - k * w, y - k * h], [x + k * w, y + k * h], places());
+        const mark = shaping.boxed({ kind: 'image', image: token, name, flipH: false, flipV: false, size: 0 }, [x - k * w, y - k * h], [x + k * w, y + k * h], places());
         return shaping.moved(mark, by, by, places(), [tab().width, tab().height]);
       });
       commit([...marks(), ...made], null);
@@ -234,6 +234,10 @@
       if (chosen === null) return;
       const by = short() * 0.04;
       add(shaping.moved(marks()[chosen], by, by, places(), [tab().width, tab().height]));
+    }
+    function mirror(way) {
+      settle();
+      commit(swap(chosen, shaping.mirrored(marks()[chosen], way, places())), null);
     }
     function restack(way) {
       settle();

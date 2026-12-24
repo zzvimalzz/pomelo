@@ -33,6 +33,13 @@ const put = (cx, cy, w = 200) => { const m = s.kept({ ...rect, w, cx, cy }, plai
 expect('one that grew over the right or bottom edge is moved back onto the picture', near(put(1150, 300), [1100, 300]) && near(put(600, 780), [600, 760]) && near(put(400, 300), [400, 300]));
 expect('but never further than its left side allows', near(put(900, 300, 1400), [700, 300]), String(put(900, 300, 1400)));
 
+console.log('mirroring');
+all('another picture flipped across leans the other way in the same place, and twice is as it was', (p) => {
+  const image = { ...rect, kind: 'image', angle: 20, flipH: false, flipV: false }, once = s.mirrored(image, 'flipH', p), twice = s.mirrored(once, 'flipH', p), turn = (m) => s.boxOf(m, p).angle;
+  const lean = ((turn(once) + turn(image)) % 360 + 360) % 360;
+  return once.flipH && !once.flipV && near(at(once, p), at(image, p)) && Math.min(lean, 360 - lean) < 0.1 && !twice.flipH && Math.abs((twice.angle - image.angle) % 360) < 0.1;
+});
+
 console.log('resizing');
 all('another picture keeps its shape', (p) => { const { w, h } = s.resized({ kind: 'image', image: 'a', name: 'a.png', cx: 600, cy: 400, w: 200, h: 80, angle: 20, size: 0 }, [1, 1], 60, 5, false, p); return Math.abs(w - 200) > 5 && near([w / h], [2.5], 0.01); });
 all('a corner follows the pointer and the opposite one stays', (p) => {

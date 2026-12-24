@@ -104,6 +104,9 @@
     return clean({ ...mark, angle: places.angleToSource(to) });
   }
 
+  // Another picture as a mirror shows it: `way` is 'flipH' across the shown picture or 'flipV' down it. A turned one leans the other way.
+  const mirrored = (mark, way, places) => clean({ ...mark, [way]: !mark[way], angle: places.angleToSource(-places.angleToShown(mark.angle)) });
+
   // With another line width, or letters of another height. A stroke's box holds its line, so it grows with it.
   function sized(mark, size) {
     const grown = isStroke(mark) ? { w: mark.w + size - mark.size, h: mark.h + size - mark.size } : {};
@@ -146,5 +149,5 @@
     return { marks: rest, at: to };
   }
 
-  window.editorShaping = { MAX_BEND, between, boxed, lettered, stroke, straight, square, boxOf, moved, resized, turned, sized, regrown, bent, kept, aligned, restacked };
+  window.editorShaping = { MAX_BEND, between, boxed, lettered, stroke, straight, square, boxOf, moved, resized, turned, mirrored, sized, regrown, bent, kept, aligned, restacked };
 })();

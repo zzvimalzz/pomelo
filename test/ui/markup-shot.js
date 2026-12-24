@@ -144,7 +144,8 @@ const RED = [229, 32, 43];
   await sleep(150);
   const middle = await at(600, 450);
   await js(win, `window.guided = 0; new MutationObserver(() => { window.guided = Math.max(window.guided, [...document.querySelectorAll('.guide')].filter((n) => !n.hidden).length); }).observe(document.getElementById('stage'), { subtree: true, attributes: true, attributeFilter: ['hidden'] });`);
-  await drag([[box.x, box.y], [middle[0] + 4, middle[1] - 3]]);
+  const beside = [middle[0] + 4, middle[1] - 3];
+  await drag([[box.x, box.y], beside, beside]);
   next = await frame();
   check('it is drawn to the middle of the picture, with a guide each way', close(next.x, middle[0], 1) && close(next.y, middle[1], 1) && await js(win, 'window.guided') === 2 && await js(win, `[...document.querySelectorAll('.guide')].every((n) => n.hidden)`), JSON.stringify([next, middle, await js(win, 'window.guided')]));
 
@@ -392,7 +393,7 @@ const RED = [229, 32, 43];
     await sleep(500);
     await look('Rectangle');
     await sleep(450);
-    const inks = await js(win, `(() => { ${SEEN} const of = (s) => ink(document.querySelector(s)); return { used: of('#markupdock .tool.on'), other: of('#markupdock .tool:not(.on)'), shape: of('#shapes .tiles .ib[aria-checked="false"]'), chosenShape: of('#shapes .tiles .ib[aria-checked="true"]'), caption: of('#shapes .cap'), row: of('#shapes .optrow'), size: of('#shapes .srow label'), clear: of('#markupclear'), done: of('#tooldone') }; })()`);
+    const inks = await js(win, `(() => { ${SEEN} const of = (s) => ink(document.querySelector(s)); return { used: of('#markupdock .tool.on'), other: of('#markupdock .tool:not(.on)'), shape: of('#shapes .tiles .ib[aria-checked="false"]'), chosenShape: of('#shapes .tiles .ib[aria-checked="true"]'), caption: of('#shapes .cap'), row: of('#shapes .optrow'), dash: of('#shapes [aria-label="Dashed"]'), corner: of('#shapes [aria-label="Round"]'), size: of('#shapes .srow label'), clear: of('#markupclear'), done: of('#tooldone') }; })()`);
     const ratios = Object.fromEntries(Object.entries(inks).map(([name, { text, back }]) => [name, contrast(text, back)]));
     check(`${theme}: the tools, the shapes and their options can be read`, Object.entries(ratios).every(([name, r]) => r >= (name === 'chosenShape' ? 3 : 4.5)), JSON.stringify(ratios, (k, v) => (typeof v === 'number' ? +v.toFixed(2) : v)));
     const ringed = await js(win, `(() => { ${SEEN} const n = document.querySelector('#shapes .ib[aria-checked="true"]'), colour = /rgba?\\([^)]*\\)|color\\([^)]*\\)/.exec(getComputedStyle(n).boxShadow)[0], back = ink(document.querySelector('#shapes .cap')).back; return [seen(colour, 'rgb(' + back + ')'), back]; })()`);

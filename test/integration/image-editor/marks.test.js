@@ -112,8 +112,9 @@ app.whenReady().then(async () => {
     });`);
   const held = await page(`const { flat, save, MARKS } = window.t, mark = { ...MARKS['another picture'], angle: 0 }, { rgba, width } = save(flat(), [mark], { flipH: true });
     const at = (x) => [...rgba.slice((190 * width + x) * 4, (190 * width + x) * 4 + 3)].join();
-    return [at(250), at(390)];`);
-  expect('nor is another picture', held.join(' ') === '255,0,0 0,0,255', held.join(' '));
+    const own = save(flat(), [window.t.S.mirrored(mark, 'flipH', window.t.places)]), ownAt = (x) => [...own.rgba.slice((190 * width + x) * 4, (190 * width + x) * 4 + 3)].join();
+    return [at(250), at(390), ownAt(250), ownAt(390)];`);
+  expect('nor is another picture, unless it is flipped itself', held.join(' ') === '255,0,0 0,0,255 0,0,255 255,0,0', held.join(' '));
   expect('letters are not mirrored in a flipped picture', read.every((share) => share < 0.001), read.join());
 
   console.log('large pictures');

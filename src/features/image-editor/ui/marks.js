@@ -5,7 +5,7 @@
 // [x, y, pressure] from its middle. A line ('line', 'arrow' or 'double') runs along its box from left to right and adds bend, how far its
 // middle stands off it as a share of its length. The shapes of shapes.js add fill (a colour or null), strength (how solid the fill is),
 // corner and flip. Lines and shapes add dash. 'text' adds text, font, bold, align and style; 'emoji' adds text, or art for one of Pomelo's own
-// (pomelo-emoji.js). 'image' adds image, the key of its pixels in `images`, and name. A classic script that adds window.editorMarks.
+// (pomelo-emoji.js). 'image' adds image, the key of its pixels in `images`, name, flipH and flipV. A classic script that adds window.editorMarks.
 (() => {
   const FONTS = ['Segoe UI', 'Georgia', 'Bahnschrift', 'Consolas', 'Segoe Print', 'Impact'];
   const STROKES = ['pen', 'marker'], LINES = ['line', 'arrow', 'double'], LETTERS = ['text', 'emoji'];
@@ -167,6 +167,7 @@
   function paintImage(ctx, mark) {
     const image = images.get(mark.image);
     if (!image) return;
+    ctx.scale(mark.flipH ? -1 : 1, mark.flipV ? -1 : 1);
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(image, -mark.w / 2, -mark.h / 2, mark.w, mark.h);
   }
