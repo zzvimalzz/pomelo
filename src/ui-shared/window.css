@@ -130,8 +130,6 @@ button.sw { width: 26px; height: 26px; padding: 0; border: 2px solid transparent
 .menu.palette { background: var(--menu); }
 .shades { display: grid; grid-template-columns: repeat(6, 26px); gap: 9px; }
 .sw.none { background: linear-gradient(to top right, transparent calc(50% - 1.2px), #e5202b calc(50% - 1.2px) calc(50% + 1.2px), transparent calc(50% + 1.2px)), #fff; background-clip: padding-box; }
-.palette .cap { padding: 0; margin: 12px 0 7px; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: none; letter-spacing: 0; }
-.palette .cap:first-child { margin-top: 0; }
 @keyframes opt-in { from { transform: translateY(8px) scale(.96); opacity: 0; } }
 @keyframes menu-in { from { transform: var(--nudge) scale(.94); opacity: 0; } }
 

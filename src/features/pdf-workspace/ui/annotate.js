@@ -48,7 +48,7 @@
   const filling = (pdf) => !!pdf && filled.has(pdf);
 
   // pdf.js names the colours of the picker of a selected highlight; the option is a list of name=colour.
-  const colours = ui.HIGHLIGHT.groups[0][1].slice(0, 8).map(([name, value]) => `${name.toLowerCase()}=${value}`).join(',');
+  const colours = ui.HIGHLIGHT.all.slice(0, 8).map(([name, value]) => `${name.toLowerCase()}=${value}`).join(',');
 
   // The entries of the editor that are markup: a form field's value is in the same storage and is not ours to write. A text box carries
   // the font chosen for it, which pdf.js does not keep. A mark that was in the file and is deleted is left with no type, only its id.
