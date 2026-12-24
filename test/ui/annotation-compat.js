@@ -442,7 +442,8 @@ async function behaviour() {
   }
   await tool(win, 'Draw');
   await click(win, 'More colours');
-  check('Draw offers white', await js(win, `!!document.querySelector('.palette button[title="White"]')`));
+  const basic = await js(win, `[...document.querySelector('.palette .shades').children].map((b) => b.title + ' ' + getComputedStyle(b).backgroundColor).join('; ')`);
+  check('Draw offers the plain colours as they are, red as red', basic.startsWith('Black rgb(0, 0, 0); White rgb(255, 255, 255); Grey rgb(142, 142, 147); Red rgb(229, 32, 43); Orange rgb(251, 122, 0); Yellow rgb(255, 214, 10); Green rgb(31, 171, 63)'), basic);
   await js(win, `document.querySelector('.palette button[title="White"]').click()`);
   await sleep(300);
   const more = await js(win, `(() => { const b = document.querySelector('.sw.more'); return [getComputedStyle(b).backgroundColor, b.getAttribute('aria-checked'), !!document.querySelector('.palette')]; })()`);
