@@ -52,9 +52,15 @@ html.solid .window { background: var(--solid); }
 .ib:hover { background: var(--hover); color: var(--txt); }
 .ib .i { width: 16px; height: 16px; }
 .ib:disabled { opacity: .4; pointer-events: none; }
+.sm { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; transition: background .15s, color .15s, transform .18s var(--out); }
+.sm:active { transform: scale(.9); }
+.sm:hover { background: var(--hover); color: var(--txt); }
+.sm .i { width: 16px; height: 16px; }
+.sm:disabled { opacity: .35; pointer-events: none; }
 .body { position: relative; flex: 1; display: flex; min-height: 0; }
 .panel { flex: none; width: 0; overflow: hidden; transition: width .32s var(--ease); }
 .panel.open { width: var(--rail, 214px); }
+.panel.still { transition: none; }
 .inner { position: relative; box-sizing: border-box; display: flex; flex-direction: column; width: var(--rail, 214px); height: 100%; padding: 2px 6px 8px 8px; }
 .inner[hidden] { display: none; }
 /* The chosen tab's pill is one element that slides between the tabs, so a switch moves it instead of making it jump. */
@@ -130,5 +136,5 @@ button.sw { width: 26px; height: 26px; padding: 0; border: 2px solid transparent
 @keyframes menu-in { from { transform: var(--nudge) scale(.94); opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .panel, .seg3::before, .seg3 button, .scanline::after, .card, .veil, .tool, .tool .lbl, .optbar, .menu { animation: none; transition: none; }
+  .panel, .sm, .seg3::before, .seg3 button, .scanline::after, .card, .veil, .tool, .tool .lbl, .optbar, .menu { animation: none; transition: none; }
 }

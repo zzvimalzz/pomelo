@@ -4,22 +4,15 @@
 // place. A classic script that adds window.workspaceSignatures.
 (() => {
   const { el, icon } = window.pomeloUi;
-  const SLIDE = 350;
   const panel = document.getElementById('sigpanel');
-  const inner = document.getElementById('siginner');
-  const closer = document.getElementById('sigclose');
   const add = document.getElementById('sigadd');
   const says = document.getElementById('sigsays');
   const empty = document.getElementById('sigempty');
   const list = document.getElementById('siglist');
   const listeners = [];
-  let open = false;
-  let closing = null;
   let spoken = null;
 
-  closer.innerHTML = icon('close');
-  closer.title = 'Hide panel';
-  closer.setAttribute('aria-label', 'Hide panel');
+  const slide = window.pomeloSidePanel.create(panel, { closer: document.getElementById('sigclose'), group: 'right', shut: () => show(false) });
   add.innerHTML = icon('plus');
   add.append('Add signature');
 
@@ -142,7 +135,7 @@
   }
 
   function refresh() {
-    if (!open) return;
+    if (!slide.isOpen()) return;
     const { signatures, default: chosen } = api().library();
     const armed = api().armedId();
     const was = document.activeElement;
@@ -155,32 +148,16 @@
   }
 
   function show(on) {
-    if (on === open) return;
-    open = on;
-    clearTimeout(closing);
-    if (on) {
-      for (const name of ['search', 'links']) window.workspaceSide.shutTab(name);
-      window.workspaceProperties.set(false);
-      inner.hidden = false;
-      refresh();
-    } else {
-      closing = setTimeout(() => { inner.hidden = true; }, SLIDE);
-    }
-    panel.classList.toggle('open', on);
+    if (on === slide.isOpen()) return;
+    slide.set(on);
+    refresh();
     for (const fn of listeners) fn(on);
   }
 
   add.onclick = () => api().add();
-  closer.onclick = () => show(false);
-  for (const b of [add, closer]) b.addEventListener('mousedown', (e) => e.preventDefault());
-  window.workspaceKeys.bind('escape', () => {
-    if (!open || !panel.contains(document.activeElement)) return false;
-    show(false);
-    document.getElementById('scroller').focus();
-    return true;
-  });
-  window.workspaceSide.onchange((sideOpen) => { if (sideOpen) show(false); });
+  add.addEventListener('mousedown', (e) => e.preventDefault());
+  window.workspaceKeys.bind('escape', () => slide.escape(document.getElementById('scroller')));
   window.workspaceViewer.restScrollbar(list);
 
-  window.workspaceSignatures = { show, refresh, say, isOpen: () => open, onchange: (fn) => listeners.push(fn) };
+  window.workspaceSignatures = { show, refresh, say, isOpen: slide.isOpen, onchange: (fn) => listeners.push(fn) };
 })();

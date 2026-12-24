@@ -6,7 +6,7 @@
 #savebtn[hidden] { display: none; }
 #pagesbtn[aria-pressed="true"], #findbtn[aria-pressed="true"], #linksbtn[aria-pressed="true"], #docbtn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 
-.panel.dragging, .panel.still { transition: none; }
+.panel.dragging { transition: none; }
 .panel.open + .well { margin-left: 0; }
 .railgrip { position: absolute; top: 0; right: 0; bottom: 0; z-index: 1; width: 10px; cursor: col-resize; touch-action: none; outline: none; }
 .railgrip::after { content: ''; position: absolute; top: 48px; right: 2px; bottom: 20px; width: 2px; border-radius: 2px; background: transparent; transition: background .15s; }
@@ -335,11 +335,6 @@ body.focus:not(.reveal-dock):not(.tooling) .dockwrap:not(:focus-within) :is(.doc
 .snap.right { right: 16px; }
 .dock .sep { width: 1px; height: 22px; margin: 0 5px; background: var(--line); flex: none; }
 .well[data-dock="left"] .dock .sep, .well[data-dock="right"] .dock .sep { width: 22px; height: 1px; margin: 5px 0; }
-.sm { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; transition: background .15s, color .15s, transform .18s var(--out); }
-.sm:active { transform: scale(.9); }
-.sm:hover { background: var(--hover); color: var(--txt); }
-.sm .i { width: 16px; height: 16px; }
-.sm:disabled { opacity: .35; pointer-events: none; }
 .uname { min-width: 0; }
 .card .fname { margin: 3px 0 0; color: var(--txt); font-size: 12.5px; overflow-wrap: anywhere; }
 .optbar .opt.adding > .i:first-of-type { display: none; }

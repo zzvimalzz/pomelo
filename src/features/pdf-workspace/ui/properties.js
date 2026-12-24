@@ -4,7 +4,6 @@
 // classic script that adds window.workspaceProperties.
 (() => {
   const { el, icon } = window.pomeloUi;
-  const SLIDE = 350;
   const FIELDS = [['title', 'Title'], ['author', 'Author'], ['subject', 'Subject'], ['keywords', 'Keywords']];
   const NOT_ALLOWED = {
     print: 'printing', printHighQuality: 'high quality printing', modify: 'changing the document', copy: 'copying text',
@@ -18,24 +17,18 @@
   const PAPERS = [['A3', 297, 420], ['A4', 210, 297], ['A5', 148, 210], ['Letter', 216, 279], ['Legal', 216, 356]];
   const MAX_SHOWN = 10;
   const panel = document.getElementById('docpanel');
-  const inner = document.getElementById('docinner');
   const body = document.getElementById('docbody');
-  const closer = document.getElementById('docclose');
   const button = document.getElementById('docbtn');
   const loading = document.getElementById('docloading');
   const api = window.workspaceApi;
   let tab = null;
-  let open = false;
   let turn = 0;
-  let closing = null;
   let justRenamed = false;
 
   button.innerHTML = icon('info');
   button.title = `Document info (${window.workspaceKeys.label('documentPanel')})`;
   button.setAttribute('aria-label', 'Document info');
-  closer.innerHTML = icon('close');
-  closer.title = 'Hide panel';
-  closer.setAttribute('aria-label', 'Hide panel');
+  const slide = window.pomeloSidePanel.create(panel, { button, closer: document.getElementById('docclose'), group: 'right', shut: () => setOpen(false), hidden: () => body.replaceChildren() });
 
   const size = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB` : `${(n / 1073741824).toFixed(2)} GB`);
   const day = (when) => { const d = new Date(when); return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString(undefined, { dateStyle: 'medium' }); };
@@ -228,7 +221,7 @@
   }
 
   async function render(rename) {
-    if (!open || !tab) return;
+    if (!slide.isOpen() || !tab) return;
     const mine = ++turn;
     const { doc, pdf } = tab;
     const slow = setTimeout(() => { if (mine === turn) loading.hidden = false; }, 300);
@@ -260,44 +253,27 @@
 
   function setOpen(on, rename) {
     if (on && !tab) return;
-    clearTimeout(closing);
-    if (on === open) { if (on) render(rename); return; }
-    open = on;
-    if (on) {
-      for (const name of ['search', 'links']) window.workspaceSide.shutTab(name);
-      window.workspaceSignatures.show(false);
-      inner.hidden = false;
-      render(rename);
-    } else {
-      turn++;
-      loading.hidden = true;
-      closing = setTimeout(() => { inner.hidden = true; body.replaceChildren(); }, SLIDE);
-    }
-    panel.classList.toggle('open', on);
-    button.setAttribute('aria-pressed', String(on));
+    if (!on && !slide.isOpen()) return;
+    slide.set(on);
+    if (on) { render(rename); return; }
+    turn++;
+    loading.hidden = true;
   }
 
   // next: { doc, pdf } of the tab on show, or null while there is nothing to describe. An open panel stays open and empties.
   function show(next) {
     tab = next;
     button.disabled = !next;
-    if (next && open) render();
+    if (next && slide.isOpen()) render();
     else if (next) load(next);
     else { turn++; loading.hidden = true; body.replaceChildren(); }
   }
 
-  button.onclick = () => setOpen(!open);
-  closer.onclick = () => setOpen(false);
-  for (const b of [button, closer]) b.addEventListener('mousedown', (e) => e.preventDefault());
-  window.workspaceKeys.bind('documentPanel', () => { if (!tab) return false; setOpen(!open); });
-  window.workspaceKeys.bind('escape', () => {
-    if (!open || !panel.contains(document.activeElement)) return false;
-    setOpen(false);
-    document.getElementById('scroller').focus();
-    return true;
-  });
-  window.workspaceSide.onchange((sideOpen) => { if (sideOpen) setOpen(false); });
+  button.onclick = () => setOpen(!slide.isOpen());
+  button.addEventListener('mousedown', (e) => e.preventDefault());
+  window.workspaceKeys.bind('documentPanel', () => { if (!tab) return false; setOpen(!slide.isOpen()); });
+  window.workspaceKeys.bind('escape', () => slide.escape(document.getElementById('scroller')));
   window.workspaceViewer.restScrollbar(body);
 
-  window.workspaceProperties = { show, open: () => setOpen(true, true), set: (on) => setOpen(on), isOpen: () => open };
+  window.workspaceProperties = { show, open: () => setOpen(true, true), set: (on) => setOpen(on), isOpen: slide.isOpen };
 })();
