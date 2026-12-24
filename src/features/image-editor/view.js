@@ -14,7 +14,7 @@ function cleanView(raw) {
   const clean = {};
   if (!isObject(raw)) return clean;
   if (Array.isArray(raw.sections) && raw.sections.every((s) => SECTIONS.includes(s))) clean.sections = [...new Set(raw.sections)];
-  if (typeof raw.panel === 'boolean') clean.panel = raw.panel;
+  for (const name of ['panel', 'layers']) if (typeof raw[name] === 'boolean') clean[name] = raw[name];
   if (isObject(raw.looks)) {
     const number = (value) => Number.isFinite(value) && Math.abs(value) <= 100;
     const looks = Object.entries(entries(raw.looks, isObject)).map(([id, values]) => [id, entries(values, number)]);

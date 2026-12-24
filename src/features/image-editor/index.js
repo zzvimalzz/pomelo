@@ -11,6 +11,12 @@ const { registerEditorIpc } = require('./editor.ipc');
 
 const OPENING_STEPS = ['page', 'scripts', 'pixels', 'first picture'];
 
+// What the page says took a while, as a line of the log: how many milliseconds, how many layers there are, and the longest frame.
+const TOOK = {
+  'layers drawn': (ms, count) => `layers drawn in ${ms} ms: ${count}`,
+  'layer moved': (ms, count, slowest) => `layer dragged for ${ms} ms, longest frame ${slowest} ms, of ${count}`,
+};
+
 const REASONS = {
   ENOENT: 'The file is no longer there.', ENOTFILE: 'This is not a file.',
   EACCES: "Windows won't let Pomelo read this file.", EPERM: "Windows won't let Pomelo read this file.", EBUSY: "Windows won't let Pomelo read this file.",
@@ -139,6 +145,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     setDirty: (token, dirty) => images.setDirty(token, dirty === true),
     closeWindow: () => { leaving = true; win?.close(); },
     timings: (times) => log('image window:', pageTimes(times, OPENING_STEPS, asked)),
+    took: (what, numbers) => { if (Object.hasOwn(TOOK, what) && numbers.every((n) => n === undefined || Number.isFinite(n))) log(TOOK[what](...numbers.map(Math.round))); },
     isEditor:(sender) => !!win && !win.isDestroyed() && win.webContents === sender,
   });
 

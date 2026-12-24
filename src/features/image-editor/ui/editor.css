@@ -5,9 +5,10 @@
 
 .imgname { min-width: 0; padding: 3px 0; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.well { position: relative; flex: 1; min-width: 0; margin: 0 0 8px 8px; border-radius: 12px; background: var(--well); overflow: hidden; transition: margin .32s var(--out); }
-.body.shut .well { margin-right: 8px; }
-.well.still, .panel.still { transition: none; }
+.well { position: relative; flex: 1; min-width: 0; margin: 0 8px 8px; border-radius: 12px; background: var(--well); overflow: hidden; transition: margin .32s var(--out); }
+.panel.open + .well { margin-left: 0; }
+.well:has(+ .panel.open) { margin-right: 0; }
+.panel.still + .well, .well:has(+ .panel.still) { transition: none; }
 .well.pan { cursor: grab; touch-action: none; }
 .well.panning { cursor: grabbing; }
 .stage { position: absolute; inset: 0; }
@@ -56,6 +57,9 @@ body.busy, body.busy * { cursor: progress; }
 .pill .ib.held { background: var(--accent-soft); color: var(--accent-ink); }
 .well:has(> .veil) .pill { opacity: 0; pointer-events: none; }
 
+.tsep { width: 1px; height: 18px; margin: 6px 8px 0; background: var(--line); }
+:is(#layersbtn, #editbtn)[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+
 .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .card .field { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 12px; }
@@ -71,11 +75,13 @@ body.busy, body.busy * { cursor: progress; }
 .locked { grid-column: 2 / -1; display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .locked .i { width: 14px; height: 14px; }
 
-#panel { --rail: 320px; display: flex; justify-content: flex-end; transition: width .32s var(--out), opacity .2s; }
-#panel.still { transition: none; }
-#panel.off { opacity: .45; pointer-events: none; }
+#layers { --rail: 272px; }
+#panel { --rail: 320px; display: flex; justify-content: flex-end; }
+:is(#layers, #panel) { transition: width .32s var(--out), opacity .2s; }
+:is(#layers, #panel).still { transition: none; }
+:is(#layers, #panel).off { opacity: .45; pointer-events: none; }
 #panel .inner { flex: none; padding: 2px 8px 8px; }
-#tools { margin: 0 8px; }
+#inner .sidehead { padding: 0 1px 0 8px; }
 .views { position: relative; flex: 1; min-height: 0; margin-top: 6px; }
 .view { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 8px 20px; scrollbar-width: thin; scrollbar-color: transparent transparent; transition: scrollbar-color .35s; }
 .view:hover { scrollbar-color: var(--thumb) transparent; }
@@ -87,6 +93,33 @@ body.full .titlerow { position: absolute; z-index: 8; inset: 0 0 auto 0; backgro
 body.full.reveal-top .titlerow, body.full:has(#mmenu:not([hidden])) .titlerow { transform: none; }
 body.full .titletools { margin-right: 8px; }
 body.full .well { margin-top: 8px; }
+
+/* The list of layers. The drawings are 104 x 76 pixels (layers.js). */
+#layers .inner { padding: 2px 0 8px; }
+#layers .sidehead { padding: 0 6px 6px 16px; }
+#layers h3 { padding: 0; font-size: 14px; }
+#layerview { padding: 2px 4px 8px 8px; scrollbar-gutter: stable; }
+.layer { position: relative; display: flex; align-items: center; gap: 12px; box-sizing: border-box; height: 54px; padding: 0 4px 0 8px; border-radius: 13px; font-size: 13px; font-weight: 600; cursor: grab; touch-action: none; user-select: none; }
+.layer .pic { flex: none; width: 52px; height: 38px; border-radius: 9px; box-shadow: 0 0 0 1px var(--field-line); }
+.layer .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer .sm { flex: none; opacity: 0; }
+.layer:is(:hover, .on, :focus-within) .sm { opacity: 1; }
+.layer .sm:hover { background: var(--off); }
+.layer .grip { flex: none; display: grid; place-items: center; width: 22px; height: 30px; color: var(--muted); }
+.layer .grip .i { width: 14px; height: 14px; }
+.layers:not(.moving) .layer:hover:not(.on, .base) { background: var(--tab-hover); }
+.layer:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.layer.on { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent-ink); }
+.layer.held { z-index: 1; background: var(--card); box-shadow: 0 0 0 1px var(--field-line), 0 10px 28px rgba(0, 0, 0, .22); cursor: grabbing; }
+.layers.moving .layer:not(.held, .base) { transition: transform .22s var(--out); }
+.layer.base { cursor: default; }
+.layer.base:not(:first-child) { margin-top: 17px; }
+.layer.base:not(:first-child)::before { content: ''; position: absolute; left: 8px; right: 4px; top: -9px; height: 1px; background: var(--line); }
+#layerview > .btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: calc(100% - 8px); height: 38px; margin: 14px 0 0 4px; }
+#layerview > .btn[hidden], .peek[hidden] { display: none; }
+#layerview > .btn .i { width: 14px; height: 14px; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.peek { position: absolute; z-index: 2; border-radius: 4px; pointer-events: none; box-shadow: 0 0 0 2px var(--accent), 0 0 0 3.5px rgba(255, 255, 255, .85); }
 
 .hist { display: block; width: 288px; height: 72px; margin: 4px 0 6px; border-radius: 10px; background: var(--field); box-shadow: inset 0 0 0 1px var(--field-line); }
 .sec + .sec { border-top: 1px solid var(--line); }
@@ -209,5 +242,5 @@ body.full .well { margin-top: 8px; }
 @media (prefers-color-scheme: dark) { .disc { filter: saturate(.8) brightness(.9); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .shot, .shot canvas, .tick, .tune, .strength, .strength.open .secbody > div, .well, #panel, .pill, .zmenu, .stage.first, .mmenu, .views[data-turn] .view:not([hidden]), .nameline small, .sechead .rs, body.full .titlerow, .chev, .curve circle, .curvechips .chip, .gw, :is(.bands, .dots) .sw, .secbody, .secbody > div, .sec.open .secbody > div, .track .knob { animation: none; transition: none; }
+  .shot, .shot canvas, .tick, .tune, .strength, .strength.open .secbody > div, .well, #panel, .pill, .zmenu, .stage.first, .mmenu, #layers, .layers.moving .layer:not(.held, .base), .views[data-turn] .view:not([hidden]), .nameline small, .sechead .rs, body.full .titlerow, .chev, .curve circle, .curvechips .chip, .gw, :is(.bands, .dots) .sw, .secbody, .secbody > div, .sec.open .secbody > div, .track .knob { animation: none; transition: none; }
 }

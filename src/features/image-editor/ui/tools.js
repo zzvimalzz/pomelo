@@ -64,7 +64,7 @@
     });
 
     // end(keep) leaves the tool, with its changes kept or given up. begin() starts it again for another tab.
-    return { end, begin: () => { if (open) all[open].begin(); } };
+    return { start, end, begin: () => { if (open) all[open].begin(); } };
   }
 
   window.editorTools = { create };

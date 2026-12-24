@@ -8,7 +8,7 @@
   const TOP_ROOM = 48;
   const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
 
-  // tool: the tool the frame belongs to. actions: the buttons, as [icon, name, key id, what it does]. dockRoom: the CSS pixels its docks take
+  // tool: the tool the frame belongs to. actions: the buttons, as [icon, name, key id, what it does]. dockRoom(): the CSS pixels its docks take
   // from the bottom of the well. turns: whether what is chosen can be turned, with a handle under the frame.
   // Returns { frame, buttons, paint }.
   function create({ tool, actions, dockRoom, turns = false }) {
@@ -40,7 +40,7 @@
       Object.assign(frame.style, { left: `${x - w / 2}px`, top: `${y - h / 2}px`, width: `${w}px`, height: `${h}px`, transform: `rotate(${box.angle}deg)` });
       frame.setAttribute('aria-label', name);
       const turn = box.angle * Math.PI / 180, cos = Math.abs(Math.cos(turn)), sin = Math.abs(Math.sin(turn));
-      const wide = bar.offsetWidth, lowest = well.clientHeight - dockRoom - 30, reachX = (cos * w + sin * h) / 2, reachY = (sin * w + cos * h) / 2;
+      const wide = bar.offsetWidth, lowest = well.clientHeight - dockRoom() - 30, reachX = (cos * w + sin * h) / 2, reachY = (sin * w + cos * h) / 2;
       const [high, low] = ends ? ends.map(([px, py]) => [layout.x + px * k - wide / 2, layout.y + py * k]) : [-reachY, reachY].map((by) => [x + reachX + 15 - wide, y + by]);
       let [left, top] = [high[0], high[1] - 42];
       if (top < TOP_ROOM) [left, top] = [low[0], low[1] + (turns && !ends ? 40 : 12)];

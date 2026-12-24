@@ -238,7 +238,7 @@ app.whenReady().then(async () => {
   await key(win, 'b', true);
   await sleep(700);
   const [shut, panelOff] = await widths();
-  check('Ctrl+B hides the panel and the well takes its place', panelOff === false && Math.round(shut - open) === 320, `${open} ${shut}`);
+  check('Ctrl+B hides the panel and the well takes its place, but for its margin', panelOff === false && Math.round(shut - open) === 312, `${open} ${shut}`);
   check('the choice is remembered', stored.settings.imageView.panel === false, JSON.stringify(stored.settings.imageView));
   await key(win, 'b', true);
   await sleep(700);
@@ -491,7 +491,7 @@ app.whenReady().then(async () => {
   await key(win, 'a');
   await sleep(600);
   await key(win, '1', true);
-  await js(win, `document.getElementById('panelbtn').click()`);
+  await js(win, `document.getElementById('editbtn').click()`);
   await sleep(1200);
   const seen = await pixelsOf(win);
   const where = await js(win, `(() => { const w = document.getElementById('well').getBoundingClientRect(), c = document.getElementById('canvas'), d = devicePixelRatio; return [w.left * d + Math.round((c.width - 512) / 2), w.top * d + Math.round((c.height - 512) / 2)]; })()`);
@@ -1036,7 +1036,7 @@ app.whenReady().then(async () => {
   await adjustEditor(files.square);
   for (const [label, value] of [['Clarity', '60'], ['Dehaze', '40'], ['Vignette', '-50'], ['Grain', '60'], ['Fade', '30'], ['Sharpen', '70'], ['Noise reduction', '50']]) await typeValue(label, value);
   await key(win, '1', true);
-  await js(win, `document.getElementById('panelbtn').click()`);
+  await js(win, `document.getElementById('editbtn').click()`);
   await sleep(1200);
   const effectsSeen = await pixelsOf(win);
   const effectsAt = await js(win, `(() => { const w = document.getElementById('well').getBoundingClientRect(), c = document.getElementById('canvas'), d = devicePixelRatio; return [w.left * d + Math.round((c.width - 512) / 2), w.top * d + Math.round((c.height - 512) / 2)]; })()`);
@@ -1130,7 +1130,7 @@ app.whenReady().then(async () => {
   await key(win, 'p');
   await choose('Film');
   await key(win, '1', true);
-  await js(win, `document.getElementById('panelbtn').click()`);
+  await js(win, `document.getElementById('editbtn').click()`);
   await sleep(1200);
   const filmSeen = await pixelsOf(win);
   const filmAt = await js(win, `(() => { const w = document.getElementById('well').getBoundingClientRect(), c = document.getElementById('canvas'), d = devicePixelRatio; return [w.left * d + Math.round((c.width - 512) / 2), w.top * d + Math.round((c.height - 512) / 2)]; })()`);

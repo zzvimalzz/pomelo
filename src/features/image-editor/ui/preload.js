@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('editorApi', {
   setDirty: (token, dirty) => ipcRenderer.invoke('imged:dirty', token, dirty),
   closeWindow: () => ipcRenderer.invoke('imged:close-window'),
   timings: (times) => ipcRenderer.invoke('imged:timings', times),
+  took: (what, ms, count, slowest) => ipcRenderer.invoke('imged:took', what, ms, count, slowest),
   onFullScreen: (cb) => ipcRenderer.on('imged:full-screen-changed', (_e, on) => cb(on)),
   onClosing: (cb) => ipcRenderer.on('imged:closing', () => cb()),
   onOpened: (cb) => ipcRenderer.on('imged:opened', (_e, images) => cb(images)),

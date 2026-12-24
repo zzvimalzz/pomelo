@@ -8,7 +8,7 @@
   const shaping = window.editorShaping;
   const { isLine, isLetters, peaks, covers } = window.editorMarks;
   const { isBox, lookOf: shapeLook, ratioOf } = window.editorShapes;
-  const { panelOpen, setPanel, setContent } = window.editorPanel;
+  const panels = window.editorPanel;
   const { INK } = window.pomeloMarkupBar;
   const { el } = window.pomeloUi;
   const { bind } = window.editorKeys;
@@ -25,8 +25,8 @@
   const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
 
   // tab(): the tab on show. live(marks): shows the marks for the tab without a history step. commit(marks, key): makes them a step.
-  // restore(marks): goes back to the marks there were.
-  function create({ tab, live, commit, restore }) {
+  // restore(marks): goes back to the marks there were. painted(): the marks or the chosen one may have changed.
+  function create({ tab, live, commit, restore, painted }) {
     const well = document.getElementById('well'), stage = document.getElementById('stage'), clear = document.getElementById('markupclear');
     const drag = window.editorDrag.create(tab);
     const guides = ['x', 'y'].map((axis) => { const line = el('i', `guide ${axis}`); line.hidden = true; stage.append(line); return line; });
@@ -82,7 +82,7 @@
       return next && !isLetters(next) ? next.size * layout.zoom : null;
     }, { colour: () => { const next = look(); return next ? `${next.colour}${next.kind === 'marker' ? '66' : ''}` : ''; }, follows: () => now.tool !== 'select' });
     const { frame, buttons, paint: paintSelection } = window.editorSelection.create({
-      tool: 'markup', dockRoom: 124, turns: true,
+      tool: 'markup', dockRoom: () => 124 + window.editorView.extraRow(), turns: true,
       actions: [['forward', 'Bring forward', 'forward', () => restack(1)], ['backward', 'Send back', 'backward', () => restack(-1)], ['copy', 'Duplicate', 'duplicate', duplicate], ['trash', 'Delete', 'remove', remove]],
     });
 
@@ -109,7 +109,11 @@
     }
 
     function paint() {
-      if (!active) { paintFrame(); return; }
+      if (active) paintTool();
+      paintFrame();
+      painted();
+    }
+    function paintTool() {
       if (!marks()[chosen]) chosen = null;
       well.dataset.markup = now.tool;
       clear.disabled = !marks().length;
@@ -117,7 +121,6 @@
       bars.paint();
       shapePanel.paint();
       brush.paint();
-      paintFrame();
     }
     const focus = () => frame.focus({ preventScroll: true });
     function choose(i) {
@@ -127,13 +130,12 @@
     }
 
     // The panel of shapes is there while one is being drawn or is chosen, and stays until something else is. It never moves while the pointer
-    // is down, because the picture moves with it.
+    // is down, because the picture moves with it. In a window with room for one panel, choosing a shape leaves Layers where it is.
     function sidebar() {
       const next = look(), up = next ? isShape(next) : shapesUp && now.tool === 'select';
-      if (up === shapesUp && !(now.tool === 'shapes' && !panelOpen())) return;
+      if (up === shapesUp && !(now.tool === 'shapes' && !panels.shapesOpen())) return;
       shapesUp = up;
-      setContent(up ? 'shapes' : 'inner');
-      setPanel(up, { remember: false });
+      panels.setShapes(up && (now.tool === 'shapes' || panels.roomForShapes()));
     }
 
     // Ends typing, a drag and a slider moved with the keys.
@@ -199,12 +201,16 @@
       typing.focus();
     }
 
+    // Shows the marks in another order or without one of them, with the same one chosen as before while it is there.
+    function arrange(show, next) {
+      const at = next.indexOf(marks()[chosen]);
+      chosen = at < 0 ? null : at;
+      show(next, null);
+    }
+    const take = (i) => arrange(commit, marks().filter((mark, n) => n !== i));
     function remove() {
       settle();
-      if (chosen === null) return;
-      const rest = marks().filter((mark, i) => i !== chosen);
-      chosen = null;
-      commit(rest, null);
+      if (chosen !== null) take(chosen);
     }
     function duplicate() {
       settle();
@@ -314,9 +320,18 @@
       paint,
       settle,
       begin() { session++; active = true; chosen = null; shapesUp = false; entry = marks(); paint(); sidebar(); },
-      end() { bars.close(); active = false; setContent('inner'); delete well.dataset.markup; brush.paint(); paint(); },
+      end() { bars.close(); active = false; panels.setShapes(false); delete well.dataset.markup; brush.paint(); paint(); },
       cancel() { settle(); if (tab()) restore(entry); },
       apply: settle,
+      // What the Layers panel does, by the place of a mark in the list; moving and taking also while the tool is closed. A move is seen at once
+      // and becomes a step with keep().
+      isOpen: () => active,
+      chosen: () => (active ? chosen : null),
+      choose(i) { if (active && marks()[i]) { choose(i); sidebar(); } },
+      write(i) { if (active) write(i); },
+      move(from, to) { const next = [...marks()]; next.splice(to, 0, ...next.splice(from, 1)); arrange(live, next); paint(); },
+      take,
+      keep: () => commit(marks(), null),
     };
   }
 

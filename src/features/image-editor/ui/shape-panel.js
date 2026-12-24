@@ -4,7 +4,7 @@
 (() => {
   const { el, icon } = window.pomeloUi;
   const bar = window.pomeloMarkupBar;
-  const { setPanel } = window.editorPanel;
+  const { setShapes } = window.editorPanel;
   const { GROUPS, isBox, hasCorners, nameOf, icon: picture } = window.editorShapes;
   const COLUMNS = 6;
   const STROKES = [['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted']];
@@ -38,7 +38,7 @@
     };
     const head = el('div', 'sidehead');
     // The focus goes to the tool that opens the panel again.
-    head.append(el('h3', '', 'Shapes'), button('close', 'Hide panel', () => { setPanel(false, { remember: false }); document.querySelector('#markupdock [aria-label="Shapes"]').focus(); }));
+    head.append(el('h3', '', 'Shapes'), button('close', 'Hide panel', () => { setShapes(false); document.querySelector('#markupdock [aria-label="Shapes"]').focus(); }));
     document.getElementById('shapes').append(head, choices, options);
     let drawn = '';
 

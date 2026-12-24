@@ -7,7 +7,7 @@
   const api = window.editorApi;
   const view = window.editorView;
   const geometry = window.editorGeometry;
-  const { panelOpen, setPanel } = window.editorPanel;
+  const panels = window.editorPanel;
   const { bind, fill, label } = window.editorKeys;
   const { el } = window.pomeloUi;
   const $ = (id) => document.getElementById(id);
@@ -49,7 +49,9 @@
     live: (marks) => { active.edit = { ...active.edit, marks }; view.redraw(); },
     commit: (marks, key) => commit({ ...active.edit, marks }, key, null, true),
     restore: (marks) => commit({ ...active.edit, marks }, null),
+    painted: () => layers.paint(),
   });
+  const layers = window.editorLayers.create({ tab: () => active, markup, open: () => tools.start('markup'), sample: view.sample, took: api.took });
 
   const adjust = window.editorAdjust.create({
     tab: () => active,
@@ -68,7 +70,7 @@
     kept: { ...state.view.looks },
     remember: (looks) => api.setView({ looks }),
   });
-  const settleEdits = () => { crop.settle(); markup.settle(); redact.settle(); adjust.settle(); presets.settle(); };
+  const settleEdits = () => { layers.settle(); crop.settle(); markup.settle(); redact.settle(); adjust.settle(); presets.settle(); };
 
   function paintGeometry() {
     resetButton.disabled = !active || geometry.isNeutral(active.edit.geometry);
@@ -121,6 +123,7 @@
     adjust.edited();
     presets.edited();
   }
+    layers.paint();
 
   function close(token) {
     const tab = find(token);
@@ -263,7 +266,7 @@
   let tool = 'adjust';
   function setTool(next) {
     tools.end(true);
-    if (!panelOpen()) setPanel(true);
+    panels.showEdit();
     if (next === tool) return;
     views.dataset.turn = PANEL_TOOLS.indexOf(next) > PANEL_TOOLS.indexOf(tool) ? 'next' : 'prev';
     tool = next;
@@ -273,9 +276,9 @@
     presets.paint();
   }
   switcher.addEventListener('click', (e) => { const button = e.target.closest('button'); if (button) setTool(button.dataset.tool); });
-  for (const id of PANEL_TOOLS) bind(id, () => setTool(id));
+  for (const id of PANEL_TOOLS) bind(id, () => (panels.editOpen() && tool === id ? panels.toggleEdit() : setTool(id)));
 
-  setPanel(state.view.panel !== false, { remember: false, still: true });
+  panels.start(state.view, { leave: () => tools.end(true), placed: layers.paint });
   // A new window comes up before its first picture has been read, so there may be none yet, and the panel has nothing to change.
   $('inner').inert = !state.images.length;
   refresh();

@@ -26,6 +26,7 @@
     duplicate: { keys: ['Ctrl+d', 'Ctrl+D'], label: 'Ctrl+D' },
     forward: { keys: ['Ctrl+]'], label: 'Ctrl+]' },
     backward: { keys: ['Ctrl+['], label: 'Ctrl+[' },
+    layers: { keys: ['l', 'L'], label: 'L' },
     panel: { keys: ['Ctrl+b', 'Ctrl+B'], label: 'Ctrl+B' },
     fullScreen: { keys: ['F11'], label: 'F11' },
     escape: { keys: ['Escape'], label: 'Esc' },

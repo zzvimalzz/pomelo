@@ -9,7 +9,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const asset = (n) => path.join(__dirname, '..', '..', 'assets', n);
 const stored = { settings: { imageView: { window: null } } };
 const notices = [];
-const channels = ['state', 'pixels', 'pixels-done', 'close', 'drop', 'show', 'view', 'full-screen', 'save-pixels', 'save', 'dirty', 'close-window', 'timings'].map((c) => `imged:${c}`);
+const channels = ['state', 'pixels', 'pixels-done', 'close', 'drop', 'show', 'view', 'full-screen', 'save-pixels', 'save', 'dirty', 'close-window', 'timings', 'took'].map((c) => `imged:${c}`);
 
 // One editor per scenario: the IPC handlers belong to one at a time.
 function fresh(chooseSavePath = async () => null, read = readImage) {
