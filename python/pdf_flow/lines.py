@@ -434,6 +434,17 @@ def merge_rows(lines, shapes=()):
     return out
 
 
+def base_rows(lines):
+    """The lines that share a baseline, each row from left to right, from the top of the page down."""
+    rows = []
+    for l in sorted(lines, key=lambda l: (l.base, l.x0)):
+        if rows and abs(rows[-1][0].base - l.base) <= 0.3 * min(rows[-1][0].size, l.size):
+            rows[-1].append(l)
+        else:
+            rows.append([l])
+    return [sorted(r, key=lambda l: l.x0) for r in rows]
+
+
 LEADER = re.compile(r"(?P<run>\s*(?:[.·…_\-]\s*){4,})(?P<tail>[^\s.·…_\-]\S{0,11}(?:\s\S{1,5})?)\s*$")
 LEADERS = {".": "dot", "·": "dot", "…": "dot", "_": "underscore", "-": "hyphen"}
 
