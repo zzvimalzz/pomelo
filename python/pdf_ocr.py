@@ -19,6 +19,7 @@ MIN_CHARS = 25
 SCAN_COVER = 0.35
 BOX_NOISE = 1.5               # degrees; the angle of an OCR box on a short line, measured on lines of a level scan
 FAINT = 40                   # print is at least 60 grey levels darker than its paper; the show-through of the other side of a sheet is under 25
+SURE = 0.75                  # the recogniser's score; on 134 scanned pages the lines under it were misread, icons or a pen's writing, apart from a few single figures
 COPY_ID = "19869de063b97343198a3ff4d0a6116d352c5c375efc0fa08874bb6de8cb2169"
 JOINED = re.compile(r"(?<=[a-z][.,;!?])(?=[A-Z][a-z])|(?<=[a-z]:)(?=[A-Z])")      # the recogniser often drops the space after a full stop or a colon
 
@@ -82,36 +83,37 @@ def contrast(gray, box):
 
 
 def seen(result, gray):
-    """[(text, its four corners)] in pixels, for the lines the OCR engine is sure enough of and that stand out from what is round them. The text runs from the first
-    corner to the second."""
+    """[(text, its four corners, how sure the engine is of it)] in pixels, for the lines that stand out from what is round them. The text runs from the first corner to
+    the second."""
     if result is None or result.txts is None or result.boxes is None:
         return []
     found = []
     for txt, box, score in zip(result.txts, result.boxes, result.scores):
         txt = JOINED.sub(" ", (txt or "").strip())
-        if not txt or (score is not None and float(score) < 0.45):
+        score = 1.0 if score is None else float(score)
+        if not txt or score < 0.45:
             continue
         box = [(float(p[0]), float(p[1])) for p in box]
         xs, ys = zip(*box)
         if contrast(gray, (min(xs), min(ys), max(xs), max(ys))) >= FAINT:
-            found.append((txt, box))
+            found.append((txt, box, score))
     return found
 
 
 def read_page(page):
-    """[(text, x0, y0, x1, y1, shown)] in points, for the text found on a scanned page. A line that is not shown is slanted against the others (a stamp), or the page
-    is a photograph: its words are kept, but are not to be printed over the picture."""
+    """[(text, x0, y0, x1, y1, shown)] in points, for the text found on a scanned page. A line that is not shown is slanted against the others (a stamp), the recogniser
+    is not sure of it (a signature, a smudged line), or the page is a photograph: its words are kept, but are not to be printed over the picture."""
     pix = page.get_pixmap(dpi=DPI, alpha=False)
     lines = seen(engine()(pix.tobytes("png")), pymupdf.Pixmap(pymupdf.csGRAY, pix))
     k = 72.0 / DPI
     found = []
-    for txt, box in lines:
+    for txt, box, score in lines:
         xs, ys = zip(*box)
         along, across = math.dist(box[0], box[1]), math.dist(box[1], box[2])
         angle = math.degrees(math.atan2(box[1][1] - box[0][1], box[1][0] - box[0][0])) if along >= 4 * across else None
-        found.append((txt, min(xs) * k, min(ys) * k, max(xs) * k, max(ys) * k, angle))
+        found.append((txt, min(xs) * k, min(ys) * k, max(xs) * k, max(ys) * k, angle, score >= SURE))
     tilt, photo = lean([f[5] for f in found if f[5] is not None], BOX_NOISE)
-    return [f[:5] + (not photo and (f[5] is None or abs(f[5] - tilt) <= 1.5 + BOX_NOISE),) for f in found]
+    return [f[:5] + (not photo and f[6] and (f[5] is None or abs(f[5] - tilt) <= 1.5 + BOX_NOISE),) for f in found]
 
 
 def write_page(out, page, lines, font_file, font):

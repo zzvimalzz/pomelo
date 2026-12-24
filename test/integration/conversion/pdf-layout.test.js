@@ -876,6 +876,22 @@ if kind == "scan-pen":                              # a scan of black print with
     for i, t in enumerate(lines):
         page.insert_text((60, 150 + i * 28), t, fontname="heit" if i in (2, 3) else "helv", fontsize=size, render_mode=3)
     doc.save(sys.argv[1]); sys.exit()
+if kind == "scan-signature":                        # a scan of a letter with an underlined printed title and, as large, a signature whose letters run into one another, all with a text layer; argument: the size of the two
+    size = float(sys.argv[3])
+    src = pymupdf.open(); sp = src.new_page(width=595, height=842)
+    page = doc.new_page(width=595, height=842)
+    lines = [(100, "Terms and Conditions of Supply", "hebo", size)] + [(150 + i * 20, t, "helv", 11) for i, t in enumerate(("The goods are sent within ten days of the order.", "Payment is due thirty days after the invoice.", "Yours sincerely,"))] + [(290, "Head of Records", "helv", 11)]
+    for y, t, font, s in lines:
+        sp.insert_text((60, y), t, fontname=font, fontsize=s)
+    sp.draw_line((60, 100 + 0.12 * size), (60 + pymupdf.get_text_length(lines[0][1], fontname="hebo", fontsize=size), 100 + 0.12 * size), width=0.06 * size)
+    name, x = "Margaret Okafor Lindqvist", 60
+    for c in name:
+        sp.insert_text((x, 255), c, fontname="tiit", fontsize=size)
+        x += pymupdf.get_text_length(c, fontname="tiit", fontsize=size) - (0.12 * size if c != " " else 0)
+    page.insert_image(page.rect, pixmap=sp.get_pixmap(dpi=150))
+    for y, t, font, s in lines + [(255, name, "tiit", size * (x - 60) / pymupdf.get_text_length(name, fontname="tiit", fontsize=size))]:
+        page.insert_text((60, y), t, fontname=font, fontsize=s, render_mode=3)
+    doc.save(sys.argv[1]); sys.exit()
 if kind == "scan-mixed":                            # a scan slanted by an angle whose text layer sets each word at the height of its own box and puts the last three words of a row on a baseline of their own; argument: the angle : the size of the text : how far those words stand off the row
     tilt, size, drift = (float(v) for v in sys.argv[3].split(":"))
     rows = ["Thank you for your letter of 2 November. As you asked, we have closed the account.", "The closing balance has been transferred to your account at the bank in full.", "Interest was added on the day of closure and a final statement will follow soon."]
@@ -3457,6 +3473,40 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
       && ['signedforbythenightsupervisor', 'Twocrateswere'].every((t) => hiddenOf(d.xml).includes(t)), `${JSON.stringify(await pixelsIn(d, [55, 195, 480, 240]))} ${hiddenOf(d.xml).slice(0, 80)}`);
     fs.rmSync(docx);
   }
+
+  console.log('a signature on a scan');
+  for (const size of ['26', '34']) {
+    [docx] = await convert.convertFile(draw(`scan-signature-${size}`, 'scan-signature', size), 'docx');
+    d = await read(docx);
+    const typed = textOf(shown(d.xml));
+    expect(`${size} pt: the signature is not typed, it stays in the picture and its words are hidden text`,
+      !/Okafor/.test(typed) && hiddenOf(d.xml).includes('MargaretOkaforLindqvist') && (await pixelsIn(d, [60, 235, 200, 258])).low < 90, `${typed} | ${JSON.stringify(await pixelsIn(d, [60, 235, 200, 258]))}`);
+    expect(`${size} pt: a printed title as large, underlined, is text, and so are the lines round the signature`,
+      ['Terms and Conditions of Supply', 'Yours sincerely,', 'Head of Records'].every((t) => typed.includes(t)) && (await pixelsIn(d, [60, 80, 200, 99])).low > 150, `${typed} | ${JSON.stringify(await pixelsIn(d, [60, 80, 200, 99]))}`);
+    fs.rmSync(docx);
+  }
+
+  console.log('a line of a scan that the recogniser is not sure of');
+  const unsure = path.join(dir, 'unsure.docx');
+  execFileSync(engines.pdf, ['-W', 'ignore', '-c', [
+    'import sys, types; sys.path.insert(0, sys.argv[1])',
+    'import pymupdf, pdf_ocr, pdf_to_docx',
+    'lines = [("The goods are sent within ten days of the order.", 0.98), ("Yours very truly,", 0.92), ("A. @2nstein", 0.72), ("Albert Okafor, head of records, on behalf of the whole department", 0.97)]',
+    'ink = pymupdf.open(); page = ink.new_page(width=595, height=842)',
+    'for i, (text, _) in enumerate(lines): page.insert_text((60, 150 + i * 12), text, fontname="cour", fontsize=10)',
+    'scan = pymupdf.open(); scan.new_page(width=595, height=842).insert_image(page.rect, pixmap=page.get_pixmap(dpi=150)); src = sys.argv[2][:-5] + "-scan.pdf"; scan.save(src)',
+    'k = pdf_ocr.DPI / 72; wide = lambda text: 60 + pymupdf.get_text_length(text, fontname="cour", fontsize=10)',
+    'boxes = [[(60 * k, y * k), (wide(text) * k, y * k), (wide(text) * k, (y + 18) * k), (60 * k, (y + 18) * k)] for y, (text, _) in zip(range(137, 185, 12), lines)]',
+    'pdf_ocr._engine = lambda png: types.SimpleNamespace(txts=[text for text, _ in lines], boxes=boxes, scores=[score for _, score in lines])',
+    'pdf_to_docx.main(src, sys.argv[2])',
+  ].join('\n'), path.dirname(scriptPath('pdf_to_docx.py')), unsure], { stdio: 'pipe', windowsHide: true });
+  d = await read(unsure);
+  const darkest = (await pixelsIn(d, [60, 172, 120, 174])).low;
+  expect('it stays in the picture, as a signature does, and its words are hidden text', !/nstein/.test(textOf(shown(d.xml))) && hiddenOf(d.xml).includes('A.@2nstein'), textOf(shown(d.xml)));
+  expect('the lines painted out just above and below it leave it there', darkest < 90, String(darkest));
+  expect('the lines it is sure of are text and are painted out', ['The goods are sent within ten days', 'Yours very truly,', 'Albert Okafor, head of records'].every((w) => textOf(shown(d.xml)).includes(w))
+    && (await pixelsIn(d, [60, 141, 280, 151])).low > 150, textOf(shown(d.xml)));
+  fs.rmSync(unsure);
 
   console.log('a photographed page');
   for (const [name, spec] of [['unevenly lit', '0.6:0'], ['with curved lines', '1:1.2']]) {
