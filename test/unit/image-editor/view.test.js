@@ -16,7 +16,7 @@ expect('the values kept for the parts of a preset', is(cleanView({ looks: { warm
 expect('a value that is not a number in range is dropped, and a look with none left', is(cleanView({ looks: { warm: { temperature: 'hot', tint: 101, vibrance: 8 }, cool: { tint: null }, mono: 5 } }), { looks: { warm: { vibrance: 8 } } }));
 expect('names that are not plain words are dropped', is(cleanView({ looks: JSON.parse('{"__proto__":{"tint":1},"a b":{"tint":1},"warm":{"__proto__":2,"tint":1}}') }), { looks: { warm: { tint: 1 } } }));
 expect('looks must be an object', is(cleanView({ looks: [1] }), {}) && is(cleanView({ looks: 'warm' }), {}));
-expect('panel and layers are kept apart', is(cleanView({ panel: false, layers: true }), { panel: false, layers: true }) && is(cleanView({ layers: 1 }), {}));
+expect('of the panels only Edit is remembered', is(cleanView({ panel: false, layers: true }), { panel: false }));
 const own = (name, look = { temperature: 5 }) => ({ name, look });
 expect('own presets are kept by name and look only', is(cleanView({ mine: [{ ...own('Dusk'), path: 'x' }] }), { mine: [own('Dusk')] }) && is(cleanView({ mine: [] }), { mine: [] }));
 expect('one without a name or a look is dropped', is(cleanView({ mine: [own(''), own('  '), own(5), own('x'.repeat(41)), own('No', null), own('List', [1]), null, 5, own('Good')] }), { mine: [own('Good')] }));

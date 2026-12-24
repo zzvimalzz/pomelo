@@ -94,6 +94,7 @@
 .typing { position: absolute; z-index: 3; box-sizing: border-box; margin: 0; border: 0; background: none; color: transparent; white-space: pre; unicode-bidi: plaintext; text-rendering: geometricPrecision; overflow: hidden; resize: none; outline: 1.5px dashed #fff; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .55); }
 .typing::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 .selbar { position: absolute; z-index: 3; display: flex; border-radius: 9px; background: var(--dock); box-shadow: 0 0 0 1px var(--bar-line), 0 4px 14px rgba(0, 0, 0, .25); }
+.selbar .btn { height: 32px; padding: 0 12px; border: 0; }
 .selbar .ib { color: var(--txt); }
 .selbar .ib:hover { background: none; color: var(--accent-ink); }
 .selbar .ib:disabled { opacity: .35; cursor: default; }

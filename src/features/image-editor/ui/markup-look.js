@@ -7,15 +7,18 @@
   const { HIGHLIGHT, INK } = window.pomeloMarkupBar;
   // What Size at 100 is, as a share of the short side of the shown picture.
   const LARGEST = { pen: 0.06, marker: 0.15, shapes: 0.06, text: 0.3 };
+  // The shape to draw next, as it starts: what was set for the one before stays with that one.
+  const plain = (shape) => ({ shape, bend: shapeLook(shape).bend ?? 0, dash: 'solid', fill: null, strength: 100, corner: 'soft' });
   const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
 
   // mark(): the chosen mark, or undefined. short(): the short side of the shown picture. change(mark): shows the chosen mark changed. sizing(on):
   // whether the size is being changed. done(): a change is over.
-  // Returns { now, of, sliders, flush }: now holds the choices, of(tool) is the mark a tool makes next, without its place.
+  // Returns { now, of, renew, sliders, flush }: now holds the choices, of(tool) is the mark a tool makes next, without its place. renew(shape): a
+  // shape was picked to draw.
   function create({ mark, short, change, sizing, done }) {
     const now = {
-      tool: 'pen', shape: 'arrow', ink: INK.defaults[1][1], marker: HIGHLIGHT.defaults[0][1], sizes: { pen: 15, marker: 30, shapes: 15, text: 27 },
-      bend: 0, dash: 'solid', fill: null, strength: 100, corner: 'soft', font: 'Segoe UI', bold: true, align: 'left', style: 'plain',
+      tool: 'pen', ink: INK.defaults[1][1], marker: HIGHLIGHT.defaults[0][1], sizes: { pen: 15, marker: 30, shapes: 15, text: 27 },
+      ...plain('arrow'), font: 'Segoe UI', bold: true, align: 'left', style: 'plain',
     };
     // Which size a mark or a tool has: every shape shares one.
     const sizeOf = (kind) => (kind in LARGEST ? kind : 'shapes');
@@ -49,7 +52,7 @@
     });
     const sliders = { size: size('Size'), thickness: size('Thickness'), bend: trait('bend', 'Bend', -100 * shaping.MAX_BEND, 100 * shaping.MAX_BEND, 100), strength: trait('strength', 'Strength', 5, 100) };
 
-    return { now, of, sliders, flush: () => { for (const slider of Object.values(sliders)) slider.flush(); } };
+    return { now, of, renew: (shape) => Object.assign(now, plain(shape)), sliders, flush: () => { for (const slider of Object.values(sliders)) slider.flush(); } };
   }
 
   window.editorMarkupLook = { create };

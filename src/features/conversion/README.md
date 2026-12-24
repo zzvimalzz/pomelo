@@ -1,6 +1,6 @@
 # Conversion
 
-Turns one file into another format, next to the original or, when `convertFile` is given an `outDir`, into that folder. The rest of the app uses only `index.js`: `uniquePath` (a path that does not exist yet, which the app hands to the PDF window), `detectEngines`, `getEngines`, `targetsFor` (what the wheel offers), `canConvert`, `convertFile`, `countPages` (a PDF's page count, for the PDF window), `readImage` and `writeImage` (for the image editor), `htmlToPdf` and `workerFile` (for the conversion process), `plansFor`, `explainNoTargets`, the format helpers `extOf`, `groupOf` and `labelOf`, and `timingFormats` (what the jobs feature needs, handed to it by the app).
+Turns one file into another format, next to the original or, when `convertFile` is given an `outDir`, into that folder. The rest of the app uses only `index.js`: `uniquePath` (a path that does not exist yet, which the app hands to the PDF window), `detectEngines`, `getEngines`, `targetsFor` (what the wheel offers), `canConvert`, `convertFile`, `countPages` (a PDF's page count, for the PDF window), `readImage`, `writeImage` and `readPicture` (for the image editor), `htmlToPdf` and `workerFile` (for the conversion process), `plansFor`, `explainNoTargets`, the format helpers `extOf`, `groupOf` and `labelOf`, and `timingFormats` (what the jobs feature needs, handed to it by the app).
 
 ## How it works
 
@@ -67,6 +67,7 @@ Engines and what they do:
 
 - Messages between `worker.js` and `src/app/converter.js`. To the worker: `{ id, op, args, engines }`, `{ cancel: id }` and `{ printed: number, error }`. From it: `{ id, progress }`, then `{ id, value }` or `{ id, error: { name, message, code, kind, pixels, edge } }`; `{ log: line }`; and `{ print: number, html, out, options }`. The worker refuses an `op` it does not list and a path that is not absolute.
 - The Python helpers' arguments, the `POMELO_PROGRESS` lines, `OK` and exit codes 1, 2 and 3 (`runHelper` and the scripts in `python/`). A helper that crashes or reaches its time limit gives no reason of its own, so `runHelper` says "This file could not be processed" or "This file took too long and was stopped" and logs the exit code.
+- `readPicture(jpg)` (`index.js`) runs `python/read_picture.py` with the OCR engine, the picture on its standard input, and resolves with the text and codes in it. It rejects with code `NO_ENGINE` when there is no engine, and stops after five minutes.
 - `runPdfTool(script, args, { src, onProgress, signal, secrets })` (`index.js`) runs `python/pdf_edit.py`, `pdf_margin.py` or `pdf_info.py` with the PDF engine for the PDF window, outside a conversion. It rejects with `The PDF engine is not installed` (code `NO_ENGINE`) when there is none, and with `CancelledError` when `signal` aborts, which kills the process. `secrets` is written to the helper's standard input as one line of JSON (`{}` when there is none) and never goes in an argument or the environment.
 - `settings:get` returns the engines map with the keys above.
 - Error messages shown to the user (tests assert on them).

@@ -85,7 +85,12 @@ const CROSSING = [500, 300];
   check('the panel is shut at first', !(await open('layers')) && await open('panel'));
   await key(win, 'l');
   await sleep(500);
-  check('L opens it beside Edit, which is remembered', await open('layers') && await open('panel') && stored.settings.imageView.layers === true, JSON.stringify(stored.settings.imageView));
+  check('L opens it beside Edit', await open('layers') && await open('panel'));
+  await closeAll(editor);
+  await start('light', stored.settings.imageView);
+  check('the next window starts without it', !(await open('layers')) && await open('panel'), JSON.stringify(stored.settings.imageView));
+  await key(win, 'l');
+  await sleep(500);
   check('with nothing added there is only the picture and Add', (await rows()).join() === 'Picture' && await js(win, `!document.querySelector('#layerview .btn').hidden`));
   await key(win, 'm');
   await sleep(700);
@@ -201,7 +206,9 @@ const CROSSING = [500, 300];
   await closeAll(editor);
 
   console.log('adding images');
-  await start('light', { layers: true });
+  await start('light');
+  await key(win, 'l');
+  await sleep(500);
   const add = async (...files) => { picked = files; await click('#layerview > .btn'); await until('Add to be ready again', () => js(win, `!document.querySelector('#layerview > .btn').disabled`)); await sleep(500); };
   const frame = () => js(win, `(() => { const n = document.querySelectorAll('.sel')[1], r = n.getBoundingClientRect(); return n.hidden ? null : { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
   await add();
@@ -258,7 +265,9 @@ const CROSSING = [500, 300];
   await closeAll(editor);
 
   console.log('two hundred layers');
-  await start('light', { layers: true });
+  await start('light');
+  await key(win, 'l');
+  await sleep(500);
   await key(win, 'm');
   await sleep(700);
   await strokes();
@@ -287,8 +296,9 @@ const CROSSING = [500, 300];
 
   for (const theme of ['light', 'dark']) {
     console.log(theme);
-    await start(theme, { layers: true }, [1200, 800]);
-    check(`${theme}: Layers and Edit open as they were left`, await open('layers') && await open('panel'));
+    await start(theme, {}, [1200, 800]);
+    await key(win, 'l');
+    await sleep(500);
     await key(win, 'm');
     await sleep(700);
     await strokes();

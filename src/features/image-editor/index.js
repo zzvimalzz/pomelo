@@ -7,15 +7,17 @@ const { createImages } = require('./images');
 const { MAX_TABS, PIECE, editable } = require('./limits');
 const { cleanView } = require('./view');
 const { createSave } = require('./save');
+const { createReader } = require('./read-text');
 const { registerEditorIpc } = require('./editor.ipc');
 
 const OPENING_STEPS = ['page', 'scripts', 'pixels', 'first picture'];
 
-// What the page says took a while, as a line of the log: how many milliseconds, how many layers there are or were added, and the longest frame.
+// What the page says took a while, as a line of the log: how many milliseconds, and what the numbers after it count.
 const TOOK = {
   'layers drawn': (ms, count) => `layers drawn in ${ms} ms: ${count}`,
   'images added': (ms, count) => `images added as layers in ${ms} ms: ${count}`,
   'layer moved': (ms, count, slowest) => `layer dragged for ${ms} ms, longest frame ${slowest} ms, of ${count}`,
+  'text read': (ms, lines, codes) => `text read in ${ms} ms: ${lines} lines, ${codes} codes`,
 };
 
 const REASONS = {
@@ -33,10 +35,13 @@ const REFUSALS = {
 // show a file in Explorer. writeImage(rgba, out, format, options) and uniquePath(dir, base, ext): the conversion feature's. qualities: its
 // default quality for each format that has one. extOf(file): the format a file name stands for, with spellings like .jpeg folded in.
 // solid: draw an opaque window; by default only before Windows 11. chooseSavePath(suggested, format): where a copy goes, or null; by
-// default the Save dialog on the editor window. chooseImages(): the files to add as layers; by default the Open dialog on it.
-function createEditor({ asset, getSettings, setSettings, notify, log, readImage, writeImage, uniquePath, qualities, showInFolder, extOf, solid, chooseSavePath, chooseImages }) {
+// default the Save dialog on the editor window. chooseImages(): the files to add as layers; by default the Open dialog on it. readPicture(jpg),
+// openExternal(url), copyText(text): see read-text.js. installEngine(key, onNote): install an engine as the Engines page does, calling
+// onNote(note, fraction) as it goes, and resolve { ok, message }.
+function createEditor({ asset, getSettings, setSettings, notify, log, readImage, writeImage, uniquePath, qualities, showInFolder, extOf, solid, chooseSavePath, chooseImages, readPicture, openExternal, copyText, installEngine }) {
   const images = createImages({ readImage, extOf });
   const canEdit = (file) => editable(extOf(file));
+  const reader = createReader({ images, readPicture, openExternal, copyText, notify, log });
   let win = null;
   let asked = 0;
   let queue = Promise.resolve();
@@ -159,6 +164,11 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     if (!images.list().length) win?.close();
   }
 
+  async function installReader() {
+    const { ok, message } = await installEngine('ocr', (note, fraction) => win?.webContents.send('imged:install-note', { note, fraction }));
+    return { ok, message };
+  }
+
   const registerIpc = () => registerEditorIpc({
     images,
     state: () => ({ images: images.list(), view: cleanView(getSettings().imageView), piece: PIECE, quality: qualities }),
@@ -166,6 +176,8 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     openDropped,
     addImages,
     showInFolder: (token) => showInFolder(images.fileOf(token)),
+    reader,
+    installReader,
     setView: rememberView,
     setFullScreen: (on) => win?.setFullScreen(on),
     save: (token, options) => saver.save(token, images.received(token), options),

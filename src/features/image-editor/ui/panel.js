@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Which side panels are open, Layers on the left and Edit or Shapes on the right, their buttons in the title row, and full screen. A tool
-// that works on the picture hides Edit, and Layers unless it is Markup, and gives them back. A classic script that adds window.editorPanel.
+// Which side panels are open, Layers on the left and Edit, Text or Shapes on the right, their buttons in the title row, and full screen. A tool
+// that works on the picture hides Edit and Text, and Layers unless it is Markup, and gives them back. A classic script that adds window.editorPanel.
 (() => {
   const { bind, fill } = window.editorKeys;
   const api = window.editorApi;
   const $ = (id) => document.getElementById(id);
-  const left = $('layers'), right = $('panel'), layersButton = $('layersbtn'), editButton = $('editbtn'), body = document.body;
+  const left = $('layers'), right = $('panel'), layersButton = $('layersbtn'), editButton = $('editbtn'), textButton = $('textbtn'), body = document.body;
   // Below this the window has room for one panel, and the right one takes the place of Layers.
   const wide = matchMedia('(min-width: 1100px)');
 
-  let edit = true, layers = false, shapes = false;
+  // side: the part the right panel has while no tool hides it, 'inner' (Edit), 'text' or null.
+  let side = 'inner', layers = false, shapes = false;
   let tool = null, off = false, leaveTool = null, placed = () => {};
   const slides = {
     left: window.pomeloSidePanel.create(left, { button: layersButton, closer: $('layersclose'), shut: () => { toggleLayers(); layersButton.focus({ preventScroll: true }); } }),
@@ -17,7 +18,7 @@
   };
 
   // The part of the right panel that is on show, or null.
-  const rightPart = () => (!tool ? edit && 'inner' : tool === 'markup' && shapes && 'shapes') || null;
+  const rightPart = () => (!tool ? side : tool === 'markup' && shapes && 'shapes') || null;
   const layersOpen = () => layers && (!tool || tool === 'markup') && (wide.matches || !rightPart());
 
   function place() {
@@ -27,41 +28,49 @@
     right.inert = off || !part;
     left.inert = off || !up;
     editButton.setAttribute('aria-pressed', String(part === 'inner'));
+    textButton.setAttribute('aria-pressed', String(part === 'text'));
     placed();
   }
-  const remember = () => api.setView({ panel: edit, layers });
+  const remember = () => api.setView({ panel: side === 'inner' });
 
   function showEdit() {
-    edit = true;
+    side = 'inner';
     place();
     remember();
   }
-  // Both leave a tool that hides the panel, with what it changed.
-  function toggleEdit() {
-    edit = rightPart() !== 'inner';
+  // All three leave a tool that hides the panel, with what it changed.
+  function toggleSide(part) {
+    side = rightPart() === part ? null : part;
     if (tool) leaveTool();
     place();
+  }
+  function toggleEdit() {
+    toggleSide('inner');
     remember();
   }
+  const toggleText = () => toggleSide('text');
   function toggleLayers() {
     layers = !layersOpen();
     if (tool && tool !== 'markup') leaveTool();
-    if (layers && !wide.matches) { if (tool) shapes = false; else edit = false; }
+    if (layers && !wide.matches) { if (tool) shapes = false; else side = null; }
     place();
-    remember();
   }
   fill(layersButton, 'layers', 'Layers', 'layers');
   fill(editButton, 'sliders', 'Edit', 'adjust');
+  fill(textButton, 'scan', 'Text', 'text');
+  fill($('textclose'), 'close', 'Hide panel');
   layersButton.onclick = toggleLayers;
   editButton.onclick = toggleEdit;
+  textButton.onclick = toggleText;
+  $('textclose').onclick = () => { toggleText(); textButton.focus({ preventScroll: true }); };
   bind('layers', toggleLayers);
   bind('panel', toggleEdit);
+  bind('text', toggleText);
   wide.addEventListener('change', place);
 
   // view: the remembered view. leave(): ends the tool in use and keeps what it changed. placed(): a panel may have opened or shut.
   function start(view, { leave, placed: told }) {
-    edit = view.panel !== false;
-    layers = view.layers === true;
+    side = view.panel === false ? null : 'inner';
     leaveTool = leave;
     placed = told;
     slides.left.still(() => slides.right.still(place));
@@ -86,6 +95,7 @@
     start, isFull, showEdit, toggleEdit, layersOpen,
     editOpen: () => rightPart() === 'inner',
     shapesOpen: () => rightPart() === 'shapes',
+    textOpen: () => rightPart() === 'text',
     setShapes(on) { shapes = on; place(); },
     // Whether Shapes can open without taking the place of Layers.
     roomForShapes: () => wide.matches || !layersOpen(),

@@ -58,6 +58,15 @@ async function writeImage(rgba, out, to, options) {
   });
 }
 
+// The text and the codes in a JPG, for the image editor: { lines, codes }, as python/read_picture.py describes them. Throws code NO_ENGINE
+// when the OCR engine is not installed.
+async function readPicture(jpg) {
+  const python = getEngines().ocr;
+  if (!python) throw Object.assign(new Error('The OCR engine is not installed'), { code: 'NO_ENGINE' });
+  const printed = await runHelper(python, 'read_picture.py', [], { timeout: 300000, input: jpg });
+  return JSON.parse(printed.slice(printed.indexOf('{'), printed.lastIndexOf('}') + 1));
+}
+
 // How many pages a PDF has, which pdf-lib can tell without the PDF engine. For the PDF window's list of files to insert.
 async function countPages(file) {
   const { PDFDocument } = require('pdf-lib');
@@ -70,4 +79,4 @@ const workerFile = require.resolve('./worker');
 // extensions that start slowly (LibreOffice) or are pictures.
 const timingFormats = { extOf, kinds: { office: new Set(Object.values(OFFICE).flat()), picture: new Set(extsInGroup('image')) } };
 
-module.exports = { workerFile, htmlToPdf, countPages, uniquePath, runPdfTool, readImage, writeImage, QUALITY, detectEngines, getEngines, targetsFor, canConvert, asPdf, pdfSourceExts, convertFile, probeLocked, checkPassword, plansFor, explainNoTargets, extOf, groupOf, labelOf, timingFormats, sourceExts, shownQualities };
+module.exports = { workerFile, htmlToPdf, countPages, uniquePath, runPdfTool, readPicture, readImage, writeImage, QUALITY, detectEngines, getEngines, targetsFor, canConvert, asPdf, pdfSourceExts, convertFile, probeLocked, checkPassword, plansFor, explainNoTargets, extOf, groupOf, labelOf, timingFormats, sourceExts, shownQualities };

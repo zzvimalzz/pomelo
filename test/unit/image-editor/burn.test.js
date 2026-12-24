@@ -36,6 +36,11 @@ expect('a stroke covers its whole path, with round ends', [[20, 20], [40, 20], [
 expect('a single press leaves a dot', extent(touched(whole(scene, [stroke([[50, 50]], 10)]))).join() === '43,43,56,56', extent(touched(whole(scene, [stroke([[50, 50]], 10)]))).join());
 expect('a point is told inside or outside as it is drawn', burn.covers(box(50, 40, 20, 10), 38, 33) && !burn.covers(box(50, 40, 20, 10), 37.9, 33) && burn.covers(stroke([[20, 20], [60, 20]], 10), 40, 26));
 
+const row = (cx, cy, more) => ({ cx, cy, w: 40, h: 10, angle: 0, ...more });
+expect('a line of text is met by a box that covers a corner of it, and not by one beside it', burn.meets(box(70, 45, 4, 4), row(50, 38)) && !burn.meets(box(90, 38, 20, 10), row(50, 38)) && !burn.meets(box(50, 60, 20, 10), row(50, 38)));
+expect('a slanted line is met where it runs, not in the corners of the rectangle round it', burn.meets(box(60, 48, 4, 4), row(50, 38, { angle: 45 })) && !burn.meets(box(64, 24, 4, 4), row(50, 38, { angle: 45 })));
+expect('and by a thin stroke across it', burn.meets(stroke([[50, 10], [50, 80]], 2), row(50, 38)) && !burn.meets(stroke([[80, 10], [80, 80]], 2), row(50, 38)));
+
 console.log('what replaces it');
 expect('Solid is its colour, and opaque', pixel(whole(scene, [box(50, 40, 20, 10, { colour: '#e84d6f' })]), 50, 40).join() === '232,77,111,255');
 expect('the last one drawn is on top', pixel(whole(scene, [box(50, 40, 20, 10), box(50, 40, 4, 4, { colour: '#17171a' })]), 50, 40).join() === '23,23,26,255');

@@ -120,6 +120,8 @@ expect('and agree with the matrix the shader uses', source(posed, spot[0] / g.ou
 const level = { cx: 300, cy: 200, w: 80, h: 20, angle: 0 };
 const upright = g.carry(level, g.places(at(90), 4000, 3000).toShown);
 expect('after a quarter turn a box is level, with its sides swapped', near(upright.w, 20) && near(upright.h, 80) && near(upright.angle, 0) && near(upright.cx, 2800) && near(upright.cy, 300), JSON.stringify(upright));
+const facing = (geometry) => Math.round(g.moved({ cx: 100, cy: 50, w: 40, h: 10, angle: 0 }, g.places(geometry, 4000, 3000).toShown).angle);
+expect('a line of text keeps the way it runs: turned right it runs down, flipped across it runs back', facing(g.neutral()) === 0 && facing(at(90)) === 90 && Math.abs(facing(at(180))) === 180 && facing(at(270)) === -90 && Math.abs(facing(at(0, true))) === 180 && facing(at(0, false, true)) === 0);
 const slanted = g.carry(level, there.toSource), back = g.carry(slanted, there.toShown);
 expect('a level box on a levelled picture is slanted on the source, and comes back level', near(Math.abs(slanted.angle), 12, 0.01) && ['cx', 'cy', 'w', 'h', 'angle'].every((k) => near(back[k], level[k], 0.01)), JSON.stringify([slanted, back]));
 finish();

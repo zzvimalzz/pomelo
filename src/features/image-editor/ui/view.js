@@ -22,6 +22,7 @@
   // In a well narrower than this the options of a text take a second row, as high as this.
   const NARROW = 840, ROW = 38;
   const GLIDE_MS = 450;
+  const EDGE = 40;
   const MAX_ZOOM = 8;
   const STEPS = [0.125, 0.25, 1 / 3, 0.5, 2 / 3, 1, 1.5, 2, 3, 4, 6, 8];
   const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
@@ -78,9 +79,12 @@
 
   // How far the picture may be pushed from the middle: until its edge is 32 px inside the well on the far side.
   const reach = (extent, space) => Math.max(0, (extent - space) / 2 + AIR * dpr());
-  function clampPan(tab, zoom) {
+  function panRoom(tab, zoom) {
     const [w, h] = sizeOf(tab);
-    const mx = reach(w * zoom, canvas.width), my = reach(h * zoom, canvas.height - taken());
+    return [reach(w * zoom, canvas.width), reach(h * zoom, canvas.height - taken())];
+  }
+  function clampPan(tab, zoom) {
+    const [mx, my] = panRoom(tab, zoom);
     tab.view.panX = clamp(tab.view.panX, -mx, mx);
     tab.view.panY = clamp(tab.view.panY, -my, my);
     return mx > 0 || my > 0;
@@ -179,7 +183,7 @@
       renderer.draw(tab, { edit: shownEdit(tab), zoom, x, y });
       place(tab, x, y, w, h);
       showMarks(tab, { x, y, w, h, zoom }, 0);
-      layout = { on: false, x: x / dpr(), y: y / dpr(), zoom: zoom / dpr() };
+      layout = { on: false, comparing, x: x / dpr(), y: y / dpr(), zoom: zoom / dpr() };
     }
     placed = layout;
     for (const listener of drawn) listener(layout);
@@ -296,24 +300,35 @@
     apply(target(zoom, px, py));
   }
 
-  // Zoom with a short glide, for the buttons, the keys and the double-click.
-  function zoomTo(zoom, px, py) {
-    if (!shown?.texture || cropping) return;
+  // Glides the view to { fit, zoom, x, y }. curve(t): how far it has come at the time t; both run from 0 to 1.
+  function travel(to, ms, curve) {
     cancelAnimationFrame(tween);
-    const to = target(zoom, px, py);
     if (reduced()) { apply(to); return; }
     const v = shown.view, from = { zoom: zoomOf(shown), x: v.panX, y: v.panY }, started = performance.now();
     v.fit = false;
     const step = (now) => {
-      const t = Math.min(1, (now - started) / 220), ease = 1 - (1 - t) ** 3;
+      const t = Math.min(1, (now - started) / ms), far = curve(t);
       if (t === 1) { apply(to); draw(); return; }
-      v.zoom = from.zoom * (to.zoom / from.zoom) ** ease;
-      v.panX = from.x + (to.x - from.x) * ease;
-      v.panY = from.y + (to.y - from.y) * ease;
+      v.zoom = from.zoom * (to.zoom / from.zoom) ** far;
+      v.panX = from.x + (to.x - from.x) * far;
+      v.panY = from.y + (to.y - from.y) * far;
       draw();
       tween = requestAnimationFrame(step);
     };
     tween = requestAnimationFrame(step);
+  }
+
+  // Zoom with a short glide, for the buttons, the keys and the double-click.
+  function zoomTo(zoom, px, py) {
+    if (shown?.texture && !cropping) travel(target(zoom, px, py), 220, (t) => 1 - (1 - t) ** 3);
+  }
+
+  // Moves a zoomed picture so that a point of it is in the middle, when it is out of sight or close to the edge.
+  function showPoint([px, py]) {
+    const x = placed.x + px * placed.zoom, y = placed.y + py * placed.zoom, v = shown.view, w = well.clientWidth, h = well.clientHeight;
+    if (v.fit || (x > EDGE && x < w - EDGE && y > EDGE && y < h - EDGE)) return;
+    const zoom = zoomOf(shown), [mx, my] = panRoom(shown, zoom), d = dpr();
+    travel({ fit: false, zoom, x: clamp(v.panX + (w / 2 - x) * d, -mx, mx), y: clamp(v.panY + (h / 2 - y) * d, -my, my) }, GLIDE_MS, ease);
   }
 
   const here = () => (shown ? zoomOf(shown) : 1);
@@ -334,12 +349,12 @@
   }, { passive: false });
 
   well.addEventListener('dblclick', (e) => {
-    if (e.target.closest('.pill, .zmenu, .veil') || !shown?.texture || tool) return;
+    if (e.target.closest('.pill, .zmenu, .veil, .lines span, .tag, .selbar') || !shown?.texture || tool) return;
     zoomTo(shown.view.fit ? 1 : 'fit', ...aboutPointer(e));
   });
 
   well.addEventListener('pointerdown', (e) => {
-    if (!well.classList.contains('pan') || tool || e.button !== 0 || e.target.closest('.pill, .zmenu, .veil')) return;
+    if (!well.classList.contains('pan') || tool || e.button !== 0 || e.target.closest('.pill, .zmenu, .veil, .lines span, .tag, .selbar')) return;
     cancelAnimationFrame(tween);
     well.setPointerCapture(e.pointerId);
     well.classList.add('panning');
@@ -421,5 +436,5 @@
   // read.
   const sample = (edit, size) => (renderer && !lost && shown?.texture ? renderer.sample(shown, edit, size) : null);
 
-  window.editorView = { show, dispose, change, crossfade, sample, setCompare, setTool, holdView, releaseView, cropFloor, extraRow, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, pointAt, onDraw: (listener) => drawn.push(listener) };
+  window.editorView = { show, dispose, change, crossfade, sample, setCompare, setTool, holdView, releaseView, cropFloor, extraRow, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, pointAt, showPoint, onDraw: (listener) => drawn.push(listener) };
 })();

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Which addresses a PDF may ask Pomelo to open. A link in a document is hostile input: only a web page or a mail address is opened,
+// Which addresses a file may ask Pomelo to open. A link in a document or a code in a picture is hostile input: only a web page or a mail address is opened,
 // and what is opened is the address as the URL parser reads it, which is also what the confirmation card shows.
 const SCHEMES = new Set(['http:', 'https:', 'mailto:']);
 const MAX_LENGTH = 8192;
