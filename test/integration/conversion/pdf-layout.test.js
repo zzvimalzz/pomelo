@@ -3486,6 +3486,28 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     fs.rmSync(docx);
   }
 
+  console.log('a line of a scan that the recogniser is not sure of');
+  const unsure = path.join(dir, 'unsure.docx');
+  execFileSync(engines.pdf, ['-W', 'ignore', '-c', [
+    'import sys, types; sys.path.insert(0, sys.argv[1])',
+    'import pymupdf, pdf_ocr, pdf_to_docx',
+    'lines = [("The goods are sent within ten days of the order.", 0.98), ("Yours very truly,", 0.92), ("A. @2nstein", 0.72), ("Albert Okafor, head of records, on behalf of the whole department", 0.97)]',
+    'ink = pymupdf.open(); page = ink.new_page(width=595, height=842)',
+    'for i, (text, _) in enumerate(lines): page.insert_text((60, 150 + i * 12), text, fontname="cour", fontsize=10)',
+    'scan = pymupdf.open(); scan.new_page(width=595, height=842).insert_image(page.rect, pixmap=page.get_pixmap(dpi=150)); src = sys.argv[2][:-5] + "-scan.pdf"; scan.save(src)',
+    'k = pdf_ocr.DPI / 72; wide = lambda text: 60 + pymupdf.get_text_length(text, fontname="cour", fontsize=10)',
+    'boxes = [[(60 * k, y * k), (wide(text) * k, y * k), (wide(text) * k, (y + 18) * k), (60 * k, (y + 18) * k)] for y, (text, _) in zip(range(137, 185, 12), lines)]',
+    'pdf_ocr._engine = lambda png: types.SimpleNamespace(txts=[text for text, _ in lines], boxes=boxes, scores=[score for _, score in lines])',
+    'pdf_to_docx.main(src, sys.argv[2])',
+  ].join('\n'), path.dirname(scriptPath('pdf_to_docx.py')), unsure], { stdio: 'pipe', windowsHide: true });
+  d = await read(unsure);
+  const darkest = (await pixelsIn(d, [60, 172, 120, 174])).low;
+  expect('it stays in the picture, as a signature does, and its words are hidden text', !/nstein/.test(textOf(shown(d.xml))) && hiddenOf(d.xml).includes('A.@2nstein'), textOf(shown(d.xml)));
+  expect('the lines painted out just above and below it leave it there', darkest < 90, String(darkest));
+  expect('the lines it is sure of are text and are painted out', ['The goods are sent within ten days', 'Yours very truly,', 'Albert Okafor, head of records'].every((w) => textOf(shown(d.xml)).includes(w))
+    && (await pixelsIn(d, [60, 141, 280, 151])).low > 150, textOf(shown(d.xml)));
+  fs.rmSync(unsure);
+
   console.log('a photographed page');
   for (const [name, spec] of [['unevenly lit', '0.6:0'], ['with curved lines', '1:1.2']]) {
     [docx] = await convert.convertFile(draw(`scan-photo-${spec.replace(/[:.]/g, '')}`, 'scan-photo', spec), 'docx');

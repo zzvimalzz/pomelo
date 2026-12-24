@@ -371,6 +371,7 @@ def scan_page(P, source):
     tilt, photo = lean([angle(l) for l in lines if l.x1 - l.x0 >= 4 * (l.y1 - l.y0)])
     photo = photo or uneven(pix)
     text, shelved = [], list(lines) if photo else []
+    kept = [l for l in P.hidden_lines if l.text.strip()]
     for l in [] if photo else lines:
         slant = angle(l)
         shape = (int((l.x0 - 1) * k), int((l.y0 - 1) * k), int((l.x1 + 1) * k), int((l.y1 + 1) * k))
@@ -389,7 +390,11 @@ def scan_page(P, source):
             paint_quad(pix, quad, paper(pix, (int(min(xs)), int(min(ys)), int(max(xs)), int(max(ys)))))
         else:
             rise = min(0.4 * l.size, 0.015 * (l.x1 - l.x0))                # OCR text sits at the foot of the box found for a line, which on a skewed line is taller than the text by the skew over its width
-            box = (int((l.x0 - 1) * k), int((l.y0 - rise) * k), int((l.x1 + 1) * k), int((l.y1 + 1) * k))
+            mid = (l.y0 + l.y1) / 2
+            halfway = [(mid + (m.y0 + m.y1) / 2) / 2 for m in kept if m.x0 < l.x1 and m.x1 > l.x0]        # tightly set lines have boxes that reach into each other's rows
+            top = max([l.y0 - rise] + [y for y in halfway if y < mid - 0.3 * l.size])
+            foot = min([l.y1 + 1] + [y for y in halfway if y > mid + 0.3 * l.size])
+            box = (int((l.x0 - 1) * k), int(top * k), int((l.x1 + 1) * k), int(foot * k))
             pix.set_rect(pymupdf.IRect(box), paper(pix, box))
         if P.layer:
             ox, oy = l.spans[0]["origin"]
