@@ -32,7 +32,7 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 ## Channels, bit planes and the lens
 
-`ui/views.js` has the tools under the picture, the strip of small views over them, and the words behind **What am I looking at?**.
+`ui/views.js` has the tools under the picture, the strip of small views over them, and the words behind **What am I looking at?** at the top left of the window, which is there while a view is on.
 
 - **Channels** shows red, green, blue or, for a format with transparency, alpha as shades of grey. The transparency does not dim the other three, so a colour under fully clear pixels shows.
 - **Bit planes** shows one of the eight bits of a channel, white where it is set. Bit 0 is the lowest.

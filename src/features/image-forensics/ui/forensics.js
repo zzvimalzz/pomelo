@@ -48,7 +48,7 @@
   function paint() {
     const t = active, lone = !t || t.tooLarge, shown = !lone && !!t.picture && !t.picture.failed;
     strip.render(tabs, t?.token);
-    $('name').hidden = tabs.length !== 1;
+    $('nameline').hidden = tabs.length !== 1;
     $('name').textContent = $('name').title = t?.name ?? '';
     $('panelbtn').hidden = lone;
     $('pill').hidden = $('under').hidden = $('canvas').hidden = !shown;

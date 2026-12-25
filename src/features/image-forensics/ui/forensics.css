@@ -3,7 +3,7 @@
 :root { --amber: #8a5a00; --amber-soft: rgba(214, 145, 0, .16); --chosen: #a82243; --wave: #a9a5ad; --wave-text: #4b86d8; --good: #1a7f47; --check-a: rgba(255, 255, 255, .55); --check-b: rgba(0, 0, 0, .06); }
 @media (prefers-color-scheme: dark) { :root { --amber: #ffc83d; --amber-soft: rgba(255, 200, 61, .16); --chosen: #ff94ad; --wave: #77757e; --wave-text: #6ea4f2; --good: #6fdc99; --check-a: rgba(255, 255, 255, .04); --check-b: rgba(255, 255, 255, .08); } }
 .name { min-width: 0; padding: 3px 0; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.titletools .ib[aria-pressed="true"] { background: var(--accent-soft); color: var(--chosen); }
+.titlerow .ib:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--accent-soft); color: var(--chosen); }
 
 .well { position: relative; flex: 1; min-width: 0; margin: 0 8px 8px; border-radius: 12px; background: var(--well); overflow: hidden; touch-action: none; }
 .well:has(+ .panel.open) { margin-right: 0; }
@@ -18,7 +18,7 @@
 @keyframes sweep { from { transform: translateY(-100%); } to { transform: translateY(264%); } }
 .pill { height: 46px; padding: 0 6px; border-radius: 15px; }
 .pill .ib { width: 34px; height: 34px; border-radius: 10px; }
-.pill .ib:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--accent-soft); color: var(--chosen); }
+.pill .ib[aria-pressed="true"] { background: var(--accent-soft); color: var(--chosen); }
 .zv { height: 34px; }
 .tools { display: flex; gap: 2px; }
 .tools .tool.on { color: var(--chosen); }
@@ -34,7 +34,7 @@
 .dots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 10px 0 4px; }
 .dots button.sw { width: 18px; height: 18px; border: 0; }
 .dots .sw[aria-checked="true"] { box-shadow: 0 0 0 2px var(--dock), 0 0 0 4px var(--txt); }
-.how { position: absolute; z-index: 6; left: 50%; bottom: 176px; box-sizing: border-box; width: 300px; translate: -50% 0; padding: 15px 17px; border: 1px solid var(--bar-line); border-radius: 15px; background: var(--dock); box-shadow: inset 0 1px 0 var(--bar-hi), 0 12px 32px rgba(0, 0, 0, .2); animation: opt-in .26s var(--spring); }
+.how { --nudge: translateY(-8px); position: absolute; z-index: 6; left: 10px; top: 10px; box-sizing: border-box; width: 300px; padding: 15px 17px; border: 1px solid var(--bar-line); border-radius: 15px; background: var(--dock); box-shadow: inset 0 1px 0 var(--bar-hi), 0 12px 32px rgba(0, 0, 0, .2); transform-origin: 0 0; animation: menu-in .26s var(--spring); }
 .how h2 { margin-bottom: 4px; font-size: 14px; font-weight: 700; }
 .how p { font-size: 13px; line-height: 1.5; }
 .how p + p { margin-top: 6px; color: var(--muted); }

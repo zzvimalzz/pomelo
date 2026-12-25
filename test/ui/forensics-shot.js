@@ -286,7 +286,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     console.log(`${theme}: channels, bits and the lens`);
     await start(theme, ['secret.png']);
     await ready();
-    check('a picture starts as itself', (await text('#tools .on')) === 'Picture' && !(await seen('#strip')) && (await js(win, `document.getElementById('lens').disabled && document.getElementById('what').disabled`)) && (await drawn(...inside)) === MARKED, await drawn(...inside));
+    check('a picture starts as itself', (await text('#tools .on')) === 'Picture' && !(await seen('#strip')) && (await js(win, `document.getElementById('lens').disabled`)) && !(await seen('#what')) && (await drawn(...inside)) === MARKED, await drawn(...inside));
     await press('2');
     await filled();
     await sleep(900);
@@ -344,6 +344,8 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     check('What am I looking at? says how to read the view, and its limit', /8 bits/.test(await text('#how')) && /JPG/.test(await text('#how')));
     await sleep(300);
     await shot(`${theme}-how`);
+    const corner = await js(win, `['what', 'how', 'well'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); })`), [button, words, well] = corner;
+    check('from the top left of the window, with the words right under it', button[0] < 20 && button[3] <= well[1] && words[0] - well[0] === 10 && words[1] - well[1] === 10, JSON.stringify(corner));
     for (const line of ['h2', 'p', 'p + p']) check(`its ${line} can be read`, (await readable(`.how ${line}`)) >= 4.5);
     await press('Escape');
     check('Esc closes it', !(await seen('#how')));
@@ -364,6 +366,8 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await press('3');
   await sleep(900);
   check('the smallest window holds the tools and the strip', await js(win, `(() => { const w = document.getElementById('well').getBoundingClientRect(); return ['pill', 'strip'].every((id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.left >= w.left && r.right <= w.right && document.getElementById(id).scrollWidth <= Math.ceil(r.width); }); })()`));
+  const rows = await js(win, `['what', 'tabs', 'panelbtn'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return (r.top + r.height / 2) | 0; }).join()`);
+  check('the title row stays one row with several tabs', rows === '22,22,22', rows);
   await shot('dark-bits-small-window');
   await press('1');
   await sleep(800);

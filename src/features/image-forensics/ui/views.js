@@ -120,7 +120,7 @@
         one.classList.toggle('on', one.dataset.view === at.view);
         one.setAttribute('aria-checked', String(one.dataset.view === at.view));
       }
-      lens.disabled = what.disabled = plain;
+      lens.disabled = what.hidden = plain;
       strip.hidden = plain;
       strip.setAttribute('aria-label', words.name);
       pic.reserve(!plain);
