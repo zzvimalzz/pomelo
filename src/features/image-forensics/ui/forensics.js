@@ -168,6 +168,8 @@
   for (const one of $('seg').children) one.onclick = () => turn(one.dataset.view);
   strip.bind({ select: (token) => select(tabs.find((t) => t.token === token)), close });
 
+  // After a click any key, such as the shortcut for a screenshot, would draw the focus ring round the button. Tab still goes on from there.
+  document.addEventListener('click', (e) => { if (e.detail) e.target.closest('button')?.blur(); });
   document.addEventListener('keydown', (e) => {
     const key = e.key.toLowerCase();
     if (e.altKey || e.metaKey) return;

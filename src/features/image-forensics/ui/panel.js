@@ -22,9 +22,10 @@
 
   // findings, details: the elements it fills. turn(name): bring that one of the two on show.
   function create({ findings, details, turn }) {
-    let tab = null, cards = new Map(), chosen = null, listed = null, drawn = '';
+    let tab = null, cards = new Map(), chosen = null, listed = null, drawn = '', aim = '';
     const wave = el('canvas'), words = el('div'), ribbon = el('div', 'ribbon'), stack = el('div'), quiet = el('div', 'quiet'), folds = el('div', 'folds');
     const search = Object.assign(el('input', 'tfield'), { type: 'search', placeholder: 'Search', spellcheck: false }), body = el('div', 'scrolly');
+    const clearer = button('clear', 'close', 'Clear the search', () => { clear(); search.focus(); });
     const hist = el('canvas', 'hist'), histogram = window.pomeloHistogram.create(hist), verdict = el('b');
 
     function paintRibbon() {
@@ -72,7 +73,7 @@
       if (finding.more) inner.append(el('p', '', finding.more));
       if (finding.find) {
         const acts = el('nav');
-        acts.append(button('btn soft', '', 'Show in Details', () => { look(finding.find); turn('details'); }));
+        acts.append(button('btn soft', '', 'Show in Details', () => look(finding.find)));
         inner.append(acts);
       }
       more.inert = true;
@@ -119,6 +120,7 @@
     }
     function line([name, value, cls = ''], wanted) {
       const row = el('div', `line ${cls}`);
+      row.classList.toggle('aimed', !!aim && `${name} ${value}`.toLowerCase().includes(aim));
       row.append(el('span', '', name), marked(value, wanted), copier(value));
       return row;
     }
@@ -174,6 +176,7 @@
     function paintDetails() {
       const wanted = search.value.trim().toLowerCase(), out = [], fits = ([name, value]) => value && (!wanted || `${name} ${value}`.toLowerCase().includes(wanted));
       const add = (title, rows) => { const some = rows.filter(fits); if (some.length) out.push(section(title, some.map((row) => line(row, wanted)))); };
+      clearer.hidden = !search.value;
       if (!wanted && tab.picture?.sample) out.push(hist);
       add('File', fileRows());
       add('Photo', photoRows());
@@ -186,14 +189,23 @@
         if (!groups.has(title)) groups.set(title, []);
         groups.get(title).push(line([name, value], wanted));
       }
-      if (groups.size) out.push(section('All details', [...groups].flatMap(([title, rows]) => [el('div', 'group', title), ...rows]), !!wanted));
+      if (groups.size) out.push(section('All details', [...groups].flatMap(([title, rows]) => [el('div', 'group', title), ...rows]), !!(wanted || aim)));
       body.replaceChildren(...(out.length ? out : [el('p', 'nope', 'No match')]));
     }
-    function look(text) { search.value = text; paintDetails(); body.scrollTop = 0; }
+    function clear() { search.value = aim = ''; paintDetails(); body.scrollTop = 0; }
+    // Marks the lines about `text` and brings the first into view. The others stay, so nothing has to be cleared to see them again.
+    function look(text) {
+      search.value = '';
+      aim = text.toLowerCase();
+      paintDetails();
+      turn('details');
+      const line = body.querySelector('.aimed');
+      body.scrollTop = line ? body.scrollTop + line.getBoundingClientRect().top - body.getBoundingClientRect().top - body.clientHeight / 2 : 0;
+    }
 
     // to: the tab to show, whose checks are filled in as they finish.
     function paint(to) {
-      if (to !== tab) { tab = to; cards = new Map(); chosen = null; search.value = ''; stack.replaceChildren(); findings.scrollTop = 0; body.scrollTop = 0; }
+      if (to !== tab) { tab = to; cards = new Map(); chosen = null; search.value = aim = ''; stack.replaceChildren(); findings.scrollTop = 0; body.scrollTop = 0; }
       if (!tab) return;
       const known = [tab.token, tab.file, tab.details, tab.carried, tab.layout, tab.picture, tab.done].map((one) => (typeof one === 'string' ? one : !!one)).join();
       // Drawing the same again would fold and scroll back what the user opened.
@@ -216,9 +228,9 @@
     findings.append(ribbon, stack, quiet, folds);
     box.innerHTML = icon('search');
     search.setAttribute('aria-label', 'Search details');
-    search.oninput = paintDetails;
-    search.onkeydown = (e) => { if (e.key === 'Escape' && search.value) { e.stopPropagation(); look(''); } };
-    box.append(search);
+    search.oninput = () => { aim = ''; paintDetails(); };
+    search.onkeydown = (e) => { if (e.key === 'Escape' && search.value) { e.stopPropagation(); clear(); } };
+    box.append(search, clearer);
     details.append(box, body);
     dark.addEventListener('change', paintRibbon);
 

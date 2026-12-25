@@ -21,6 +21,8 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 **The ribbon** is the whole file in 96 bars, from its first byte to its last. The height is the entropy of the bytes under the bar. The colour says whether they are details, the picture, or something after it. Each part gets at least six bars, so a few bytes after a large picture can still be seen. Choosing a finding dims the other parts.
 
+**Show in Details** marks the lines a finding is about and scrolls to the first. All the others stay on show. Only the search leaves lines out, and its cross or `Esc` brings them back.
+
 **The picture** (`ui/picture.js`) is drawn on a canvas as large as the well, not as large as the picture. A copy of at most 2560 pixels is used when the picture is shown smaller than it is. From 150% each pixel is a sharp square.
 
 ## When something is worth a look

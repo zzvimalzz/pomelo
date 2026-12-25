@@ -60,6 +60,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   const { press, click, mouse } = hand(() => win);
   const text = (selector) => js(win, `document.querySelector(${JSON.stringify(selector)})?.innerText ?? null`);
   const seen = (selector) => js(win, `!!document.querySelector(${JSON.stringify(selector)})?.checkVisibility()`);
+  const tap = async (selector) => { const [x, y] = await js(win, `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; })()`); for (const type of ['mouseDown', 'mouseUp']) win.webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 }); await sleep(150); };
   const cards = () => js(win, `[...document.querySelectorAll('.finding')].map((n) => n.querySelector('.lv').textContent + ': ' + n.querySelector('.tt').textContent).join(' | ')`);
   const lines = (box) => js(win, `Object.fromEntries([...document.querySelectorAll('${box} .line')].map((n) => [n.children[n.classList.contains('done') ? 1 : 0].textContent, n.children[n.classList.contains('done') ? 2 : 1].textContent]))`);
   const shot = async (name) => fs.writeFileSync(path.join(out, `forensics-${name}.png`), (await win.webContents.capturePage()).toPNG());
@@ -76,19 +77,36 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     check('the ribbon names the three parts of the file', (await text('.ribbon div')).replace(/\s+/g, ' ') === 'Details Picture ZIP', await text('.ribbon div'));
     check('the light over the picture and the progress are gone', !(await seen('#sweep')) && !(await seen('#busy')));
     await shot(`${theme}-findings`);
-    await click('.finding button');
+    await tap('.finding button');
     await sleep(350);
     check('a finding opens and says what it does not prove', (await js(win, `document.querySelector('.finding').classList.contains('open')`)) && /harmless/.test(await text('.finding .more')));
+    await press('F13');
+    check('a key pressed after a click, as for a screenshot, draws no focus ring', (await js(win, `document.querySelectorAll('button:focus-visible').length`)) === 0);
     await shot(`${theme}-open`);
+    await press('Tab');
+    check('the ring of a card reached with the keys goes round all of it', await js(win, `(() => { const card = document.activeElement.closest('.finding'); return !!card && getComputedStyle(card).outlineStyle === 'solid' && getComputedStyle(document.activeElement).outlineStyle === 'none'; })()`));
     for (const level of ['found', 'worth', 'note']) {
       const ratio = await readable(`.finding.${level} .lv`);
       check(`the word of a ${level} card can be read (${ratio.toFixed(1)})`, ratio >= 4.5);
     }
     await js(win, `[...document.querySelectorAll('.finding button')].find((n) => n.checkVisibility() && n.closest('.worth') && n.textContent === 'Show in Details').click()`);
     await sleep(400);
-    check('Show in Details turns to the details and looks for it', (await seen('#details')) && (await js(win, `document.querySelector('.seek input').value`)) === 'Adobe Photoshop 27.1' && (await js(win, `document.querySelectorAll('#details mark').length`)) >= 1);
+    const aimed = await js(win, `(() => { const box = document.querySelector('#details .scrolly').getBoundingClientRect(), all = [...document.querySelectorAll('#details .aimed')], at = all[0]?.getBoundingClientRect(); return { search: document.querySelector('.seek input').value, names: all.map((n) => n.children[0].textContent + ': ' + n.children[1].textContent), onShow: !!at && at.top >= box.top && at.bottom <= box.bottom, lines: document.querySelectorAll('#details .line').length }; })()`);
+    check('Show in Details turns to the details, marks the line it is about, and keeps all the others', (await seen('#details')) && aimed.search === '' && aimed.names.length >= 1 && aimed.names.every((n) => n === 'Software: Adobe Photoshop 27.1') && aimed.onShow && aimed.lines > 20, JSON.stringify(aimed));
+    await shot(`${theme}-aimed`);
+    check('an empty search has nothing to clear', !(await seen('.seek button')));
     await js(win, `document.querySelector('.seek input').focus()`);
+    await win.webContents.insertText('acme');
+    await sleep(200);
+    const few = await js(win, `document.querySelectorAll('#details .line').length`);
+    check('a search leaves the lines that match', few > 0 && few < 10 && (await js(win, `document.querySelectorAll('#details mark').length`)) >= 1 && (await js(win, `document.querySelectorAll('#details .aimed').length`)) === 0, String(few));
+    check('the search has one ring while it is typed in', (await js(win, `getComputedStyle(document.querySelector('.seek input')).outlineStyle`)) === 'none');
+    await shot(`${theme}-search`);
+    await tap('.seek button');
+    check('its cross brings all of them back', (await js(win, `document.querySelector('.seek input').value`)) === '' && (await js(win, `document.querySelectorAll('#details .line').length`)) === aimed.lines && !(await seen('.seek button')));
+    await win.webContents.insertText('acme');
     await press('Escape');
+    check('and so does Esc', (await js(win, `document.querySelectorAll('#details .line').length`)) === aimed.lines);
     const rows = await lines('#details');
     check('the file, with its size, dimensions and hashes', rows.Kind === 'JPG image' && rows.Dimensions === `${W.toLocaleString('en')} × ${H.toLocaleString('en')}` && rows.MD5.length === 32 && rows['SHA-256'].length === 64, JSON.stringify(rows));
     check('the photo and the place', rows.Camera === 'Acme One' && rows.Taken === '6 May 2026, 07:08' && /Kuala Lumpur/.test(rows.Place));
