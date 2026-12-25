@@ -42,8 +42,9 @@
         <div class="dockcard toolui away" id="markupdock" data-for="markup" role="radiogroup" aria-label="Markup" inert></div>
         <div class="dockcard toolui away" id="redactdock" data-for="redact" role="toolbar" aria-label="Redact" inert></div>
         <div class="corner l toolui away" data-for="crop" inert><button class="pillbtn" id="cropreset" type="button">Reset</button></div>
+        <div class="corner l toolui away" data-for="image" inert><button class="pillbtn" id="imagereset" type="button">Reset</button></div>
         <div class="corner l toolui away" data-for="markup" inert><button class="pillbtn" id="markupclear" type="button">Clear all</button></div>
-        <div class="corner r toolui away" data-for="crop markup redact" inert><button class="pillbtn" id="toolcancel" type="button">Cancel</button><button class="pillbtn go" id="tooldone" type="button">Done</button></div>
+        <div class="corner r toolui away" data-for="crop markup redact image" inert><button class="pillbtn" id="toolcancel" type="button">Cancel</button><button class="pillbtn go" id="tooldone" type="button">Done</button></div>
       </main>
       <aside class="panel" id="panel"><div class="inner" id="inner" hidden>
         <div class="sidehead">
@@ -104,6 +105,7 @@
   <script src="zoom-menu.js"></script>
   <script src="view.js"></script>
   <script src="drag.js"></script>
+  <script src="size-tag.js"></script>
   <script src="crop.js"></script>
   <script src="sliders.js"></script>
   <script src="brush-size.js"></script>
@@ -123,6 +125,7 @@
   <script src="read-text.js"></script>
   <script src="cut-out.js"></script>
   <script src="strip.js"></script>
+  <script src="shadow-pad.js"></script>
   <script src="backdrop-place.js"></script>
   <script src="backdrop-image.js"></script>
   <script src="backdrop.js"></script>

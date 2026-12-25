@@ -64,8 +64,9 @@
     tab: () => active,
     live: (next) => { active.edit = { ...active.edit, backdrop: next }; view.redraw(); },
     commit: (next, key) => commit({ ...active.edit, backdrop: next }, key),
-    addPicture: addBackdrop, isOpen: panels.backdropOpen,
+    addPicture: addBackdrop, isOpen: panels.backdropOpen, startImage: () => tools.start('image'), finishTool: () => tools.end(true),
   });
+  window.editorSizeTag.create({ tab: () => active, freePage: backdrop.freePage, unit: state.view.unit, remember: (unit) => api.setView({ unit }) });
   const reader = window.editorReadText.create({ tab: () => active });
   const details = window.editorDetails.create({ tab: () => active, commit: (changes, key) => commit({ ...active.edit, details: changes }, key) });
 
@@ -227,7 +228,7 @@
   window.addEventListener('keyup', (e) => { if (e.key === '\\') view.setCompare(false); });
 
   const resetCrop = () => { if (ready()) commit({ ...active.edit, geometry: geometry.neutral() }, null); };
-  const tools = window.editorTools.create({ crop, markup, redact, tab: () => active, turn, flip, resetCrop, closeMenu: () => closeMenu() });
+  const tools = window.editorTools.create({ crop, markup, redact, image: backdrop.imageTool, tab: () => active, turn, flip, resetCrop, closeMenu: () => closeMenu() });
 
   const { save, settle } = window.editorSaving.create({
     piece, qualities: state.quality, tabs, active: () => active, settleEdits, close,

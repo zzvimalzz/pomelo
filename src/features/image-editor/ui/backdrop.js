@@ -14,15 +14,15 @@
   const REDRAW_MS = 300;
   // The room a fill gets when there is none to see it in.
   const ROOM = 10;
-  const TURN = 5;
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   // An image of the user's is the same one wherever it was moved to.
   const alike = (a, b) => a?.kind === b?.kind && a?.value === b?.value;
 
   // tab(): the tab on show. live(backdrop): shows a backdrop for the tab without a history step. commit(backdrop, key): makes it a step. addPicture(): asks for a picture
-  // of the user's and resolves its id, or null. isOpen(): whether this tab of the panel is on show.
-  function create({ tab, live, commit, addPicture, isOpen }) {
+  // of the user's and resolves its id, or null. isOpen(): whether this tab of the panel is on show. startImage() and finishTool(): open the tool that moves an
+  // image of the user's, and leave the tool that is open.
+  function create({ tab, live, commit, addPicture, isOpen, startImage, finishTool }) {
     const root = document.getElementById('backview');
     const now = () => tab()?.edit.backdrop ?? NONE;
     const size = () => window.editorGeometry.outputSize(tab().edit.geometry, tab().width, tab().height);
@@ -119,10 +119,10 @@
     }
 
     const image = window.editorBackdropImage.create({
-      tab, isOpen, settle, commit: (key) => commit(now(), key),
-      fill: () => (now().fill?.kind === 'picture' ? now().fill : null),
+      tab, isOpen, settle, start: startImage, finish: finishTool, commit: (key) => commit(now(), key),
+      fill: () => (chosen().fill?.kind === 'picture' ? chosen().fill : null),
       change: (fill) => { finishGlide(); live({ ...now(), fill }); },
-      changed() { paint(); if (!image.isOn()) fills.find((made) => made.tune && alike(made.fill, now().fill))?.button.focus({ preventScroll: true }); },
+      changed: paint, ended: () => fills.find((made) => made.tune && alike(made.fill, now().fill))?.button.focus({ preventScroll: true }),
     });
 
     const colours = group('Colour', 'dots');
@@ -145,46 +145,20 @@
 
     const slider = (label, key) => window.editorSliders.create({
       label, min: RANGES[key][0], max: RANGES[key][1], step: 1, neutral: RANGES[key][2], show: String, get: () => chosen()[key],
-      set: (value) => { finishGlide(); live({ ...now(), [key]: value }); },
+      set: (value) => { finishGlide(); live({ ...now(), [key]: value }); pad.paint(); },
       done: () => { if (tab()) commit(now(), `backdrop-${key}`); },
     });
     const frames = [slider('Padding', 'pad'), slider('Corners', 'corners'), slider('Lift', 'lift'), slider('Edge', 'edge')];
     const shades = [slider('Softness', 'softness'), slider('Distance', 'distance'), slider('Strength', 'strength')];
 
-    const dial = el('div', 'dial', 'Direction'), hand = el('i');
-    hand.tabIndex = 0;
-    for (const [name, value] of Object.entries({ role: 'slider', 'aria-label': 'Direction', 'aria-valuemin': '0', 'aria-valuemax': '355' })) hand.setAttribute(name, value);
-    dial.append(hand);
-    const turn = (degrees) => { finishGlide(); live({ ...now(), direction: (Math.round(degrees / TURN) * TURN + 360) % 360 }); paintControls(); };
-    const drag = window.editorDrag.create(tab);
-    const turned = () => commit(now(), 'backdrop-direction');
-    hand.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
-      const box = hand.getBoundingClientRect();
-      const to = (m) => turn(Math.atan2(m.clientX - box.left - box.width / 2, box.top + box.height / 2 - m.clientY) * 180 / Math.PI);
-      to(e);
-      drag.start(hand, e, to, (still) => { if (still) turned(); });
+    const pad = window.editorShadowPad.create({
+      tab, look: chosen, colours: blurs.glow, tint: (tinted) => set({ tinted }, 'backdrop-tint'),
+      turn: (direction) => { finishGlide(); live({ ...now(), direction }); pad.paint(); }, turned: () => commit(now(), 'backdrop-direction'),
     });
-    hand.addEventListener('keydown', (e) => {
-      const by = { ArrowRight: TURN, ArrowUp: TURN, ArrowLeft: -TURN, ArrowDown: -TURN }[e.key];
-      if (!by) return;
-      e.preventDefault();
-      turn(now().direction + by);
-      turned();
-    });
-
-    const tint = el('div', 'dial tone', 'Colour'), tints = group('Shadow colour', 'seg3');
-    const tones = [['Neutral', false], ['From picture', true]].map(([text, tinted]) => {
-      const button = radio('', text, false, () => set({ tinted }, 'backdrop-tint'));
-      button.textContent = text;
-      tints.append(button);
-      return { tinted, button };
-    });
-    tint.append(tints);
 
     const shadow = window.pomeloSection.create('Shadow');
     shadow.el.classList.add('sub');
-    shadow.inner.append(...shades.map((made) => made.el), dial, tint);
+    shadow.inner.append(...shades.map((made) => made.el), pad.el);
 
     const pages = el('div', 'pages');
     pages.setAttribute('role', 'group');
@@ -233,6 +207,7 @@
         if (!jobs.shift()()) return;
         if (jobs.length) { frame = requestAnimationFrame(next); return; }
         drawn = from;
+        pad.coloured();
         window.editorApi.took('backdrop tiles drawn', performance.now() - started, styles.length);
       };
       cancelAnimationFrame(frame);
@@ -247,12 +222,8 @@
     }
 
     function paintControls() {
-      const { direction, tinted } = chosen();
       for (const made of [...frames, ...shades]) made.paint();
-      hand.style.setProperty('--turn', `${direction}deg`);
-      hand.setAttribute('aria-valuenow', String(direction));
-      hand.setAttribute('aria-valuetext', `${direction} degrees`);
-      for (const tone of tones) tone.button.setAttribute('aria-checked', String(tone.tinted === tinted));
+      pad.paint();
     }
 
     function paint() {
@@ -285,12 +256,12 @@
     function settle() {
       finishGlide();
       for (const made of [...frames, ...shades]) made.flush();
-      drag.end();
+      pad.settle();
       image.settle();
       place.settle();
     }
 
-    return { paint, settle };
+    return { paint, settle, imageTool: image.tool, freePage: () => isOpen() && now().page === 'free' && !image.isOn() };
   }
 
   window.editorBackdrop = { create };

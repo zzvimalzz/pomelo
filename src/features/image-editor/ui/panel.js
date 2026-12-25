@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Which side panels are open, Layers on the left and Edit, Background, Text, Info or Shapes on the right, their buttons in the title row, and full screen. A tool
-// that works on the picture hides the others, and Layers unless it is Markup, and gives them back. A classic script that adds window.editorPanel.
+// that works on the picture hides the others, and Layers unless it is Markup, and gives them back. The one that moves the image
+// of a backdrop leaves them as they are. A classic script that adds window.editorPanel.
 (() => {
   const { bind, fill } = window.editorKeys;
   const api = window.editorApi;
@@ -21,9 +22,10 @@
     right: window.pomeloSidePanel.create(right, { closer: $('editclose'), shut: () => { toggleEdit(); editButton.focus({ preventScroll: true }); } }),
   };
 
+  const hides = () => tool && tool !== 'image';
   // The part of the right panel that is on show, or null.
-  const rightPart = () => (!tool ? side : tool === 'markup' && shapes && 'shapes') || null;
-  const layersOpen = () => layers && (!tool || tool === 'markup') && (wide.matches || !rightPart());
+  const rightPart = () => (!hides() ? side : tool === 'markup' && shapes && 'shapes') || null;
+  const layersOpen = () => layers && (!hides() || tool === 'markup') && (wide.matches || !rightPart());
 
   function place() {
     const part = rightPart(), up = layersOpen();

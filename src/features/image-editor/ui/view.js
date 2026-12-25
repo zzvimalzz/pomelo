@@ -21,8 +21,8 @@
   const MARKUP_ROOM = [16, 104];
   // In a well narrower than this the options of a text take a second row, as high as this.
   const NARROW = 840, ROW = 38;
-  // More kept free under a page whose sides can be dragged, for the pill not to cover the lower one.
-  const PAGE_ROOM = 40;
+  // More kept free above and below a page whose sides can be dragged, for its size and for the pill not to cover the lower one.
+  const PAGE_ROOM = [14, 40];
   const GLIDE_MS = 450;
   const EDGE = 40;
   const MAX_ZOOM = 8;
@@ -64,8 +64,9 @@
   // The canvas pixels taken from the well's height for the pills, and how far that moves the middle of the picture up.
   const extraRow = () => ROW * ease(rowK);
   const below = () => MARKUP_ROOM[1] + extraRow();
-  const taken = () => ((MARKUP_ROOM[0] + below()) * ease(roomK) + PAGE_ROOM * ease(pageK)) * dpr();
-  const lift = () => ((below() - MARKUP_ROOM[0]) * ease(roomK) + PAGE_ROOM * ease(pageK)) / 2 * dpr();
+  const above = () => PAGE_ROOM[0] * ease(pageK);
+  const taken = () => ((MARKUP_ROOM[0] + below()) * ease(roomK) + (PAGE_ROOM[0] + PAGE_ROOM[1]) * ease(pageK)) * dpr();
+  const lift = () => ((below() - MARKUP_ROOM[0]) * ease(roomK) + (PAGE_ROOM[1] - PAGE_ROOM[0]) * ease(pageK)) / 2 * dpr();
   const fitZoom = (tab) => { const { width, height } = sheetOf(tab); return Math.max(0.01, Math.min(1, (canvas.width - 2 * AIR * dpr()) / width, (canvas.height - 2 * AIR * dpr() - taken()) / height)); };
   const zoomOf = (tab) => (tab.view.fit ? fitZoom(tab) : tab.view.zoom);
   // The crop view fills its room with the frame, enlarging a small one.
@@ -186,9 +187,9 @@
   // not come back until the edge is let go.
   function keptIn(tab, seat, sheet) {
     if (!tab.view.fit) return seat;
-    const zoom = Math.min(seat.zoom, fitZoom(tab)), air = AIR * dpr();
-    const along = (at, middle, before, side, room) => clamp(middle + (at - middle) * zoom / seat.zoom - before * zoom, air, Math.max(air, room - air - side * zoom)) + before * zoom;
-    return { zoom, x: along(seat.x, canvas.width / 2, sheet.x, sheet.width, canvas.width), y: along(seat.y, canvas.height / 2 - lift(), sheet.y, sheet.height, canvas.height - taken()) };
+    const zoom = Math.min(seat.zoom, fitZoom(tab)), [across, down] = pageEdges();
+    const along = (at, middle, before, side, { low, high }) => clamp(middle + (at - middle) * zoom / seat.zoom - before * zoom, low * dpr(), Math.max(low * dpr(), high * dpr() - side * zoom)) + before * zoom;
+    return { zoom, x: along(seat.x, canvas.width / 2, sheet.x, sheet.width, across), y: along(seat.y, canvas.height / 2 - lift(), sheet.y, sheet.height, down) };
   }
   function mixed(a, b, t, sheet) {
     const middle = [canvas.width / 2, canvas.height / 2], centred = ({ zoom, x, y }) => ({ zoom, cx: (middle[0] - x) / zoom, cy: (middle[1] - y) / zoom });
@@ -196,12 +197,13 @@
     return { zoom, x: middle[0] - cx * zoom, y: middle[1] - cy * zoom };
   }
 
-  // Returns where an edge of the page is kept in the well, as { low, high } for each axis in CSS pixels.
+  // Where an edge of the page is kept in the well, as { low, high } for each axis in CSS pixels.
+  const pageEdges = () => [{ low: AIR, high: well.clientWidth - AIR }, { low: AIR + above(), high: well.clientHeight - taken() / dpr() + above() - AIR }];
   function holdPage() {
     stopPageGlide();
     heldPage = seatOf(shown);
     fromPage = null;
-    return [well.clientWidth, well.clientHeight - taken() / dpr()].map((side) => ({ low: AIR, high: side - AIR }));
+    return pageEdges();
   }
 
   function setPageRoom(on) {
@@ -471,7 +473,7 @@
     });
   }
 
-  // Gives the well to a tool ('crop', 'markup' or 'redact'), or back to the picture with null.
+  // Gives the well to a tool ('crop', 'markup', 'redact' or 'image'), or back to the picture with null.
   function setTool(next) {
     const was = tool;
     tool = next;
