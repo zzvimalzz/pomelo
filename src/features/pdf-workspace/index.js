@@ -105,6 +105,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
       win = require('./workspace.window').create({
         asset, solid, saved: getSettings().pdfView?.window,
         onBounds: (bounds) => setView({ window: bounds }),
+        onGone: () => notify({ title: 'The PDF window closed unexpectedly', detail: hasChanges() ? 'Changes that were not saved are lost.' : 'Open the PDF again to go on.' }),
       });
       // The page asks about each document with changes before it lets the window go.
       win.on('close', (e) => {
