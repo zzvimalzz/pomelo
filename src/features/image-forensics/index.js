@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Forensic: a window that examines pictures, one tab for each. It only reads: no file is changed, and nothing found in one is opened. The rest
-// of the app uses only this file. The window code is loaded the first time a picture is examined.
+// Forensic: a window that examines pictures, one tab for each. It only reads them: no picture is changed, and nothing found in one is opened.
+// The rest of the app uses only this file. The window code is loaded the first time a picture is examined.
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { PIECE, pieceOf } = require('#shared/core/pieces');
+const { fileIdentity, sameFile } = require('#shared/node/fs');
 const { took, pageTimes } = require('#shared/node/log');
 const { MAX_FILE, createScan } = require('./scan');
 const { registerForensicsIpc } = require('./forensics.ipc');
@@ -15,13 +16,18 @@ const MAX_TABS = 10;
 const MAX_EDGE = 16384;
 const MAX_COPIED = 8 * 1048576;
 const OPENING_STEPS = ['page', 'scripts', 'file read', 'picture', 'findings', 'checked'];
-const TOOK = { layout: 'layout of the file drawn', 'tab moved': 'tab dragged' };
+const TOOK = { layout: 'layout of the file drawn', strings: 'strings read', 'tab moved': 'tab dragged' };
+// What a saved file is called when the name of its kind is not the ending Windows knows. A program gets one that does not start it.
+const ENDINGS = { gzip: 'gz', program: 'bin', data: 'bin', text: 'txt', video: 'mp4' };
+// What Windows puts beside a file from the internet, so that it asks before it is opened.
+const DOWNLOADED = '[ZoneTransfer]\r\nZoneId=3\r\n';
 
 // asset(name): path of a file shipped in assets/. getSettings(), setSettings(patch): the stored settings. notify({ title, detail }): the notice in
 // the corner of the screen. log(...). readImage(file, { maxEdge }): decode a picture to upright RGBA. extOf(file): the format a file name
 // stands for. readDetails, findHidden: see scan.js. copyText(text): put it on the clipboard. solid: draw an opaque window; by default only
-// before Windows 11. choosePictures(): the files to examine; by default the Open dialog on the window.
-function createForensics({ asset, getSettings, setSettings, notify, log, readImage, extOf, readDetails, findHidden, copyText, solid, choosePictures }) {
+// before Windows 11. choosePictures(): the files to examine; by default the Open dialog on the window. chooseTarget(file): where to
+// save something, or null; by default the Save dialog, which starts at `file`.
+function createForensics({ asset, getSettings, setSettings, notify, log, readImage, extOf, readDetails, findHidden, copyText, solid, choosePictures, chooseTarget }) {
   const pictures = new Map();
   const scan = createScan({ readDetails, findHidden, log });
   let win = null;
@@ -122,9 +128,33 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     if (what === 'bytes') scan.release(picture);
   }
 
+  // Saves an unknown part called `name`, or for null what follows the picture, where the user says. Resolves whether it was saved.
+  async function save(token, name) {
+    const picture = examined(token), { found = [], unknown = [] } = await scan.carried(picture), after = found.find(({ kind }) => kind !== 'comment');
+    if (name === null ? !after : !unknown.some((part) => part.name === name)) throw new Error('nothing to save');
+    const ending = name === null ? ENDINGS[after.kind] ?? after.kind : 'bin';
+    const target = await (chooseTarget ?? ((file) => require('./forensics.window').chooseTarget(win, file)))(path.join(path.dirname(picture.file), `${path.parse(picture.name).name} (${name ?? 'hidden'}).${ending}`));
+    if (!target) return false;
+    const started = Date.now();
+    try {
+      const there = await fileIdentity(target).catch(() => null);
+      if (there && sameFile(there, await fileIdentity(picture.file))) throw Object.assign(new Error('the picture itself'), { code: 'SAME' });
+      const bytes = await scan.extract(picture, name);
+      await fs.promises.writeFile(target, bytes);
+      // A USB stick with FAT cannot hold the mark.
+      await fs.promises.writeFile(`${target}:Zone.Identifier`, DOWNLOADED).catch((e) => log('forensic: saved without the downloaded-file mark:', e.code));
+      log(`forensic: something found was saved in ${took(started)}: ${bytes.length} bytes`);
+      return true;
+    } catch (e) {
+      log(`forensic: nothing saved after ${took(started)}:`, e.code || e.name);
+      notify({ title: "Can't save this", detail: { CHANGED: 'The picture has changed. Open it again.', SAME: 'That is the picture itself. Choose another name.' }[e.code] ?? 'The file could not be written.' });
+      return false;
+    }
+  }
+
   const registerIpc = () => registerForensicsIpc({
     state: () => ({ pictures: [...pictures.values()].map(info), piece: PIECE }),
-    file, pixels, done,
+    file, pixels, done, save,
     details: (token) => scan.details(examined(token)),
     carried: (token) => scan.carried(examined(token)),
     piece: (token, what, begin, end) => pieceOf(get(token)[held(what)], begin, end),

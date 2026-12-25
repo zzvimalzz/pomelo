@@ -5,7 +5,7 @@
   --bar: rgba(255, 255, 255, .9); --dock: rgba(255, 255, 255, .97); --menu: #fff; --bar-line: rgba(0, 0, 0, .07); --bar-hi: rgba(255, 255, 255, .95);
   --accent-soft: rgba(232, 77, 111, .13); --accent-ink: #c22b4f; --field: rgba(255, 255, 255, .78); --field-line: rgba(0, 0, 0, .14);
   --field-edge: rgba(0, 0, 0, .44);
-  --tab-hover: rgba(0, 0, 0, .07);
+  --tab-hover: rgba(0, 0, 0, .07); --chip-hover: rgba(0, 0, 0, .11);
   --spring: cubic-bezier(.2, .9, .25, 1.12); --out: cubic-bezier(.22, 1, .36, 1); --in-out: cubic-bezier(.65, 0, .35, 1);
 }
 @media (prefers-color-scheme: dark) {
@@ -14,7 +14,7 @@
     --bar: rgba(44, 44, 48, .92); --dock: rgba(44, 44, 48, .97); --menu: #2c2c30; --bar-line: rgba(255, 255, 255, .09); --bar-hi: rgba(255, 255, 255, .07);
     --accent-soft: rgba(232, 77, 111, .24); --accent-ink: #ff94ad; --field: rgba(255, 255, 255, .07); --field-line: rgba(255, 255, 255, .17);
     --field-edge: rgba(255, 255, 255, .4);
-    --tab-hover: rgba(255, 255, 255, .09);
+    --tab-hover: rgba(255, 255, 255, .09); --chip-hover: rgba(255, 255, 255, .15);
   }
 }
 
@@ -178,6 +178,10 @@ button.sw { width: 26px; height: 26px; padding: 0; border: 2px solid transparent
 .sec.open .secbody > div { opacity: 1; transition: opacity .28s .06s; }
 .secin { padding: 0 0 12px; }
 .hist { display: block; width: 288px; height: 72px; margin: 4px 0 6px; border-radius: 10px; background: var(--field); box-shadow: inset 0 0 0 1px var(--field-line); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { height: 28px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--hover); color: var(--txt); font: 600 12px/1 var(--font); cursor: pointer; }
+.chip:hover:not(.on) { background: var(--chip-hover); }
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tfield { width: 100%; height: 36px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--field-line); border-radius: 10px; background: var(--field); color: var(--txt); font: inherit; font-weight: 600; outline: none; }
 .tfield:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 

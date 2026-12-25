@@ -8,25 +8,25 @@
   const { shrunk } = window.forensicsPicture;
   const api = window.forensicsApi;
   const $ = (id) => document.getElementById(id);
-  const LAYOUT_MS = 10000;
+  const BYTES_MS = 10000;
   // The longest side of the copy the histogram counts.
   const SAMPLE = 512;
-  const CHECKS = ['file', 'details', 'carried', 'layout', 'picture'];
+  const CHECKS = ['file', 'details', 'carried', 'layout', 'strings', 'picture'];
   const tabs = [];
   let active = null, reported = false, piece = 0;
 
   const strip = window.pomeloTabs.create($('tabs'));
   const picture = window.forensicsPicture.create({ well: $('well'), canvas: $('canvas'), frames: [$('under'), $('sweep')], zoomed: (text) => { $('zoomval').textContent = text; } });
   const side = window.pomeloSidePanel.create($('panel'), { button: $('panelbtn'), shut: () => side.set(false) });
-  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), turn });
+  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn });
 
   function turn(name) {
-    const views = $('views');
+    const views = $('views'), order = [...views.children].map((box) => box.id), was = order.findIndex((id) => !$(id).hidden);
     for (const one of $('seg').children) one.setAttribute('aria-checked', String(one.dataset.view === name));
     if (!$(name).hidden) return;
     delete views.dataset.turn;
     views.getBoundingClientRect();
-    views.dataset.turn = name === 'findings' ? 'prev' : 'next';
+    views.dataset.turn = order.indexOf(name) < was ? 'prev' : 'next';
     for (const box of views.children) box.hidden = box.id !== name;
   }
 
@@ -98,15 +98,19 @@
     return { width: found.width, height: found.height, alpha: found.alpha, full, small, sample: ctx.getImageData(0, 0, w, h).data };
   }
 
-  // A worker of its own for each file, so one that takes too long can be stopped.
-  function layoutOf(bytes, end, kind) {
-    const started = performance.now(), { length } = bytes, worker = new Worker('layout.js');
-    return new Promise((resolve) => {
-      const late = setTimeout(() => resolve({ failed: true, slow: true }), LAYOUT_MS);
-      worker.onmessage = ({ data }) => { clearTimeout(late); api.took('layout', performance.now() - started, length); resolve(data); };
-      worker.onerror = () => { clearTimeout(late); resolve({ failed: true }); };
-      worker.postMessage({ bytes: bytes.buffer, end, kind }, [bytes.buffer]);
-    }).finally(() => worker.terminate());
+  // What layout.js finds in the bytes, as promises of its two answers. A worker of its own for each file, so one that takes too long can be stopped.
+  function readBytes(bytes, end, kind) {
+    const started = performance.now(), { length } = bytes, worker = new Worker('layout.js'), layout = Promise.withResolvers(), strings = Promise.withResolvers();
+    const fail = (why) => { layout.resolve(why); strings.resolve(why); };
+    const late = setTimeout(() => fail({ failed: true, slow: true }), BYTES_MS);
+    worker.onerror = () => fail({ failed: true });
+    worker.onmessage = ({ data }) => {
+      api.took(data.bars ? 'layout' : 'strings', performance.now() - started, data.list?.length ?? length);
+      (data.bars ? layout : strings).resolve(data);
+    };
+    worker.postMessage({ bytes: bytes.buffer, end, kind }, [bytes.buffer]);
+    strings.promise.then(() => { clearTimeout(late); worker.terminate(); });
+    return { layout: layout.promise, strings: strings.promise };
   }
 
   async function examine(t) {
@@ -128,7 +132,9 @@
       check('carried', () => api.carried(t.token)).then(async (carried) => {
         performance.mark('findings');
         const { bytes: all } = await bytes;
-        if (tabs.includes(t)) await check('layout', async () => (all ? layoutOf(all, carried.end ?? null, t.details?.kind ?? t.ext) : { failed: true }));
+        if (!tabs.includes(t)) return;
+        const found = all ? readBytes(all, carried.end ?? null, t.details?.kind ?? t.ext) : {};
+        await Promise.all(['layout', 'strings'].map((name) => check(name, async () => found[name] ?? { failed: true })));
       }),
     ]);
     if (!tabs.includes(t)) return;
