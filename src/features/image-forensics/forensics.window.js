@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Forensic window: the shared app window with the feature's page and preload, and its Open dialog.
+// The Forensic window: the shared app window with the feature's page and preload, and its Open and Save dialogs.
 const path = require('path');
 const { dialog } = require('electron');
 const { createAppWindow } = require('#shared/electron/windows');
@@ -19,4 +19,9 @@ async function choosePictures(parent) {
   return picked.canceled ? [] : picked.filePaths;
 }
 
-module.exports = { create, choosePictures };
+async function chooseTarget(parent, file) {
+  const picked = await dialog.showSaveDialog(parent, { title: 'Save what was found', defaultPath: file });
+  return picked.canceled ? null : picked.filePath;
+}
+
+module.exports = { create, choosePictures, chooseTarget };

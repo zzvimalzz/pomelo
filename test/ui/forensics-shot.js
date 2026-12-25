@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Drives the real Forensic window: every state, the findings with the ribbon, the details with their search, zoom, tabs and the keys, in light and
-// dark. Saves screenshots.   npx electron test/ui/forensics-shot.js
+// Drives the real Forensic window: every state, the findings with the ribbon, the details and the strings with their search, saving what was
+// found, zoom, tabs and the keys, in light and dark. Saves screenshots.   npx electron test/ui/forensics-shot.js
 const { app, ipcMain, nativeTheme } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -23,7 +23,7 @@ const out = path.join(__dirname, '..', 'shots');
 const root = dir('forensics-shot');
 const asset = (n) => inApp('assets', n);
 const W = 1600, H = 1066;
-const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'done', 'close', 'drop', 'open', 'copy', 'timings', 'took'].map((c) => `forensics:${c}`);
+const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'done', 'save', 'close', 'drop', 'open', 'copy', 'timings', 'took'].map((c) => `forensics:${c}`);
 
 (async () => {
   await app.whenReady();
@@ -35,21 +35,25 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   fs.writeFileSync(at('harbour.jpg'), jpg);
   await runCapture(inApp('native', 'bin', 'exiftool', 'perl.exe'), [inApp('native', 'bin', 'exiftool', 'exiftool.pl'), '-config', '', '-overwrite_original', '-IFD0:Make=Acme', '-IFD0:Model=Acme One', '-IFD0:Software=Adobe Photoshop 27.1', '-IFD0:ModifyDate=2026:07:02 10:11:12', '-ExifIFD:LensModel=Acme 35mm F1.8', at('harbour.jpg')]);
   await write(at('harbour.jpg'), { ext: 'jpg', changes: { when: '2026-05-06T07:08:09', title: '<img src=x onerror="document.title=1">', place: { lat: 3.139, lon: 101.687 } } });
-  fs.appendFileSync(at('harbour.jpg'), Buffer.concat([Buffer.from('PK\x03\x04'), Buffer.from(Uint8Array.from({ length: 60000 }, (_, i) => (i * 7919 + (i >> 3) * 104729) % 251))]));
+  const code = Buffer.from('meet at the old pier').toString('base64');
+  const tail = Buffer.concat([Buffer.from(`PK\x03\x04\0${code}\0flag{not_a_real_one}\0C:\\Users\\sample\\poster.xcf\0<img src=x onerror="document.title=1">\0`), Buffer.from(Uint8Array.from({ length: 60000 }, (_, i) => (i * 7919 + (i >> 3) * 104729) % 251))]);
+  fs.appendFileSync(at('harbour.jpg'), tail);
+  const ROWS = 100000;
+  fs.writeFileSync(at('rows.jpg'), Buffer.concat([jpg, Buffer.from(`\0${Array.from({ length: ROWS }, (_, i) => `row ${String(i + 1).padStart(6, '0')}${i % 7 ? '' : ' that is long enough to need a second line in the panel'}`).join('\n')}`)]));
   fs.writeFileSync(at('liar.png'), jpg.subarray(0, 400));
   await sharp({ create: { width: 90, height: 60, channels: 4, background: { r: 200, g: 60, b: 90, alpha: .5 } } }).png().toFile(at('small.png'));
   fs.writeFileSync(at('large.tif'), '');
   fs.truncateSync(at('large.tif'), 101 * 1048576);
 
   const stored = { forensicsView: { window: null } }, notices = [], logged = [];
-  let forensics, win, errors, copied, choose = [];
+  let forensics, win, errors, copied, choose = [], target = null, offered;
   const editor = createEditor({ asset, getSettings: () => stored, setSettings: () => {}, notify: () => {}, log: () => {}, readImage, extOf });
   const start = async (theme, files, more = {}, size = [1240, 820]) => {
     nativeTheme.themeSource = theme;
     if (win && !win.isDestroyed()) await closeAll(forensics);
     for (const channel of channels) ipcMain.removeHandler(channel);
     [notices.length, logged.length, copied, errors] = [0, 0, [], []];
-    forensics = createForensics({ asset, getSettings: () => stored, setSettings: () => {}, notify: (m) => notices.push(m), log: (...parts) => logged.push(parts.join(' ')), readImage, extOf, readDetails: editor.readDetails, findHidden: editor.findHidden, copyText: (text) => copied.push(text), solid: true, choosePictures: async () => choose, ...more });
+    forensics = createForensics({ asset, getSettings: () => stored, setSettings: () => {}, notify: (m) => notices.push(m), log: (...parts) => logged.push(parts.join(' ')), readImage, extOf, readDetails: editor.readDetails, findHidden: editor.findHidden, copyText: (text) => copied.push(text), solid: true, choosePictures: async () => choose, chooseTarget: async (file) => { offered = file; return target; }, ...more });
     forensics.registerIpc();
     await forensics.open(files.map(at));
     win = windowOf();
@@ -63,6 +67,8 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   const tap = async (selector) => { const [x, y] = await js(win, `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; })()`); for (const type of ['mouseDown', 'mouseUp']) win.webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 }); await sleep(150); };
   const cards = () => js(win, `[...document.querySelectorAll('.finding')].map((n) => n.querySelector('.lv').textContent + ': ' + n.querySelector('.tt').textContent).join(' | ')`);
   const lines = (box) => js(win, `Object.fromEntries([...document.querySelectorAll('${box} .line')].map((n) => [n.children[n.classList.contains('done') ? 1 : 0].textContent, n.children[n.classList.contains('done') ? 2 : 1].textContent]))`);
+  const strings = () => js(win, `[...document.querySelectorAll('#strings .str')].filter((n) => n.checkVisibility()).map((n) => [...n.querySelectorAll('b')].map((b) => b.textContent).join(' = '))`);
+  const chip = (name) => js(win, `[...document.querySelectorAll('.chip')].find((n) => n.textContent === '${name}').click()`).then(() => sleep(250));
   const shot = async (name) => fs.writeFileSync(path.join(out, `forensics-${name}.png`), (await win.webContents.capturePage()).toPNG());
   const readable = async (selector) => { const { text: words, back } = await js(win, `(() => { ${SEEN} return ink(document.querySelector(${JSON.stringify(selector)})); })()`); return contrast(words, back); };
 
@@ -83,6 +89,8 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     await press('F13');
     check('a key pressed after a click, as for a screenshot, draws no focus ring', (await js(win, `document.querySelectorAll('button:focus-visible').length`)) === 0);
     await shot(`${theme}-open`);
+    await press('Tab');
+    check('Tab goes on to what can be done with it', (await js(win, 'document.activeElement.textContent')) === 'Save as…');
     await press('Tab');
     check('the ring of a card reached with the keys goes round all of it', await js(win, `(() => { const card = document.activeElement.closest('.finding'); return !!card && getComputedStyle(card).outlineStyle === 'solid' && getComputedStyle(document.activeElement).outlineStyle === 'none'; })()`));
     for (const level of ['found', 'worth', 'note']) {
@@ -123,8 +131,102 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     await js(win, `[...document.querySelectorAll('#details .line')].find((n) => n.firstChild.textContent === 'MD5').querySelector('.cp').click()`);
     await sleep(100);
     check('a value is copied whole', copied[0] === rows.MD5);
+
+    await js(win, `document.querySelector('#seg [data-view="strings"]').click()`);
+    await until('the strings', async () => (await strings()).length > 0);
+    await sleep(400);
+    await shot(`${theme}-strings`);
+    await chip('Encoded');
+    const coded = await strings();
+    check('encoded text shows what it says', coded.length === 1 && coded[0] === `${code} = meet at the old pier`, JSON.stringify(coded));
+    for (const [what, selector] of Object.entries({ 'the decoded text': '.str p b', 'the chip that is on': '.chip.on', 'a chip that is off': '.chip:not(.on)', 'the text itself': '.str > b' })) {
+      const ratio = await readable(selector);
+      check(`${what} can be read (${ratio.toFixed(1)})`, ratio >= 4.5);
+    }
+    const [lit, off] = await js(win, `['.chip.on', '.chip:not(.on)'].map((one) => getComputedStyle(document.querySelector(one)).backgroundColor)`);
+    check('the chosen chip is not like the others', lit === (theme === 'light' ? 'rgb(28, 28, 30)' : 'rgb(245, 245, 247)') && lit !== off, `${lit} ${off}`);
+    await shot(`${theme}-encoded`);
+    await js(win, `document.querySelectorAll('.str .cp')[0].click()`);
+    await js(win, `document.querySelectorAll('.str .cp')[1].click()`);
+    await sleep(100);
+    check('each of the two is copied by itself', copied.at(-2) === code && copied.at(-1) === 'meet at the old pier', JSON.stringify(copied.slice(-2)));
+    await chip('Flags');
+    check('the flags', (await strings()).join() === 'flag{not_a_real_one}', JSON.stringify(await strings()));
+    await chip('Paths');
+    check('the paths', (await strings()).includes('C:\\Users\\sample\\poster.xcf'));
+    await chip('Links');
+    check('the links', (await strings()).some((one) => one.includes('http://ns.adobe.com')));
+    await chip('All');
+    await js(win, `document.querySelector('#strings input').focus()`);
+    await win.webContents.insertText('old pier');
+    await sleep(300);
+    check('a search looks in the decoded text as well', (await strings()).length === 1 && (await js(win, `document.querySelector('#strings mark').textContent`)) === 'old pier');
+    await press('Escape');
+    await win.webContents.insertText('onerror');
+    await sleep(300);
+    check('text from the file stays text here too', (await strings()).some((one) => one.startsWith('<img')) && (await js(win, 'document.title')) === 'Pomelo');
+    await press('Escape');
+    await win.webContents.insertText('nothing like it');
+    await sleep(300);
+    check('and one that finds nothing says so', (await text('#strings .nope')) === 'No match');
     check('no error in the page', errors.length === 0, errors.join('\n'));
   }
+
+  console.log('saving what was found');
+  const save = () => js(win, `[...document.querySelectorAll('.finding.found .btn')].find((n) => n.textContent === 'Save as…')?.click()`).then(() => sleep(300));
+  const told = () => text('.finding.found .btn');
+  await js(win, `document.querySelector('#seg [data-view="findings"]').click()`);
+  await sleep(350);
+  await save();
+  check('the name says what it is, beside the picture', offered === at('harbour (hidden).zip'), offered);
+  check('cancelling saves nothing', !fs.existsSync(at('harbour (hidden).zip')) && (await told()) === 'Save as…');
+  const whole = fs.readFileSync(at('harbour.jpg'));
+  target = at('harbour.jpg');
+  await save();
+  check('the picture itself is never written over', fs.readFileSync(at('harbour.jpg')).equals(whole) && notices.at(-1)?.detail === 'That is the picture itself. Choose another name.', JSON.stringify(notices));
+  target = at('taken out.zip');
+  await save();
+  check('what is saved is what was hidden, byte for byte', fs.existsSync(target) && fs.readFileSync(target).equals(tail) && (await told()) === 'Saved');
+  await shot('dark-saved');
+  check('it carries the mark of a downloaded file', fs.readFileSync(`${target}:Zone.Identifier`, 'utf8') === '[ZoneTransfer]\r\nZoneId=3\r\n');
+  check('nothing was opened or unpacked, and the log names no file', fs.readdirSync(root).filter((name) => /taken|hidden|notes/.test(name)).length === 1 && logged.some((line) => /found was saved in \d+ ms: \d+ bytes/.test(line)) && !logged.some((line) => /harbour|taken/.test(line)), logged.join('\n'));
+  await sleep(1300);
+  check('the button can be used again', (await told()) === 'Save as…');
+  const { token } = await js(win, `window.forensicsApi.state()`).then(({ pictures }) => pictures[0]);
+  offered = null;
+  check('only what was found can be asked for', (await js(win, `Promise.allSettled([['${token}', 'IDAT'], ['${token}', '../x'], ['${token}'], ['none', null]].map((args) => window.forensicsApi.save(...args))).then((all) => all.every((one) => one.status === 'rejected'))`)) && offered === null, offered);
+  fs.appendFileSync(at('harbour.jpg'), 'more');
+  target = at('late.zip');
+  await save();
+  check('a picture that changed since then is refused', !fs.existsSync(target) && notices.at(-1).detail === 'The picture has changed. Open it again.', JSON.stringify(notices.at(-1)));
+
+  console.log('a hundred thousand rows');
+  await start('light', ['rows.jpg']);
+  await ready();
+  await js(win, `document.querySelector('#seg [data-view="strings"]').click()`);
+  await sleep(500);
+  const made = () => js(win, `document.querySelectorAll('#strings .str').length`);
+  check('only the rows near the part on show are made', (await made()) > 0 && (await made()) <= 200, await made());
+  const scrolled = (to) => js(win, `document.querySelector('#strings .scrolly').scrollTop = ${to}`).then(() => sleep(400));
+  await scrolled(1e9);
+  await scrolled(1e9);
+  const last = await js(win, `(() => { const box = document.querySelector('#strings .scrolly').getBoundingClientRect(), row = [...document.querySelectorAll('#strings .str')].at(-1), r = row.getBoundingClientRect(); return { text: row.textContent, onShow: r.top < box.bottom && r.bottom > box.top }; })()`);
+  check('the last one can be reached', last.text === `row ${ROWS}` && last.onShow && (await made()) <= 200, JSON.stringify(last));
+  await shot('light-rows');
+  await scrolled(1400000);
+  const middle = await js(win, `(() => { const box = document.querySelector('#strings .scrolly').getBoundingClientRect(); const row = document.elementFromPoint(box.left + 30, box.top + box.height / 2).closest('.str'); return row?.textContent; })()`);
+  check('and so can any in between', /^row \d{6}/.test(middle ?? ''), middle);
+  await js(win, `document.querySelector('#seg [data-view="details"]').click()`);
+  await sleep(300);
+  await js(win, `document.querySelector('#seg [data-view="strings"]').click()`);
+  await sleep(300);
+  check('the list is where it was after a look at another tab', (await js(win, `document.elementFromPoint(${await js(win, `(() => { const box = document.querySelector('#strings .scrolly').getBoundingClientRect(); return [box.left + 30, box.top + box.height / 2].join(); })()`)})?.closest('.str')?.textContent`)) === middle, middle);
+  await js(win, `document.querySelector('#strings input').focus()`);
+  const typed = Date.now();
+  await win.webContents.insertText('row 0777');
+  await until('the search', async () => (await js(win, `document.querySelector('#strings .str')?.textContent`)) === 'row 077700');
+  check('a search through all of them is quick', Date.now() - typed < 1000, `${Date.now() - typed} ms`);
+  check('no error in the page', errors.length === 0, errors.join('\n'));
 
   console.log('the other states');
   await start('light', ['plain.jpg']);

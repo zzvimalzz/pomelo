@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A worker that reads the bytes of a file for the page: where its picture begins, the ribbon that draws the whole file, and the quantization
-// tables of a JPG. It gets { bytes, end, kind }, with the end of the picture or null, and answers { bars, tables }. The file is hostile input.
+// tables of a JPG. Then it picks out the text (strings.js). It gets { bytes, end, kind }, with the end of the picture or null, and answers twice:
+// { bars, tables }, then { list, kinds, words, more }. The file is hostile input.
+self.importScripts('strings.js');
 (() => {
   const BARS = 96;
   // A part that is a sliver of the file still has to be seen.
@@ -94,5 +96,6 @@
   self.onmessage = ({ data: { bytes, end, kind } }) => {
     const b = new Uint8Array(bytes), stop = end === null ? b.length : Math.min(end, b.length);
     self.postMessage({ bars: ribbon(b, Math.min(STARTS[kind]?.(b) || 0, stop), stop), tables: kind === 'jpg' ? tablesOf(b) : [] });
+    self.postMessage(self.forensicsStrings.find(b));
   };
 })();

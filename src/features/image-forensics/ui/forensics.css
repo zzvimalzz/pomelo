@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* The Forensic window's own rules: the picture in its well, the ribbon and the findings, and the details. The shared window rules are in ui-shared/window.css. */
+/* The Forensic window's own rules: the picture in its well, the ribbon and the findings, the details and the strings. The shared window rules are in ui-shared/window.css. */
 :root { --amber: #8a5a00; --amber-soft: rgba(214, 145, 0, .16); --chosen: #a82243; --wave: #a9a5ad; --wave-text: #4b86d8; --good: #1a7f47; --check-a: rgba(255, 255, 255, .55); --check-b: rgba(0, 0, 0, .06); }
 @media (prefers-color-scheme: dark) { :root { --amber: #ffc83d; --amber-soft: rgba(255, 200, 61, .16); --chosen: #ff94ad; --wave: #77757e; --wave-text: #6ea4f2; --good: #6fdc99; --check-a: rgba(255, 255, 255, .04); --check-b: rgba(255, 255, 255, .08); } }
 .name { min-width: 0; padding: 3px 0; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -55,7 +55,7 @@
 .open > .more { grid-template-rows: 1fr; }
 .more > div { overflow: hidden; min-height: 0; }
 .more p { padding: 0 14px 13px 58px; font-size: 12.5px; line-height: 1.45; }
-.more nav { display: flex; gap: 8px; padding: 0 12px 13px 58px; }
+.more nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 13px 58px; }
 .btn.soft { height: 30px; padding: 0 12px; border-color: transparent; background: var(--tab-hover); }
 .btn.soft:hover:not(:disabled) { background: color-mix(in srgb, var(--txt) 14%, transparent); }
 .quiet { display: grid; justify-items: center; gap: 14px; padding: 46px 0 50px; animation: fade .4s; }
@@ -77,14 +77,14 @@
 .line.done .i { width: 14px; height: 14px; color: var(--good); }
 .line.done:is(.off, .wait) .i { color: var(--muted); }
 .line.done.bad :is(.i, span) { color: var(--amber); }
-.mono b { font: 500 11.5px/18px "Cascadia Mono", Consolas, monospace; }
+.mono b, .str b { font: 500 11.5px/18px "Cascadia Mono", Consolas, monospace; }
 .cp { position: absolute; right: 0; top: 3px; display: grid; place-items: center; width: 24px; height: 23px; padding: 0; border: 0; border-radius: 7px; background: var(--solid); color: var(--muted); opacity: 0; cursor: pointer; }
 .cp .i { width: 13px; height: 13px; }
-.line:hover > .cp, .cp:focus-visible { opacity: 1; }
+:is(.line, .str, .str p):hover > .cp, .cp:focus-visible { opacity: 1; }
 .cp:hover { color: var(--txt); }
 .group { margin: 10px 0 2px; font-size: 12px; font-weight: 700; color: var(--muted); }
-#details { display: flex; flex-direction: column; padding-bottom: 0; overflow: hidden; }
-#details > .scrolly { padding-bottom: 20px; scrollbar-gutter: stable; }
+:is(#details, #strings) { display: flex; flex-direction: column; padding-bottom: 0; overflow: hidden; }
+.box > .scrolly { padding-bottom: 20px; scrollbar-gutter: stable; }
 .seek { position: relative; flex: none; margin: 0 0 7px -2px; padding: 3px 10px 3px 3px; }
 .seek > .i { position: absolute; left: 15px; top: 13px; width: 15px; height: 15px; color: var(--muted); }
 .seek .tfield { padding: 0 36px; font-weight: 500; }
@@ -99,6 +99,18 @@
 .tables .seg3 { margin: 8px 0 10px; }
 .grid8 { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; margin-top: 6px; border-radius: 9px; overflow: hidden; }
 .grid8 i { display: grid; place-items: center; height: 27px; background: color-mix(in srgb, var(--accent) calc(var(--v) * 44%), var(--off)); font: 600 11.5px/1 var(--font); font-variant-numeric: tabular-nums; transition: background .3s; }
+.chips { flex: none; margin: 0 0 8px; }
+.chip.on { background: var(--txt); color: var(--solid); }
+.str { position: relative; padding: 5px 30px 5px 8px; border-radius: 8px; }
+.str:hover { background: var(--hover); }
+.str b { display: block; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.str.told { margin-bottom: 4px; padding-block: 8px; border-radius: 10px; background: var(--field); box-shadow: inset 0 0 0 1px var(--field-line); }
+.str p { position: relative; display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 7px; margin: 4px -22px 0 0; padding-right: 22px; color: var(--chosen); }
+.str p b { font: 600 13px/18px var(--font); }
+.str p > .i { width: 14px; height: 14px; margin-top: 2px; }
+.str .cp { right: 5px; }
+.str p .cp { top: -2px; right: 0; }
+.few { padding: 2px 8px 8px; color: var(--muted); }
 .nope { padding: 26px 0; text-align: center; color: var(--muted); }
 mark { border-radius: 3px; background: color-mix(in srgb, #ffc400 40%, transparent); color: inherit; }
 @media (max-width: 1000px) { #panel { --rail: 292px; } }

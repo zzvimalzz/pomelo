@@ -70,6 +70,7 @@ const SUITES = [
   { name: 'editor-burn', file: 'unit/image-editor/burn.test.js', tier: 'unit' },
   { name: 'editor-shaping', file: 'unit/image-editor/shaping.test.js', tier: 'unit' },
   { name: 'forensics-scan', file: 'unit/image-forensics/scan.test.js', tier: 'unit' },
+  { name: 'forensics-strings', file: 'unit/image-forensics/strings.test.js', tier: 'unit' },
   { name: 'forensics-findings', file: 'unit/image-forensics/findings.test.js', tier: 'unit' },
   { name: 'app-start', file: 'integration/app/start.test.js', tier: 'integration', timeout: 120 },
   { name: 'matrix', file: 'integration/conversion/matrix.test.js', tier: 'integration', electron: true, timeout: 600 },

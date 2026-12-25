@@ -96,6 +96,23 @@ function png(rows, said, { extra = [], interlaced = 0, width = 40 } = {}) {
   const started = Date.now(), bomb = await pngParts(png(120000, 1, { width: 1000 }));
   expect('compressed zeros stop being counted far past the picture', bomb.rows > 60000 && bomb.rows < 70000 && Date.now() - started < 5000, `${bomb.rows} rows in ${Date.now() - started} ms`);
 
+  console.log('taking something out');
+  const tail = Buffer.concat([Buffer.from('PK\x03\x04'), crypto.randomBytes(5000)]), both = put('both.jpg', Buffer.concat([jpg, tail]));
+  await scan.read(both);
+  await scan.carried(both);
+  scan.release(both);
+  expect('what follows the picture comes out byte for byte', (await scan.extract(both, null)).equals(tail));
+  expect('and the file is let go again', both.reading === null);
+  const notes = [crypto.randomBytes(40), crypto.randomBytes(7)], noted = put('noted.png', png(8, 8, { extra: [part('noTe', notes[0]), part('maPs', Buffer.alloc(3)), part('noTe', notes[1])] }));
+  await scan.carried(noted);
+  expect('so does an unknown part, in all its pieces', (await scan.extract(noted, 'noTe')).equals(Buffer.concat(notes)));
+  const swapped = Buffer.concat([jpg, tail]);
+  swapped[swapped.length - 1] ^= 1;
+  fs.writeFileSync(both.file, swapped);
+  expect('a file that was changed since then is refused, also at the same size', (await scan.extract(both, null).catch((e) => e.code)) === 'CHANGED');
+  fs.rmSync(both.file);
+  expect('and so is one that is gone', (await scan.extract(both, null).catch((e) => e.code)) === 'CHANGED');
+
   console.log('pieces, and the log');
   const data = Buffer.from([1, 2, 3, 4]), piece = pieceOf(data, 1, 3);
   expect('a piece is a copy of its own size', piece.join() === '2,3' && piece.buffer.byteLength === 2);

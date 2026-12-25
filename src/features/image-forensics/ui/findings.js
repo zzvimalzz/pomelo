@@ -3,6 +3,7 @@
 // never what that proves. A classic script that adds window.forensicsFindings.
 (() => {
   const { fileSize, degrees } = window.pomeloUi;
+  const { decoded } = window.forensicsStrings;
   const NAMES = { jpg: 'JPG', tiff: 'TIFF', gzip: 'GZIP', '7z': '7Z' };
   const nameOf = (kind) => NAMES[kind] ?? kind.toUpperCase();
   const article = (word) => (/^[AEIO]/.test(word) ? 'an' : 'a');
@@ -14,24 +15,10 @@
   const EDITORS = /photoshop|lightroom|gimp|affinity|snapseed|pixelmator|paint\.net|picsart|facetune|canva|luminar|capture one|darktable|rawtherapee|krita|photoscape|pixlr|faceapp/i;
   // Where a long text is what the detail is for: a caption, what an image generator was asked, or an editor's own record.
   const WORDY = /description|caption|abstract|keyword|subject|history|ancestor|parameters|prompt|workflow|rights|terms|copyright|thumbnail|profile|instructions|manifest|xml|regions?|pantry|ingredients/i;
-  const LONG = 1000, SHOWN = 60, MAX_DECODED = 1048576, LATER_MS = 60000;
+  const LONG = 1000, SHOWN = 60, LATER_MS = 60000;
 
   const cut = (text) => { const line = text.replace(/\s+/g, ' ').trim(); return line.length > SHOWN ? `${line.slice(0, SHOWN)}…` : line; };
   const quoted = (text) => `“${cut(text)}”`;
-
-  // The words in a text that was written as base64 or as hexadecimal, or null when it holds none.
-  function decoded(value) {
-    const text = value.trim();
-    if (text.length < 16 || text.length > MAX_DECODED) return null;
-    try {
-      let bytes;
-      if (/^(?:[0-9a-f]{2}[\s:]?){8,}$/i.test(text)) bytes = Uint8Array.from(text.match(/[0-9a-f]{2}/gi), (pair) => parseInt(pair, 16));
-      else if (/^[A-Za-z0-9+/]+={0,2}$/.test(text)) bytes = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-      else return null;
-      const words = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-      return !/[^\P{Cc}\r\n\t]/u.test(words) && (words.match(/[\p{L}\p{N}\s]/gu) ?? []).length >= words.length * .7 ? words : null;
-    } catch { return null; }
-  }
 
   function fromFile({ ext, size, details, carried }) {
     const out = [], kind = details?.kind;
@@ -45,13 +32,15 @@
     const after = carried.found.find((one) => one.kind !== 'comment');
     if (after) {
       const told = [after.text && quoted(after.text), after.names?.length && cut(after.names.join(', ')), fileSize(after.size), after.locked && 'needs a password'].filter(Boolean).join(', ');
-      if (after.kind === 'video') out.push({ id: 'after', level: 'note', icon: 'layers', title: 'Video after the picture', text: told, more: 'Phones save a short video with a moving photo.', part: 'extra' });
-      else out.push({ id: 'after', level: after.kind === 'data' ? 'worth' : 'found', icon: after.locked ? 'lock' : 'box', title: `${FILES[after.kind]} after the picture`, text: told, more: 'Photo apps skip it. It can be harmless.', part: 'extra' });
+      const saves = [{ name: null, label: 'Save as…' }];
+      if (after.kind === 'video') out.push({ id: 'after', level: 'note', icon: 'layers', title: 'Video after the picture', text: told, more: 'Phones save a short video with a moving photo.', saves, part: 'extra' });
+      else out.push({ id: 'after', level: after.kind === 'data' ? 'worth' : 'found', icon: after.locked ? 'lock' : 'box', title: `${FILES[after.kind]} after the picture`, text: told, more: 'Photo apps skip it. It can be harmless.', saves, part: 'extra' });
     }
     if (carried.rows) out.push({ id: 'rows', level: 'found', icon: 'image', title: 'More picture than is shown', text: `${carried.rows.toLocaleString('en')} hidden ${carried.rows === 1 ? 'row' : 'rows'}`, more: 'The file says it is less high than what it holds.', part: 'picture' });
     if (carried.unknown.length) {
       const [first] = carried.unknown, many = carried.unknown.length > 1;
-      out.push({ id: 'unknown', level: 'worth', icon: 'layers', title: many ? 'Unknown parts in the file' : 'Unknown part in the file', text: many ? carried.unknown.map((part) => `“${part.name}”`).join(', ') : `“${first.name}”, ${fileSize(first.size)}`, more: 'Some programs keep their settings this way.', part: 'details' });
+      const saves = carried.unknown.filter((part) => part.size).map(({ name }) => ({ name, label: many ? `Save “${name}”…` : 'Save as…' }));
+      out.push({ id: 'unknown', level: 'worth', icon: 'layers', title: many ? 'Unknown parts in the file' : 'Unknown part in the file', text: many ? carried.unknown.map((part) => `“${part.name}”`).join(', ') : `“${first.name}”, ${fileSize(first.size)}`, more: 'Some programs keep their settings this way.', saves, part: 'details' });
     }
     for (const [i, { text }] of carried.found.filter((one) => one.kind === 'comment' && decoded(one.text) === null).entries()) out.push({ id: `comment-${i}`, level: 'note', icon: 'comment', title: 'Comment in the file', text: quoted(text), more: 'Cameras and programs leave comments too.', find: 'Comment', part: 'details' });
     return out;
@@ -78,14 +67,15 @@
   }
 
   // What is known so far of one picture: { ext, size, details, carried }, each of the last two missing until its check is done. The findings
-  // as { id, level, icon, title, text, more, find, part }, the plainest first. find: what to look for in Details. part: of the ribbon.
+  // as { id, level, icon, title, text, more, find, saves, part }, the plainest first. find: what to look for in Details. saves: what can be
+  // saved, as { name, label }. part: of the ribbon.
   function list(known) {
     const all = [...fromFile(known), ...(known.details && !known.details.failed ? fromDetails(known.details) : [])];
     return ORDER.flatMap((level) => all.filter((one) => one.level === level));
   }
 
   // [{ name, state, result }] with state ok, off (does not apply), bad (did not finish) or wait.
-  function checks({ ext, file, details, carried, layout }) {
+  function checks({ ext, file, details, carried, layout, strings }) {
     const line = (name, from, say) => {
       if (!from) return { name, state: 'wait', result: '' };
       if (from.failed) return { name, state: 'bad', result: from.slow ? 'Took too long' : 'Could not be read' };
@@ -93,6 +83,7 @@
       return { name, state: off ? 'off' : 'ok', result: off ?? text };
     };
     const kind = details?.kind ?? ext, blind = { off: `Not for ${nameOf(kind)}` }, damaged = () => (FOLLOWED.includes(kind) ? { text: 'Cut short' } : blind);
+    const listed = () => ({ text: `${strings.more ? 'First ' : ''}${strings.list.length.toLocaleString('en')}` });
     const after = carried?.found?.find((one) => one.kind !== 'comment');
     const built = () => (carried.rows ? { text: 'Hidden rows' } : carried.unknown.length ? { text: `${carried.unknown.length} unknown` } : { text: 'As expected' });
     return [
@@ -101,8 +92,9 @@
       line('Kind of file', details, () => ({ text: details.kind === ext ? 'Matches' : details.kind ? nameOf(details.kind) : 'Not known' })),
       line('After the picture', carried, () => (carried.followed ? { text: after ? SHORT[after.kind] ?? nameOf(after.kind) : 'Nothing' } : damaged())),
       line('Parts of the file', carried, () => (carried.followed ? built() : damaged())),
+      line('Strings', file?.failed ? file : strings, listed),
     ];
   }
 
-  window.forensicsFindings = { list, checks, decoded, nameOf, spoken };
+  window.forensicsFindings = { list, checks, nameOf, spoken };
 })();
