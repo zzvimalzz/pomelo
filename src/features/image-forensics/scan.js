@@ -67,7 +67,7 @@ function createScan({ readDetails, findHidden, log }) {
     const file = read(picture), told = await details(picture), kind = told.kind ?? picture.ext;
     return check('contents followed', async () => {
       const { data } = await file;
-      const [picked, parts] = await Promise.all([findHidden(picture.file, kind), data ? partsIn(data, kind) : { unknown: [], rows: 0 }]);
+      const [picked, parts] = await Promise.all([findHidden(picture.file, kind), data ? partsIn(data, kind) : { unknown: [], times: [], rows: 0 }]);
       return { followed: !!picked, end: null, found: [], before: null, stored: [], ...picked, ...parts, thumbnail: data ? thumbnailIn(told, data) : null };
     }, ({ found, unknown }) => `${found.length} hidden, ${unknown.length} unknown parts`);
   }

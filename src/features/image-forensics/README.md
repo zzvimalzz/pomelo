@@ -12,7 +12,7 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 |---|---|---|
 | Bytes | `readFile` in `scan.js` | The file in one pass, with its MD5, SHA-1 and SHA-256 |
 | Details | `readDetails`, the image editor's, handed in by `src/app/main.js` | Every tag that ExifTool reads, what the file is whatever it is called, and the quality and program that the tables of a JPG point to |
-| Contents | `findHidden`, the image editor's, and `parts.js` | Where the picture ends, what follows it or stands before its pixels, a second picture stored with it, comments, parts of a PNG, WebP or GIF that no standard knows, rows of a PNG that its header leaves out, and frames of a GIF that reach past the picture |
+| Contents | `findHidden`, the image editor's, and `parts.js` | Where the picture ends, what follows it or stands before its pixels, a second picture stored with it, comments, parts of a PNG, WebP or GIF that no standard knows, rows of a PNG that its header leaves out, frames of a GIF that reach past the picture, and for how long each frame of a GIF, WebP or PNG is shown |
 | Layout | `ui/layout.js`, a worker | The ribbon and the quantization tables |
 | Rows | `ui/jpg-rows.js`, in the same worker | Rows of pixels that a JPG holds past its height |
 | Strings | `ui/strings.js`, in the same worker | The text in the bytes, what kind each piece is, and the words in one that was encoded |
@@ -28,13 +28,22 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 **Strings** lists text of six characters or more, in ASCII and in UTF-16 of either byte order, in the order of the file. Base64 and hexadecimal that turn into readable text show it underneath, and the search and the chips look in that text too. The chips are **Links**, **Paths** (file names as well), **Encoded** and **Flags** (`name{...}`, the way capture-the-flag puzzles write their answers). The list can have half a million rows, so `ui/string-list.js` makes them in blocks of 50 and only near the part on show.
 
-**Show** on hidden rows gives the picture with what its file leaves out, and **Hide** takes it away again (`reveal` in `ui/forensics.js`). The page asks for the bytes again, `ui/whole.js` puts the right size into its copy of them, and Chromium decodes that. The file is not touched. The tools for channels and bits work on the picture as the file gives it, so choosing one hides the rows again. For a GIF, the frame that is too large is shown by itself. The rows of a JPG are counted by reading its blocks without working out a pixel: a 28 MB photo takes 0.4 s on an i7-10700K, in the worker. A JPG stores whole blocks, so the rows shown can be up to 15 more than the picture had. Fewer rows than one line of blocks are not reported, because an ordinary JPG has them too.
+**Show** on hidden rows gives the picture with what its file leaves out, and **Hide** takes it away again (`reveal` in `ui/forensics.js`). The page asks for the bytes again, `ui/whole.js` puts the right size into its copy of them, and Chromium decodes that. The file is not touched. The tools for channels and bits work on the picture as the file gives it, so choosing one hides the rows again. For a GIF, it goes to the frame that is too large and shows all of it. The rows of a JPG are counted by reading its blocks without working out a pixel: a 28 MB photo takes 0.4 s on an i7-10700K, in the worker. A JPG stores whole blocks, so the rows shown can be up to 15 more than the picture had. Fewer rows than one line of blocks are not reported, because an ordinary JPG has them too.
 
 **The small picture inside** is found through the `Thumbnail Offset` that ExifTool gives. Both pictures are made 32 x 32 grey points and compared in every position a picture can be turned or flipped to, because a camera held upright stores the small one lying down. Black bars round it are left out. Below .6, where 1 is the same, the card shows the two side by side.
 
 **Save as…** on a finding saves what follows the picture or stands before its pixels, a second picture stored with it, the small picture inside, or an unknown part. The page sends the token and the `id` of what to save. `save` in `index.js` checks that `offers` in `scan.js` has it, asks where with a Save dialog, and `extract` in `scan.js` reads the file again and refuses it when its SHA-256 is no longer the one that was examined. What follows the picture is saved from where it begins (`at` in `hidden.js`): a Samsung phone puts labels before the video of a moving photo, and with them no player opens it. The bytes are written as they are, with the mark that Windows gives a downloaded file (`Zone.Identifier`). The picture itself is refused as the place to save to. A program is offered with the ending `.bin`, so that a double click does not start it.
 
-**The picture** (`ui/picture.js`) is drawn on a canvas as large as the well, not as large as the picture. A copy of at most 2560 pixels is used when the picture is shown smaller than it is. From 150% each pixel is a sharp square.
+**The picture** (`ui/picture.js`) is drawn on a canvas as large as the well, not as large as the picture. A copy of at most 2560 pixels is used when the picture is shown smaller than it is. From 150% each pixel is a sharp square. A frame that takes the place of another is drawn without the graphics card (`drawAnother`), because Chromium keeps up to 300 MB of the bitmaps the card has drawn, also after the window is closed.
+
+## Frames and pages
+
+An animated GIF, WebP or PNG and a TIFF with several pages have a bar over the tools (`ui/frames.js`). It has a line for each frame, as high as that frame is on show for long, so one that is over at once can be seen. A click or a drag goes to a frame, and **Play** shows them with the times in the file. A time of a hundredth of a second or less is played as a tenth, as browsers do. The pages of a TIFF have lines of one height and are not played.
+
+1. The first frame or page comes from `pixels(token, exact, page)`, as any picture does. `readImage` gives one page of several only when it is asked for one by its number. The picture editor does not ask, so it goes on refusing them.
+2. When another frame is asked for, the page gets the bytes of the file again and hands them to a worker (`ui/frame-reader.js`), where Chromium's `ImageDecoder` decodes one frame at a time. It ends when another tab is shown. A page of a TIFF comes from the main process.
+3. Each frame is given as it is shown, with what the frames before it leave standing. The old one is freed when the next is in its place, and while one is on its way only the last that was asked for is remembered (`goTo` in `ui/forensics.js`).
+4. The view that is on, the lens, the zoom and the histogram go along to the next frame. The exact values of a frame come from the same worker. Chromium changes the colour of pixels that are not solid, so a frame of a WebP that has any is read by the main process instead (`exact` in `ui/forensics.js`). That decodes every frame before it: 1 s for the hundredth of 1000 x 1000 pixels.
 
 ## Channels, bit planes and the lens
 
@@ -59,6 +68,8 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - **Encoded text in a detail**: base64 or hexadecimal of at least 16 characters that turns into readable text, also in the text of a PNG.
 - **Characters that can't be seen**: at least 8 in a row in a detail. An emoji flag has up to 6.
 - **The small picture inside differs**: 75 pictures had one. 74 came to .74 or more, and one that showed another crop to .05.
+- **A frame too short to see**: on show at most a quarter as long as the middle one, when that is 0.1 s or more. None of 222 animated pictures had one.
+- **Frame times that spell text**: at least 8 frames, each on show for as many hundredths of a second as the code of a letter, and half of the times different. None of the 222 had that either.
 - **Another picture stored with it**: the list that a phone puts in its JPG names a full picture. Its previews and gain maps are left out.
 - Hidden rows, unknown parts and what stands before the pixels were looked for in 362 GIFs, 272 WebPs, 944 JPGs, 8 BMPs and 6 TIFFs that nobody had hidden anything in, and none was found.
 - **Unusually long text in a detail**: over 1,000 characters, outside the details that are meant for long text (`WORDY`).
@@ -70,7 +81,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 |---|---|
 | `index.js` | The open pictures, their tokens, the window, what the page may ask, and saving |
 | `scan.js` | The checks that need the file, and taking something out of it. Each check logs how long it took. No Electron |
-| `parts.js` | Unknown parts of a PNG, WebP or GIF, what they hold, and the rows or columns that a PNG or a GIF leaves out. No Electron |
+| `parts.js` | Unknown parts of a PNG, WebP or GIF, what they hold, for how long each frame is shown, and the rows or columns that a PNG or a GIF leaves out. No Electron |
 | `forensics.window.js`, `forensics.ipc.js` | The window with its Open and Save dialogs; the channels `forensics:*`, which refuse any other page |
 | `ui/forensics.js` | The tabs, the checks of a tab, the keys |
 | `ui/findings.js` | The words. No DOM, so it runs under plain Node in tests |
@@ -82,20 +93,22 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/panel.js`, `ui/lines.js`, `ui/string-list.js` | The panel with Findings and Details, a line of it, and its list of strings |
 | `ui/picture.js` | The picture with its zoom, the view laid over it and the lens |
 | `ui/views.js` | The tools, the strip and the words of the views |
+| `ui/frames.js`, `frame-reader.js` | The bar for the frames and pages, with playing them, and the worker that decodes a frame |
+| `ui/worker.js` | Keeps a worker that answers questions about one picture: `frame-reader.js` and `planes.js` |
 | `ui/planes.js` | The worker that draws a channel or a bit from the exact pixels |
 
 ## Contracts
 
 - Settings: `forensics` (a boolean, off by default) and `forensicsView.window` (where the window was last).
 - A tab is dragged to another place in the row (`src/ui-shared/reorder.js`).
-- Keys: `1` to `3` choose the view, `L` the lens, the left and right arrows the bit. `0` fits the picture, `+` and `-` zoom, `Ctrl+O` opens, `Ctrl+W` closes the tab.
+- Keys: `1` to `3` choose the view, `L` the lens, the left and right arrows the bit. `0` fits the picture, `+` and `-` zoom, `Space` plays, `,` and `.` go to the frame before and the next, `Ctrl+O` opens, `Ctrl+W` closes the tab.
 - The debug log gets times, sizes and counts. It never gets a file name or text from a file.
 - Text from a file goes into the page only as `textContent`.
 
 ## Testing
 
 - `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes` takes about 20 s. `forensics-scan` needs `native/bin/exiftool`.
-- `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about a minute.
+- `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about two and a half minutes.
 
 ## Known limits
 
@@ -110,5 +123,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - A damaged JPG can seem to hold more rows than it says, because its pixels are read wrongly after the damage.
 - A first frame of a GIF that is larger than the picture makes no finding, because programs that show it make the picture larger for it.
 - A small picture that shows only part of the picture, and looks much like the whole of it, is taken for the same.
-- An animated picture is not shown, because `readImage` refuses it. Its details and hashes are, and a frame that reaches past the picture.
+- An animated PNG with partly clear pixels can lose low bits in the views, because its frames are read by Chromium only.
+- A still picture that an animated PNG keeps for programs that cannot play it is not shown when it is not one of the frames.
+- With more than 320 frames one line of the bar stands for several, and is as high as the shortest of them.
 - A BMP that does not give its own size is not followed.

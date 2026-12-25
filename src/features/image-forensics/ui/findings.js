@@ -21,9 +21,14 @@
   // Where a long text is what the detail is for: a caption, what an image generator was asked, or an editor's own record.
   const WORDY = /description|caption|abstract|keyword|subject|history|ancestor|parameters|prompt|workflow|rights|terms|copyright|thumbnail|profile|instructions|manifest|xml|regions?|pantry|ingredients/i;
   const LONG = 1000, SHOWN = 60, LATER_MS = 60000;
+  // A frame this many times shorter than the middle one, when that one can be seen for a while, is over before it is noticed.
+  const SHORTER = 4, SEEN_MS = 100;
+  // Times of a hundredth of a second each that are all the codes of letters, and not the same few over and over.
+  const LETTERS = 8, FIRST = 32, LAST = 126;
   // Emoji flags have up to 6 of these in a row, and other scripts one at a time.
   const UNSEEN = /\p{Default_Ignorable_Code_Point}{8,}/u;
 
+  const seconds = (ms) => `${Number((ms / 1000).toFixed(3))} s`;
   const cut = (text) => { const line = text.replace(/\s+/g, ' ').trim(); return line.length > SHOWN ? `${line.slice(0, SHOWN)}…` : line; };
   const quoted = (text) => `“${cut(text)}”`;
 
@@ -68,6 +73,20 @@
     return out;
   }
 
+  function spanOf(times) {
+    const sorted = [...times].sort((a, b) => a - b);
+    return { least: sorted[0], middle: sorted[sorted.length >> 1], most: sorted.at(-1) };
+  }
+
+  // How long the frames of an animated picture are shown.
+  function fromFrames({ carried }) {
+    const out = [], times = carried?.times ?? [], { middle } = spanOf(times), codes = times.map((time) => Math.round(time / 10));
+    const short = middle >= SEEN_MS ? times.flatMap((time, i) => (time * SHORTER <= middle ? [i] : [])) : [], [frame] = short;
+    if (short.length) out.push({ id: 'short-frame', level: 'worth', icon: 'eye', title: 'A frame too short to see', text: `Frame ${frame + 1}, ${seconds(times[frame])}${short.length > 1 ? `, and ${short.length - 1} more` : ''}`, more: 'Most of the others are on show much longer.', frame, part: 'picture' });
+    if (codes.length >= LETTERS && codes.every((code) => code >= FIRST && code <= LAST) && new Set(codes).size * 2 >= codes.length) out.push({ id: 'letters', level: 'worth', icon: 'type', title: 'Frame times that spell text', text: quoted(codes.map((code) => String.fromCharCode(code)).join('')), more: 'Each frame is on show as long as the code of a letter.', part: 'picture' });
+    return out;
+  }
+
   const dateOf = (value) => /^(\d{4}):(\d\d):(\d\d)[ T](\d\d:\d\d:\d\d)/.exec(value ?? '');
   const spoken = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -89,11 +108,11 @@
   }
 
   // What is known so far of one picture: { ext, size, details, carried, rows, inside }, each from details on missing until its check is done. The
-  // findings as { id, level, icon, title, text, more, find, saves, whole, pair, part }, the plainest first. find: what to look for in Details.
-  // saves: what can be saved, as { id, label }. whole: the picture can be shown with what it leaves out. pair: two pictures to compare. part: of
+  // findings as { id, level, icon, title, text, more, find, saves, whole, frame, pair, part }, the plainest first. find: what to look for in Details.
+  // saves: what can be saved, as { id, label }. whole: the picture can be shown with what it leaves out. frame: the one it is about, from 0. pair: two pictures to compare. part: of
   // the ribbon.
   function list(known) {
-    const all = [...fromFile(known), ...fromPixels(known), ...(known.details && !known.details.failed ? fromDetails(known.details) : [])];
+    const all = [...fromFile(known), ...fromPixels(known), ...fromFrames(known), ...(known.details && !known.details.failed ? fromDetails(known.details) : [])];
     return ORDER.flatMap((level) => all.filter((one) => one.level === level));
   }
 
@@ -121,5 +140,5 @@
     ];
   }
 
-  window.forensicsFindings = { list, checks, nameOf, spoken };
+  window.forensicsFindings = { list, checks, nameOf, spoken, seconds, spanOf };
 })();
