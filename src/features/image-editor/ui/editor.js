@@ -240,7 +240,12 @@
     if (tab && (!tab.history.dirty() || await settle(tab))) close(token);
   }
 
-  tabStrip.bind({ select: (token) => { const tab = find(token); if (tab && tab !== active) activate(tab); }, close: closeTab });
+  function moveTab(from, to, { ms, slowest }) {
+    tabs.splice(to, 0, ...tabs.splice(from, 1));
+    refresh();
+    api.took('tab moved', ms, tabs.length, slowest);
+  }
+  tabStrip.bind({ select: (token) => { const tab = find(token); if (tab && tab !== active) activate(tab); }, close: closeTab, move: moveTab });
 
   saveButton.onclick = () => active && save(active);
   bind('save', () => (active?.history.dirty() ? save(active) : false));

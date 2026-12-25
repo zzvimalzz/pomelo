@@ -43,7 +43,7 @@ const setSettings = (patch) => { writes++; settings = { ...settings, ...patch };
 const VIEW_KEYS = ['zoom', 'layout', 'sidebar', 'pageColours'];
 const fresh = ({ keepView = false, ...options } = {}) => {
   if (!keepView && settings.pdfView && typeof settings.pdfView === 'object') settings = { ...settings, pdfView: Object.fromEntries(Object.entries(settings.pdfView).filter(([key]) => !VIEW_KEYS.includes(key))) };
-  for (const channel of ['pdfws:state', 'pdfws:read', 'pdfws:unlock', 'pdfws:close', 'pdfws:drop', 'pdfws:focus', 'pdfws:dock', 'pdfws:view', 'pdfws:check-link', 'pdfws:open-link', 'pdfws:copy-link', 'pdfws:copy-links', 'pdfws:put-revision', 'pdfws:apply', 'pdfws:undo', 'pdfws:redo', 'pdfws:save', 'pdfws:save-as', 'pdfws:choose-sources', 'pdfws:drop-sources', 'pdfws:unlock-source', 'pdfws:extract', 'pdfws:split-plan', 'pdfws:split', 'pdfws:reload', 'pdfws:close-window', 'pdfws:properties', 'pdfws:details', 'pdfws:rename', 'pdfws:show', 'pdfws:engine', 'pdfws:install-engine', 'pdfws:convert-targets', 'pdfws:convert', 'pdfws:signatures', 'pdfws:save-signature', 'pdfws:forget-signature', 'pdfws:order-signatures', 'pdfws:default-signature', 'pdfws:unsaved', 'pdfws:timings']) ipcMain.removeHandler(channel);
+  for (const channel of ['pdfws:state', 'pdfws:read', 'pdfws:unlock', 'pdfws:close', 'pdfws:drop', 'pdfws:focus', 'pdfws:dock', 'pdfws:view', 'pdfws:check-link', 'pdfws:open-link', 'pdfws:copy-link', 'pdfws:copy-links', 'pdfws:put-revision', 'pdfws:apply', 'pdfws:undo', 'pdfws:redo', 'pdfws:save', 'pdfws:save-as', 'pdfws:choose-sources', 'pdfws:drop-sources', 'pdfws:unlock-source', 'pdfws:extract', 'pdfws:split-plan', 'pdfws:split', 'pdfws:reload', 'pdfws:close-window', 'pdfws:properties', 'pdfws:details', 'pdfws:rename', 'pdfws:show', 'pdfws:engine', 'pdfws:install-engine', 'pdfws:convert-targets', 'pdfws:convert', 'pdfws:signatures', 'pdfws:save-signature', 'pdfws:forget-signature', 'pdfws:order-signatures', 'pdfws:default-signature', 'pdfws:unsaved', 'pdfws:timings', 'pdfws:tab-moved']) ipcMain.removeHandler(channel);
   const workspace = createWorkspace({ hasPdfEngine: () => true, asset, getSettings: () => settings, setSettings, notify: (m) => notices.push(m), log: () => {}, openExternal: (url) => { opened.push(url); return Promise.resolve(); }, copyText: (text) => clipboard.writeText(text), uniquePath, runPdfTool, probeLocked, checkPassword, countPages, asPdf, pdfSourceExts, makePdf: (src, outDir, signal) => convertFile(src, 'pdf', { outDir, signal }), showInFolder: (file) => shown.push(file), targetsFor: (file) => targetsFor([file]), explainNoTargets, convert: (file, to) => converted.push([file, to]), signaturesFile: path.join(root, 'signatures.json'), ...options });
   workspace.registerIpc();
   return workspace;
@@ -406,6 +406,27 @@ app.whenReady().then(async () => {
     await sleep(300);
     check('whatever the case of its path', (await tabState(win)).names === 'Small.pdf|Other.pdf');
     check('both files are in the recent list, newest first, once each', JSON.stringify(settings.pdfRecent) === JSON.stringify([other, small]), JSON.stringify(settings.pdfRecent));
+
+    console.log('tabs: one is dragged to another place');
+    const dragTab = async (from, to) => {
+      const [[x, y], [toX]] = await js(win, `[${from}, ${to}].map((n) => document.querySelectorAll('#tabs .tab')[n].getBoundingClientRect()).map((r) => [r.left + 20, r.top + r.height / 2])`);
+      const mouse = (type, at) => win.webContents.sendInputEvent({ type, x: Math.round(at), y: Math.round(y), button: 'left', clickCount: 1, modifiers: type === 'mouseUp' ? [] : ['leftButtonDown'] });
+      mouse('mouseDown', x);
+      for (let n = 1; n <= 6; n++) { mouse('mouseMove', x + (toX - x) * n / 6); await sleep(20); }
+      mouse('mouseUp', toX);
+      await sleep(400);
+    };
+    await dragTab(0, 1);
+    s = await tabState(win);
+    check('it has its new place, and the document on show stays on show', s.names === 'Other.pdf|Small.pdf' && s.on === 'Small.pdf' && s.pages === 3, JSON.stringify(s));
+    await clickTab(win, 0);
+    await showing(win, 'page 1 of 1', 1);
+    s = await tabState(win);
+    check('the new order is kept when another tab is chosen', s.names === 'Other.pdf|Small.pdf' && s.on === 'Other.pdf', JSON.stringify(s));
+    await clickTab(win, 1);
+    await showing(win, 'page', 3);
+    await dragTab(1, 0);
+    check('and it can be dragged back', (await tabState(win)).names === 'Small.pdf|Other.pdf');
 
     console.log('tabs: a tab is left as it was');
     await js(win, `workspaceViewer.viewer.currentScaleValue = '1.5'`);

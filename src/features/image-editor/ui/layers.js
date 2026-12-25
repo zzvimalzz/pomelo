@@ -132,7 +132,7 @@
       markup.settle();
       const moving = tab();
       list.classList.add('moving');
-      stopDrag = window.editorReorder.start(e, row.node, rows.map(({ node }) => node), view, {
+      stopDrag = window.pomeloReorder.start(e, row.node, rows.map(({ node }) => node), view, {
         moved: (from, to) => { point(null); const last = marks().length - 1; markup.move(last - from, last - to); },
         done(at, { ms, slowest }) {
           stopDrag = null;

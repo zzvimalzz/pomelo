@@ -166,7 +166,12 @@
   wire('zoomval', '', 'Fit or 100% (0)', picture.toggle);
   wire('panelbtn', 'panel', 'Panel', () => side.set(!side.isOpen()));
   for (const one of $('seg').children) one.onclick = () => turn(one.dataset.view);
-  strip.bind({ select: (token) => select(tabs.find((t) => t.token === token)), close });
+  function moveTab(from, to, { ms }) {
+    tabs.splice(to, 0, ...tabs.splice(from, 1));
+    paint();
+    api.took('tab moved', ms, tabs.length);
+  }
+  strip.bind({ select: (token) => select(tabs.find((t) => t.token === token)), close, move: moveTab });
 
   // After a click any key, such as the shortcut for a screenshot, would draw the focus ring round the button. Tab still goes on from there.
   document.addEventListener('click', (e) => { if (e.detail) e.target.closest('button')?.blur(); });

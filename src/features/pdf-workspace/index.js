@@ -328,6 +328,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     copyLink,
     copyLinks,
     timings: (times) => log('PDF window:', pageTimes(times, OPENING_STEPS, asked)),
+    tabMoved: (ms, slowest, count) => { if ([ms, slowest, count].every(Number.isFinite)) log(`PDF window: tab dragged for ${Math.round(ms)} ms, longest frame ${Math.round(slowest)} ms, of ${count}`); },
     isWorkspace:(sender) => !!win && !win.isDestroyed() && win.webContents === sender,
   });
 

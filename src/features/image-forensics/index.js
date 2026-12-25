@@ -15,7 +15,7 @@ const MAX_TABS = 10;
 const MAX_EDGE = 16384;
 const MAX_COPIED = 8 * 1048576;
 const OPENING_STEPS = ['page', 'scripts', 'file read', 'picture', 'findings', 'checked'];
-const TOOK = { layout: 'layout of the file drawn' };
+const TOOK = { layout: 'layout of the file drawn', 'tab moved': 'tab dragged' };
 
 // asset(name): path of a file shipped in assets/. getSettings(), setSettings(patch): the stored settings. notify({ title, detail }): the notice in
 // the corner of the screen. log(...). readImage(file, { maxEdge }): decode a picture to upright RGBA. extOf(file): the format a file name

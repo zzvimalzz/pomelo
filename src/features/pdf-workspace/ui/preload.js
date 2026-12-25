@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('workspaceApi', {
   reload: (token) => ipcRenderer.invoke('pdfws:reload', token),
   closeWindow: () => ipcRenderer.invoke('pdfws:close-window'),
   timings: (times) => ipcRenderer.invoke('pdfws:timings', times),
+  tabMoved: (ms, slowest, count) => ipcRenderer.invoke('pdfws:tab-moved', ms, slowest, count),
   setUnsaved: (on) => ipcRenderer.invoke('pdfws:unsaved', on),
   setDock: (side) => ipcRenderer.invoke('pdfws:dock', side),
   setView: (patch) => ipcRenderer.invoke('pdfws:view', patch),

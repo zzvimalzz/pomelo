@@ -3,7 +3,7 @@
 // window may ask: a handler refuses any other sender.
 const { ipcMain } = require('electron');
 
-function registerWorkspaceIpc({ timings, documents, state, closeDocument, openDropped, putRevision, apply, properties, chooseSources, dropSources, unlockSource, extract, split, splitPlan, details, rename, showInFolder, engine, installEngine, undo, redo, save, saveAs, convertTargets, convert, reload, closeWindow, setUnsaved, setFocus, setDock, setView, signatures, saveSignature, forgetSignature, orderSignatures, defaultSignature, checkLink, openLink, copyLink, copyLinks, isWorkspace }) {
+function registerWorkspaceIpc({ timings, tabMoved, documents, state, closeDocument, openDropped, putRevision, apply, properties, chooseSources, dropSources, unlockSource, extract, split, splitPlan, details, rename, showInFolder, engine, installEngine, undo, redo, save, saveAs, convertTargets, convert, reload, closeWindow, setUnsaved, setFocus, setDock, setView, signatures, saveSignature, forgetSignature, orderSignatures, defaultSignature, checkLink, openLink, copyLink, copyLinks, isWorkspace }) {
   const guard = (e) => { if (!isWorkspace(e.sender)) throw new Error('not the workspace window'); };
   // The store refuses with a sentence a person can read, which the page shows as it is.
   const sentence = (run) => { try { return run(); } catch (e) { return { error: e.message }; } };
@@ -48,6 +48,7 @@ function registerWorkspaceIpc({ timings, documents, state, closeDocument, openDr
   ipcMain.handle('pdfws:copy-link', (e, url) => { guard(e); copyLink(url); });
   ipcMain.handle('pdfws:copy-links', (e, urls) => { guard(e); return copyLinks(urls); });
   ipcMain.handle('pdfws:timings', (e, times) => { guard(e); timings(times); });
+  ipcMain.handle('pdfws:tab-moved', (e, ...numbers) => { guard(e); tabMoved(...numbers); });
 }
 
 module.exports = { registerWorkspaceIpc };

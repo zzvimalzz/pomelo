@@ -21,6 +21,7 @@ const TOOK = {
   'layers drawn': (ms, count) => `layers drawn in ${ms} ms: ${count}`,
   'images added': (ms, count) => `images added as layers in ${ms} ms: ${count}`,
   'layer moved': (ms, count, slowest) => `layer dragged for ${ms} ms, longest frame ${slowest} ms, of ${count}`,
+  'tab moved': (ms, count, slowest) => `tab dragged for ${ms} ms, longest frame ${slowest} ms, of ${count}`,
   'text read': (ms, lines, codes) => `text read in ${ms} ms: ${lines} lines, ${codes} codes`,
   'background removed': (ms, width, height) => `background removed in ${ms} ms: ${width}x${height}`,
 };
