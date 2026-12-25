@@ -394,6 +394,7 @@ OK`; } });
         seen.push({ script, source: args[0], text: fs.readFileSync(args[0], 'utf8') });
         if (script === 'pdf_info.py') { fs.writeFileSync(args[1], '{}'); return ''; }
         if (script === 'pdf_edit.py') { const list = JSON.parse(fs.readFileSync(args[2], 'utf8')); seen.at(-1).sources = (list.ops[0].sources ?? []).map((s) => fs.readFileSync(s.file, 'utf8')); fs.writeFileSync(args[1], '%PDF-1.7 changed %%EOF'); return ''; }
+        if (drawn === 'signed') return '';
         if (drawn === 'fail') throw new Error('no margin today');
         if (drawn === 'no-engine') throw Object.assign(new Error('The PDF engine is not installed'), { code: 'NO_ENGINE' });
         fs.writeFileSync(args[1], drawn === 'margin' ? withLayer(fs.readFileSync(args[0], 'utf8')) : '%PDF-1.7 something else %%EOF');
@@ -415,14 +416,14 @@ OK`; } });
     const copied = path.join(root, 'Wrapped copy.pdf');
     await margins.saveCopy(opened.token, copied);
     expect('a copy gets its margin too', fs.readFileSync(copied, 'utf8') === withLayer('%PDF-1.7 changed %%EOF'));
-    for (const [way, what] of [['other', 'a margin writer that leaves no margin'], ['fail', 'one that fails'], ['no-engine', 'no PDF engine']]) {
+    for (const [way, what, text] of [['other', 'no comment to show', '%PDF-1.7 something else %%EOF'], ['signed', 'a signed file', '%PDF-1.7 changed %%EOF'], ['fail', 'a helper that fails', '%PDF-1.7 changed %%EOF'], ['no-engine', 'no PDF engine', '%PDF-1.7 changed %%EOF']]) {
       drawn = way;
       await margins.apply(opened.token, turn);
       fs.rmSync(copied);
       await margins.saveCopy(opened.token, copied);
-      expect(`with ${what} the file is saved as it is`, fs.readFileSync(copied, 'utf8') === '%PDF-1.7 changed %%EOF');
+      expect(`with ${what} the file saved is ${way === 'other' ? 'what the helper wrote' : 'as it is'}`, fs.readFileSync(copied, 'utf8') === text);
     }
-    expect('only a failure is written to the log', logged.length === 1 && logged[0].includes('no margin today'), logged.join(' | '));
+    expect('only a failure is written to the log', logged.filter((line) => !line.startsWith('PDF prepared for saving in')).length === 1 && logged.some((line) => line.includes('no margin today')), logged.join(' | '));
     const later = make('Added.pdf', 'x');
     fs.writeFileSync(later, `${withLayer(body)}more from another program %%EOF`);
     expect('a file another program has added to after the margin opens whole', (await margins.open(later)).size === fs.statSync(later).size);

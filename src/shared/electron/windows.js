@@ -44,8 +44,9 @@ const overlay = (solid) => ({ color: solid ? chrome().color : '#00000000', symbo
 // asset(name): path of a file shipped in assets/. solid: draw an opaque window (by default only before Windows 11, which is the first to
 // have acrylic). saved: the stored place of the window.
 // onBounds({ x, y, width, height, maximised, savedAt }): called, after a pause, whenever the user moved or resized it.
+// onGone(): called when the page's process has crashed, just before the window goes.
 // partition: the session's name. preload: the page's preload script. page: the HTML file to load. name: what the debug log calls it.
-function createAppWindow({ asset, solid = Number(os.release().split('.')[2]) < WINDOWS_11, saved, onBounds, partition, preload, page, name }) {
+function createAppWindow({ asset, solid = Number(os.release().split('.')[2]) < WINDOWS_11, saved, onBounds, onGone, partition, preload, page, name }) {
   const created = Date.now();
   const primary = screen.getPrimaryDisplay();
   const areas = [primary, ...screen.getAllDisplays().filter((d) => d.id !== primary.id)].map((d) => d.workArea);
@@ -73,6 +74,8 @@ function createAppWindow({ asset, solid = Number(os.release().split('.')[2]) < W
   for (const event of ['move', 'resize', 'maximize', 'unmaximize']) win.on(event, later);
   win.on('close', () => { clearTimeout(timer); save(); });
   win.on('closed', () => { clearTimeout(timer); nativeTheme.off('updated', restyle); });
+  // destroy() skips the close event: a window that asks its page before it closes would wait for an answer that never comes.
+  win.webContents.on('render-process-gone', (_e, { reason }) => { log(`${name} page gone:`, reason); onGone(); win.destroy(); });
 
   win.loadFile(page, solid ? { query: { solid: '1' } } : undefined);
   // ready-to-show waits for a paint with enough on it. A page built by script, like the PDF window's, got there only when its first page was

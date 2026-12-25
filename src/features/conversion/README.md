@@ -79,6 +79,8 @@ Engines and what they do:
 
 ## Known limits
 
+- In a CSV or TSV that becomes a spreadsheet or JSON, a cell is a number or TRUE and FALSE only where it still reads the same afterwards (`typeCells` in `builtin/spreadsheets.js`). `007`, `1E5`, a number over 15 digits and every date stay text. `1.50` is a number shown with two decimals in XLSX and XLS, and text in ODS and JSON.
+- A sheet with more than 10 million empty cells between the ones in use is refused (`trimRange`): SheetJS visits each of them, at about a second for a million, and every other conversion waits.
 - Compress drops the HDR gain map of a HEIC photo, so on an HDR screen its bright parts no longer glow past white; it also drops the EXIF tags of a TIFF and the comments of a GIF. A cut-off JPEG fails with the message libvips gives (`premature end of JPEG image`) rather than a sentence of Pomelo's own.
 - Passwords of zip and 7z archives can only use ASCII: 7-Zip reads standard input in the console's code page, so other characters would not reach it unchanged, and the card says so. Passwords of PDF and Office files can use any character.
 - An archive with a password and an encrypted file name list is recognised, but its password can only be checked on the archive as a whole.

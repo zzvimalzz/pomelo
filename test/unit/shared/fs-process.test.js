@@ -4,8 +4,8 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, dirBytes, removeDirReliably, fileIdentity, keepDownloadMark, replaceFile } = require('../../../src/shared/node/fs');
-const { runCapture, runStatus, lastMeaningfulLine, parsePercent, killAll } = require('../../../src/shared/node/process');
+const { sleep, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, dirBytes, removeDirReliably, fileIdentity, keepDownloadMark, replaceFile } = require('../../../src/shared/node/fs');
+const { runCapture, runStatus, lastMeaningfulLine, parsePercent, anyRunning, killAll } = require('../../../src/shared/node/process');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 const tmp = require('../../support/tmp');
@@ -173,6 +173,18 @@ ${text}
     fs.writeFileSync(next, Buffer.from('%PDF-1.4\nno end'));
     const broken = await rejection(replaceFile(next, target, expected));
     expect('a copy that does not end like a PDF is refused and leaves the file and the folder as they were', !!broken && fs.readFileSync(target).equals(pdf('old')) && listing() === 'Report.pdf|next.pdf', broken?.message);
+
+    const made = path.join(dir, 'made.pdf');
+    const prepared = async (prepare) => { expected = await reset(); return replaceFile(next, target, expected, { prepare }); };
+    const make = async () => { fs.writeFileSync(made, pdf('made')); return made; };
+    expect('what is prepared on the way goes there instead, and is used up', !(await prepared(make)).stop && fs.readFileSync(target).equals(pdf('made')) && listing() === 'Report.pdf|next.pdf', listing());
+    expect('with nothing prepared the source goes there', !(await prepared(async () => null)).stop && fs.readFileSync(target).equals(pdf('new new')) && listing() === 'Report.pdf|next.pdf');
+    const meanwhile = await prepared(async () => { fs.appendFileSync(target, 'x'); return null; });
+    expect('a file another program changes while it is prepared is not replaced', meanwhile.stop === 'changed' && fs.readFileSync(target).equals(Buffer.concat([pdf('old'), Buffer.from('x')])) && listing() === 'Report.pdf|next.pdf');
+    const cancelled = await rejection(prepared(async () => { throw new Error('Cancelled'); }));
+    expect('a preparation that fails leaves the file and the folder as they were', cancelled?.message === 'Cancelled' && fs.readFileSync(target).equals(pdf('old')) && listing() === 'Report.pdf|next.pdf');
+    for (let i = 0; i < 50 && anyRunning(); i++) await sleep(100);
+    expect('and the program that was waiting to replace it ends', !anyRunning());
 
     expected = await reset();
     const handle = fs.openSync(target, 'r');
