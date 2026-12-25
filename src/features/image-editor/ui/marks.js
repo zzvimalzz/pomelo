@@ -250,22 +250,32 @@
     return tester.isPointInStroke(path, x, y) || (!!mark.fill && tester.isPointInPath(path, x, y));
   }
 
-  // The marks over the pixels of the picture to save, which are changed: { width, height, rgba } with the top row first.
-  function burnIn({ width, height, rgba }, marks, places) {
+  const follow = (path, points) => points.forEach((point, i) => (i ? path.lineTo(...point) : path.moveTo(...point)));
+
+  // The marks over the pixels of the picture to save, which are changed: { width, height, rgba } with the top row first. area: where the shown picture is in them,
+  // { x, y, w, h }, and its outline when that is not a rectangle.
+  function burnIn({ width, height, rgba }, marks, places, area = { x: 0, y: 0, w: width, h: height, outline: null }) {
     if (!marks.length) return;
     const boxes = marks.map((mark) => bounds(mark, places));
     const side = (n, pick, low, high) => Math.min(high, Math.max(low, pick(...boxes.map((box) => box[n]))));
-    const left = Math.floor(side(0, Math.min, 0, width)), top = Math.floor(side(1, Math.min, 0, height));
-    const right = Math.ceil(side(2, Math.max, 0, width)), bottom = Math.ceil(side(3, Math.max, 0, height));
+    const left = Math.floor(side(0, Math.min, 0, area.w)), top = Math.floor(side(1, Math.min, 0, area.h));
+    const right = Math.ceil(side(2, Math.max, 0, area.w)), bottom = Math.ceil(side(3, Math.max, 0, area.h));
     const canvas = new OffscreenCanvas(TILE + 2 * EDGE, TILE + 2 * EDGE), ctx = canvas.getContext('2d', { willReadFrequently: true });
     for (let y = top; y < bottom; y += TILE) for (let x = left; x < right; x += TILE) {
       const w = Math.min(TILE, right - x), h = Math.min(TILE, bottom - y);
       const here = marks.filter((mark, i) => boxes[i][0] < x + w && boxes[i][2] > x && boxes[i][1] < y + h && boxes[i][3] > y);
       if (!here.length) continue;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      if (area.outline) {
+        ctx.beginPath();
+        follow(ctx, area.outline.map(([px, py]) => [px + EDGE - x, py + EDGE - y]));
+        ctx.clip();
+      }
       paint(ctx, here, places, { x: EDGE - x, y: EDGE - y, zoom: 1 });
+      ctx.restore();
       const { data } = ctx.getImageData(EDGE, EDGE, w, h);
-      for (let row = 0; row < h; row++) for (let from = row * w * 4, to = ((y + row) * width + x) * 4, end = from + w * 4; from < end; from += 4, to += 4) {
+      for (let row = 0; row < h; row++) for (let from = row * w * 4, to = ((area.y + y + row) * width + area.x + x) * 4, end = from + w * 4; from < end; from += 4, to += 4) {
         const alpha = data[from + 3];
         if (!alpha) continue;
         const under = rgba[to + 3] * (255 - alpha) / 255, whole = alpha + under;
@@ -276,7 +286,8 @@
   }
 
   // Shows the marks on a canvas laid over the picture's own. In the crop view (`veil` above 0) those outside the frame are darkened with the
-  // picture there. frame: the shown picture on the canvas, { x, y, w, h, zoom }. outline: the corners of the whole source on it.
+  // picture there. frame: the shown picture on the canvas, { x, y, w, h, zoom }. outline: the points on it that the marks end at, those of the whole
+  // source in the crop view, or null for the frame.
   function show(canvas, size, marks, places, frame, veil, outline) {
     if (!marks.length) { canvas.width = canvas.height = 0; return; }
     if (canvas.width !== size[0] || canvas.height !== size[1]) [canvas.width, canvas.height] = size;
@@ -284,7 +295,7 @@
     ctx.clearRect(0, 0, ...size);
     ctx.save();
     ctx.beginPath();
-    if (veil) outline.forEach((point, i) => (i ? ctx.lineTo(...point) : ctx.moveTo(...point)));
+    if (outline) follow(ctx, outline);
     else ctx.rect(x, y, w, h);
     ctx.clip();
     paint(ctx, marks, places, frame);

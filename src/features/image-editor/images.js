@@ -47,10 +47,11 @@ function createImages({ readImage, extOf }) {
 
   const pixels = (token, begin, end) => pieceOf(get(token).data, begin, end);
 
-  // The page sends the picture it rendered for Save in pieces too, in order. A message of hundreds of megabytes crashed the page.
+  // The page sends the picture it rendered for Save in pieces too, in order: a message of hundreds of megabytes crashed the page. With room put
+  // round it, it is larger than the one that was opened.
   function receive(token, total, begin, piece) {
     const image = get(token);
-    if (begin === 0) image.incoming = Number.isInteger(total) && total > 0 && total % 4 === 0 && total <= image.width * image.height * 4 ? { data: new Uint8Array(total), at: 0 } : null;
+    if (begin === 0) image.incoming = Number.isInteger(total) && total > 0 && total % 4 === 0 && total <= MAX_EDGE * MAX_EDGE * 4 ? { data: new Uint8Array(total), at: 0 } : null;
     const { incoming } = image;
     if (!incoming || total !== incoming.data.length || begin !== incoming.at || !(piece instanceof Uint8Array) || !piece.length || piece.length > PIECE || begin + piece.length > total) {
       image.incoming = null;

@@ -13,7 +13,8 @@
   const PARTS = { background: ['background', 'Background'], text: ['scan', 'Text'], info: ['info', 'Info'] };
 
   // side: the part the right panel has while no tool hides it, 'inner' (Edit), one of PARTS or null.
-  let side = 'inner', layers = false, shapes = false;
+  // back: the tab of the Background panel, by the id of its view.
+  let side = 'inner', layers = false, shapes = false, back = 'cutview';
   let tool = null, off = false, leaveTool = null, placed = () => {};
   const slides = {
     left: window.pomeloSidePanel.create(left, { button: layersButton, closer: $('layersclose'), shut: () => { toggleLayers(); layersButton.focus({ preventScroll: true }); } }),
@@ -67,6 +68,17 @@
     closer.onclick = () => { toggleSide(id); button.focus({ preventScroll: true }); };
     bind(id, () => toggleSide(id));
   }
+  const backTabs = $('backtabs');
+  function showBack(next) {
+    $('backviews').dataset.turn = next === 'cutview' ? 'prev' : 'next';
+    back = next;
+    for (const button of backTabs.children) {
+      button.setAttribute('aria-checked', String(button.dataset.view === back));
+      $(button.dataset.view).hidden = button.dataset.view !== back;
+    }
+    placed();
+  }
+  backTabs.addEventListener('click', (e) => { const button = e.target.closest('button'); if (button && button.dataset.view !== back) showBack(button.dataset.view); });
   layersButton.onclick = toggleLayers;
   editButton.onclick = toggleEdit;
   bind('layers', toggleLayers);
@@ -100,7 +112,9 @@
     start, isFull, showEdit, toggleEdit, layersOpen,
     editOpen: () => rightPart() === 'inner',
     shapesOpen: () => rightPart() === 'shapes',
-    backgroundOpen: () => rightPart() === 'background',
+    cutOutOpen: () => rightPart() === 'background' && back === 'cutview',
+    backdropOpen: () => rightPart() === 'background' && back === 'backview',
+    showBackdrop() { showBack('backview'); backTabs.children[1].focus({ preventScroll: true }); },
     textOpen: () => rightPart() === 'text',
     infoOpen: () => rightPart() === 'info',
     setShapes(on) { shapes = on; place(); },

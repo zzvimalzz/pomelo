@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Drives the Backdrop tab in the real image editor: the styles, the fills and an image of one's own, the sliders, the shadow, the page and moving the picture on it, with
+// undo, the other tools, a cut-out, saving and presets. Saves light and dark screenshots.
+//   npx electron test/ui/backdrop-shot.js
+const { app, nativeTheme } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const sharp = require('sharp');
+const { expect: check } = require('../support/expect');
+const finish = require('../support/finish');
+const { contrast, SEEN } = require('../support/contrast');
+const { dir } = require('../support/tmp');
+const { stored, fresh, closeAll, windowOf, js, key, until, firstShown, hand, sleep } = require('../support/editor-window');
+
+app.on('window-all-closed', () => {});
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+const out = path.join(__dirname, '..', 'shots');
+const root = dir('backdrop-shot');
+const W = 1200, H = 900;
+const near = (a, b, by = 4) => a.every((v, n) => Math.abs(v - b[n]) <= by);
+const BALL = [212, 74, 48], SKY = [120, 170, 215];
+const MASK = { width: W, height: H, data: Uint8Array.from({ length: W * H }, (_, i) => Math.max(0, Math.min(255, (250.5 - Math.hypot(i % W + 0.5 - 600, Math.floor(i / W) + 0.5 - 450)) * 255))) };
+const GREEN = [40, 160, 90];
+
+(async () => {
+  await app.whenReady();
+  fs.mkdirSync(out, { recursive: true });
+  const drawing = sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="100%" height="100%" fill="rgb(${SKY})"/><rect y="600" width="100%" height="300" fill="#3d5a45"/><circle cx="600" cy="450" r="250" fill="rgb(${BALL})"/></svg>`));
+  const [photo, own] = ['photo.jpg', 'own.png'].map((name) => path.join(root, name));
+  await drawing.clone().jpeg({ quality: 95 }).toFile(photo);
+  await sharp({ create: { width: 640, height: 400, channels: 3, background: { r: GREEN[0], g: GREEN[1], b: GREEN[2] } } }).png().toFile(own);
+
+  let editor, win, errors, saveTo, chosen = [own];
+  const start = async (theme, { files = [photo], size = [1240, 820], view = {} } = {}) => {
+    nativeTheme.themeSource = theme;
+    stored.settings = { imageView: { window: null, ...view } };
+    saveTo = null;
+    editor = fresh(async (file) => (saveTo = path.join(root, `saved-${path.basename(file)}`)), undefined, async () => chosen, { findSubject: async () => MASK });
+    await editor.open(files);
+    win = windowOf();
+    win.setSize(...size);
+    await firstShown(win);
+    await sleep(400);
+    errors = [];
+    win.webContents.on('console-message', (e) => { if (e.level === 'error') errors.push(e.message); });
+  };
+  const { drag, press, click, colourAt } = hand(() => win);
+  const open = async () => {
+    await key(win, 'b');
+    await sleep(400);
+    await click('#backtabs [data-view=backview]');
+    await until('the tiles', () => js(win, `[...document.querySelectorAll('.sty canvas')].every((c) => c.width > 60 || c.closest('.small'))`), 8000);
+    await sleep(500);
+  };
+  const tile = async (name) => { await click(`#backview .strip [aria-label="${name}"]`); await sleep(700); };
+  const pressed = (row) => js(win, `[...document.querySelectorAll('#backview [aria-label="${row}"] [aria-pressed=true]')].map((b) => b.getAttribute('aria-label') ?? b.textContent).join()`);
+  const slide = async (name, steps) => { await js(win, `(() => { const s = document.querySelector('#backview [role=slider][aria-label="${name}"]'); for (let i = 0; i < Math.abs(${steps}); i++) s.dispatchEvent(new KeyboardEvent('keydown', { key: ${steps} < 0 ? 'ArrowLeft' : 'ArrowRight', bubbles: true, cancelable: true })); })()`); await sleep(650); };
+  const value = (name) => js(win, `document.querySelector('#backview [role=slider][aria-label="${name}"]').getAttribute('aria-valuenow')`).then(Number);
+  // Where the picture and its page are on the window, read from the page's own layout.
+  const layout = () => js(win, `new Promise((resolve) => { let once = false; window.editorView.onDraw((l) => { if (once) return; once = true; const r = document.getElementById('well').getBoundingClientRect(); resolve({ ...l, x: l.x + r.left, y: l.y + r.top, sheet: { ...l.sheet, x: l.sheet.x + r.left, y: l.sheet.y + r.top } }); }); window.editorView.redraw(); })`);
+  const onPicture = async (x, y) => { const l = await layout(); return colourAt([l.x + x * l.zoom, l.y + y * l.zoom]); };
+  const shot = async (name) => fs.promises.writeFile(path.join(out, `backdrop-${name}.png`), (await win.webContents.capturePage()).toPNG());
+  const undoable = () => js(win, `!document.getElementById('undo').disabled`);
+  const save = async () => { await click('.veil .primary'); await until('the file', () => !!saveTo && fs.existsSync(saveTo), 10000); await sleep(600); return saveTo; };
+  const pixelOf = async (file, left, top) => [...await sharp(file).extract({ left, top, width: 1, height: 1 }).raw().toBuffer()];
+
+  for (const theme of ['light', 'dark']) {
+    console.log(`the tab, ${theme}`);
+    await start(theme);
+    await open();
+    check(`${theme}: opening it changes nothing`, !(await undoable()) && await pressed('Style') === 'None' && await pressed('Fill') === 'None' && await pressed('Page') === 'Original');
+    check(`${theme}: its four parts are there from top to bottom`, await js(win, `[...document.querySelectorAll('#backview .grouphead')].map((h) => h.textContent).join()`) === 'Style,Fill,Frame,Page');
+    await tile('Studio');
+    check(`${theme}: a style sets the controls`, await pressed('Style') === 'Studio' && await pressed('Fill') === 'Studio' && await value('Padding') === 13 && await value('Corners') === 15 && await value('Lift') === 62);
+    const l = await layout();
+    check(`${theme}: and gives the picture room on every side`, Math.abs(l.x - l.sheet.x - 117 * l.zoom) < 1.5 && Math.abs(l.sheet.w - (W + 234) * l.zoom) < 1.5, JSON.stringify(l));
+    check(`${theme}: with the picture itself as it was`, near(await onPicture(600, 450), BALL, 6) && near(await onPicture(300, 100), SKY, 6), String(await onPicture(600, 450)));
+    await js(win, `document.querySelector('#backview .sub .tog').click()`);
+    await sleep(500);
+    await shot(theme);
+    const inks = await js(win, `(() => { ${SEEN} return ['#backview .grouphead', '#backview .sty:not(.on)', '#backview .sty.on', '#backview .pages button:not(.on)', '#backview .pages .on', '#backview .srow label', '#backview .dial', '#backtabs [aria-checked=true]', '#backtabs [aria-checked=false]'].map((s) => [s, ink(document.querySelector(s))]); })()`);
+    for (const [name, { text, back }] of inks) check(`${theme}: ${name} can be read`, contrast(text, back) >= 4.5, contrast(text, back).toFixed(1));
+    await js(win, `document.getElementById('backview').scrollTop = 1e4`);
+    await sleep(300);
+    await shot(`${theme}-end`);
+    await key(win, 'z', true);
+    await sleep(300);
+    check(`${theme}: one step takes it all back`, !(await undoable()) && await pressed('Style') === 'None' && await value('Padding') === 0);
+    check(`${theme}: the page has no error`, errors.length === 0, errors.join('\n'));
+    await closeAll(editor);
+  }
+
+  console.log('the fills');
+  await start('light');
+  await open();
+  await tile('Night');
+  check('a style of its own', await pressed('Style') === 'Night');
+  await click('#backview .sw[title=Black]');
+  await sleep(700);
+  check('a colour takes the place of the gradient, and it is no style now', near(await onPicture(-40, 450), [23, 23, 26], 14) && await pressed('Style') === '' && await pressed('Fill') === '', String(await onPicture(-40, 450)));
+  await key(win, 'z', true);
+  await key(win, 'z', true);
+  await tile('Blur');
+  check('a fill makes room for itself when there is none', await value('Padding') === 10 && await pressed('Fill') === 'Blur' && await undoable());
+  check('Blur is of the colours behind it', near(await onPicture(-40, 100), SKY, 40), String(await onPicture(-40, 100)));
+  await click('#backview [aria-label="Add an image"]');
+  await sleep(1200);
+  check('an image of the user\'s goes behind the picture and stays in the row', near(await onPicture(-40, 450), GREEN, 6) && await pressed('Fill') === 'Your image 1', String(await onPicture(-40, 450)));
+  await tile('Mint');
+  await tile('Your image 1');
+  check('and can be chosen again', near(await onPicture(-40, 450), GREEN, 6));
+  chosen = [];
+  await click('#backview [aria-label="Add an image"]');
+  await sleep(500);
+  check('asking for one and choosing none changes nothing', await pressed('Fill') === 'Your image 1');
+  chosen = [own];
+  check('the page has no error', errors.length === 0, errors.join('\n'));
+
+  console.log('the frame');
+  await tile('None');
+  await slide('Padding', 30);
+  const roomy = await layout();
+  check('Padding is a share of the short side', Math.abs(roomy.x - roomy.sheet.x - 270 * roomy.zoom) < 1.5);
+  await slide('Corners', 100);
+  check('Corners cuts them off, and there is nothing behind them', !near(await onPicture(12, 12), SKY, 20));
+  await slide('Lift', 100);
+  const under = await onPicture(600, H + 25), over = await onPicture(600, -200);
+  check('Lift puts a shadow under the picture', Math.max(...under) < Math.min(...over) - 40, `${under} ${over}`);
+  await js(win, `document.querySelector('#backview .sub .tog').click()`);
+  await slide('Direction', -36);
+  check('Direction turns it', Math.max(...await onPicture(600, -25)) < Math.max(...await onPicture(600, H + 25)), `${await onPicture(600, -25)} ${await onPicture(600, H + 25)}`);
+  await key(win, 'z', true);
+  await key(win, 'z', true);
+  check('each slider is a step to undo', await value('Lift') === 0 && await value('Corners') === 100);
+  check('Save asks for a copy of what a JPG cannot hold', await js(win, `document.getElementById('savebtn').textContent`) === 'Save a copy');
+
+  console.log('the page');
+  await tile('Clean');
+  await click('#backview .pages button:nth-child(2)');
+  await sleep(700);
+  let l = await layout();
+  check('a square page', Math.abs(l.sheet.w - l.sheet.h) < 1 && await pressed('Page') === '1:1', JSON.stringify(l.sheet));
+  check('with the picture in the middle', Math.abs(l.y - l.sheet.y - (l.sheet.h - H * l.zoom) / 2) < 1.5);
+  await drag([[l.x + 200, l.y + 200], [l.x + 200, l.y + 260]]);
+  const down = await layout();
+  check('dragging the picture moves it on its page', Math.abs(down.y - l.y - 60) < 2 && Math.abs(down.x - l.x) < 1, `${down.y - l.y}`);
+  await drag([[down.x + 200, down.y + 200], [down.x + 203, down.y + 143]]);
+  const back = await layout();
+  check('and it snaps to the middle', Math.abs(back.y - l.y) < 1 && Math.abs(back.x - l.x) < 1, `${back.y - l.y}`);
+  await js(win, `document.querySelector('.mover').focus()`);
+  await press('Up');
+  check('an arrow key moves it too', (await layout()).y < l.y - 1);
+  await key(win, 'z', true);
+  await sleep(200);
+  check('and that can be undone', Math.abs((await layout()).y - l.y) < 1);
+  await key(win, 'r');
+  await sleep(700);
+  l = await layout();
+  check('a turned picture keeps its backdrop', Math.abs(l.sheet.w - l.sheet.h) < 1 && await pressed('Style') === 'Clean');
+  await key(win, 'z', true);
+
+  console.log('the other tools');
+  await sleep(500);
+  await key(win, 'c');
+  await sleep(900);
+  const frame = await js(win, `(() => { const r = document.getElementById('frame').getBoundingClientRect(); return [r.width, r.height]; })()`);
+  check('Crop shows the picture without its backdrop', Math.abs(frame[0] / frame[1] - W / H) < 0.02 && await js(win, `document.querySelector('.mover').hidden`), String(frame));
+  await shot('crop');
+  await click('#toolcancel');
+  await sleep(900);
+  check('and gives it back', Math.abs((await layout()).sheet.w - (await layout()).sheet.h) < 1 && !(await js(win, `document.querySelector('.mover').hidden`)));
+  await js(win, `document.getElementById('compare').dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true }))`);
+  await sleep(300);
+  l = await layout();
+  check('Compare shows the picture alone', Math.abs(l.sheet.w / l.sheet.h - W / H) < 0.01);
+  await js(win, `window.editorView.setCompare(false)`);
+
+  console.log('saving');
+  await key(win, 's', true, false);
+  await sleep(300);
+  await click('.veil .btn:nth-last-child(2)');
+  await sleep(300);
+  const file = await save(), size = await sharp(file).metadata();
+  check('the file has the size of the page', size.width === size.height && size.width === W + 2 * 99, `${size.width}x${size.height}`);
+  check('with the fill round the picture', near(await pixelOf(file, 10, 10), [255, 255, 255], 6) && near(await pixelOf(file, size.width / 2, size.height / 2), BALL, 6));
+  await closeAll(editor);
+
+  console.log('a cut-out');
+  await start('light');
+  await key(win, 'b');
+  await click('#cutremove');
+  await until('the cut-out', () => js(win, `!document.getElementById('cuttouch').hidden`), 5000);
+  await sleep(600);
+  await shot('add');
+  await js(win, `[...document.querySelectorAll('#cuttouch .soft')].find((b) => b.textContent === 'Add a backdrop').click()`);
+  await sleep(1200);
+  check('Add a backdrop leads to the tab', await js(win, `!document.getElementById('backview').hidden && document.activeElement.dataset.view === 'backview'`));
+  check('a cut-out has no corners to round', await js(win, `[...document.querySelectorAll('#backview .srow.off')].map((r) => r.querySelector('label').textContent).join()`) === 'Corners,Edge');
+  await tile('Lagoon');
+  check('its fill needs no room', await value('Padding') === 0 && near(await onPicture(600, 450), BALL, 6) && !near(await onPicture(1100, 100), SKY, 20));
+  await tile('Float');
+  await shot('cut-out');
+  await click('#backtabs [data-view=cutview]');
+  await sleep(700);
+  check('the removed background is not seen through a fill', !near(await onPicture(60, 60), SKY, 20));
+  check('and the picture can be saved as the JPG it is', await js(win, `document.getElementById('savebtn').textContent`) === 'Save');
+  check('the page has no error', errors.length === 0, errors.join('\n'));
+  await closeAll(editor);
+
+  console.log('a small window, and an own preset');
+  await start('dark', { size: [900, 600] });
+  await open();
+  await tile('Glow');
+  await shot('small');
+  check('nothing is wider than the panel', await js(win, `[...document.querySelectorAll('#backview > *')].every((n) => n.getBoundingClientRect().right <= document.getElementById('panel').getBoundingClientRect().right + 0.5)`));
+  const strip = await js(win, `(() => { const r = document.querySelector('#backview .strip').getBoundingClientRect(); return [r.left, r.top]; })()`);
+  await drag([[strip[0] + 200, strip[1] + 30], [strip[0] + 60, strip[1] + 30]]);
+  check('a row is dragged sideways, and that chooses nothing', await js(win, `document.querySelector('#backview .strip').scrollLeft > 60`) && await pressed('Style') === 'Glow');
+  await key(win, 'p');
+  await sleep(700);
+  check('the backdrop can be kept as an own preset', await js(win, `!document.querySelector('.savelook .pick').disabled`));
+  check('the page has no error', errors.length === 0, errors.join('\n'));
+  await closeAll(editor);
+  finish();
+})();

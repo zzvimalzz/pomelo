@@ -31,7 +31,7 @@ app.whenReady().then(async () => {
   detectEngines();
   const win = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
   await win.loadURL('about:blank');
-  for (const file of ['geometry', 'model', 'curves', 'shaders', 'burn', 'mask', 'pomelo-emoji', 'shapes', 'marks', 'render']) await win.webContents.executeJavaScript(`${fs.readFileSync(path.join(ui, `${file}.js`), 'utf8')};0`);
+  for (const file of ['geometry', 'backdrop-model', 'model', 'curves', 'backdrop-draw', 'shaders', 'programs', 'burn', 'mask', 'pomelo-emoji', 'shapes', 'marks', 'render']) await win.webContents.executeJavaScript(`${fs.readFileSync(path.join(ui, `${file}.js`), 'utf8')};0`);
   const page = (code) => win.webContents.executeJavaScript(code);
 
   // Where the redactions are, as the page works it out, so the pictures can differ under every covered pixel and nowhere else.
@@ -58,8 +58,8 @@ app.whenReady().then(async () => {
       grading: { shadows: { hue: 200, amount: 100 }, midtones: { hue: 90, amount: 100 }, highlights: { hue: 20, amount: 100 }, balance: 40 },
       curve: { ...base.curve, rgb: [[0, 0.1], [0.4, 0.7], [1, 0.9]], r: [[0, 0], [0.5, 0.3], [1, 1]] },
       mixer: Object.fromEntries(M.BANDS.map((band) => [band, { hue: 60, sat: 80, lum: 40 }])) };
-    const { redact, geometry, plain, cutout = null } = ${JSON.stringify(edit)};
-    const edit = { ...(plain ? base : full), redact, cutout, geometry: { ...base.geometry, ...geometry } };
+    const { redact, geometry, plain, cutout = null, backdrop } = ${JSON.stringify(edit)};
+    const edit = { ...(plain ? base : full), redact, cutout, backdrop: { ...base.backdrop, ...backdrop }, geometry: { ...base.geometry, ...geometry } };
     const pixels = Uint8Array.from(atob('${Buffer.from(pixels).toString('base64')}'), (c) => c.charCodeAt(0));
     // A mask as the model would make it: a soft round subject, and under the redactions what the covered pixels made of it.
     const data = new Uint8Array(${W * H}), hidden = Uint8Array.from(atob('${Buffer.from(covered).toString('base64')}'), (c) => c.charCodeAt(0));
@@ -100,6 +100,10 @@ app.whenReady().then(async () => {
   }
   const cutout = { edge: 5, strokes: [{ keep: false, size: 40, softness: 80, points: [[60, 90], [200, 250]] }, { keep: true, size: 30, softness: 50, points: [[300, 120], [420, 300]] }] };
   expect('png: the same file with the background removed, brushes and edge included', same(await saved({ redact: REDACT, geometry: {}, cutout }, 'png')) && same(await saved({ redact: REDACT, geometry: turned, cutout }, 'png')));
+  for (const kind of ['blur', 'glow']) for (const mask of [null, cutout]) {
+    const backdrop = { fill: { kind }, pad: 20, corners: 30, lift: 90, edge: 60, tinted: true, page: '16:9' };
+    expect(`png: the same file ${mask ? 'cut out ' : ''}on its own ${kind}, with a shadow of its colour`, same(await saved({ redact: REDACT, geometry: turned, cutout: mask, backdrop }, 'png')));
+  }
   const [bare] = await saved({ redact: REDACT, geometry: {}, plain: true }, 'png');
   const meta = await sharp(bare).metadata();
   expect('the copy has none of the original\'s details', !meta.exif && !meta.xmp && !meta.iptc && !bare.includes('kept by'));

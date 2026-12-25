@@ -7,7 +7,7 @@ const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
 const ui = (name) => `src/features/image-editor/ui/${name}.js`;
-const { editorGeometry: g, editorMarks: marks, editorShaping: s, editorModel: model } = loadPageScripts(ui('geometry'), ui('model'), ui('pomelo-emoji'), ui('shapes'), ui('marks'), ui('shaping'));
+const { editorGeometry: g, editorMarks: marks, editorShaping: s, editorModel: model } = loadPageScripts(ui('geometry'), ui('backdrop-model'), ui('model'), ui('pomelo-emoji'), ui('shapes'), ui('marks'), ui('shaping'));
 
 const W = 1200, H = 800;
 const WAYS = { 'as it is': {}, 'turned right': { rotate: 90 }, 'turned left': { rotate: 270 }, 'flipped': { flipH: true }, 'turned and flipped': { rotate: 90, flipV: true }, 'levelled': { angle: 9 }, 'all of it': { rotate: 270, flipH: true, angle: -12, crop: { x: 0.2, y: 0.25, w: 0.5, h: 0.5 } } };

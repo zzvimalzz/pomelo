@@ -5,7 +5,7 @@ const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
 global.window = {};
-for (const file of ['geometry', 'shaders', 'burn', 'mask']) require(`../../../src/features/image-editor/ui/${file}.js`);
+for (const file of ['geometry', 'backdrop-model', 'backdrop-draw', 'shaders', 'burn', 'mask']) require(`../../../src/features/image-editor/ui/${file}.js`);
 const { spread, added } = global.window.editorMask;
 
 console.log('the colours');

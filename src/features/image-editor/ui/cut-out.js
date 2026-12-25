@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Background panel: takes the background of the picture away, and touches up the result with two brushes and the edge. The mask the model makes stays with the
+// The Cut out tab of the Background panel: takes the background of the picture away, and touches up the result with two brushes and the edge. The mask the model makes stays with the
 // tab, so undo, redo and a second go need no model. The edit holds the strokes, in pixels of the source, and the edge. A classic script that adds
 // window.editorCutOut.
 (() => {
   const { el, icon } = window.pomeloUi;
   const { places, outputSize } = window.editorGeometry;
-  const { backgroundOpen } = window.editorPanel;
+  const { cutOutOpen, showBackdrop } = window.editorPanel;
   const view = window.editorView;
   const card = window.pomeloCard;
   const api = window.editorApi;
   const $ = (id) => document.getElementById(id);
-  // How much of the removed background is seen while the brushes are out, so one can tell what to bring back.
+  // How much of the removed background is seen while the brushes are out and nothing is put in its place, so one can tell what to bring back.
   const FAINT = 0.22;
   // The brush at 100, as a share of the picture's short side.
   const WIDEST = 0.2;
@@ -26,6 +26,7 @@
     let layout = null, brushing = false;
 
     const cutout = () => tab()?.edit.cutout;
+    const faint = () => (brushing && !tab().edit.backdrop.fill ? FAINT : 0);
     const brushWidth = () => Math.max(2, Math.min(tab().width, tab().height) * WIDEST * now.size / 100);
     const ring = window.editorBrushSize.create(() => (brushing && layout ? brushWidth() * layout.zoom : null));
 
@@ -65,7 +66,7 @@
     }
 
     async function install() {
-      if (!backgroundOpen() || card.isOpen()) return;
+      if (!cutOutOpen() || card.isOpen()) return;
       const run = (onNote) => { const stop = api.onInstallNote(onNote); return api.installEngine('cutOut').finally(stop); };
       if (await card.engine(well, 'Removing a background needs a component', { install: run, back: () => $('cutremove').focus({ preventScroll: true }) })) remove();
     }
@@ -73,7 +74,7 @@
     function apply() {
       tab().cutting = null;
       commit({ strokes: [], edge: 0 }, null);
-      view.showRemoved(brushing ? FAINT : 0, 1);
+      view.showRemoved(faint(), 1);
     }
 
     function draw(e) {
@@ -101,10 +102,13 @@
       slider('Softness', 0, 100, () => now.softness, (v) => { now.softness = v; }),
       slider('Edge', -8, 8, () => cutout()?.edge ?? 0, (edge) => live({ ...cutout(), edge }), () => { if (cutout()) commit(cutout(), 'cut-edge'); }),
     ];
-    const restore = el('button', 'btn soft wide', 'Restore background');
-    restore.type = 'button';
+    const restore = el('button', 'btn soft wide', 'Restore background'), add = el('button', 'btn soft wide');
+    restore.type = add.type = 'button';
+    add.innerHTML = icon('picplus');
+    add.append('Add a backdrop');
+    add.onclick = showBackdrop;
     restore.onclick = () => { settle(); view.crossfade(240); commit(null, null); };
-    $('cuttouch').append(...sliders.map((s) => s.el), restore);
+    $('cuttouch').append(...sliders.map((s) => s.el), add, restore);
 
     const brushes = [...$('cutbrush').children];
     for (const button of brushes) button.onclick = () => { now.keep = !!button.dataset.keep; paint(); };
@@ -131,11 +135,11 @@
     function paint() {
       const t = tab();
       if (t?.texture && t.cutting === 'ready') { apply(); return; }
-      const out = !!cutout() && !!t.texture && backgroundOpen();
+      const out = !!cutout() && !!t.texture && cutOutOpen();
       if (out !== brushing) {
         brushing = out;
         view.setBrushing(out);
-        if (cutout()) view.showRemoved(out ? FAINT : 0);
+        if (cutout()) view.showRemoved(faint());
       }
       $('cutnote').textContent = NOTES[t?.cutting] ?? '';
       showPart(t?.cutting === 'busy' ? 'cutbusy' : cutout() ? 'cuttouch' : 'cutstart');

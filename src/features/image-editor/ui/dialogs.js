@@ -64,15 +64,15 @@
     return row;
   };
 
-  // The picture is { ext, writable, only, width, height, redacted, cut }: its format, whether Save can write that format, whether nothing but its details
-  // changed, the size it will have, whether the card says that a redacted picture keeps no details, and whether its background is removed. `qualities` is the
-  // default quality of each format that has one. Resolves { format, quality, longEdge, details, untouched } (null where it does not apply; untouched: the copy can have the
+  // The picture is { ext, writable, only, width, height, redacted, clear }: its format, whether Save can write that format, whether nothing but its details
+  // changed, the size it will have, whether the card says that a redacted picture keeps no details, and whether parts of it are clear. `qualities` is the default
+  // quality of each format that has one. Resolves { format, quality, longEdge, details, untouched } (null where it does not apply; untouched: the copy can have the
   // very pixels of the file), or null when the user cancels.
-  function saveCopy({ ext, writable, only, width, height, redacted, cut }, qualities) {
+  function saveCopy({ ext, writable, only, width, height, redacted, clear }, qualities) {
     const { box, close } = frame();
     heading(box, 'Save a copy');
     const long = Math.max(width, height);
-    const chosen = { format: cut && (!writable || NO_CLEAR.includes(ext)) ? 'png' : writable || only ? 'same' : (ext === 'svg' ? 'png' : 'jpg'), quality: null, custom: false, edge: String(long), details: 'keep' };
+    const chosen = { format: clear && (!writable || NO_CLEAR.includes(ext)) ? 'png' : writable || only ? 'same' : (ext === 'svg' ? 'png' : 'jpg'), quality: null, custom: false, edge: String(long), details: 'keep' };
     const effective = () => (chosen.format === 'same' ? ext : chosen.format);
     const hasQuality = () => WITH_QUALITY.includes(effective());
     const reset = () => { chosen.quality = qualities[effective()] ?? null; };
@@ -114,7 +114,7 @@
       locked.hidden = !redacted && HOLD_DETAILS.includes(effective());
       kept.group.hidden = !locked.hidden;
       sizes.hidden = fixed();
-      white.hidden = !cut || !NO_CLEAR.includes(effective());
+      white.hidden = !clear || !NO_CLEAR.includes(effective());
       quality.hidden = !hasQuality();
       slider.value = String(chosen.quality ?? 100);
       level.textContent = slider.value;

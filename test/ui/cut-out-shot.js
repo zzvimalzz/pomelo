@@ -108,7 +108,7 @@ const MASK = { width: W, height: H, data: Uint8Array.from({ length: W * H }, (_,
     check(`${theme}: with the panel shut the background is gone altogether`, clear(await colour(100, 100)), String(await colour(100, 100)));
     await key(win, 'b');
     await sleep(600);
-    await click('#cuttouch .soft');
+    await click('#cuttouch .soft:last-child');
     await sleep(500);
     check(`${theme}: Restore background brings all of it back`, near(await colour(100, 100), WALL) && await part() === 'cutstart');
     await click('#cutremove');
