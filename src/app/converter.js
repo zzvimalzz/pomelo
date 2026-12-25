@@ -5,9 +5,11 @@ const path = require('path');
 const { killTreeNow } = require('#shared/node/process');
 
 // fork(): start conversion's worker.js as a utility process. getEngines(): the engines found, sent with every request, so one that
-// was installed meanwhile is used. print(html, out, options): print a page to a PDF, which needs a window. log(...)
-function createConverter({ fork, getEngines, print, log }) {
+// was installed meanwhile is used. print(html, out, options): print a page to a PDF, which needs a window. log(...). idleMs: how long
+// the process is kept once it has nothing to do. It starts again in under 0.1 s, and ending it gives back what its libraries still hold.
+function createConverter({ fork, getEngines, print, log, idleMs = 20000 }) {
   let child = null;
+  let idleTimer = null;
   let requests = 0;
   const waiting = new Map();       // request id -> { resolve, reject, onProgress }
 
@@ -32,8 +34,26 @@ function createConverter({ fork, getEngines, print, log }) {
       return;
     }
     waiting.delete(message.id);
+    restLater();
     if (message.error) request.reject(Object.assign(new Error(), message.error));
     else request.resolve(message.value);
+  }
+
+  function restLater() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (!child || waiting.size) return;
+      const resting = child;
+      child = null;
+      resting.kill();
+      log('conversion process ended: nothing to do');
+    }, idleMs);
+  }
+
+  // Called when the wheel opens, so that the process is up by the time a format is chosen.
+  function wake() {
+    child ??= start();
+    restLater();
   }
 
   function start() {
@@ -51,7 +71,7 @@ function createConverter({ fork, getEngines, print, log }) {
 
   function call(op, args, { onProgress, signal } = {}) {
     if (signal?.aborted) return Promise.reject(Object.assign(new Error('Cancelled'), { name: 'CancelledError' }));
-    child ??= start();
+    wake();
     const id = ++requests;
     const cancel = () => child?.postMessage({ cancel: id });
     return new Promise((resolve, reject) => {
@@ -72,6 +92,7 @@ function createConverter({ fork, getEngines, print, log }) {
 
   // The programs the process started (LibreOffice, FFmpeg, Python) go with it.
   function stop() {
+    clearTimeout(idleTimer);
     const stopping = child;
     child = null;
     if (stopping?.pid) killTreeNow(stopping.pid);
@@ -86,6 +107,7 @@ function createConverter({ fork, getEngines, print, log }) {
     checkPassword: (file, password) => withSecret(password, (own) => call('checkPassword', [file, own])),
     countPages: (file) => call('countPages', [file]),
     busy: () => waiting.size > 0,
+    wake,
     stop,
   };
 }

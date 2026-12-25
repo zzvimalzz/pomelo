@@ -102,12 +102,14 @@ function videoPlan(from, text, size, level) {
   if (!['yuv420p', 'yuvj420p', 'yuv420p10le'].includes(pixels) || (fields && !field) || (seeThrough && (codec !== 'vp9' || pixels !== 'yuv420p'))) throw left;
 
   // x265 at medium is too slow above 1080p; veryfast comes out about 5% bigger there.
+  const large = width * height > 1920 * 1088;
   const speed = {
-    h264: ['-preset', 'medium', ...(field ? ['-x264-params', `${field}=1`] : [])],
-    hevc: ['-preset', width * height > 1920 * 1088 ? 'veryfast' : 'medium', '-x265-params', 'log-level=error'],
+    h264: ['-preset', 'medium', '-rc-lookahead', '20', ...(field ? ['-x264-params', `${field}=1`] : [])],
+    hevc: ['-preset', large ? 'veryfast' : 'medium', '-x265-params', `log-level=error:frame-threads=2:pools=8:rc-lookahead=${large ? 10 : 15}`],
     vp9: ['-b:v', '0', '-row-mt', '1', '-cpu-used', '4'],
   }[codec];
-  // Encoder memory grows with the thread count: a 4K video took 3.6 GB with the default and 2.4 GB with 8.
+  // An encoder holds whole frames for each thread and for each frame it looks ahead, 12 to 25 MB apiece in 4K. These limits took 30% to 40% off
+  // the memory in 1080p, at the same speed, size and SSIM.
   const picture = ['-c:v:0', encoder, ...speed, '-crf', String(pick(row, level)), '-threads', '8', '-fps_mode:v:0', 'passthrough',
     ...(tenBit ? ['-pix_fmt:v:0', 'yuv420p10le'] : []), ...(seeThrough ? ['-pix_fmt:v:0', 'yuva420p'] : [])];
   const covers = coverStreams(text);

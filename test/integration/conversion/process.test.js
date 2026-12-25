@@ -31,6 +31,7 @@ function bmp(width, height, noisy = false) {
   return b;
 }
 
+const within = (ms, promise) => Promise.race([promise, sleep(ms)]);
 const failure = (promise) => promise.then(() => null, (e) => e);
 
 app.whenReady().then(async () => {
@@ -148,6 +149,38 @@ app.whenReady().then(async () => {
   expect('fails what it was doing', (await dying)?.message === 'The conversion stopped unexpectedly. Try again');
   await converter.convertFile(f('orange.bmp'), 'jpg');
   expect('and the next request starts another', forks === 2);
+
+  console.log('a process with nothing to do');
+  const idler = createConverter({ fork: () => { forks++; return (forked = utilityProcess.fork(conversion.workerFile)); }, getEngines: () => engines, print: conversion.htmlToPdf, log: (...parts) => lines.push(parts.join(' ')), idleMs: 300 });
+  const before = forks;
+  const long = idler.convertFile(f('big.bmp'), 'webp');
+  await idler.countPages(printed);
+  await long;
+  await idler.countPages(printed);
+  expect('stays while there is work', forks === before + 1);
+  const ended = new Promise((resolve) => { forked.once('exit', resolve); });
+  await Promise.race([ended.then(() => { ended.done = true; }), sleep(5000)]);
+  expect('ends after a while', ended.done === true);
+  expect('and says so, not that it stopped unexpectedly', lines.at(-1) === 'conversion process ended: nothing to do', lines.at(-1));
+  expect('and comes back for the next request', await idler.countPages(printed) === 1 && forks === before + 2);
+  await within(5000, new Promise((resolve) => { forked.once('exit', resolve); }));
+  idler.wake();
+  const woken = forked;
+  expect('the wheel starts it ahead of a request, which then uses it', forks === before + 3 && await idler.countPages(printed) === 1 && forked === woken);
+  await within(5000, new Promise((resolve) => { forked.once('exit', resolve); }));
+  expect('and it ends again', lines.at(-1) === 'conversion process ended: nothing to do', lines.at(-1));
+  idler.stop();
+
+  console.log('cancelling a long PDF');
+  fs.writeFileSync(f('book.html'), '<h1 style="break-after: page">Page</h1>'.repeat(39) + '<h1>Page</h1>');
+  await converter.convertFile(f('book.html'), 'pdf');
+  const halt = new AbortController();
+  const drawn = failure(converter.convertFile(f('book.pdf'), 'png', { signal: halt.signal, onProgress: (p) => { if (p > 0.1) halt.abort(); } }));
+  const folder = f('book (PNG)');
+  expect('the pages stop being drawn', (await drawn)?.name === 'CancelledError' && lines.some((l) => l.startsWith('cancelled converting pdf to png')));
+  expect('and the pictures made so far are deleted', !fs.existsSync(folder));
+  const sheets = await converter.convertFile(f('book.pdf'), 'png');
+  expect('uncancelled, each page is a picture, in order', sheets.length === 40 && sheets.every((p, i) => p === path.join(folder, `book-${i + 1}.png`) && fs.existsSync(p)), sheets.length);
 
   const heavy = ['sharp', 'pdf-lib', 'docx', 'xlsx', '@napi-rs', 'pdfjs-dist'].filter((name) => Object.keys(require.cache).some((file) => file.includes(`node_modules${path.sep}${name}${path.sep}`)));
   expect('the main process loaded no conversion library', !heavy.length, heavy.join());

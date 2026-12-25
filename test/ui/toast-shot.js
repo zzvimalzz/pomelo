@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Drives the real toast window through single, stacked and summary states with a fake slow converter.
 //   npx electron test/ui/toast-shot.js
-const { app, screen, nativeTheme } = require('electron');
+const { app, BrowserWindow, screen, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -26,9 +26,8 @@ app.whenReady().then(async () => {
     pending.push({ src, to, onProgress, signal, resolve: (output) => resolve(output === null ? [] : [output ?? src.replace(/\.\w+$/, '.' + to)]), reject });
     signal.addEventListener('abort', () => reject(new Error('Cancelled')), { once: true });
   });
-  const jobs = new Jobs({ convert, formats: timingFormats, concurrency: 3, maxStack: 3 });
+  const jobs = new Jobs({ convert, formats: timingFormats, concurrency: 3, maxStack: 3, freeMemory: () => 8 * 1024 ** 3 });
   const toast = new Toast({ onRemove: (id) => jobs.remove(id), onCancel: (id) => jobs.cancel(id), onClick: (id) => jobs.activate(id) });
-  toast.create();
   jobs.on('change', (v) => toast.update(v));
 
   const shot = async (name) => fs.writeFileSync(path.join(out, name), await sharp((await toast.win.webContents.capturePage()).toPNG()).flatten({ background: '#6b7280' }).toBuffer());
@@ -182,10 +181,15 @@ app.whenReady().then(async () => {
   await sleep(500);
   check('clicking it runs its action and the card goes away', opened.length === 1 && jobs.view().cards.length === 0, `${opened.length} clicks, ${jobs.view().cards.length} cards`);
 
-  console.log('cards fade out and the window hides when empty');
+  console.log('the window is there only while it has a card');
   for (const c of [...jobs.view().cards]) jobs.remove(c.id);
   await sleep(500);
-  check('window hidden', toast.win.isVisible() === false);
+  check('window closed with the last card', toast.win === null && BrowserWindow.getAllWindows().length === 0);
+  jobs.addInfo({ title: 'Back again' });
+  jobs.addInfo({ title: 'And once more' });
+  await sleep(900);
+  d = await dom();
+  check('and open again for the next one, in its corner', toast.win.isVisible() && d.cards.length === 2 && toast.win.getBounds().height === heightFor(2) && inCorner(), d.cards.map((c) => c.title).join(' | '));
 
   console.log(failed() ? `\n${failed()} failed` : '\nall passed');
   finish();

@@ -2,7 +2,14 @@
 // PDF reading: structured text extraction and page rendering (pdfjs-dist + @napi-rs/canvas).
 const fs = require('fs');
 const path = require('path');
-const { PasswordError } = require('../engine-kit/context');
+const { PasswordError, CancelledError, currentContext } = require('../engine-kit/context');
+
+// A cancel reaches the conversion process as a message, which is read only when the event loop turns, and pdf.js can go from page to page
+// without letting it.
+async function stopIfCancelled() {
+  await new Promise(setImmediate);
+  if (currentContext()?.signal?.aborted) throw new CancelledError();
+}
 
 let pdfjsPromise;
 const getPdfjs = () => (pdfjsPromise ||= import('pdfjs-dist/legacy/build/pdf.mjs'));
@@ -79,6 +86,7 @@ async function extractBlocks(file, onProgress) {
     const contents = [];
     const sizes = [];
     for (let n = 1; n <= doc.numPages; n++) {
+      await stopIfCancelled();
       onProgress?.((n - 1) / doc.numPages * 0.95);
       const page = await doc.getPage(n);
       const tc = await page.getTextContent();
@@ -94,23 +102,26 @@ async function extractBlocks(file, onProgress) {
   } finally { await doc.release(); }
 }
 
-// Render pages to image buffers. format: 'png' | 'jpg'. dpi default 200.
-async function renderPages(file, format, dpi = 200, onProgress) {
+// Draws the pages one at a time and hands each to onPage(image, page number, pages) before the next is drawn, so a long PDF takes no more
+// memory than its largest page. format: 'png' | 'jpg'.
+async function renderPages(file, { format, dpi, onProgress }, onPage) {
   const doc = await openPdf(file);
   try {
-    const bufs = [];
     for (let n = 1; n <= doc.numPages; n++) {
+      await stopIfCancelled();
       onProgress?.((n - 1) / doc.numPages * 0.95);
       const page = await doc.getPage(n);
       const viewport = page.getViewport({ scale: dpi / 72 });
-      const { canvas, context } = doc.canvasFactory.create(Math.ceil(viewport.width), Math.ceil(viewport.height));
+      const drawn = doc.canvasFactory.create(Math.ceil(viewport.width), Math.ceil(viewport.height));
+      const { canvas, context } = drawn;
       context.fillStyle = '#ffffff';
       context.fillRect(0, 0, canvas.width, canvas.height);
       await page.render({ canvasContext: context, viewport, canvas }).promise;
-      bufs.push(format === 'jpg' ? canvas.toBuffer('image/jpeg', 92) : canvas.toBuffer('image/png'));
       page.cleanup();
+      const image = format === 'jpg' ? canvas.toBuffer('image/jpeg', 92) : canvas.toBuffer('image/png');
+      doc.canvasFactory.destroy(drawn);
+      await onPage(image, n, doc.numPages);
     }
-    return bufs;
   } finally { await doc.release(); }
 }
 

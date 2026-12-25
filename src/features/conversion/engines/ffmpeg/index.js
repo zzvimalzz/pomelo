@@ -25,7 +25,7 @@ function detect() {
 }
 
 const EVEN = 'scale=trunc(iw/2)*2:trunc(ih/2)*2';                              // H.264 + yuv420p need even dimensions
-const H264 = ['-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p', '-vf', EVEN];
+const H264 = ['-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-rc-lookahead', '20', '-pix_fmt', 'yuv420p', '-vf', EVEN];
 
 // A GIF has no compression to speak of, so longer clips get fewer frames per second and a smaller picture to keep the file usable.
 const GIF_MAX_SECONDS = 300;
@@ -58,6 +58,10 @@ const seconds = (h, m, s) => +h * 3600 + +m * 60 + parseFloat(s);
 // The input may only be read from disk. A playlist or a container can name a web address for FFmpeg to fetch, and nothing a user
 // converts may reach the network; this child process is outside Electron's request filter.
 const LOCAL_ONLY = ['-protocol_whitelist', 'file'];
+// A decoder holds whole frames for each thread, and by default starts one for each core. Four keep up with x264, x265 and libvpx, so more
+// would only fill memory. The other encoders are quicker and wait for the decoder.
+const DECODER = ['-threads', '4'];
+const SLOW_TARGETS = ['mp4', 'mov', 'mkv', 'webm'];
 
 // What FFmpeg says about a media file. `ffmpeg -i` prints it and exits with an error, which is fine here. Tags can be long, hence the buffer.
 const probe = (bin, src) => new Promise((resolve) => {
@@ -104,8 +108,11 @@ function encode(bin, src, options, out, onProgress, input = []) {
   });
 }
 
-// Fewer colours is the only saving a GIF allows: every lossless attempt changed pixels. bayer 4 keeps flat areas free of bands.
-const gifSmaller = (colours) => ['-an', '-fps_mode', 'passthrough', '-vf', `split[a][b];[a]palettegen=max_colors=${colours}:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle`];
+// Fewer colours is the only saving a GIF allows: every lossless attempt changed pixels. bayer 4 keeps flat areas free of bands. The palette is
+// made in a pass of its own: in one pass FFmpeg holds every frame until the palette is made, 420 MB for a GIF that takes 54 MB in two, and
+// neither the file nor the time differs.
+const gifPalette = (colours) => ['-vf', `palettegen=max_colors=${colours}:stats_mode=diff`, '-update', '1'];
+const gifSmaller = (palette) => ['-i', palette, '-an', '-fps_mode', 'passthrough', '-lavfi', '[0:V:0][1:V:0]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle'];
 // libvips counts plays (0 for ever); FFmpeg's -loop counts repeats after the first play (0 for ever, -1 writes no loop at all).
 const loopFlag = (plays = 1) => (plays === 0 ? 0 : plays - 1 || -1);
 const totalDelay = (meta) => (meta.delay || []).reduce((sum, d) => sum + d, 0);
@@ -114,7 +121,10 @@ const totalDelay = (meta) => (meta.delay || []).reduce((sum, d) => sum + d, 0);
 async function shrinkGif({ src, dir, base, engines, onProgress }) {
   const before = await pictureMetadata(src, 'gif', { animated: true });
   const out = uniquePath(dir, base, path.extname(src).slice(1));
-  await encode(engines.ffmpeg, src, [...gifSmaller(pick('gifColours', currentContext().level)), '-loop', String(loopFlag(before.loop))], out, onProgress);
+  await withTempDir(async (tmp) => {
+    const [palette] = await encode(engines.ffmpeg, src, gifPalette(pick('gifColours', currentContext().level)), path.join(tmp, 'palette.png'), scaled(onProgress, 0, 0.4));
+    await encode(engines.ffmpeg, src, [...gifSmaller(palette), '-loop', String(loopFlag(before.loop))], out, scaled(onProgress, 0.4, 0.6));
+  });
   const after = await pictureMetadata(out, 'gif', { animated: true });
   if (['width', 'height', 'pages', 'pageHeight', 'loop'].every((k) => before[k] === after[k]) && totalDelay(before) === totalDelay(after)) return [out];
   fs.rmSync(out);
@@ -155,7 +165,7 @@ const worthEncoding = (bin, src, plan) => withTempDir(async (dir) => {
   let bytes = 0;
   for (const [i, at] of PIECES.entries()) {
     const out = path.join(dir, `${i}.mkv`);
-    await encode(bin, src, plan.picture, out, undefined, [...AS_STORED, ...plan.input, '-ss', String(plan.seconds * at - PIECE_SECONDS / 2), '-t', String(PIECE_SECONDS)]);
+    await encode(bin, src, plan.picture, out, undefined, [...AS_STORED, ...DECODER, ...plan.input, '-ss', String(plan.seconds * at - PIECE_SECONDS / 2), '-t', String(PIECE_SECONDS)]);
     bytes += fs.statSync(out).size;
   }
   return bytes * 8 / (PIECES.length * PIECE_SECONDS * 1000) <= plan.kbps * 0.9;
@@ -170,7 +180,7 @@ async function compressVideo({ src, from, dir, base, engines, onProgress }) {
   const out = uniquePath(dir, base, path.extname(src).slice(1));
   return withTempDir(async (tmp) => {
     const put = attachments(text, plan.covers, await takeCovers(engines.ffmpeg, src, plan.covers, tmp));
-    return encode(engines.ffmpeg, src, [...plan.options, ...put], out, trial ? scaled(onProgress, 0.05, 0.95) : onProgress, [...AS_STORED, ...plan.input]);
+    return encode(engines.ffmpeg, src, [...plan.options, ...put], out, trial ? scaled(onProgress, 0.05, 0.95) : onProgress, [...AS_STORED, ...DECODER, ...plan.input]);
   });
 }
 
@@ -193,6 +203,6 @@ module.exports = {
       if (length > GIF_MAX_SECONDS) throw new Error(`This video is ${Math.round(length / 60)} minutes long, too long for a GIF (limit ${GIF_MAX_SECONDS / 60} minutes). Convert a shorter clip.`);
       extra = ['-vf', gifFilter(length)];
     }
-    return encode(engines.ffmpeg, src, [...ARGS[to], ...extra], uniquePath(dir, base, to), onProgress);
+    return encode(engines.ffmpeg, src, [...ARGS[to], ...extra], uniquePath(dir, base, to), onProgress, SLOW_TARGETS.includes(to) ? DECODER : []);
   },
 };

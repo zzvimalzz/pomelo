@@ -3,7 +3,7 @@
 // The rest of the app uses only this file. Converting and anything else that decodes a file runs in the conversion process
 // (worker.js); the app calls the same names through src/app/converter.js.
 const fs = require('fs');
-const { targetsForFiles, extOf, groupOf, labelOf, extsInGroup, OFFICE, TARGET_ORDER, ALIASES } = require('./catalog/formats');
+const { targetsForFiles, extOf, groupOf, labelOf, extsInGroup, OFFICE, VIDEO_SOURCES, TARGET_ORDER, ALIASES } = require('./catalog/formats');
 const { explainNoTargets } = require('./catalog/explain');
 const { shownQualities } = require('./catalog/compress-levels');
 const { detectEngines, getEngines } = require('./engines/registry');
@@ -89,8 +89,8 @@ async function countPages(file) {
 
 const workerFile = require.resolve('./worker');
 
-// What the jobs feature needs to time a conversion (it does not import this feature): the format of a file, and the groups of
-// extensions that start slowly (LibreOffice) or are pictures.
-const timingFormats = { extOf, kinds: { office: new Set(Object.values(OFFICE).flat()), picture: new Set(extsInGroup('image')) } };
+// What the jobs feature needs to time and queue a conversion (it does not import this feature): the format of a file, and the groups of
+// extensions that start slowly (LibreOffice), are pictures or are videos.
+const timingFormats = { extOf, kinds: { office: new Set(Object.values(OFFICE).flat()), picture: new Set(extsInGroup('image')), video: new Set(VIDEO_SOURCES) } };
 
 module.exports = { workerFile, htmlToPdf, countPages, uniquePath, runPdfTool, readPicture, findSubject, readImage, writeImage, QUALITY, detectEngines, getEngines, targetsFor, canConvert, asPdf, pdfSourceExts, convertFile, probeLocked, checkPassword, plansFor, explainNoTargets, extOf, groupOf, labelOf, timingFormats, sourceExts, shownQualities };

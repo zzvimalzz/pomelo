@@ -7,6 +7,7 @@
 //   ("Converting 1/4 files", ring + X cancels what is left) until that batch is finished.
 // - A compress job (to === 'compress') has words of its own; a file that came out no smaller has no output and shows as "Already small".
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { EventEmitter } = require('events');
 const { shownProgress, remaining, guessMs } = require('./estimate');
@@ -21,13 +22,18 @@ function savedTo(done, original) {
 }
 
 const COMPRESS = 'compress';
+// Memory that must be free before a job starts beside others. A 4K video takes up to 2.5 GB, so each video needs room for itself and for the
+// ones that have only just started.
+const ROOM = 1024 ** 3;
+const VIDEO_ROOM = 3 * 1024 ** 3;
 
 const sizeOf = (file) => { try { const st = fs.statSync(file); return st.isFile() ? st.size : 0; } catch { return 0; } };
 
 class Jobs extends EventEmitter {
-  // formats = { extOf, kinds }: the format of a file, and the extension sets guessMs needs (both from the conversion feature,
-  // handed in by the app). timings: learns how long each kind of conversion takes here (see estimate.js); now: the clock, for tests.
-  constructor({ convert, formats, concurrency = 3, maxStack = 3, timings = null, now = Date.now }) {
+  // formats = { extOf, kinds }: the format of a file, and the extension sets guessMs and pump need (both from the conversion feature,
+  // handed in by the app). timings: learns how long each kind of conversion takes here (see estimate.js); now: the clock, for tests;
+  // freeMemory: the bytes of memory the PC has left, for tests.
+  constructor({ convert, formats, concurrency = 3, maxStack = 3, timings = null, now = Date.now, freeMemory = os.freemem }) {
     super();
     if (!formats?.extOf || !formats.kinds) throw new Error('Jobs needs formats = { extOf, kinds }');
     this.formats = formats;
@@ -35,6 +41,7 @@ class Jobs extends EventEmitter {
     this.timings = timings;
     this.now = now;
     this.ticker = null;              // redraws the cards twice a second while something runs, so the ring and the time left move
+    this.freeMemory = freeMemory;
     this.concurrency = concurrency;
     this.maxStack = maxStack;
     this.items = [];                 // cards, newest first: conversion jobs and info messages
@@ -60,7 +67,7 @@ class Jobs extends EventEmitter {
       this.mode = 'stack';
     }
     const job = { id: `job${++this.seq}`, kind: 'job', src, to, label, name: path.basename(src), key: `${src.toLowerCase()}|${to}`,
-      state: 'queued', progress: null, outPath: null, error: null, controller: new AbortController(), password, plainCopy };
+      video: this.formats.kinds.video.has(to === COMPRESS ? this.formats.extOf(src) : to), state: 'queued', progress: null, outPath: null, error: null, controller: new AbortController(), password, plainCopy };
     this.batch.push(job);
     this.items.unshift(job);
     if (this.active().length > this.maxStack) this.mode = 'summary';
@@ -128,7 +135,11 @@ class Jobs extends EventEmitter {
   // Two jobs for the same file and format would both pick the same output name, so the second waits for the first.
   pump() {
     while (this.running < this.concurrency) {
-      const next = this.queue.findIndex((j) => !this.batch.some((o) => o.state === 'working' && o.key === j.key));
+      const working = this.batch.filter((j) => j.state === 'working');
+      const videos = working.filter((j) => j.video).length;
+      const free = this.freeMemory();
+      const fits = (j) => !working.length || free > (j.video && videos ? VIDEO_ROOM * (videos + 1) : ROOM);
+      const next = this.queue.findIndex((j) => fits(j) && !working.some((o) => o.key === j.key));
       if (next < 0) return;
       this.start(this.queue.splice(next, 1)[0]);
     }

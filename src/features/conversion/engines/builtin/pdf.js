@@ -12,13 +12,12 @@ const { blocksToHtml, writeBlocks } = require('../../lib/text-blocks');
 async function pdfToPptx({ src, dir, base, onProgress }) {
   const sharp = require('sharp');
   const DPI = 150;
-  const pages = await pdf.renderPages(src, 'jpg', DPI, onProgress);
-  const meta = await sharp(pages[0]).metadata();
-  const pptx = newDeck(meta.width / DPI, meta.height / DPI);
-  for (const buf of pages) {
-    const m = await sharp(buf).metadata();
-    pptx.addSlide().addImage({ data: 'image/jpeg;base64,' + buf.toString('base64'), x: 0, y: 0, w: m.width / DPI, h: m.height / DPI });
-  }
+  let pptx;
+  await pdf.renderPages(src, { format: 'jpg', dpi: DPI, onProgress }, async (image) => {
+    const m = await sharp(image).metadata();
+    pptx ??= newDeck(m.width / DPI, m.height / DPI);
+    pptx.addSlide().addImage({ data: 'image/jpeg;base64,' + image.toString('base64'), x: 0, y: 0, w: m.width / DPI, h: m.height / DPI });
+  });
   const out = uniquePath(dir, base, 'pptx');
   await pptx.writeFile({ fileName: out });
   return [out];
@@ -27,11 +26,15 @@ async function pdfToPptx({ src, dir, base, onProgress }) {
 async function pdfRun({ src, to, dir, base, onProgress }) {
   if (to === 'pptx') return pdfToPptx({ src, dir, base, onProgress });
   if (to === 'png' || to === 'jpg') {
-    const pages = await pdf.renderPages(src, to, 200, onProgress);
-    if (pages.length === 1) { const out = uniquePath(dir, base, to); fs.writeFileSync(out, pages[0]); return [out]; }
-    const folder = uniquePath(dir, `${base} (${to.toUpperCase()})`, '');
-    fs.mkdirSync(folder);
-    return pages.map((buf, i) => { const out = path.join(folder, `${base}-${i + 1}.${to}`); fs.writeFileSync(out, buf); return out; });
+    const outs = [];
+    let folder;
+    await pdf.renderPages(src, { format: to, dpi: 200, onProgress }, (image, n, count) => {
+      if (count > 1 && !folder) { folder = uniquePath(dir, `${base} (${to.toUpperCase()})`, ''); fs.mkdirSync(folder); }
+      const out = folder ? path.join(folder, `${base}-${n}.${to}`) : uniquePath(dir, base, to);
+      fs.writeFileSync(out, image);
+      outs.push(out);
+    });
+    return outs;
   }
   const { pages } = await pdf.extractBlocks(src, onProgress);
   const out = uniquePath(dir, base, to);
