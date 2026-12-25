@@ -179,7 +179,7 @@ def light_text_check(P, lines, containers, elements, owner):
         light = [s for s in l.spans if s["text"].strip() and not s.get("hidden") and lum(rgb(hexcolor(s["color"]))) > 0.8]
         if not light:
             continue
-        o = owner(l.bbox)
+        o = owner(l)
         fills = [s.get("hl") for s in light] + [o[2]["fill"] if o and o[0] == "cell" else None]
         fills += [c.fill for c in containers if c.kind == "box" and inside(l.bbox, c.bbox, 1.0)]
         if not any(f and lum(rgb(f)) < 0.8 for f in fills) and not any(e.kind == "img" and overlap(e.bbox, l.bbox) >= 0.5 * area(l.bbox) for e in elements):
@@ -432,7 +432,7 @@ def read_page(doc, work_all, work_keep, page, pno, meter, body_pt, part, ids, sa
         P.upright, P.rotated = [], []
     P.tbls = []
     if not safe:
-        P.tables()
+        P.tables() if turn else P.tables_under_boxes()
     P.decorate()
     if not (safe or turn):
         equations(P, part, ids)
@@ -519,6 +519,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
     if P.kind == "design" and not (safe or scan):
         return (*design_page(P, out, meter, lists, pno, n_pages, turn), [("", "")], None)
     P.place_marks()
+    P.uncover()
     if notes and not scan:
         P.apply_notes(notes, lists, out.part)
     logos = []
@@ -596,7 +597,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
         if not data:
             continue
         # art inside a table (a bar across days, an icon) cannot sit in a cell: it stays behind the table at its place on the sheet
-        under = any(inside(f, t.bbox, 0) for t in tbls)
+        under = any(inside(f, t.bbox, 0) for t in tbls) and not any(inside(f, b.bbox, 0) for b in P.over)
         drawn_on = any(overlap(l.bbox, f) >= 0.5 * area(f) for l in text_lines)       # a mark drawn over a line of text (an underline) is not a block of its own between two lines
         elements.append(Fig(f, data[0], data[1], floating=under or in_margin(f) or drawn_on or (sits_on(f) and area(f) > 600)))
         elements[-1].under_table = under
@@ -646,8 +647,11 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
             e.floating = True
     # assign lines, pictures, boxes to the smallest container that holds them
     containers = tbls + boxes
-    def owner(bb):
-        best = None
+    def owner(it):
+        best, bb = None, it.bbox
+        over = P.box_under(it)
+        if over:
+            return ("box", over, None)
         for c in containers:
             if c.kind == "tbl":
                 for cell in c.cells:
@@ -663,16 +667,16 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
     framed += [l for l in text_lines if l not in framed and any(0 <= l.y0 - b[3] <= 30 and l.x0 >= b[0] - 2 and l.x1 <= b[2] + 2 for b in feet)]
     # a spreadsheet lets a long text run on past its cell into the empty ones: after the table it would be a paragraph of its own and make the sheet longer
     spills = lambda l: any(c["bbox"][0] <= l.x0 + 1 <= c["bbox"][2] and c["bbox"][1] <= (l.y0 + l.y1) / 2 <= c["bbox"][3] for t in tbls for c in t.cells)
-    spilled = [l for l in text_lines if l not in framed and owner(l.bbox) is None and spills(l)]
+    spilled = [l for l in text_lines if l not in framed and owner(l) is None and spills(l)]
     taken = {"header": [], "footer": []}
     if furniture and not (safe or scan or turn):
         for l in text_lines:
-            band = None if l in framed or owner(l.bbox) is not None else furniture.take(l, pno, P.h)
+            band = None if l in framed or owner(l) is not None else furniture.take(l, pno, P.h)
             if band:
                 taken[band].append(l)
         text_lines = [l for l in text_lines if not any(l is t for ts in taken.values() for t in ts)]
     if not turn:
-        low = [l for l in text_lines if l not in framed and l.y0 >= 0.9 * P.h and owner(l.bbox) is None]
+        low = [l for l in text_lines if l not in framed and l.y0 >= 0.9 * P.h and owner(l) is None]
         above = [l.y1 for l in text_lines if l not in framed and l not in low] + [e.bbox[3] for e in elements if not getattr(e, "floating", False)]
         # a footer sits at the foot of the sheet whatever the text above grows to, so it is placed, not set after a long gap
         # a line set lower than 30 pt from the foot also counts: Word may keep the printer's least margin there, and would move it to a new sheet
@@ -686,7 +690,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
     text_lines = [l for l in text_lines if l not in framed and l not in spilled]
     pool = text_lines + elements + rules
     for it in pool:
-        o = None if getattr(it, "under_table", False) else owner(it.bbox)
+        o = None if getattr(it, "under_table", False) else owner(it)
         if o is None:
             top_items.append(it)
         elif o[0] == "cell":
@@ -695,8 +699,10 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
             o[1].children.append(it)
     if os.environ.get("POMELO_DEBUG") and not (scan or turn):
         light_text_check(P, text_lines, containers, elements, owner)
+    for b in P.over:
+        max(tbls, key=lambda t: overlap(t.bbox, b.bbox)).over.append(b)
     # a box inside a box goes inside; a box inside a table cell goes in the cell
-    for b in sorted(boxes + tbls, key=lambda b: area(b.bbox)):
+    for b in sorted([b for b in boxes if b not in P.over] + tbls, key=lambda b: area(b.bbox)):
         placed = False
         for c in containers:
             if c is b:
@@ -827,7 +833,7 @@ def design_page(P, out, meter, lists, pno, n_pages, turn=0):
     for t in P.tbls:
         for l in P.upright:
             cell = next((c for c in t.cells if inside(l.bbox, c["bbox"], 1.0)), None)
-            if cell:
+            if cell and not P.box_under(l):
                 cell["items"].append(l)
     tables = [] if turn else P.tbls + P.aligned_tables()
     for t in [] if turn else P.tbls:

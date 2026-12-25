@@ -786,12 +786,12 @@ class Builder:
                 f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>{int(x * 12700)}</wp:posOffset></wp:positionH>'
                 f'<wp:positionV relativeFrom="paragraph"><wp:posOffset>{int(y * 12700)}</wp:posOffset></wp:positionV>')
 
-    def shape_xml(self, x, y, w, h, prst, fill=None, line=None, adj=None, flow=None):
-        """A shape without text behind the text: a rule (`line`, as wide or as tall as it is long) or a rounded box (`roundRect`, `adj` the corner radius as a share of the
+    def shape_xml(self, x, y, w, h, prst, fill=None, line=None, adj=None, flow=None, text=""):
+        """A shape behind the text, or in front when it holds `text` of its own: a rule (`line`, as wide or as tall as it is long) or a rounded box (`roundRect`, `adj` the corner radius as a share of the
         shorter side in 1/100000). It is anchored to the sheet, or with `flow` to the paragraph that holds it (`x` from the column, `y` from the paragraph's top), so that
         it moves with the text; `flow` is where that column and top are on the sheet. An outline that moves with its text lies in front, as the shading of a cell covers what is behind. fill: hex or None; line: (width in points, hex, dash name or None) or None."""
-        if flow and self.turn:                              # Word never finishes saving as PDF a document with a floating drawing inside a text box
-            self.on_sheet.append((flow[0] + x, flow[1] + y, w, h, prst, fill, line, adj))
+        if flow and (self.turn or text and self.depth):     # Word never finishes saving as PDF a document with a floating drawing inside a text box
+            self.on_sheet.append((flow[0] + x, flow[1] + y, w, h, prst, fill, line, adj, None, text))
             return ""
         if self.turn:
             cx, cy = self.turned_centre(x + w / 2, y + h / 2)
@@ -806,7 +806,9 @@ class Builder:
         paint = f'<a:solidFill><a:srgbClr val="{fill}"/></a:solidFill>' if fill else '<a:noFill/>'
         guide = f'<a:gd name="adj" fmla="val {adj}"/>' if adj is not None else ""
         cx, cy = int(w * 12700), int(h * 12700)
-        return (f'<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="{pid}" behindDoc="{int(not (flow and fill is None))}" locked="0" layoutInCell="1" allowOverlap="1">'
+        held = (f'<wps:txbx><w:txbxContent>{text}</w:txbxContent></wps:txbx><wps:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:noAutofit/></wps:bodyPr>'
+                if text else "<wps:bodyPr/>")
+        return (f'<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="{pid}" behindDoc="{int(not (text or flow and fill is None))}" locked="0" layoutInCell="1" allowOverlap="1">'
                 f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="{"column" if flow else "page"}"><wp:posOffset>{int(x * 12700)}</wp:posOffset></wp:positionH>'
                 f'<wp:positionV relativeFrom="{"paragraph" if flow else "page"}"><wp:posOffset>{int(y * 12700)}</wp:posOffset></wp:positionV>'
                 f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>'
@@ -814,7 +816,7 @@ class Builder:
                 f'<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">'
                 f'<wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:cNvSpPr/>'
                 f'<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="{prst}"><a:avLst>{guide}</a:avLst></a:prstGeom>{paint}{ln}</wps:spPr>'
-                f'<wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>')
+                f'{held}</wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>')
 
     def tabbed_para(self, lines, x0, x1, cursor):
         """Several single pieces on one row, as one paragraph with tab stops."""
@@ -860,10 +862,10 @@ class Builder:
         return (f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="{tw(c["pitch"])}" w:lineRule="exact"/>'
                 f'<w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{font}" w:cs="{font}"/><w:sz w:val="{half}"/><w:szCs w:val="{half}"/></w:rPr></w:pPr></w:p>')
 
-    def spacer(self, h):
+    def spacer(self, h, shapes=""):
         if h < 1.0:
             return ""
-        return f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="{tw(h)}" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>'
+        return f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="{tw(h)}" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr>{shapes}</w:p>'
 
     def next_id(self):
         return next(self.lists.drawing_ids)
@@ -1230,10 +1232,7 @@ class Builder:
         if bx.radius >= 3 and not self.depth:
             # the shape sits in a paragraph just above the box, a point or more tall, and reaches down to the box's top, so it moves with the box's text
             lead = max(before, 1.0)
-            w, h = bx.x1 - bx.x0, bx.y1 - bx.y0
-            shape = self.shape_xml(bx.x0 - x0, lead, w, h, "roundRect", bx.fill, (bx.border[0], bx.border[1], "dash" if bx.dashed else None) if bx.border else None,
-                                   min(50000, round(bx.radius / min(w, h) * 100000)), flow=(x0, bx.y0 - lead))
-            xml = f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="{tw(lead)}" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr>{shape}</w:p>'
+            xml = self.spacer(lead, self.box_shape(bx, bx.fill, (x0, bx.y0 - lead)))
             sides, shd = {}, ""
         height = max(0.0, self.above_foot(bx.y1) - bx.y0)
         xml += (f'<w:tbl><w:tblPr><w:tblW w:w="{tw(bx.x1 - bx.x0)}" w:type="dxa"/><w:tblInd w:w="{tw(max(0.0, bx.x0 - x0))}" w:type="dxa"/><w:tblLayout w:type="fixed"/>'
@@ -1242,6 +1241,21 @@ class Builder:
                 f'<w:tc><w:tcPr><w:tcW w:w="{tw(bx.x1 - bx.x0)}" w:type="dxa"/>{self.border_xml(sides, bx.dashed)}{shd}</w:tcPr>{inner}</w:tc></w:tr></w:tbl>')
         xml += self.spacer(1)
         return xml, bx.y1 + 1
+
+    def box_shape(self, bx, fill, flow, text=""):
+        """A box as a shape anchored to a paragraph; `flow` is where that one's column and top are on the sheet."""
+        w, h = bx.x1 - bx.x0, bx.y1 - bx.y0
+        prst, adj = ("roundRect", min(50000, round(bx.radius / min(w, h) * 100000))) if bx.radius >= 3 else ("rect", None)
+        line = (bx.border[0], bx.border[1], "dash" if bx.dashed else None) if bx.border else None
+        return self.shape_xml(bx.x0 - flow[0], bx.y0 - flow[1], w, h, prst, fill, line, adj, flow, text)
+
+    def box_over(self, bx, flow):
+        """A box that lies over a table: one shape in front of it, filled also where it is white, for it hides the rows it covers."""
+        corner = 0.29 * bx.radius if bx.radius >= 3 else 0            # Word keeps text out of round corners: it starts where the arc is halfway
+        text, _ = self.in_cell([bx] if bx.edges else bx.children, bx.x0 + corner, bx.x1 - corner, bx.y0 + corner, nested=False)
+        if not text.endswith("</w:p>"):
+            text += self.spacer(1)
+        return self.box_shape(bx, bx.fill or "FFFFFF", flow, text)
 
     def table(self, t, x0, x1, cursor, placed=False):
         before = 0.0 if cursor is None else max(0.0, t.y0 - cursor)
@@ -1320,7 +1334,8 @@ class Builder:
                      + ("<w:tblHeader/>" if head and r == 0 else "") + f'</w:trPr>{tcs}</w:tr>')
         self.cap = None
         tgrid = "".join(f'<w:gridCol w:w="{tw(xs[k + 1] - xs[k])}"/>' for k in range(ncol))
-        xml = self.spacer(before)
+        lead = max(before, 1.0) if t.over else before                 # the boxes over the table hang from the paragraph above it and move with it
+        xml = self.spacer(lead, "".join(self.box_over(b, (x0, t.y0 - lead)) for b in t.over))
         at = (f'<w:tblpPr w:leftFromText="0" w:rightFromText="0" w:topFromText="0" w:bottomFromText="0" w:vertAnchor="page" w:horzAnchor="page" w:tblpX="{tw(xs[0]) + pad}" w:tblpY="{tw(ys[0])}"/>'
               '<w:tblOverlap w:val="overlap"/>') if placed else ""
         indent = 0 if self.nested else pad                            # Word measures the indent of a table to its text, but that of a table in a cell to its edge

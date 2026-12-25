@@ -49,10 +49,15 @@ class Box:
         self.children = []
         self.edges = {}               # a side that is a bar drawn along it, as a border: {side: (width, hex)}
         self.radius = 0
+        self.drawn = None             # for a box that lies over a table: its place in the painting order
 
     @property
     def bbox(self):
         return (self.x0, self.y0, self.x1, self.y1)
+
+    def carries(self, it):
+        """True for what stands on this box, not for the text the box was drawn over."""
+        return inside(it.bbox, self.bbox, 0) and all(s.get("drawn", self.drawn) >= self.drawn for s in getattr(it, "spans", ()))
 
 
 class Tbl:
@@ -61,6 +66,7 @@ class Tbl:
     def __init__(self, bbox, xs, ys, cells):
         self.x0, self.y0, self.x1, self.y1 = bbox
         self.xs, self.ys, self.cells = xs, ys, cells     # cells: dicts with c0 c1 r0 r1 bbox fill borders items
+        self.over = []                                   # the boxes that lie over the table
 
     @property
     def bbox(self):
