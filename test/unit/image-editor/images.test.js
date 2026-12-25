@@ -74,7 +74,7 @@ const readImage = async (file, limits) => {
   expect('the rendered picture comes back in pieces and Save gets it whole, once', images.received(info.token)?.join() === '1,2,3,4,5,6,7,8' && images.received(info.token) === null);
   images.receive(info.token, 8, 0, new Uint8Array(4));
   expect('a picture with pieces missing is not handed to Save', images.received(info.token) === null);
-  expect('a size that is not whole pixels, or larger than the picture that was opened, is refused', refused(6, 0, new Uint8Array(2)) && refused(3 * 2 * 4 + 4, 0, new Uint8Array(4)) && !refused(3 * 2 * 4, 0, new Uint8Array(4)) && refused('8', 0, new Uint8Array(4)));
+  expect('a size that is not whole pixels, or larger than any the editor saves, is refused', refused(6, 0, new Uint8Array(2)) && refused(16384 * 16384 * 4 + 4, 0, new Uint8Array(4)) && !refused(300 * 200 * 4, 0, new Uint8Array(4)) && refused('8', 0, new Uint8Array(4)));
   const wrong = { 'out of order': [8, 6, new Uint8Array(2)], 'past the end': [8, 4, new Uint8Array(8)], 'of another total': [12, 4, new Uint8Array(4)], 'that is not bytes': [8, 4, [1, 2, 3, 4]], 'that is empty': [8, 4, new Uint8Array(0)] };
   for (const [what, args] of Object.entries(wrong)) {
     images.receive(info.token, 8, 0, new Uint8Array(4));

@@ -12,9 +12,9 @@ const { MAX_EDGE, WRITABLE } = require('./limits');
 const { holds } = require('./metadata');
 
 const keyOf = (file) => path.resolve(file).toLowerCase();
-const info = ({ token, name, ext, width, height, alpha }) => ({ token, name, ext, width, height, alpha, writable: WRITABLE.includes(ext), holdsDetails: holds(ext) });
+const info = ({ token, name, ext, width, height, density, alpha }) => ({ token, name, ext, width, height, density, alpha, writable: WRITABLE.includes(ext), holdsDetails: holds(ext) });
 
-// readImage(file, { maxEdge }): decodes a picture to upright sRGB RGBA, resolving { data, width, height, hasAlpha } (the conversion
+// readImage(file, { maxEdge }): decodes a picture to upright sRGB RGBA, resolving { data, width, height, density, hasAlpha } (the conversion
 // feature's, handed in by the app; it throws code TOO_LARGE for a picture with a side over maxEdge). extOf(file): the
 // format a file name stands for. `writable` tells the page whether Save can write over the file, and
 // `holdsDetails` whether its format has a place for a title, a location and so on.
@@ -36,10 +36,10 @@ function createImages({ readImage, extOf }) {
   async function open(file, { layer = false } = {}) {
     if (!(await fs.promises.stat(file)).isFile()) throw Object.assign(new Error('not a file'), { code: 'ENOTFILE' });
     const identity = await fileIdentity(file);
-    const { data, width, height, hasAlpha } = await readImage(file, { maxEdge: MAX_EDGE });
+    const { data, width, height, density, hasAlpha } = await readImage(file, { maxEdge: MAX_EDGE });
     const image = {
       token: crypto.randomBytes(32).toString('hex'), file, key: keyOf(file), name: path.basename(file), ext: extOf(file),
-      width, height, alpha: hasAlpha, data, identity, layer, dirty: false, saving: false,
+      width, height, density, alpha: hasAlpha, data, identity, layer, dirty: false, saving: false,
     };
     byToken.set(image.token, image);
     return info(image);
@@ -47,10 +47,11 @@ function createImages({ readImage, extOf }) {
 
   const pixels = (token, begin, end) => pieceOf(get(token).data, begin, end);
 
-  // The page sends the picture it rendered for Save in pieces too, in order. A message of hundreds of megabytes crashed the page.
+  // The page sends the picture it rendered for Save in pieces too, in order: a message of hundreds of megabytes crashed the page. With room put
+  // round it, it is larger than the one that was opened.
   function receive(token, total, begin, piece) {
     const image = get(token);
-    if (begin === 0) image.incoming = Number.isInteger(total) && total > 0 && total % 4 === 0 && total <= image.width * image.height * 4 ? { data: new Uint8Array(total), at: 0 } : null;
+    if (begin === 0) image.incoming = Number.isInteger(total) && total > 0 && total % 4 === 0 && total <= MAX_EDGE * MAX_EDGE * 4 ? { data: new Uint8Array(total), at: 0 } : null;
     const { incoming } = image;
     if (!incoming || total !== incoming.data.length || begin !== incoming.at || !(piece instanceof Uint8Array) || !piece.length || piece.length > PIECE || begin + piece.length > total) {
       image.incoming = null;

@@ -4,6 +4,7 @@
 (() => {
   const MAX_ENTRIES = 100;
   const MAX_POINTS = 8;
+  const backdrops = window.editorBackdropModel;
   // Each adjustment is [lowest, highest, step]. All of them are neutral at 0.
   const RANGES = {
     exposure: [-4, 4, 0.01],
@@ -47,15 +48,17 @@
     curve: each(CHANNELS, () => [[0, 0], [1, 1]]),
     mixer: each(BANDS, () => ({ hue: 0, sat: 0, lum: 0 })),
     preset: null,
+    backdrop: backdrops.NONE,
+    // A look leaves out everything from here on, so whatever a look holds goes above: `adjusted` compares by order.
     geometry: window.editorGeometry.neutral(),
     redact: [],
     cutout: null,
     marks: [],
     details: {},
   });
-  const NEUTRAL = JSON.stringify({ ...neutral(), geometry: 0, redact: 0, cutout: 0, marks: 0, details: 0 });
-  // Whether anything but the geometry, the redactions, the cut-out, the marks and the details is off its neutral value.
-  const adjusted = (edit) => JSON.stringify({ ...edit, geometry: 0, redact: 0, cutout: 0, marks: 0, details: 0 }) !== NEUTRAL;
+  const NEUTRAL = JSON.stringify({ ...neutral(), geometry: 0, redact: 0, cutout: 0, backdrop: 0, marks: 0, details: 0 });
+  // Whether anything but the geometry, the redactions, the cut-out, the backdrop, the marks and the details is off its neutral value.
+  const adjusted = (edit) => JSON.stringify({ ...edit, geometry: 0, redact: 0, cutout: 0, backdrop: 0, marks: 0, details: 0 }) !== NEUTRAL;
 
   // What a preset is made of, by name: its adjustments, and the amount of each region it tints.
   const parts = (look) => ({ ...look.add, ...Object.fromEntries(Object.entries(look.grading ?? {}).map(([region, tint]) => [`${region}Tint`, tint.amount])) });
@@ -88,7 +91,7 @@
   const copy = (edit) => JSON.stringify({ ...edit, geometry: undefined, redact: undefined, cutout: undefined, marks: undefined, details: undefined });
   const paste = (edit, taken) => ({ ...edit, ...JSON.parse(taken) });
 
-  // The look of an edit: what it does to the colours, and nothing that belongs to the picture it was made on. A look may come from the
+  // The look of an edit: what it does to the colours and its backdrop, and nothing that belongs to the picture it was made on. A look may come from the
   // settings file, so it is built from the ranges, and a part that is missing or makes no sense is neutral.
   function cleanLook(raw) {
     const look = JSON.parse(copy(neutral()));
@@ -101,9 +104,11 @@
     for (const channel of CHANNELS) if (isCurve(raw?.curve?.[channel])) look.curve[channel] = raw.curve[channel].map(([x, y]) => [x, y]);
     for (const band of BANDS) for (const part of Object.keys(look.mixer[band])) look.mixer[band][part] = number(raw?.mixer?.[band]?.[part], [-100, 100]);
     const preset = PRESETS.find(({ id }) => id === raw?.preset?.id);
+    look.backdrop = backdrops.clean(raw?.backdrop);
     if (preset) look.preset = { id: preset.id, amount: number(raw.preset.amount, [0, 100]), values: cleanValues(preset, raw.preset.values) };
     return look;
   }
+  const hasLook = (edit) => adjusted(edit) || !backdrops.isNone(edit.backdrop);
 
   // Undo steps through results, not through every move. A change made with the same control as the last one folds into the last
   // entry, and arriving back at an earlier snapshot (four quarter turns) drops the entries in between, unless `keep`: a redaction or a mark
@@ -156,5 +161,5 @@
     };
   }
 
-  window.editorModel = { MAX_POINTS, RANGES, NAMES, BANDS, REGIONS, CHANNELS, PRESETS, tuning, cleanValues, cleanLook, neutral, adjusted, effective, copy, paste, createHistory };
+  window.editorModel = { MAX_POINTS, RANGES, NAMES, BANDS, REGIONS, CHANNELS, PRESETS, tuning, cleanValues, cleanLook, neutral, adjusted, hasLook, effective, copy, paste, createHistory };
 })();

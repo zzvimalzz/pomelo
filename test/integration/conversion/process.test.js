@@ -62,7 +62,7 @@ app.whenReady().then(async () => {
   const [png] = await converter.convertFile(f('orange.bmp'), 'png');
   expect('a BMP is converted', fs.statSync(png).size > 0);
   const picture = await converter.readImage(f('orange.bmp'), { maxEdge: 1000 });
-  expect('a picture is decoded to its pixels', picture.width === 60 && picture.height === 40 && Array.from(picture.data.subarray(0, 4)).join() === '255,138,31,255', Array.from(picture.data.subarray(0, 4)).join());
+  expect('a picture is decoded to its pixels', picture.width === 60 && picture.height === 40 && Array.from(picture.data.subarray(0, 4)).join() === '255,138,31,255' && picture.density === 96, Array.from(picture.data.subarray(0, 4)).join());
   await converter.writeImage(picture.data, f('written.jpg'), 'jpg', { width: 60, height: 40 });
   expect('and pixels are written as a picture', fs.readFileSync(f('written.jpg')).subarray(0, 2).toString('hex') === 'ffd8');
   const [printed] = await converter.convertFile(f('page.html'), 'pdf');

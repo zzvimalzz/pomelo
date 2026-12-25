@@ -8,6 +8,7 @@
   const { boxOf } = window.editorShaping;
   const { nameOf } = window.editorShapes;
   const geo = window.editorGeometry;
+  const { NONE } = window.editorBackdropModel;
   const panels = window.editorPanel;
   // The small drawings: their size in pixels, twice that of editor.css, and the most of it a mark fills.
   const PICTURE = [104, 76], ROOM = [84, 56];
@@ -253,7 +254,7 @@
       clearTimeout(timer);
       if (from === drawn || !t.texture) return;
       timer = setTimeout(() => {
-        const picture = tab() === t && t.texture ? sample(t.edit, PICTURE) : null;
+        const picture = tab() === t && t.texture ? sample({ ...t.edit, backdrop: NONE }, PICTURE) : null;
         if (!picture) return;
         [copy.width, copy.height] = PICTURE;
         copy.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(picture.rgba.buffer), ...PICTURE), 0, 0);

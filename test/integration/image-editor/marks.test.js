@@ -14,7 +14,7 @@ const ui = path.join(__dirname, '..', '..', '..', 'src', 'features', 'image-edit
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
   await win.loadURL('about:blank');
-  for (const file of ['geometry', 'model', 'curves', 'shaders', 'burn', 'mask', 'pomelo-emoji', 'shapes', 'marks', 'render', 'shaping']) await win.webContents.executeJavaScript(`${fs.readFileSync(path.join(ui, `${file}.js`), 'utf8')};0`);
+  for (const file of ['geometry', 'backdrop-model', 'model', 'curves', 'backdrop-draw', 'shaders', 'programs', 'burn', 'mask', 'pomelo-emoji', 'shapes', 'marks', 'render', 'shaping']) await win.webContents.executeJavaScript(`${fs.readFileSync(path.join(ui, `${file}.js`), 'utf8')};0`);
   const page = (code) => win.webContents.executeJavaScript(`(async () => { ${code} })()`);
 
   await page(`

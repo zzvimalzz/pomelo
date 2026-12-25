@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Which side panels are open, Layers on the left and Edit, Background, Text, Info or Shapes on the right, their buttons in the title row, and full screen. A tool
-// that works on the picture hides the others, and Layers unless it is Markup, and gives them back. A classic script that adds window.editorPanel.
+// that works on the picture hides the others, and Layers unless it is Markup, and gives them back. The one that moves the image
+// of a backdrop leaves them as they are. A classic script that adds window.editorPanel.
 (() => {
   const { bind, fill } = window.editorKeys;
   const api = window.editorApi;
@@ -13,16 +14,18 @@
   const PARTS = { background: ['background', 'Background'], text: ['scan', 'Text'], info: ['info', 'Info'] };
 
   // side: the part the right panel has while no tool hides it, 'inner' (Edit), one of PARTS or null.
-  let side = 'inner', layers = false, shapes = false;
+  // back: the tab of the Background panel, by the id of its view.
+  let side = 'inner', layers = false, shapes = false, back = 'backview';
   let tool = null, off = false, leaveTool = null, placed = () => {};
   const slides = {
     left: window.pomeloSidePanel.create(left, { button: layersButton, closer: $('layersclose'), shut: () => { toggleLayers(); layersButton.focus({ preventScroll: true }); } }),
     right: window.pomeloSidePanel.create(right, { closer: $('editclose'), shut: () => { toggleEdit(); editButton.focus({ preventScroll: true }); } }),
   };
 
+  const hides = () => tool && tool !== 'image';
   // The part of the right panel that is on show, or null.
-  const rightPart = () => (!tool ? side : tool === 'markup' && shapes && 'shapes') || null;
-  const layersOpen = () => layers && (!tool || tool === 'markup') && (wide.matches || !rightPart());
+  const rightPart = () => (!hides() ? side : tool === 'markup' && shapes && 'shapes') || null;
+  const layersOpen = () => layers && (!hides() || tool === 'markup') && (wide.matches || !rightPart());
 
   function place() {
     const part = rightPart(), up = layersOpen();
@@ -67,6 +70,17 @@
     closer.onclick = () => { toggleSide(id); button.focus({ preventScroll: true }); };
     bind(id, () => toggleSide(id));
   }
+  const backTabs = $('backtabs');
+  function showBack(next) {
+    $('backviews').dataset.turn = next === 'backview' ? 'prev' : 'next';
+    back = next;
+    for (const button of backTabs.children) {
+      button.setAttribute('aria-checked', String(button.dataset.view === back));
+      $(button.dataset.view).hidden = button.dataset.view !== back;
+    }
+    placed();
+  }
+  backTabs.addEventListener('click', (e) => { const button = e.target.closest('button'); if (button && button.dataset.view !== back) showBack(button.dataset.view); });
   layersButton.onclick = toggleLayers;
   editButton.onclick = toggleEdit;
   bind('layers', toggleLayers);
@@ -100,7 +114,9 @@
     start, isFull, showEdit, toggleEdit, layersOpen,
     editOpen: () => rightPart() === 'inner',
     shapesOpen: () => rightPart() === 'shapes',
-    backgroundOpen: () => rightPart() === 'background',
+    cutOutOpen: () => rightPart() === 'background' && back === 'cutview',
+    backdropOpen: () => rightPart() === 'background' && back === 'backview',
+    showBackdrop() { showBack('backview'); backTabs.children[0].focus({ preventScroll: true }); },
     textOpen: () => rightPart() === 'text',
     infoOpen: () => rightPart() === 'info',
     setShapes(on) { shapes = on; place(); },

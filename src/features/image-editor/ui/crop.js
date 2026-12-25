@@ -224,5 +224,5 @@
     };
   }
 
-  window.editorCrop = { create };
+  window.editorCrop = { create, glyphOf };
 })();

@@ -215,15 +215,18 @@ async function run({ src, from, to, dir, base }) {
   return [out];
 }
 
+// Pixels an inch of a picture that does not say, as Windows takes it. What sharp gives for an SVG or a BMP comes from the way it is read, not from the file.
+const DENSITY = 96, UNSAID = ['svg', 'bmp'];
+
 // A picture for the image editor: upright (EXIF orientation applied), sRGB, 8 bits a channel with an alpha channel. It refuses an
 // animated picture and one over the limits before any pixel is decoded. exact: leave out the colour profile, which changes the low bits.
 async function readImage(src, { maxEdge, exact = false }) {
-  const img = await sharpInput(src, extOf(src), { ignoreIcc: exact });
-  const { width, height, pages = 1, hasAlpha } = await img.metadata();
+  const from = extOf(src), img = await sharpInput(src, from, { ignoreIcc: exact });
+  const { width, height, pages = 1, hasAlpha, density = DENSITY } = await img.metadata();
   if (pages > 1) throw Object.assign(new Error('animated image'), { code: 'ANIMATED' });
   if (Math.max(width, height) > maxEdge) throw Object.assign(new Error('image too large'), { code: 'TOO_LARGE' });
   const { data, info } = await img.rotate().toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  return { data, width: info.width, height: info.height, hasAlpha };
+  return { data, width: info.width, height: info.height, density: UNSAID.includes(from) ? DENSITY : density, hasAlpha };
 }
 
 const EXIF_FORMATS = ['jpg', 'png', 'webp', 'avif'];

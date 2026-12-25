@@ -1,35 +1,36 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The shader that draws a picture: one triangle that covers the canvas, and a fragment shader that finds, for every canvas pixel, the
-// source pixel under it, through the picture's turn, flips, level and crop. A second fragment shader blurs a picture once, for the
-// adjustments that compare a pixel with the area round it, and a third pair draws the mask of a cut-out. A classic
-// script that adds window.editorShaders.
+// source pixel under it, through the picture's turn, flips, level and crop. What it puts behind and round the picture is in backdrop-draw.js. A second fragment
+// shader blurs a picture, for the adjustments that compare a pixel with the area round it and for a backdrop, and a third pair draws the mask of a cut-out. A
+// classic script that adds window.editorShaders.
 window.editorShaders = {
   vertex: `#version 300 es
 void main() {
   vec2 corner = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
   gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
 }`,
-  // One direction of a Gaussian blur of luminance. uStep: one pixel of the target in that direction. The first pass reads the picture
-  // (uFromPicture 1) and the second reads the first's result, which is luminance already.
+  // One direction of a Gaussian blur. uStep: one pixel of the target in that direction. uTake: what the first pass makes of the picture, 1 for its luminance and
+  // 2 for its colours multiplied by its alpha. The second pass reads the first's result as it is (0).
   blur: `#version 300 es
 precision highp float;
 uniform sampler2D uImage;
 uniform vec2 uSize;
 uniform vec2 uStep;
 uniform float uSigma;
-uniform float uFromPicture;
+uniform int uTake;
 out vec4 colour;
 void main() {
   vec2 at = gl_FragCoord.xy / uSize;
   int reach = int(ceil(3.0 * uSigma));
-  float sum = 0.0, total = 0.0;
+  vec4 sum = vec4(0.0);
+  float total = 0.0;
   for (int i = -reach; i <= reach; i++) {
     float weight = exp(-0.5 * float(i * i) / (uSigma * uSigma));
-    vec3 c = texture(uImage, at + float(i) * uStep).rgb;
-    sum += weight * (uFromPicture > 0.5 ? dot(c, vec3(0.2126, 0.7152, 0.0722)) : c.r);
+    vec4 c = texture(uImage, at + float(i) * uStep);
+    sum += weight * (uTake == 1 ? vec4(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722))) : uTake == 2 ? vec4(c.rgb * c.a, c.a) : c);
     total += weight;
   }
-  colour = vec4(sum / total, 0.0, 0.0, 1.0);
+  colour = sum / total;
 }`,
   // The mask of a cut-out, in pixels of the mask. A quad with its middle at uMiddle reaches uHalf.x along uAxis and uHalf.y across it. uWhole: copy the mask the
   // model made. Otherwise the quad is a piece of a stroke: a line of twice uLength, whole up to uReach.x from it and gone at uReach.y. uKeep: 1 to bring back, 0 to
@@ -82,7 +83,8 @@ void main() {
   // uCut: whether the background is removed, the mipmap level of the mask, and how much of what is removed stays in sight. uMask: red is the mask the model made,
   // green the one with the brush strokes. uEdge: how far the outline moves, as a share of the picture, out when positive. uFront and uBack: the colours of the
   // subject and of the background near each pixel, which the background's share of an edge pixel is taken out with.
-  fragment: `#version 300 es
+  // framed: with what is put behind and round the picture. That is a program of its own because software drawing takes as long for a part it skips as for one it uses.
+  picture: (framed) => `#version 300 es
 precision highp float;
 uniform sampler2D uSource;
 uniform vec2 uCanvas;
@@ -230,6 +232,7 @@ vec3 adjust(vec3 s, vec3 raw, vec2 at, vec2 shown) {
   }
   return clamp(p, 0.0, 1.0);
 }
+${framed ? window.editorBackdropDraw.glsl : ''}
 void main() {
   vec2 pixel = vec2(gl_FragCoord.x, uFlip > 0.5 ? gl_FragCoord.y : uCanvas.y - gl_FragCoord.y);
   vec2 shown = (pixel - uOrigin) / (uZoom * uOut);
@@ -242,5 +245,6 @@ void main() {
   vec2 slack = kept ? 1.0 / vec2(textureSize(uSource, 0)) : vec2(0.0);
   bool clear = any(lessThan(at, -slack)) || any(greaterThan(at, 1.0 + slack));
   colour = clear ? vec4(0.0) : kept ? c : vec4(c.rgb * (1.0 - 0.55 * uVeil), c.a * uVeil);
+  ${framed ? 'colour = onPage(colour, shown * uOut, kept);' : ''}
 }`,
 };
