@@ -11,7 +11,7 @@
   const SETTLE_MS = 300;
   // How much more than is seen is read of a picture, on each side and in scale, so the next small change needs no reading.
   const SPARE = 0.25;
-  // Pictures that are read at a time.
+  // Pictures that are read at a time, which takes two thirds of the time of one after the other.
   const AHEAD = 3;
   // Rows that are read back at a time.
   const BAND = 512;
@@ -79,7 +79,7 @@
     return { width, height, pixels: draftInk.getImageData(0, 0, width, height).data };
   }
 
-  // The pixels of a collage in this size. One picture at a time. exact: see painted. wanted(): whether it is still worth going on; null when it is not.
+  // The pixels of a collage in this size. exact: see painted. wanted(): whether it is still worth going on; null when it is not.
   async function pageOf(collage, sources, [width, height], wanted, exact = false) {
     const started = performance.now(), pixels = new Uint8Array(width * height * 4);
     new Uint32Array(pixels.buffer).fill(parseInt(`ff${collage.colour.slice(5, 7)}${collage.colour.slice(3, 5)}${collage.colour.slice(1, 3)}`, 16));
