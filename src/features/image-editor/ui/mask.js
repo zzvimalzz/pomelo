@@ -129,10 +129,10 @@
       quad([item.cx, item.cy], [Math.cos(angle), Math.sin(angle)], [item.w / 2 + GROW, item.h / 2 + GROW], {});
     }
 
-    // Brings the mask of a picture in line with an edit. It leaves another program and target bound, so it says whether it drew anything.
+    // Brings the mask of a picture in line with an edit. It leaves another program bound.
     function follow(picture, { cutout: { strokes }, redact }) {
       const cut = cuts.get(picture.texture) ?? begin(picture, redact), { mask } = picture, k = mask.width / picture.width;
-      if (cut.strokes === strokes && cut.redact === redact) return false;
+      if (cut.strokes === strokes && cut.redact === redact) return;
       const more = cut.strokes && same(cut.redact, redact) ? added(cut.strokes, strokes) : null;
       const target = gl.createFramebuffer();
       gl.useProgram(prog);
@@ -158,7 +158,6 @@
       gl.bindTexture(gl.TEXTURE_2D, cut.made);
       gl.generateMipmap(gl.TEXTURE_2D);
       Object.assign(cut, { strokes, redact });
-      return true;
     }
 
     function drop(of) {

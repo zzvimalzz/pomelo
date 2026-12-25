@@ -10,6 +10,7 @@ expect('valid sections and panel are kept', is(cleanView({ sections: ['light', '
 expect('a section listed twice is kept once', is(cleanView({ sections: ['light', 'light'] }), { sections: ['light'] }));
 expect('an empty list is valid: every section closed', is(cleanView({ sections: [] }), { sections: [] }));
 expect('a section that does not exist spoils the list', is(cleanView({ sections: ['light', 'bogus'], panel: true }), { panel: true }));
+expect('a unit must be one of the four', is(cleanView({ unit: 'mm' }), { unit: 'mm' }) && is(cleanView({ unit: 'ft' }), {}) && is(cleanView({ unit: ['mm'] }), {}));
 expect('panel must be a boolean', is(cleanView({ panel: 'yes' }), {}) && is(cleanView({ panel: 1 }), {}));
 expect('a window place and unknown keys are not part of the view', is(cleanView({ window: { x: 1 }, zoom: 3, panel: true }), { panel: true }));
 expect('the values kept for the parts of a preset', is(cleanView({ looks: { warm: { temperature: -60, shadowsTint: 12.5 } } }), { looks: { warm: { temperature: -60, shadowsTint: 12.5 } } }));

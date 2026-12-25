@@ -42,8 +42,9 @@
         <div class="dockcard toolui away" id="markupdock" data-for="markup" role="radiogroup" aria-label="Markup" inert></div>
         <div class="dockcard toolui away" id="redactdock" data-for="redact" role="toolbar" aria-label="Redact" inert></div>
         <div class="corner l toolui away" data-for="crop" inert><button class="pillbtn" id="cropreset" type="button">Reset</button></div>
+        <div class="corner l toolui away" data-for="image" inert><button class="pillbtn" id="imagereset" type="button">Reset</button></div>
         <div class="corner l toolui away" data-for="markup" inert><button class="pillbtn" id="markupclear" type="button">Clear all</button></div>
-        <div class="corner r toolui away" data-for="crop markup redact" inert><button class="pillbtn" id="toolcancel" type="button">Cancel</button><button class="pillbtn go" id="tooldone" type="button">Done</button></div>
+        <div class="corner r toolui away" data-for="crop markup redact image" inert><button class="pillbtn" id="toolcancel" type="button">Cancel</button><button class="pillbtn go" id="tooldone" type="button">Done</button></div>
       </main>
       <aside class="panel" id="panel"><div class="inner" id="inner" hidden>
         <div class="sidehead">
@@ -56,15 +57,15 @@
           <div class="strength off" id="strength" inert></div>
         </div>
       </div><div class="inner" id="shapes" role="group" aria-label="Shapes" hidden></div><div class="inner" id="background" role="group" aria-label="Background" hidden>
-        <div class="sidehead"><h3>Background</h3><button class="sm" id="backgroundclose" type="button"></button></div>
-        <div class="scrolly" id="cutview">
+        <div class="sidehead"><div class="seg3" id="backtabs" role="radiogroup" aria-label="Background"><button type="button" role="radio" aria-checked="true" data-view="backview">Backdrop</button><button type="button" role="radio" aria-checked="false" data-view="cutview">Cut out</button></div><button class="sm" id="backgroundclose" type="button"></button></div>
+        <div class="views" id="backviews"><div class="view" id="backview"></div><div class="view" id="cutview" hidden>
           <div id="cutstart"><p class="cutnote" id="cutnote" role="status"></p><button class="btn primary wide" id="cutremove" type="button"></button></div>
           <div class="waiting" id="cutbusy" role="status" hidden><i class="spin"></i>Finding the subject…<button class="btn" id="cutstop" type="button">Cancel</button></div>
           <div id="cuttouch" hidden>
             <h3 class="grouphead">Touch up</h3>
             <div class="seg3" id="cutbrush" role="radiogroup" aria-label="Brush"><button type="button" role="radio" aria-checked="true">Erase</button><button type="button" role="radio" aria-checked="false" data-keep="1">Keep</button></div>
           </div>
-        </div>
+        </div></div>
       </div><div class="inner" id="text" role="group" aria-label="Text" hidden>
         <div class="sidehead"><h3>Text</h3><button class="sm" id="textclose" type="button"></button></div>
         <div class="scrolly" id="textview"></div>
@@ -87,9 +88,12 @@
   <script src="../../../ui-shared/histogram.js"></script>
   <script src="keys.js"></script>
   <script src="geometry.js"></script>
+  <script src="backdrop-model.js"></script>
   <script src="model.js"></script>
   <script src="curves.js"></script>
+  <script src="backdrop-draw.js"></script>
   <script src="shaders.js"></script>
+  <script src="programs.js"></script>
   <script src="burn.js"></script>
   <script src="mask.js"></script>
   <script src="pomelo-emoji.js"></script>
@@ -101,6 +105,7 @@
   <script src="zoom-menu.js"></script>
   <script src="view.js"></script>
   <script src="drag.js"></script>
+  <script src="size-tag.js"></script>
   <script src="crop.js"></script>
   <script src="sliders.js"></script>
   <script src="brush-size.js"></script>
@@ -119,6 +124,11 @@
   <script src="picture-copy.js"></script>
   <script src="read-text.js"></script>
   <script src="cut-out.js"></script>
+  <script src="strip.js"></script>
+  <script src="shadow-pad.js"></script>
+  <script src="backdrop-place.js"></script>
+  <script src="backdrop-image.js"></script>
+  <script src="backdrop.js"></script>
   <script src="grading.js"></script>
   <script src="curve-editor.js"></script>
   <script src="mixer.js"></script>
@@ -129,6 +139,7 @@
   <script src="dialogs.js"></script>
   <script src="details.js"></script>
   <script src="saving.js"></script>
+  <script src="pictures.js"></script>
   <script src="editor.js"></script>
 </body>
 </html>

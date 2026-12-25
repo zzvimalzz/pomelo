@@ -3,9 +3,11 @@
 // classic script that adds window.editorSaving.
 (() => {
   const { NO_CLEAR, choose, saveCopy } = window.editorDialogs;
+  const { seeThrough, pageOf } = window.editorBackdropModel;
+  const sizeOf = (tab) => window.editorGeometry.outputSize(tab.edit.geometry, tab.width, tab.height);
 
-  // Whether what a tab shows can only be saved as a copy: its file would lose what is under the redactions, or cannot be clear where the background was.
-  const onlyCopy = ({ edit, ext }) => edit.redact.length > 0 || (!!edit.cutout && NO_CLEAR.includes(ext));
+  // Whether what a tab shows can only be saved as a copy: its file would lose what is under the redactions, or cannot have clear parts.
+  const onlyCopy = (tab) => tab.edit.redact.length > 0 || (NO_CLEAR.includes(tab.ext) && seeThrough(tab.edit, ...sizeOf(tab)));
 
   // piece: the most bytes in one message. qualities: the default quality of each format that has one. tabs: the open tabs. active(): the
   // one on show. settleEdits(): finish a drag or a slider before the picture is read. saved(tab): the file now holds the tab's edit.
@@ -17,7 +19,7 @@
     // Draws the picture and sends it to be saved.
     async function rendered(tab, how) {
       const started = performance.now();
-      const { rgba, marked, width, height } = window.editorRender.exportPixels({ width: tab.width, height: tab.height, pixels: tab.pixels, mask: tab.mask }, tab.edit);
+      const { rgba, marked, width, height } = window.editorRender.exportPixels({ width: tab.width, height: tab.height, pixels: tab.pixels, mask: tab.mask, alpha: tab.alpha }, tab.edit);
       const drawn = Math.round(performance.now() - started) - marked;
       // slice, not subarray: a view would carry its whole buffer with every piece.
       for (let at = 0; at < rgba.length; at += piece) await window.editorApi.savePixels(tab.token, rgba.length, at, rgba.slice(at, at + piece));
@@ -40,8 +42,8 @@
         if (answer === 'copy') return save(tab, true);
         tab.replaceAsked = true;
       }
-      const [width, height] = window.editorGeometry.outputSize(tab.edit.geometry, tab.width, tab.height);
-      const options = copy ? await saveCopy({ ext: tab.ext, writable: tab.writable, only, width, height, redacted, cut: !!tab.edit.cutout }, qualities) : { format: 'same', quality: null, longEdge: null, untouched: only };
+      const size = sizeOf(tab), { width, height } = pageOf(tab.edit.backdrop, ...size);
+      const options = copy ? await saveCopy({ ext: tab.ext, writable: tab.writable, only, width, height, redacted, clear: seeThrough(tab.edit, ...size) }, qualities) : { format: 'same', quality: null, longEdge: null, untouched: only };
       if (!options) return false;
       tab.saving = true;
       document.body.classList.add('busy');

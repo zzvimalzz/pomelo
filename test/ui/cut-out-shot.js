@@ -49,6 +49,7 @@ const MASK = { width: W, height: H, data: Uint8Array.from({ length: W * H }, (_,
     win.webContents.on('console-message', (e) => { if (e.level === 'error') errors.push(e.message); });
   };
   const { place, drag, press, click, colourAt } = hand(() => win);
+  const panel = async () => { await key(win, 'b'); await click('#backtabs [data-view=cutview]'); };
   const colour = async (x, y, w, h) => colourAt(await place(x, y, w, h));
   const part = () => js(win, `['cutstart', 'cutbusy', 'cuttouch'].filter((id) => !document.getElementById(id).hidden).join()`);
   const cut = async () => { await until('the cut-out', async () => await part() === 'cuttouch', 5000); await sleep(700); };
@@ -64,6 +65,7 @@ const MASK = { width: W, height: H, data: Uint8Array.from({ length: W * H }, (_,
     await start(theme);
     check(`${theme}: the button stands between Edit and Text, with its key in its name`, await js(win, `[...document.querySelectorAll('.titleleft .ib')].map((n) => n.title).join()`) === 'Undo (Ctrl+Z),Redo (Ctrl+Y),Layers (L),Edit (A),Background (B),Text (T)');
     await click('#backgroundbtn');
+    await click('#backtabs [data-view=cutview]');
     await sleep(500);
     check(`${theme}: opening the panel removes nothing by itself`, asked.length === 0 && await part() === 'cutstart');
     await shot(`${theme}-start`);
@@ -106,9 +108,9 @@ const MASK = { width: W, height: H, data: Uint8Array.from({ length: W * H }, (_,
     await click('#backgroundclose');
     await sleep(700);
     check(`${theme}: with the panel shut the background is gone altogether`, clear(await colour(100, 100)), String(await colour(100, 100)));
-    await key(win, 'b');
+    await panel();
     await sleep(600);
-    await click('#cuttouch .soft');
+    await click('#cuttouch .soft:last-child');
     await sleep(500);
     check(`${theme}: Restore background brings all of it back`, near(await colour(100, 100), WALL) && await part() === 'cutstart');
     await click('#cutremove');
@@ -122,7 +124,7 @@ const MASK = { width: W, height: H, data: Uint8Array.from({ length: W * H }, (_,
   await start('light');
   await key(win, 'r');
   await sleep(700);
-  await key(win, 'b');
+  await panel();
   await sleep(500);
   await click('#cutremove');
   await cut();
@@ -143,7 +145,7 @@ const MASK = { width: W, height: H, data: Uint8Array.from({ length: W * H }, (_,
 
   console.log('saving');
   await start('light', { files: [photo] });
-  await key(win, 'b');
+  await panel();
   await click('#cutremove');
   await cut();
   check('a picture whose format cannot be clear is only saved as a copy', await js(win, `document.getElementById('savebtn').textContent`) === 'Save a copy');
@@ -160,7 +162,7 @@ const MASK = { width: W, height: H, data: Uint8Array.from({ length: W * H }, (_,
   check('which it is', near(await pixelOf(jpg, 100, 100), [255, 255, 255]) && near(await pixelOf(jpg, 600, 450), BALL, 6));
   await closeAll(editor);
   await start('light', { files: [photo] });
-  await key(win, 'b');
+  await panel();
   await click('#cutremove');
   await cut();
   await key(win, 's', true);
@@ -177,7 +179,7 @@ const MASK = { width: W, height: H, data: Uint8Array.from({ length: W * H }, (_,
   find = (jpg, { signal }) => new Promise((resolve, reject) => { answers.push(resolve); signal.addEventListener('abort', () => { stopped.push(1); reject(new Error('stopped')); }); });
   await js(win, `document.querySelectorAll('.tab')[0].click()`);
   await sleep(500);
-  await key(win, 'b');
+  await panel();
   await click('#cutremove');
   await until('the model', () => answers.length === 1);
   await js(win, `document.querySelectorAll('.tab')[1].click()`);
@@ -209,7 +211,7 @@ const MASK = { width: W, height: H, data: Uint8Array.from({ length: W * H }, (_,
   console.log('without the engine');
   await start('dark');
   find = async () => { throw Object.assign(new Error('none'), { code: 'NO_ENGINE' }); };
-  await key(win, 'b');
+  await panel();
   await click('#cutremove');
   await until('the card', async () => !!(await card()), 5000);
   check('a card offers to install it', (await card()).startsWith('Removing a background needs a component') && (await card()).includes('Install'));
@@ -230,7 +232,7 @@ const MASK = { width: W, height: H, data: Uint8Array.from({ length: W * H }, (_,
   console.log('a small window');
   for (const theme of ['light', 'dark']) {
     await start(theme, { files: [ball, photo], size: [900, 600] });
-    await key(win, 'b');
+    await panel();
     await click('#cutremove');
     await cut();
     const fits = await js(win, `(() => { const p = document.getElementById('background').getBoundingClientRect(); return [...document.querySelectorAll('#cuttouch > *')].every((n) => { const r = n.getBoundingClientRect(); return r.left >= p.left && r.right <= p.right && r.bottom <= innerHeight; }); })()`);
@@ -245,7 +247,7 @@ const MASK = { width: W, height: H, data: Uint8Array.from({ length: W * H }, (_,
   else {
     await start('light');
     find = findSubject;
-    await key(win, 'b');
+    await panel();
     await click('#cutremove');
     await until('the cut-out', async () => await part() === 'cuttouch', 40000);
     await sleep(700);

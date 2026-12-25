@@ -53,7 +53,7 @@
     function refreshHistogram() {
       timer = 0;
       const t = tab();
-      const rgba = t && !root.hidden ? sample(t.edit, SAMPLE)?.rgba ?? null : null;
+      const rgba = t && !root.hidden ? sample({ ...t.edit, backdrop: blank.backdrop }, SAMPLE)?.rgba ?? null : null;
       histogram.show(rgba);
       for (const tool of tools) tool.backdrop?.(rgba);
     }

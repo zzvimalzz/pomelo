@@ -201,5 +201,13 @@
     return { x: x0 / w, y: y0 / h, w: width / w, h: height / h };
   }
 
-  window.editorGeometry = { neutral, isNeutral, isWhole, tidy, turnedSize, cutSize, outputSize, matrix, places, moved, carry, stretch, rotate, flip, inside, between, limit, shrinkInside, ratioOf, fitRatio, moveFrame, zoomFrame, resizeFrame };
+  // The view a share `t` of the way from a to b. The zoom changes evenly and the point (x, y) of the picture crosses the screen in a
+  // straight line; mixing the two centres instead makes a glide that zooms and moves at once swing off its path.
+  function mix(a, b, t, x, y) {
+    const zoom = a.zoom + (b.zoom - a.zoom) * t;
+    const along = (p, from, to) => p - ((p - from) * a.zoom * (1 - t) + (p - to) * b.zoom * t) / zoom;
+    return { zoom, cx: along(x, a.cx, b.cx), cy: along(y, a.cy, b.cy) };
+  }
+
+  window.editorGeometry = { neutral, isNeutral, isWhole, tidy, turnedSize, cutSize, outputSize, matrix, places, moved, carry, stretch, rotate, flip, inside, between, limit, shrinkInside, ratioOf, fitRatio, moveFrame, zoomFrame, resizeFrame, mix };
 })();

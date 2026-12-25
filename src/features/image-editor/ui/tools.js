@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The tools that work on the picture itself, Crop, Markup and Redact, one at a time: opening one from the pill or with its key, and Cancel and
+// The tools that work on the picture itself, Crop, Markup, Redact and moving the image behind it, one at a time: opening one from the pill or with its key, and Cancel and
 // Done in the corner. It also fills the dock of the Crop tool. A classic script that adds window.editorTools.
 (() => {
   const { bind, fill, label } = window.editorKeys;
   const { el } = window.pomeloUi;
   const $ = (id) => document.getElementById(id);
 
-  // crop, markup, redact: the tools (crop.js, markup.js, redact.js), each with begin(), end(), apply() and cancel(). tab(): the tab on show. turn(dir),
+  // crop, markup, redact, image: the tools (crop.js, markup.js, redact.js, backdrop-image.js), each with begin(), end(), apply() and cancel(). tab(): the tab on show. turn(dir),
   // flip(axis), resetCrop(): the changes the buttons of the crop dock make. closeMenu(): close the More menu.
-  function create({ crop, markup, redact, tab, turn, flip, resetCrop, closeMenu }) {
-    const all = { crop, markup, redact };
+  function create({ crop, markup, redact, image, tab, turn, flip, resetCrop, closeMenu }) {
+    const all = { crop, markup, redact, image };
     let open = null;
 
     function start(id) {
@@ -59,7 +59,7 @@
       end(false);
     });
     bind('apply', (e) => {
-      if (!open || e.target.closest?.('button')) return false;
+      if (!open || e.target.closest?.('button:not(.mover)')) return false;
       end(true);
     });
 

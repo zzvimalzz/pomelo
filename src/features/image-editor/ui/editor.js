@@ -27,6 +27,7 @@
   const state = await api.state();
   const piece = state.piece;
 
+  const { read, bitmapOf, addBackdrop } = window.editorPictures.create(piece);
   const find = (token) => tabs.find((t) => t.token === token);
 
   const resetButton = $('cropreset');
@@ -59,6 +60,13 @@
     live: (cutout) => { active.edit = { ...active.edit, cutout }; view.redraw(); },
     commit: (cutout, key) => commit({ ...active.edit, cutout }, key, null, true),
   });
+  const backdrop = window.editorBackdrop.create({
+    tab: () => active,
+    live: (next) => { active.edit = { ...active.edit, backdrop: next }; view.redraw(); },
+    commit: (next, key) => commit({ ...active.edit, backdrop: next }, key),
+    addPicture: addBackdrop, isOpen: panels.backdropOpen, startImage: () => tools.start('image'), finishTool: () => tools.end(true),
+  });
+  window.editorSizeTag.create({ tab: () => active, freePage: backdrop.freePage, unit: state.view.unit, remember: (unit) => api.setView({ unit }) });
   const reader = window.editorReadText.create({ tab: () => active });
   const details = window.editorDetails.create({ tab: () => active, commit: (changes, key) => commit({ ...active.edit, details: changes }, key) });
 
@@ -80,7 +88,7 @@
     mine: state.view.mine ?? [],
     remember: api.setView,
   });
-  const settleEdits = () => { layers.settle(); crop.settle(); markup.settle(); redact.settle(); cutOut.settle(); adjust.settle(); presets.settle(); };
+  const settleEdits = () => { layers.settle(); crop.settle(); markup.settle(); redact.settle(); cutOut.settle(); backdrop.settle(); adjust.settle(); presets.settle(); };
 
   function paintGeometry() {
     resetButton.disabled = !active || geometry.isNeutral(active.edit.geometry);
@@ -96,6 +104,7 @@
     markup.paint();
     redact.paint();
     cutOut.paint();
+    backdrop.paint();
     adjust.paint();
     presets.paint();
     reader.paint();
@@ -110,23 +119,13 @@
     if (active && changed !== active.reported) { active.reported = changed; api.setDirty(active.token, changed); }
   }
 
-  // The pixels come in pieces, so no single message holds either process for long. The main process lets go of its copy when told.
-  async function read(info) {
-    const pixels = new Uint8Array(info.width * info.height * 4);
-    for (let at = 0; at < pixels.length; at += piece) pixels.set(await api.pixels(info.token, at, Math.min(at + piece, pixels.length)), at);
-    await api.pixelsDone(info.token);
-    return pixels;
-  }
-
   // Asks for pictures and puts them on the one on show. No more of their pixels are kept than its longer side can show.
   async function addImages() {
     const tab = active;
     if (!tab?.texture) return false;
     const added = await api.addImages(), started = performance.now();
     for (const info of added) {
-      const pixels = new ImageData(new Uint8ClampedArray((await read(info)).buffer), info.width, info.height);
-      const k = Math.min(1, Math.max(tab.width, tab.height) / Math.max(info.width, info.height)), side = (v) => Math.max(1, Math.round(v * k));
-      images.set(info.token, await createImageBitmap(pixels, { resizeWidth: side(info.width), resizeHeight: side(info.height), resizeQuality: 'high' }));
+      images.set(info.token, await bitmapOf(info, Math.max(tab.width, tab.height)));
       tab.images.push(info.token);
     }
     if (!tabs.includes(tab)) forget(tab);
@@ -160,6 +159,7 @@
     presets.edited();
     layers.paint();
     cutOut.paint();
+    backdrop.paint();
     reader.paint();
   }
 
@@ -228,7 +228,7 @@
   window.addEventListener('keyup', (e) => { if (e.key === '\\') view.setCompare(false); });
 
   const resetCrop = () => { if (ready()) commit({ ...active.edit, geometry: geometry.neutral() }, null); };
-  const tools = window.editorTools.create({ crop, markup, redact, tab: () => active, turn, flip, resetCrop, closeMenu: () => closeMenu() });
+  const tools = window.editorTools.create({ crop, markup, redact, image: backdrop.imageTool, tab: () => active, turn, flip, resetCrop, closeMenu: () => closeMenu() });
 
   const { save, settle } = window.editorSaving.create({
     piece, qualities: state.quality, tabs, active: () => active, settleEdits, close,
@@ -303,7 +303,7 @@
   switcher.addEventListener('click', (e) => { const button = e.target.closest('button'); if (button) setTool(button.dataset.tool); });
   for (const id of PANEL_TOOLS) bind(id, () => (panels.editOpen() && tool === id ? panels.toggleEdit() : setTool(id)));
 
-  panels.start(state.view, { leave: () => tools.end(true), placed: () => { layers.paint(); cutOut.paint(); reader.paint(); details.paint(); } });
+  panels.start(state.view, { leave: () => tools.end(true), placed: () => { layers.paint(); cutOut.paint(); backdrop.paint(); reader.paint(); details.paint(); } });
   // A new window comes up before its first picture has been read, so there may be none yet, and the panel has nothing to change.
   $('inner').inert = !state.images.length;
   refresh();

@@ -13,7 +13,7 @@ const ui = path.join(__dirname, '..', '..', '..', 'src', 'features', 'image-edit
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
   await win.loadURL('about:blank');
-  for (const file of ['geometry', 'model', 'curves', 'shaders', 'burn', 'mask', 'pomelo-emoji', 'shapes', 'marks', 'render']) await win.webContents.executeJavaScript(`${fs.readFileSync(path.join(ui, `${file}.js`), 'utf8')};0`);
+  for (const file of ['geometry', 'backdrop-model', 'model', 'curves', 'backdrop-draw', 'shaders', 'programs', 'burn', 'mask', 'pomelo-emoji', 'shapes', 'marks', 'render']) await win.webContents.executeJavaScript(`${fs.readFileSync(path.join(ui, `${file}.js`), 'utf8')};0`);
   const page = (code) => win.webContents.executeJavaScript(code);
   // A red disc of 100 pixels across in the middle of a blue picture, whose edge is eight pixels wide and holds both colours, as a lens leaves it.
   await page(`

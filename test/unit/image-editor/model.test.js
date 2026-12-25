@@ -5,7 +5,7 @@ const { loadPageScripts } = require('../../support/page-script');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
-const { editorGeometry: g, editorModel: model } = loadPageScripts('src/features/image-editor/ui/geometry.js', 'src/features/image-editor/ui/model.js');
+const { editorGeometry: g, editorModel: model } = loadPageScripts('src/features/image-editor/ui/geometry.js', 'src/features/image-editor/ui/backdrop-model.js', 'src/features/image-editor/ui/model.js');
 const pushed = (edit) => { const h2 = model.createHistory(); h2.commit(edit, 'x'); return h2; };
 
 const turned = (history, dir) => history.commit({ ...history.current(), geometry: g.rotate(history.current().geometry, dir) }, 'rotate');
@@ -139,6 +139,12 @@ const cut = { ...base, cutout: { strokes: [], edge: 0 } };
 expect('it is a change, but not an adjustment', JSON.stringify(cut) !== JSON.stringify(model.neutral()) && !model.adjusted(cut));
 expect('Copy edits and a look leave it on its own picture', !model.copy(cut).includes('cutout') && !('cutout' in model.cleanLook(cut)) && JSON.stringify(model.paste(cut, model.copy(base))) === JSON.stringify(cut));
 
+console.log('a backdrop');
+const backed = { ...base, backdrop: { ...base.backdrop, fill: { kind: 'blur' }, pad: 12, at: [0.5, 0] } };
+expect('it is a change and part of a look, but not an adjustment', JSON.stringify(backed) !== JSON.stringify(model.neutral()) && !model.adjusted(backed) && model.hasLook(backed) && !model.hasLook(base));
+expect('Copy edits carries all of it to another picture', JSON.stringify(model.paste(base, model.copy(backed)).backdrop) === JSON.stringify(backed.backdrop));
+expect('a look keeps it without the place, which belongs to the picture', model.cleanLook(backed).backdrop.pad === 12 && model.cleanLook(backed).backdrop.at.join() === '0,0');
+
 console.log('copy and paste edits');
 const from = { ...base, exposure: 1, preset: { id: 'warm', amount: 40 }, geometry: g.rotate(g.neutral(), 1) };
 const onto = { ...base, contrast: 30, geometry: g.flip(g.neutral(), 'h') };
@@ -159,6 +165,7 @@ expect('and nothing that belongs to the picture', !['geometry', 'redact', 'marks
 expect('a look read back is the same', JSON.stringify(model.cleanLook(JSON.parse(lookOf))) === lookOf);
 expect('numbers are kept in range', model.cleanLook({ exposure: 99, grain: -5 }).exposure === 4 && model.cleanLook({ grain: -5 }).grain === 0 && model.cleanLook({ grading: { shadows: { hue: 999, amount: 999 } } }).grading.shadows.hue === 360);
 expect('what makes no sense is neutral', [null, undefined, 5, 'x', [], { exposure: 'x', grading: 5, curve: { rgb: 'x', r: [[0, 0]], g: [[0, 0], [0.5], [1, 1]], b: [[0, 0], [0.6, 1], [0.4, 0], [1, 1]] }, mixer: { red: null }, preset: { id: 'bogus' } }, { curve: { rgb: [[0, 0], [0.5, NaN], [1, 1]], r: Array.from({ length: 9 }, (_, n) => [n / 8, 0.5]) } }].every((raw) => !model.adjusted({ ...model.neutral(), ...model.cleanLook(raw) })));
+expect('and a look of its own with nothing in it is seen as one', !model.hasLook(model.cleanLook({ temperature: 'hot' })) && model.hasLook(model.cleanLook({ temperature: 5 })) && model.hasLook(model.cleanLook({ backdrop: { pad: 5 } })));
 expect('two looks share nothing', (() => { const raw = JSON.parse(lookOf), a = model.cleanLook(raw); a.curve.g[1][1] = 0; return raw.curve.g[1][1] === 0.6; })());
 
 console.log('changes');
