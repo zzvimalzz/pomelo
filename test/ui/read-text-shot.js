@@ -23,6 +23,8 @@ const ADDRESS = 'https://example.com/a?b=1';
 // The middle of each line and its size, as drawn below.
 const LINES = [['Opening hours', 300, 120, 400, 60], ['Monday to Friday', 300, 240, 400, 50], ['9 to 5', 850, 240, 150, 50], ['Closed on Sunday', 300, 360, 400, 50]];
 const GAPS = ['', '\n\n', '\t', '\n'];
+// A cut-out that keeps the top left of the sign, with the first two lines.
+const MASK = { width: W / 4, height: H / 4, data: Buffer.from(Array.from({ length: W * H / 16 }, (_, i) => (i % (W / 4) < 150 && i < W / 4 * 75 ? 255 : 0))) };
 const line = ([text, cx, cy, w, h], i) => ({ text, before: GAPS[i], cx, cy, w, h, angle: 0 });
 const HOURS = {
   lines: LINES.map(line),
@@ -44,7 +46,7 @@ const WHOLE = 'Opening hours\n\nMonday to Friday\t9 to 5\nClosed on Sunday';
     stored.settings = { imageView: { window: null, ...view } };
     [asked, copied, opened, read, install] = [[], [], [], async () => HOURS, async () => ({ ok: true })];
     editor = fresh(undefined, undefined, undefined, {
-      readPicture: (jpg) => { asked.push(jpg); return read(jpg); }, copyText: (text) => copied.push(text), openExternal: async (url) => { opened.push(url); }, installEngine: (...args) => install(...args),
+      readPicture: (jpg) => { asked.push(jpg); return read(jpg); }, copyText: (text) => copied.push(text), openExternal: async (url) => { opened.push(url); }, findSubject: async () => MASK, installEngine: (...args) => install(...args),
     });
     await editor.open(files);
     win = windowOf();
@@ -224,6 +226,24 @@ const WHOLE = 'Opening hours\n\nMonday to Friday\t9 to 5\nClosed on Sunday';
   await key(win, 'z', true);
   await sleep(600);
   check('Undo brings the line back', await found() === WHOLE && asked.length === 1);
+  await key(win, 'b');
+  await click('#backtabs [data-view=cutview]');
+  await click('#cutremove');
+  await until('the cut-out', () => js(win, `!document.getElementById('cuttouch').hidden`));
+  await key(win, 't');
+  await sleep(700);
+  check('what the cut-out takes away is not listed, and no code is left on the picture', await found() === 'Opening hours\n\nMonday to Friday' && await js(win, `!document.querySelector('.tag')`), await found());
+  await key(win, 'b');
+  await click('#cutbrush [data-keep]');
+  await drag([await place(780, 240), await place(920, 240)]);
+  await sleep(500);
+  await key(win, 't');
+  await sleep(700);
+  check('a line painted back is listed again', await found() === 'Opening hours\n\nMonday to Friday\t9 to 5', await found());
+  await key(win, 'z', true);
+  await key(win, 'z', true);
+  await sleep(700);
+  check('and without the cut-out the whole text is back, without another reading', await found() === WHOLE && asked.length === 1, await found());
   await key(win, 'c');
   await sleep(700);
   const top = await js(win, `(() => { const r = document.querySelector('.h.n').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);

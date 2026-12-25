@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Crop tool: the frame in the middle of the well (drag its handles to resize it, drag anywhere else to move the picture under it,
-// turn the wheel with Ctrl held to zoom it), and the dock under the picture: the Straighten ruler, the aspect ratio strip that takes its
-// place, and the aspect button. The frame is kept in the picture's edit as
-// fractions of the turned picture, so the page shows, saves and undoes it like any other change. While a drag or a glide runs, the frame
-// is changed with `live`, which is not in the history; the change is committed when it ends. A classic script that adds
-// window.editorCrop.
+// turn the wheel with Ctrl held to zoom it, or use the arrow keys), and the dock under the picture: the Straighten ruler, the aspect
+// ratio strip that takes its place, and the aspect button. The frame is kept in the picture's edit as fractions of the turned picture,
+// so the page shows, saves and undoes it like any other change. While a drag or a glide runs, the frame is changed with `live`, which
+// is not in the history; the change is committed when it ends. A classic script that adds window.editorCrop.
 (() => {
   const geo = window.editorGeometry;
   const { el, icon } = window.pomeloUi;
@@ -41,6 +40,9 @@
     let gliding = null;
     let glideFrame = 0;
     const drag = window.editorDrag.create(tab);
+    frame.tabIndex = 0;
+    frame.setAttribute('role', 'group');
+    frame.setAttribute('aria-label', 'Crop frame. Move it with the arrow keys, and size it with Ctrl and the arrow keys');
 
     const sizes = (t) => geo.turnedSize(t.edit.geometry, t.width, t.height);
     // A key per visit to the tool, so the steps of one visit never fold into those of an earlier one.
@@ -190,6 +192,19 @@
         if (same) commit(tab().edit.geometry, keyed('crop'));
         window.editorView.releaseView();
       });
+    });
+
+    frame.addEventListener('keydown', (e) => {
+      const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (!by || !tab() || e.altKey || e.metaKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      settle();
+      const g = tab().edit.geometry, [w, h] = sizes(tab()), [dx, dy] = by.map((v) => v * (e.shiftKey ? 10 : 1));
+      const crop = e.ctrlKey
+        ? geo.limit(g.crop, geo.resizeFrame(g.crop, dx ? 'e' : 's', dx, dy, geo.ratioOf(g, w, h), w, h), g.angle, w, h)
+        : geo.moveFrame(g.crop, dx / w, dy / h, g.angle, w, h);
+      commit({ ...g, crop }, keyed('crop'));
     });
 
     // Zooming makes the frame smaller or larger about the point under the pointer, which the view, following the frame, shows as the

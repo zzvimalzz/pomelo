@@ -35,6 +35,7 @@
       node.setAttribute('role', 'dialog');
       node.setAttribute('aria-label', 'Emoji');
       tabs.setAttribute('role', 'tablist');
+      tabs.setAttribute('aria-label', 'Groups');
       grid.setAttribute('role', 'tabpanel');
       const buttons = TABS.map(([name, glyph], i) => {
         const tab = el('button', 'ib');

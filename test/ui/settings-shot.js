@@ -773,7 +773,7 @@ app.whenReady().then(async () => {
     q: [...document.querySelectorAll('.faq > summary .qa')].every((b) => b.textContent === 'Q'), a: [...document.querySelectorAll('.faq .reply .qa')].every((b) => b.textContent === 'A'),
     weight: getComputedStyle(document.querySelector('.faq .qt')).fontWeight, answerWeight: getComputedStyle(document.querySelector('.faq .reply .text > ol li span')).fontWeight,
     tint: getComputedStyle(document.querySelector('.faq .reply')).backgroundColor !== getComputedStyle(document.querySelector('.faq summary')).backgroundColor })`);
-  check('seven questions, the first one open, each with a Q on the question and an A on the answer', faq.count === 7 && faq.open === 1 && faq.firstOpen && faq.q && faq.a, JSON.stringify(faq));
+  check('eight questions, the first one open, each with a Q on the question and an A on the answer', faq.count === 8 && faq.open === 1 && faq.firstOpen && faq.q && faq.a, JSON.stringify(faq));
   check('the question is bold and the answer is plain text on its own tinted panel', Number(faq.weight) >= 600 && Number(faq.answerWeight) < 600 && faq.tint, JSON.stringify(faq));
   await js(win, `document.getElementById('content').scrollTop = 420`);
   await sleep(200);
@@ -803,6 +803,11 @@ app.whenReady().then(async () => {
   const tray = await js(win, `({ pins: [...document.querySelectorAll('.tray .pin')].map((p) => p.textContent), logo: document.querySelector('.tray .me img').complete && document.querySelector('.tray .me img').naturalWidth > 0 })`);
   check('where is Pomelo: the arrow is marked 1, the Pomelo icon 2', tray.pins.join() === '1,2' && tray.logo && await within('.tray .flyout, .tray .caret, .tray .me', '.tray'), JSON.stringify(tray));
   await shot(win, 'settings-help-tray.png');
+  await openQuestion(7);
+  check('what can be done with a picture names both tools of the Shift wheel', (await js(win, `[...document.querySelectorAll('.faq[open] .text b')].map((b) => b.textContent).join()`)) === 'Edit,Collage');
+  await js(win, `document.querySelector('.faq[open]').scrollIntoView({ block: 'center' })`);
+  await sleep(200);
+  await shot(win, 'settings-help-picture.png');
   await js(win, `document.querySelector('[data-action="website"]').click()`);
   await sleep(300);
   check('the website button opens the Pomelo website, and nothing else', opened.join() === 'https://pomelo.swymble.com', opened.join());

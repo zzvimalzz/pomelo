@@ -5,7 +5,7 @@
 (() => {
   const { el, icon, addressParts } = window.pomeloUi;
   const { places, outputSize, moved } = window.editorGeometry;
-  const { meets } = window.editorBurn;
+  const { meets, covers } = window.editorBurn;
   const { textOpen } = window.editorPanel;
   const card = window.pomeloCard;
   const api = window.editorApi;
@@ -26,6 +26,12 @@
   async function copyOf(tab, mirrored) {
     const { jpg, scale, width: w, height: h } = await window.editorPictureCopy.create(tab, mirrored);
     return { jpg, scale, toSource: ([x, y]) => [(mirrored ? w - x : x) * tab.width / w, y * tab.height / h] };
+  }
+
+  // Whether a cut-out leaves this place: the last stroke over it says so, or else what was found.
+  function keeps({ strokes }, mask, scale, x, y) {
+    const stroke = strokes.findLast((s) => covers(s, x, y));
+    return stroke ? stroke.keep : mask.data[Math.floor(y * scale) * mask.width + Math.floor(x * scale)] > 127;
   }
 
   // tab(): the tab on show, whose `found` holds what was read, for the picture as it is ('plain') and mirrored.
@@ -223,9 +229,9 @@
       over.hidden = tags.hidden = !t;
       if (!textOpen()) missing = false;
       if (!t) { shown = ''; if (textOpen()) list.replaceChildren(); return; }
-      const { geometry, redact } = t.edit, way = geometry.flipH === geometry.flipV ? 'plain' : 'mirrored', found = t.found[way];
+      const { geometry, redact, cutout } = t.edit, way = geometry.flipH === geometry.flipV ? 'plain' : 'mirrored', found = t.found[way];
       if (!found && !missing && !reading) read(t, way);
-      const now = JSON.stringify([t.token, way, !!found, !!found?.failed, missing, geometry, redact, t.edit.collage]);
+      const now = JSON.stringify([t.token, way, !!found, !!found?.failed, missing, geometry, redact, cutout, t.edit.collage]);
       if (now === shown) return;
       shown = now;
       onShow = [];
@@ -248,7 +254,8 @@
         }
         return;
       }
-      const seen = (item) => { const [x, y] = toShown([item.cx, item.cy]); return x >= 0 && y >= 0 && x <= width && y <= height && !redact.some((cover) => meets(cover, item)); };
+      const seen = (item) => { const [x, y] = toShown([item.cx, item.cy]); return x >= 0 && y >= 0 && x <= width && y <= height && !redact.some((cover) => meets(cover, item))
+        && (!cutout || keeps(cutout, t.mask, t.mask.width / t.width, item.cx, item.cy)); };
       const codes = found.codes.filter(seen).map((code) => ({ ...code, ring: el('i', 'codering'), tag: tagOf(code) }));
       onShow = kept(found.lines, seen);
       copyAll.hidden = !onShow.length;

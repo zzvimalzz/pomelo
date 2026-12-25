@@ -63,7 +63,7 @@ async function makePictures() {
   };
 }
 
-const { contrast, luminance } = require('../support/contrast');
+const { contrast, luminance, SEEN } = require('../support/contrast');
 
 const near = (c, [r, g, b], tolerance = 24) => Math.abs(c[0] - r) <= tolerance && Math.abs(c[1] - g) <= tolerance && Math.abs(c[2] - b) <= tolerance;
 
@@ -586,6 +586,8 @@ app.whenReady().then(async () => {
     await release(to);
   };
   const tool = async () => ((await cropOn()) ? 'crop' : 'adjust');
+  // A key pressed in what has the focus, so many times.
+  const inFocus = (k, { ctrl = false, shift = false, times = 1 } = {}) => js(win, `(() => { for (let n = 0; n < ${times}; n++) document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', ctrlKey: ${ctrl}, shiftKey: ${shift}, bubbles: true, cancelable: true })); })()`);
   const chipsOf = () => js(win, `[...document.querySelectorAll('#cropdock .tile')].map((b) => b.textContent + (b.classList.contains('on') ? '*' : '')).join()`);
   const chip = (name) => js(win, `[...document.querySelectorAll('#cropdock .tile')].find((b) => b.textContent === '${name}').click()`);
   const copyAsPng = async (file) => {
@@ -751,6 +753,32 @@ app.whenReady().then(async () => {
   const cut = await sharp(path.join(root, 'square-cut.png')).raw().toBuffer({ resolveWithObject: true });
   const wantSize = Math.round(512 - (100 * 512) / start.width);
   check('the saved file is the part inside the frame, cut from the corner', Math.abs(cut.info.width - wantSize) <= 3 && Math.abs(cut.info.height - wantSize) <= 3 && near([...cut.data.subarray(0, 3)], [0, 0, 0], 3), `${cut.info.width}x${cut.info.height}, first pixel ${[...cut.data.subarray(0, 3)]}`);
+  await closeAll(editor);
+
+  console.log('crop: the keyboard');
+  await flatEditor(files.square);
+  const cropText = () => js(win, `document.querySelector('.sizetag').textContent`);
+  const whole = await cropText();
+  await js(win, `document.getElementById('frame').focus()`);
+  await inFocus('ArrowLeft', { ctrl: true, shift: true, times: 10 });
+  await inFocus('ArrowUp', { ctrl: true, times: 12 });
+  await sleep(300);
+  check('Ctrl and the arrow keys size the frame, ten pixels at a time with Shift', whole === '512 × 512px' && (await cropText()) === '412 × 500px', `${whole} then ${await cropText()}`);
+  await inFocus('ArrowRight', { shift: true, times: 3 });
+  await inFocus('ArrowDown', { times: 40 });
+  await sleep(300);
+  await key(win, 'z', true);
+  await sleep(700);
+  check('what the keys did in one visit is one step', (await cropText()) === whole, await cropText());
+  await key(win, 'y', true);
+  await sleep(700);
+  await copyAsPng(path.join(root, 'keyed-cut.png'));
+  const [keyedCut, wanted] = await Promise.all([sharp(path.join(root, 'keyed-cut.png')), sharp(files.square).extract({ left: 30, top: 12, width: 412, height: 500 })].map((s) => s.removeAlpha().raw().toBuffer()));
+  check('the arrow keys move it over the picture and stop at its edge', keyedCut.length === wanted.length && keyedCut.every((v, i) => Math.abs(v - wanted[i]) <= 1));
+  await key(win, 'Escape');
+  await sleep(700);
+  check('and the frame takes no focus once Crop is closed', (await js(win, `document.getElementById('frame').checkVisibility({ visibilityProperty: true })`)) === false);
+  check('a screen reader is told of the picture once', is(await js(win, `[...document.querySelectorAll('#stage > canvas')].filter((c) => c.ariaHidden !== 'true').map((c) => c.role + ' ' + c.ariaLabel)`), ['img Picture']));
   await closeAll(editor);
 
   console.log('crop: Ctrl and the wheel');
@@ -964,6 +992,26 @@ app.whenReady().then(async () => {
   await js(win, `document.querySelector('#view-adjust .curve circle[data-i="1"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
   await sleep(300);
   check('a double click on a point takes it away, and a straight curve is a picture nobody touched', (await pointsOf()) === 2 && (await state()).undo === false && near(await centre(), [128, 128, 128], 2));
+  await js(win, `(() => { const on = document.querySelector('.curvechips .on'); on.focus(); on.click(); })()`);
+  win.setSize(900, 600);
+  await sleep(400);
+  const chipsLeft = () => js(win, `document.querySelector('.curvechips').getBoundingClientRect().left`), panelLeft = await chipsLeft();
+  await js(win, `document.querySelector('.curve circle:last-of-type').focus()`);
+  const [curveRight, sectionRight] = await js(win, `[document.querySelector('.curve'), document.querySelector('.curve').closest('.sec')].map((n) => n.getBoundingClientRect().right)`);
+  check('beside a scrollbar the whole curve is in sight, and an end that takes the focus does not push it aside', curveRight <= sectionRight && (await chipsLeft()) === panelLeft, `${curveRight} of ${sectionRight}`);
+  win.setSize(1100, 760);
+  await sleep(400);
+  await js(win, `document.querySelector('.curve circle[data-i="1"]').focus()`);
+  check('Enter on the curve that is shown puts a point in the middle, with the focus on it', (await pointsOf()) === 3 && (await js(win, `document.activeElement.getAttribute('aria-label')`)) === 'Point 2 of 3');
+  await inFocus('ArrowUp', { shift: true, times: 2 });
+  await inFocus('ArrowUp', { times: 5 });
+  await sleep(300);
+  check('the arrow keys move a point, further with Shift, and it keeps the focus', near(await centre(), [lifted, lifted, lifted], 3) && (await js(win, `document.activeElement.getAttribute('aria-valuetext')`)) === 'Input 50, output 75', `${await centre()}`);
+  await inFocus('Delete');
+  await sleep(300);
+  check('Delete takes the point away, and an end stays', (await pointsOf()) === 2 && near(await centre(), [128, 128, 128], 2));
+  await inFocus('Delete');
+  check('and the picture is as it was opened', (await pointsOf()) === 2 && (await state()).undo === false);
   await js(win, `document.querySelectorAll('.curvechips .chip')[1].click()`);
   await sleep(200);
   await press(lineAt(0.5), [curveBox.left + curveBox.width * 0.5, curveBox.top + curveBox.height * 0.25]);
@@ -1024,6 +1072,17 @@ app.whenReady().then(async () => {
   await js(win, `document.querySelector('#view-adjust .disc').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
   await sleep(400);
   check('a double click on the wheel puts it back, and with it every step', near(await shownAt(darkSide), darkBefore, 1) && (await state()).undo === false);
+  await js(win, `document.querySelector('#view-adjust .disc').focus()`);
+  await inFocus('ArrowUp', { shift: true, times: 8 });
+  await sleep(300);
+  const keyed = await shownAt(darkSide);
+  await inFocus('ArrowRight', { shift: true, times: 12 });
+  await sleep(300);
+  const greener = await shownAt(darkSide);
+  check('on a wheel Up tints the shadows and Right turns the hue', keyed[0] - keyed[1] >= 15 && greener[1] - greener[0] >= 15 && (await js(win, `document.activeElement.getAttribute('aria-valuetext')`)) === 'Hue 120°, amount 80', `${keyed} then ${greener}`);
+  await inFocus('Home');
+  await sleep(300);
+  check('and Home puts the wheel back', near(await shownAt(darkSide), darkBefore, 1) && (await state()).undo === false);
   await closeAll(editor);
 
   console.log('effects and detail');
@@ -1469,6 +1528,8 @@ app.whenReady().then(async () => {
     const ring = [0, 1, 2].map((n) => stripPixels.at(Math.floor(tiles[0][0] * tiles[2]) + n, tiles[0][1] * tiles[2])).sort((p, q) => contrast(q, offTile) - contrast(p, offTile))[0];
     console.log(`  (${theme} aspect tile on ${onTile}, others ${offTile}: contrast ${contrast(onTile, offTile).toFixed(2)}; its ring ${ring}: contrast ${contrast(ring, offTile).toFixed(2)})`);
     check(`${theme}: the chosen aspect is told from the others by a tint and a ring`, JSON.stringify(onTile) !== JSON.stringify(offTile) && contrast(ring, offTile) >= 3, `${onTile} ${offTile} ${ring}`);
+    const picked = await js(win, `(() => { ${SEEN} return ['.tile.on', '.dockbtn.on'].map((s) => ink(document.querySelector('#cropdock ' + s))); })()`);
+    check(`${theme}: the chosen aspect and its button can be read`, picked.every(({ text, back }) => contrast(text, back) >= 4.5), picked.map(({ text, back }) => contrast(text, back).toFixed(2)).join());
     await shot(win, `editor-${theme}-crop-aspect.png`);
     await js(win, `[...document.querySelectorAll('#cropdock .tile')].find((b) => b.textContent === '3:2').click()`);
     await sleep(900);
@@ -1484,6 +1545,8 @@ app.whenReady().then(async () => {
     await sleep(400);
     const menuFill = await js(win, `getComputedStyle(document.getElementById('mmenu')).backgroundColor`);
     check(`${theme}: the More menu is opaque and follows the theme`, menuFill === (theme === 'dark' ? 'rgb(44, 44, 48)' : 'rgb(255, 255, 255)'), menuFill);
+    const hint = await js(win, `(() => { ${SEEN} return ink(document.querySelector('#mmenu kbd')); })()`);
+    check(`${theme}: the shortcuts in the menu can be read`, contrast(hint.text, hint.back) >= 4.5, contrast(hint.text, hint.back).toFixed(2));
     await shot(win, `editor-${theme}-edited.png`);
     await js(win, `document.querySelector('#mmenu .mi').click()`);
     await sleep(600);
