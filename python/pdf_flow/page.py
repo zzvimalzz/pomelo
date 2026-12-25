@@ -356,8 +356,9 @@ class Page:
 
     # -- tables
     def boxes_over_grids(self):
-        """The filled boxes, taller than the line of text they hold, that are drawn over a grid: a rule of it runs on under an edge of the box where no other rule meets
-        that edge, as one would at the edge of a cell."""
+        """The filled boxes with text that are drawn over a grid: a rule of it runs on under an edge of the box where no other rule meets that edge, as one would at the edge
+        of a cell. A box as high as its one line of text is a bar, such as an event over the days of a calendar, when the page shows both its ends: a chip that is cut off
+        at the edge of its cell only reaches under the next one. The boxes of the same height and corners inside a cell are bars as well."""
         place = lambda s: s[1]
         rules = {o: sorted((s for s in self.segments if s[0] == o), key=place) for o in "hv"}
         between = lambda o, lo, hi: rules[o][bisect_left(rules[o], lo, key=place):bisect_right(rules[o], hi, key=place)]
@@ -371,18 +372,38 @@ class Page:
                         if len(met) >= 2 and any(all(abs(e - pos) > 3 for pos in met) for e in under):
                             return True
             return False
-        out = []
-        for d in self.drawings:
-            opacity = d.get("fill_opacity") if d.get("fill_opacity") is not None else 1
-            if "f" not in d["type"] or opacity < 0.85 or not over_grid(d["rect"], d["seqno"]):
-                continue
-            for r, fill, border, dashed in rect_shapes([d]):
-                box = Box(tuple(r), fill, border, dashed)
-                box.radius, box.drawn = self.radii.get(tuple(round(v) for v in r), 0.0), d["seqno"]
-                held = [l.size for l in self.upright if box.carries(l)]
-                if held and r.height > 1.9 * max(held):
-                    out.append(box)
-        return out
+
+        middle = lambda l: (l.y0 + l.y1) / 2
+        lines = sorted(self.upright, key=middle)
+
+        def boxes(drawings):
+            for d in drawings:
+                for r, fill, border, dashed in rect_shapes([d]):
+                    box = Box(tuple(r), fill, border, dashed)
+                    box.radius, box.drawn = self.radii.get(tuple(round(v) for v in r), 0.0), d["seqno"]
+                    held = [l.size for l in lines[bisect_left(lines, r.y0, key=middle):bisect_right(lines, r.y1, key=middle)] if box.carries(l)]
+                    box.bar = len(held) == 1 and r.height <= 1.9 * held[0]
+                    if box.bar or held and r.height > 1.9 * max(held):
+                        yield box
+
+        def whole(b):
+            w, h, n, pixels = self.render72()
+            at = [(int((b.y0 + b.y1) / 2) * w + int(x)) * n for x in (b.x0 + 1.5, b.x1 - 1.5) if 0 <= x < w and 0 <= (b.y0 + b.y1) / 2 < h]
+            return b.fill and len(at) == 2 and all(same_colour(pixels[i:i + 3], int(b.fill, 16)) for i in at)
+
+        def in_cell(r, drawn):
+            for o, lo, hi, a, z in (("v", r.y0, r.y1, r.x0, r.x1), ("h", r.x0, r.x1, r.y0, r.y1)):
+                ruled = lambda found: any(s[2] <= lo and hi <= s[3] and s[6]["seqno"] < drawn for s in found)
+                if ruled(between(o, a - 1, a + 1)) or ruled(between(o, z - 1, z + 1)) or not ruled(reversed(between(o, -math.inf, a))) or not ruled(between(o, z, math.inf)):
+                    return False
+            return True
+        like = lambda b: (round(b.y1 - b.y0), round(b.radius))
+        filled = [d for d in self.drawings if "f" in d["type"] and (d.get("fill_opacity") if d.get("fill_opacity") is not None else 1) >= 0.85]
+        over = [d for d in filled if over_grid(d["rect"], d["seqno"])]
+        out = [b for b in boxes(over) if not b.bar or whole(b)]
+        bars, crossing = {like(b) for b in out if b.bar}, {id(d) for d in over}
+        inner = [d for d in filled if id(d) not in crossing and in_cell(d["rect"], d["seqno"])] if bars else []
+        return out + [b for b in boxes(inner) if b.bar and like(b) in bars]
 
     def box_under(self, it):
         """The box over a table that a line or a picture stands on, or None."""
@@ -1065,6 +1086,10 @@ class Page:
             except Exception:
                 pass
             mate.marker = ("bullet", glyph, f[0], mate.x0)
+        for f in found if self.over else ():
+            for d in self.drawings:                                    # a drawing that reaches under a box of its own colour was cleared there with the box
+                if overlap(tuple(d["rect"]), f) >= 0.7 * area(tuple(d["rect"])) and any(d["seqno"] < b.drawn and overlap(tuple(d["rect"]), b.bbox) > 0 for b in self.over):
+                    f[:4] = tuple(pymupdf.Rect(f[:4]) | d["rect"])
         # components that touch or nearly touch are one figure
         changed = True
         while changed:

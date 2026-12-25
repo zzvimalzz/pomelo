@@ -2162,6 +2162,34 @@ if kind == "noteover":                              # a ruled table with a box d
         page.insert_text((at.x0 + 12, at.y0 + p.get("down", 17) + 13 * n), line, fontname="helv", fontsize=10)
     page.insert_text((60, 320), "The next count is in September.", fontname="helv", fontsize=11)
     doc.save(sys.argv[1]); sys.exit()
+if kind == "planner":                               # three weeks of a calendar; extra: {"events": [first column, last column, week, line in the day, words, "|" between those of each day], "rules": the grid is lines, not cells, "clip": events end with their first day}
+    import json
+    p = json.loads(sys.argv[3])
+    page = doc.new_page(width=842, height=595)
+    page.insert_text((60, 80), "March", fontname="helv", fontsize=24)
+    at = lambda c, r: pymupdf.Rect(60 + 140 * c, 110 + 90 * r, 200 + 140 * c, 200 + 90 * r)
+    for r in range(3):
+        for c in range(5):
+            if not p.get("rules"):
+                page.draw_rect(at(c, r), color=(0.8, 0.8, 0.8), fill=(1, 1, 1) if c < 4 else (1, 0.97, 0.93), width=1)
+            page.insert_text((at(c, r).x1 - 18, at(c, r).y0 + 12), str(10 + 5 * r + c), fontname="helv", fontsize=9)
+        page.insert_text((66, at(0, r).y1 - 8), "Call %s" % ["Rafael", "Ola", "Jin"][r], fontname="helv", fontsize=8)
+    if p.get("rules"):
+        for c in range(6):
+            page.draw_line((60 + 140 * c, 110), (60 + 140 * c, 380), color=(0.6, 0.6, 0.6), width=0.7)
+        for r in range(4):
+            page.draw_line((60, 110 + 90 * r), (760, 110 + 90 * r), color=(0.6, 0.6, 0.6), width=0.7)
+    for n, (c0, c1, r, line, words) in enumerate(p["events"]):
+        bar = pymupdf.Rect(at(c0, r).x0 + 2, at(c0, r).y0 + 16 + 14 * line, at(c1, r).x1 - 2, at(c0, r).y0 + 28 + 14 * line)
+        shape = page.new_shape()
+        shape.draw_rect(bar, radius=None if p.get("square") else 0.2)
+        shape.finish(color=None, fill=[(0.16, 0.62, 0.56), (0.91, 0.44, 0.32), (0.51, 0.22, 0.93)][n % 3])
+        if p.get("clip"):
+            shape.totalcont = "q %g %g %g %g re W n\\n%sQ\\n" % (bar.x0, 595 - bar.y1, at(c0, r).x1 - 2 - bar.x0, bar.height, shape.totalcont)
+        shape.commit()
+        for k, word in enumerate(words.split("|")):
+            page.insert_text((bar.x0 + 4 + 140 * k, bar.y0 + 9), word, fontname="hebo", fontsize=7.5, color=(1, 1, 1))
+    doc.save(sys.argv[1]); sys.exit()
 page = doc.new_page(width=595, height=842)
 if kind == "banner":
     page.draw_rect(pymupdf.Rect(40, 40, 555, 140), color=None, fill=(0.1, 0.2, 0.45))           # a coloured banner
@@ -4080,6 +4108,32 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     ]) {
       const d = await over(what, how);
       expect(`${what}: stays in the table`, !d.notes.length && !missingFrom(d.rows.split(' // ')[row] || '', how.words.slice(0, 1)).length, d.summary);
+    }
+  }
+
+  console.log('bars over the days of a calendar');
+  {
+    const cells = (row) => row.match(/<w:tc>.*?<\/w:tc>/gs).map((c) => {
+      const bars = [...c.matchAll(/<w:txbxContent>(.*?)<\/w:txbxContent>/gs)].map((m) => `[${m[1].replace(/<[^>]+>/g, '').trim()}]`);
+      return [...bars, c.replace(/<w:drawing>.*?<\/w:drawing>/gs, '').replace(/<[^>]+>/g, '').trim()].join('');
+    }).join(' | ');
+    const planner = async (name, how) => {
+      const [file] = await convert.convertFile(draw(`planner-${name.replace(/\W+/g, '-')}`, 'planner', JSON.stringify(how)), 'docx');
+      const d = await read(file);
+      return { ...d, rows: (d.xml.match(/<w:tbl[ >].*?<\/w:tbl>/gs) || []).map((t) => t.match(/<w:tr>.*?<\/w:tr>/gs).map(cells).join(' // ')).join(' ### ') };
+    };
+    const events = [[1, 3, 0, 0, 'Site survey'], [2, 4, 1, 0, 'Spring sale'], [3, 3, 1, 1, 'Board meeting'], [0, 1, 2, 0, 'Year-end close']];
+    const week = 'Call Rafael | [Site survey]11 | 12 | 13 | 14 // 15Call Ola | 16 | [Spring sale]17 | [Board meeting]18 | 19 // [Year-end close]20Call Jin | 21 | 22 | 23 | 24';
+    for (const [what, how] of [['days drawn as cells', {}], ['days between rules', { rules: true }], ['bars with square corners', { square: true }]]) {
+      const d = await planner(what, { events, ...how });
+      expect(`${what}: a row for each week, and each bar in one piece in the day it starts`, d.rows === `10${week}`, d.rows);
+      expect(`${what}: every bar is written once`, events.every((e) => d.text.split(e[4]).length === 2), d.text);
+      const wide = [...d.xml.matchAll(/<wp:extent cx="(\d+)"[^>]*>(?:(?!<\/wp:anchor>).)*<w:txbxContent>/gs)].map((m) => Math.round(m[1] / 12700));
+      expect(`${what}: a bar is as wide as its days`, String(wide) === '416,416,136,276', String(wide));
+    }
+    for (const [what, how] of [['bars cut off at the end of their first day', { events, clip: true }], ['a band with a word for each of its days', { events: [[0, 3, 1, 0, 'Early|Late|Night|Rest']] }]]) {
+      const d = await planner(what, how);
+      expect(`${what}: no bar over several days`, !d.xml.includes('<w:txbxContent>') && how.events.every((e) => e[4].split('|').every((w) => d.text.split(w).length === 2)), d.rows);
     }
   }
 

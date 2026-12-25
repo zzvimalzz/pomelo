@@ -50,6 +50,7 @@ class Box:
         self.edges = {}               # a side that is a bar drawn along it, as a border: {side: (width, hex)}
         self.radius = 0
         self.drawn = None             # for a box that lies over a table: its place in the painting order
+        self.bar = False              # it is as high as its one line of text
 
     @property
     def bbox(self):
