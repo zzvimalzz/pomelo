@@ -1318,9 +1318,10 @@ class Builder:
                         inner = self.blank_code(c) if "pen" in c else self.blank(cy1 - cy0)
                     elif not inner.rstrip().endswith("</w:p>"):
                         inner += self.spacer(1)
-                    if c.get("behind") and not placed:                # a placed table lies on the page picture, which has them
+                    if (c.get("behind") or c.get("over")) and not placed:                # a placed table lies on the page picture, which has them
                         marks = "".join(self.shape_xml(box[0] - cx0 - pad / 20, box[1] - cy0, box[2] - box[0], box[3] - box[1], "rect", fill, line and (*line, None), flow=(cx0 + pad / 20, cy0))
-                                        for box, fill, line in c["behind"])
+                                        for box, fill, line in c.get("behind", ()))
+                        marks += "".join(self.box_over(b, (cx0 + pad / 20, cy0)) for b in c.get("over", ()))
                         inner = inner.replace("</w:pPr>", "</w:pPr>" + marks, 1)
                 else:
                     inner = self.spacer(1)
