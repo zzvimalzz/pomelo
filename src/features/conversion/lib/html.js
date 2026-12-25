@@ -39,6 +39,7 @@ function htmlToMd(html) {
   const { gfm } = require('turndown-plugin-gfm');
   const td = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced' });
   td.use(gfm);
+  td.remove(['title', 'style', 'script']);
   return td.turndown(html).trim() + '\n';
 }
 

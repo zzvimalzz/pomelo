@@ -18,6 +18,8 @@ def main(src, dst):
     try:
         im = Image.open(src)
         im = ImageOps.exif_transpose(im)          # keep phone photos upright
+        if im.mode.startswith("I;16"):             # Pillow cuts 16-bit greys off at 255, which makes nearly all of them white
+            im = im.convert("I").point(lambda v: v * (1 / 256)).convert("L")
         if im.mode not in ("RGB", "RGBA"):
             im = im.convert("RGBA" if "A" in im.getbands() else "RGB")
         im.save(dst, format="HEIF", quality=85)
