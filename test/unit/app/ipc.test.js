@@ -131,10 +131,10 @@ handlers['imged:full-screen']({ sender: 'the editor page' }, 'yes');
 expect('the editor page can, and full screen is only ever on or off', JSON.stringify(imaged.map((c) => c[0])) === '["pixels","pixels-done","close","drop","add-images","show","read-text","copy-text","open-link","cut-out","stop-cut-out","install-engine","view","full-screen","close-window","timings","full-screen"]' && imaged.at(-1)[1] === false && imaged[0][1] === 'token', JSON.stringify(imaged));
 
 // Only the Forensic window's own page may ask for the checks and the bytes of a picture.
-const forensicCalls = [['state'], ['file', 'token'], ['details', 'token'], ['carried', 'token'], ['pixels', 'token'], ['piece', 'token', 'bytes', 0, 4], ['done', 'token', 'bytes'], ['save', 'token', null], ['close', 'token'], ['drop', ['C:/a.png']], ['open'], ['copy', 'Hello'], ['timings', { page: 1 }], ['took', 'layout', 5, 100]];
+const forensicCalls = [['state'], ['file', 'token'], ['details', 'token'], ['carried', 'token'], ['pixels', 'token', 'yes'], ['piece', 'token', 'bytes', 0, 4], ['done', 'token', 'bytes'], ['save', 'token', null], ['close', 'token'], ['drop', ['C:/a.png']], ['open'], ['copy', 'Hello'], ['timings', { page: 1 }], ['took', 'layout', 5, 100]];
 expect('another page cannot ask the Forensic window for anything', forensicCalls.every(([channel, ...args]) => refused(() => handlers[`forensics:${channel}`]({ sender: 'another page' }, ...args))) && examined.length === 0);
 for (const [channel, ...args] of forensicCalls) handlers[`forensics:${channel}`]({ sender: 'the forensic page' }, ...args);
-expect('its own page can', JSON.stringify(examined.map((c) => c[0])) === '["state","file","details","carried","pixels","piece","done","save","close","openDropped","openDialog","copy","timings","took"]' && examined[5].length === 5, JSON.stringify(examined));
+expect('its own page can', JSON.stringify(examined.map((c) => c[0])) === '["state","file","details","carried","pixels","piece","done","save","close","openDropped","openDialog","copy","timings","took"]' && examined[5].length === 5 && examined[4][2] === false, JSON.stringify(examined));
 
 // Only the wheel page may send a password, and only in the one shape the card uses.
 const unlockBad = [['another page', { token: 't', password: 'p', all: false }], ['the wheel page', null], ['the wheel page', { token: 1, password: 'p', all: false }], ['the wheel page', { token: 't', password: 5, all: false }], ['the wheel page', { token: 't', password: 'p', all: 'yes' }]];

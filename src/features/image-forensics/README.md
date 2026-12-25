@@ -30,6 +30,21 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 **The picture** (`ui/picture.js`) is drawn on a canvas as large as the well, not as large as the picture. A copy of at most 2560 pixels is used when the picture is shown smaller than it is. From 150% each pixel is a sharp square.
 
+## Channels, bit planes and the lens
+
+`ui/views.js` has the tools under the picture, the strip of small views over them, and the words behind **What am I looking at?** at the top left of the window, which is there while a view is on.
+
+- **Channels** shows red, green, blue or, for a format with transparency, alpha as shades of grey. The transparency does not dim the other three, so a colour under fully clear pixels shows.
+- **Bit planes** shows one of the eight bits of a channel, white where it is set. Bit 0 is the lowest.
+- **The lens** shows the view only in a circle round the pointer, with the picture everywhere else. `+`, `-` and the wheel zoom about it.
+
+1. The first view of a picture asks `pixels(token, exact)` for the values as they are in the file: `readImage` then leaves out the colour profile, whose conversion to sRGB changes the low bits. The picture is still turned upright, which moves the values and changes none, so that a view lies exactly over the picture. A file that changed since it was opened is refused with a notice.
+2. The exact pixels go to a worker (`ui/planes.js`) and nothing else keeps them. There is one worker at a time, for the tab on show. It ends when another tab is shown, and a tab always starts as **Picture**.
+3. The worker draws the whole view at most 2560 pixels wide, each point the mean of the pixels under it. One pass over the pixels counts four bits at once, and the counts of a channel are kept, so going from bit to bit does not read the pixels again.
+4. When the zoom needs more than that, `picture.js` asks for the part in the well, with a quarter of its size more on each side to drag into.
+
+Measured on 12 megapixels with an i7-10700K: the first view after 0.3 s, then about 30 ms from bit to bit, and 40 ms at 100%.
+
 ## When something is worth a look
 
 A finding that turns up in ordinary pictures teaches people to ignore findings, so each rule was tried on 677 of them. 2.1% had a finding above a Note.
@@ -51,24 +66,28 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/findings.js` | The words. No DOM, so it runs under plain Node in tests |
 | `ui/layout.js` | The worker that reads the bytes. It answers twice, so the strings do not hold up the ribbon |
 | `ui/strings.js` | Finding and decoding text. The worker and `ui/findings.js` use it |
-| `ui/panel.js`, `ui/picture.js` | The panel with Findings, Details and Strings; the picture with its zoom |
+| `ui/panel.js` | The panel with Findings, Details and Strings |
+| `ui/picture.js` | The picture with its zoom, the view laid over it and the lens |
+| `ui/views.js` | The tools, the strip and the words of the views |
+| `ui/planes.js` | The worker that draws a channel or a bit from the exact pixels |
 
 ## Contracts
 
 - Settings: `forensics` (a boolean, off by default) and `forensicsView.window` (where the window was last).
 - A tab is dragged to another place in the row (`src/ui-shared/reorder.js`).
-- Keys: `0` fits the picture, `+` and `-` zoom, `Ctrl+O` opens, `Ctrl+W` closes the tab.
+- Keys: `1` to `3` choose the view, `L` the lens, the left and right arrows the bit. `0` fits the picture, `+` and `-` zoom, `Ctrl+O` opens, `Ctrl+W` closes the tab.
 - The debug log gets times, sizes and counts. It never gets a file name or text from a file.
 - Text from a file goes into the page only as `textContent`.
 
 ## Testing
 
-- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings` takes about 20 s. `forensics-scan` needs `native/bin/exiftool`.
-- `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about 40 s.
+- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes` takes about 20 s. `forensics-scan` needs `native/bin/exiftool`.
+- `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about a minute.
 
 ## Known limits
 
-- A message mixed into the pixels is not noticed.
+- A message mixed into the pixels makes no finding. **Bit planes** and **Channels** can show it.
+- Of a picture with 16 bits a channel, the views show the upper eight. A BMP with partly clear pixels can lose low bits, because it is read through a canvas.
 - Strings finds letters of the Latin alphabet without accents. Text in other scripts is not listed.
 - The list of strings ends after 500,000 or 16 million letters and says so. Pictures stored as plain pixels, such as a large BMP, can reach that, and their pixels can look like flags by chance.
 - A file saved to a drive that is not NTFS, such as most USB sticks, does not get the mark of a downloaded file.

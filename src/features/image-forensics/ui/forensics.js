@@ -5,7 +5,7 @@
   performance.mark('scripts');
   if (new URLSearchParams(location.search).has('solid')) document.documentElement.classList.add('solid');
   const { el, icon, times } = window.pomeloUi;
-  const { shrunk } = window.forensicsPicture;
+  const { shrunk, factorOf } = window.forensicsPicture;
   const api = window.forensicsApi;
   const $ = (id) => document.getElementById(id);
   const BYTES_MS = 10000;
@@ -16,7 +16,8 @@
   let active = null, reported = false, piece = 0;
 
   const strip = window.pomeloTabs.create($('tabs'));
-  const picture = window.forensicsPicture.create({ well: $('well'), canvas: $('canvas'), frames: [$('under'), $('sweep')], zoomed: (text) => { $('zoomval').textContent = text; } });
+  const picture = window.forensicsPicture.create({ well: $('well'), canvas: $('canvas'), frames: [$('under'), $('sweep')], ring: $('ring'), zoomed: (text) => { $('zoomval').textContent = text; }, sharpen: (look, area) => views.sharpen(look, area) });
+  const views = window.forensicsViews.create({ tools: $('tools'), strip: $('strip'), lens: $('lens'), what: $('what'), how: $('how'), pic: picture, load: () => exact(active), took: api.took });
   const side = window.pomeloSidePanel.create($('panel'), { button: $('panelbtn'), shut: () => side.set(false) });
   const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn });
 
@@ -47,7 +48,7 @@
   function paint() {
     const t = active, lone = !t || t.tooLarge, shown = !lone && !!t.picture && !t.picture.failed;
     strip.render(tabs, t?.token);
-    $('name').hidden = tabs.length !== 1;
+    $('nameline').hidden = tabs.length !== 1;
     $('name').textContent = $('name').title = t?.name ?? '';
     $('panelbtn').hidden = lone;
     $('pill').hidden = $('under').hidden = $('canvas').hidden = !shown;
@@ -63,12 +64,17 @@
     panel.paint(t);
   }
 
+  function display(shown) {
+    picture.show(shown);
+    views.open(shown);
+  }
+
   function select(t) {
     const before = active;
     active = t;
     paint();
     if (before !== t || !t) {
-      picture.show(t?.picture?.full ? t.picture : null);
+      display(t?.picture?.full ? t.picture : null);
       side.still(() => side.set(!!t && !t.tooLarge));
       turn('findings');
     }
@@ -95,8 +101,14 @@
     const k = Math.min(1, SAMPLE / Math.max(full.width, full.height)), w = Math.max(1, Math.round(full.width * k)), h = Math.max(1, Math.round(full.height * k));
     const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
     ctx.drawImage(small, 0, 0, w, h);
-    return { width: found.width, height: found.height, alpha: found.alpha, full, small, sample: ctx.getImageData(0, 0, w, h).data };
+    return { width: found.width, height: found.height, alpha: found.alpha, factor: factorOf(found.width, found.height), full, small, sample: ctx.getImageData(0, 0, w, h).data };
   }
+
+  // The pixels with the values they have in the file, or null. They are not kept, only shared by those who ask while they are on their way.
+  const exact = (t) => (t.exact ??= api.pixels(t.token, true)
+    .then(async (found) => (found.failed ? null : { ...found, data: await take(t, 'pixels', found.length) }))
+    .catch(() => null)
+    .finally(() => { t.exact = null; }));
 
   // What layout.js finds in the bytes, as promises of its two answers. A worker of its own for each file, so one that takes too long can be stopped.
   function readBytes(bytes, end, kind) {
@@ -119,7 +131,7 @@
       if (!tabs.includes(t)) { if (name === 'picture') free(found); return found; }
       t[name] = found;
       if (t === active) {
-        if (name === 'picture' && found.full) picture.show(found);
+        if (name === 'picture' && found.full) display(found);
         paint();
       }
       return found;
@@ -177,20 +189,21 @@
     paint();
     api.took('tab moved', ms, tabs.length);
   }
+  $('well').addEventListener('pointerdown', (e) => { if (!e.target.closest('.pill, .how')) views.closeHow(); });
   strip.bind({ select: (token) => select(tabs.find((t) => t.token === token)), close, move: moveTab });
 
   // After a click any key, such as the shortcut for a screenshot, would draw the focus ring round the button. Tab still goes on from there.
   document.addEventListener('click', (e) => { if (e.detail) e.target.closest('button')?.blur(); });
   document.addEventListener('keydown', (e) => {
     const key = e.key.toLowerCase();
-    if (e.altKey || e.metaKey) return;
+    if (e.altKey || e.metaKey || e.defaultPrevented) return;
     if (e.ctrlKey && key === 'w') { if (active) close(active.token); }
     else if (e.ctrlKey && key === 'o') api.openDialog();
     else if (e.ctrlKey || e.target.matches('input') || !active?.picture?.full) return;
     else if (key === '0') picture.fit();
     else if (key === '+' || key === '=') picture.closer();
     else if (key === '-') picture.further();
-    else return;
+    else if (!views.press(key)) return;
     e.preventDefault();
   });
 

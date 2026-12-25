@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld('forensicsApi', {
   file: (token) => ipcRenderer.invoke('forensics:file', token),
   details: (token) => ipcRenderer.invoke('forensics:details', token),
   carried: (token) => ipcRenderer.invoke('forensics:carried', token),
-  pixels: (token) => ipcRenderer.invoke('forensics:pixels', token),
+  pixels: (token, exact) => ipcRenderer.invoke('forensics:pixels', token, exact),
   piece: (token, what, begin, end) => ipcRenderer.invoke('forensics:piece', token, what, begin, end),
   done: (token, what) => ipcRenderer.invoke('forensics:done', token, what),
   save: (token, name) => ipcRenderer.invoke('forensics:save', token, name),

@@ -25,13 +25,13 @@ async function bmpToPng(src) {
   return canvas.encode('png');
 }
 
-async function sharpInput(src, from, animated = false) {
+async function sharpInput(src, from, options) {
   if (from === 'bmp') return sharpFrom(await bmpToPng(src), 'png');
   if (from === 'heic') {  // WASM libheif decoder
     const png = await require('heic-convert')({ buffer: fs.readFileSync(src), format: 'PNG' });
     return sharpFrom(Buffer.from(png), 'png');
   }
-  return sharpFrom(src, from, { animated });
+  return sharpFrom(src, from, options);
 }
 
 async function toBmp(img) {
@@ -209,16 +209,16 @@ async function shrinkInDocument(data, from, { level, shown, engines }) {
 async function run({ src, from, to, dir, base }) {
   if (to === 'compress') return compress({ src, from, dir, base });
   const moving = (from === 'gif' || from === 'webp') && (to === 'gif' || to === 'webp');   // keep every frame; other targets take the first
-  const img = await sharpInput(src, from, moving);
+  const img = await sharpInput(src, from, { animated: moving });
   const out = uniquePath(dir, base, to);
   await encode(img, to, out, { src });
   return [out];
 }
 
 // A picture for the image editor: upright (EXIF orientation applied), sRGB, 8 bits a channel with an alpha channel. It refuses an
-// animated picture and one over the limits before any pixel is decoded.
-async function readImage(src, { maxEdge }) {
-  const img = await sharpInput(src, extOf(src));
+// animated picture and one over the limits before any pixel is decoded. exact: leave out the colour profile, which changes the low bits.
+async function readImage(src, { maxEdge, exact = false }) {
+  const img = await sharpInput(src, extOf(src), { ignoreIcc: exact });
   const { width, height, pages = 1, hasAlpha } = await img.metadata();
   if (pages > 1) throw Object.assign(new Error('animated image'), { code: 'ANIMATED' });
   if (Math.max(width, height) > maxEdge) throw Object.assign(new Error('image too large'), { code: 'TOO_LARGE' });
