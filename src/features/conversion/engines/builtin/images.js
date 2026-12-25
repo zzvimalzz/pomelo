@@ -218,15 +218,33 @@ async function run({ src, from, to, dir, base }) {
 // Pixels an inch of a picture that does not say, as Windows takes it. What sharp gives for an SVG or a BMP comes from the way it is read, not from the file.
 const DENSITY = 96, UNSAID = ['svg', 'bmp'];
 
+// Which pixels `part` asks for of a picture of width x height: { most } for all of it in at most so many pixels, or { k, x, y, w, h } for that
+// box of it, k times as large. size: the whole picture at that scale. box: what to take of that. of: the same box in the picture's own pixels.
+function cutOf(part, width, height) {
+  const k = Math.min(1, part.k ?? Math.sqrt(part.most / (width * height))), size = [width, height].map((side) => Math.max(1, Math.round(side * k)));
+  const [across, down] = [[part.x ?? 0, part.w ?? width, width, size[0]], [part.y ?? 0, part.h ?? height, height, size[1]]].map(([from, long, side, scaled]) => {
+    const start = Math.min(Math.max(Math.floor(from * scaled / side), 0), scaled - 1), end = Math.min(Math.max(Math.ceil((from + long) * scaled / side), start + 1), scaled);
+    return { start, long: end - start, one: side / scaled };
+  });
+  return {
+    size, box: { left: across.start, top: down.start, width: across.long, height: down.long },
+    of: { x: across.start * across.one, y: down.start * down.one, w: across.long * across.one, h: down.long * down.one },
+  };
+}
+
 // A picture for the image editor: upright (EXIF orientation applied), sRGB, 8 bits a channel with an alpha channel. It refuses an
 // animated picture and one over the limits before any pixel is decoded. exact: leave out the colour profile, which changes the low bits.
-async function readImage(src, { maxEdge, exact = false }) {
+// part: only these pixels (cutOf), and the result says in `cut` how large the picture is and which box of it they show.
+async function readImage(src, { maxEdge, exact = false, part }) {
   const from = extOf(src), img = await sharpInput(src, from, { ignoreIcc: exact });
-  const { width, height, pages = 1, hasAlpha, density = DENSITY } = await img.metadata();
+  const { width, height, autoOrient, pages = 1, hasAlpha, density = DENSITY } = await img.metadata();
   if (pages > 1) throw Object.assign(new Error('animated image'), { code: 'ANIMATED' });
   if (Math.max(width, height) > maxEdge) throw Object.assign(new Error('image too large'), { code: 'TOO_LARGE' });
-  const { data, info } = await img.rotate().toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  return { data, width: info.width, height: info.height, density: UNSAID.includes(from) ? DENSITY : density, hasAlpha };
+  const cut = part && cutOf(part, autoOrient.width, autoOrient.height);
+  img.rotate();
+  if (cut) img.resize(...cut.size, { kernel: 'lanczos3', fit: 'fill' }).extract(cut.box);
+  const { data, info } = await img.toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height, density: UNSAID.includes(from) ? DENSITY : density, hasAlpha, cut: cut && { ...autoOrient, of: cut.of } };
 }
 
 const EXIF_FORMATS = ['jpg', 'png', 'webp', 'avif'];

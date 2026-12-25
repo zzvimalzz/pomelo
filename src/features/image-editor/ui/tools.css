@@ -198,10 +198,10 @@ body.full.reveal-top .corner, body.full:has(#mmenu:not([hidden])) .corner { tran
 .sty.on .shown { box-shadow: 0 0 0 2px var(--accent); }
 .sty:focus-visible { outline: none; }
 .sty:focus-visible .shown { outline: 2px solid var(--txt); outline-offset: 2px; }
-#backview .dots { display: flex; justify-content: space-between; margin: 12px 0 0; padding: 0 2px; }
-#backview .dots .sw { position: relative; width: 24px; height: 24px; }
-#backview .sw input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-#backview .sw:has(input:focus-visible) { outline: 2px solid var(--txt); outline-offset: 2px; }
+:is(#backview, #view-collage) .dots { display: flex; justify-content: space-between; margin: 12px 0 0; padding: 0 2px; }
+:is(#backview, #view-collage) .dots .sw { position: relative; width: 24px; height: 24px; }
+:is(#backview, #view-collage) .sw input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+:is(#backview, #view-collage) .sw:has(input:focus-visible) { outline: 2px solid var(--txt); outline-offset: 2px; }
 #backview .srow { transition: opacity .2s; }
 #backview .srow.off { opacity: .4; }
 .sec.sub .secin { padding: 0 0 4px; }
@@ -227,4 +227,56 @@ body.full.reveal-top .corner, body.full:has(#mmenu:not([hidden])) .corner { tran
 .pages .on { background: var(--accent-soft); color: var(--txt); box-shadow: inset 0 0 0 1px var(--accent-ink); }
 .pages .on .glyph { color: var(--accent-ink); }
 .pages button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { #backview .srow, #backview .secbody.open > div { transition: none; } }
+
+#view-collage { padding: 2px 8px 20px; }
+#view-collage .grouphead:has(.btn) { display: flex; align-items: center; justify-content: space-between; }
+#view-collage > div > .grouphead { margin-top: 24px; }
+#view-collage .grouphead .btn .i { width: 13px; height: 13px; }
+#view-collage .pages { grid-template-columns: repeat(5, 1fr); }
+#view-collage > .waiting { padding: 24px 12px; }
+.said { position: absolute; margin: 0; opacity: 0; pointer-events: none; }
+.tray { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.thumb { position: relative; aspect-ratio: 1; border-radius: 10px; background: var(--hover); box-shadow: 0 0 0 1px var(--line); cursor: grab; touch-action: none; user-select: none; }
+.thumb canvas { display: block; width: 100%; height: 100%; border-radius: inherit; }
+.thumb:hover { box-shadow: 0 0 0 1px var(--faint); }
+.thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tray:has(.held) .thumb:not(.held) { transition: transform .2s var(--out); }
+.thumb.held { z-index: 1; cursor: grabbing; scale: 1.08; box-shadow: 0 0 0 1px rgba(255, 255, 255, .5), 0 10px 24px rgba(0, 0, 0, .35); }
+.thumb .off { position: absolute; right: 3px; top: 3px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: rgba(24, 24, 28, .82); color: #fff; opacity: 0; cursor: pointer; transition: opacity .15s; }
+.thumb .off[hidden], .addtile[hidden] { display: none; }
+.thumb:is(:hover, :focus-visible) .off { opacity: 1; }
+.thumb .off:hover { background: #000; }
+.thumb .off .i { width: 12px; height: 12px; }
+.tray:has(.held) .off { opacity: 0; }
+.addtile { display: grid; place-items: center; aspect-ratio: 1; padding: 0; border: 1.5px dashed var(--faint); border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+.addtile:hover:not(:disabled) { background: var(--tab-hover); color: var(--txt); }
+.addtile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.addtile .i { width: 18px; height: 18px; }
+.addtile.busy .i { opacity: .35; }
+.dropping .addtile { border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+.layouts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.lay { height: 62px; padding: 7px; border: 0; border-radius: 10px; background: var(--hover); color: var(--muted); cursor: pointer; }
+.lay span { position: relative; display: block; width: 100%; height: 100%; }
+.lay i { position: absolute; padding: 1.5px; }
+.lay i::after { content: ''; display: block; width: 100%; height: 100%; border-radius: 3px; background: currentColor; opacity: .75; }
+.lay:hover:not([aria-checked="true"]) { background: var(--tab-hover); color: var(--txt); }
+.lay[aria-checked="true"] { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent-ink); }
+.lay[aria-checked="true"] i::after { opacity: 1; }
+.lay:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* The sheet is in pixels of the collage, so --px is one pixel of the screen. */
+.cells { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; }
+.cells[hidden] { display: none; }
+.cellsheet { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.cell { position: absolute; padding: 0; border: 0; background: none; pointer-events: auto; cursor: grab; touch-action: none; }
+.cell:active { cursor: grabbing; }
+.cell.away { background: color-mix(in srgb, var(--page) 55%, transparent); }
+.cell.over { box-shadow: inset 0 0 0 calc(3 * var(--px)) var(--accent), inset 0 0 0 calc(4 * var(--px)) #fff; }
+.cell:focus-visible { outline: calc(2 * var(--px)) solid var(--accent); outline-offset: calc(-2 * var(--px)); box-shadow: inset 0 0 0 calc(3 * var(--px)) #fff; }
+.seam { position: absolute; display: grid; place-items: center; pointer-events: auto; cursor: ns-resize; touch-action: none; }
+.seam.upright { cursor: ew-resize; }
+.seam:focus { outline: none; }
+.seam::after { content: ''; width: calc(3 * var(--px)); height: 100%; border-radius: calc(2 * var(--px)); background: var(--accent); box-shadow: 0 0 0 var(--px) #fff; opacity: 0; }
+.seam.across::after { width: 100%; height: calc(3 * var(--px)); }
+.seam:is(:hover, :focus-visible, .held)::after { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { #backview .srow, #backview .secbody.open > div, .thumb, .tray:has(.held) .thumb:not(.held), .thumb .off { transition: none; } }

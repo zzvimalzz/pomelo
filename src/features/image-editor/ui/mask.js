@@ -2,7 +2,7 @@
 // The mask of a cut-out on the graphics card: what the model found, with the redactions and the brush strokes drawn into it, and the colours of the subject and the
 // background near its edge. Nothing here is worked out from a pixel under a redaction. A classic script that adds window.editorMask.
 (() => {
-  const { GROW, eachRun } = window.editorBurn;
+  const { GROW, eachRun, scaled } = window.editorBurn;
   const { maskVertex, mask: maskFragment } = window.editorShaders;
   // The longer side of the copies the colours are taken from, and how far each of the averages that spread them reaches.
   const SMALL = 512, REACHES = [2, 8, 32, 128, 512];
@@ -39,8 +39,6 @@
     }
     return rgba.map((v, i) => (i % 4 === 3 ? 255 : total[i >> 2] ? sums[i % 4][i >> 2] / total[i >> 2] : v));
   }
-
-  const scaled = (item, k) => (item.kind === 'box' ? { ...item, cx: item.cx * k, cy: item.cy * k, w: item.w * k, h: item.h * k } : { ...item, size: item.size * k, points: item.points.map(([x, y]) => [x * k, y * k]) });
 
   // The colours of the subject and of the background, spread over a small copy of the picture. k: from pixels of the picture to those of the copy.
   function colours(mask, small, redact, k) {

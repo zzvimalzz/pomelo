@@ -3,9 +3,10 @@
 // may ask: a handler refuses any other sender.
 const { ipcMain } = require('electron');
 
-// images: the open pictures (images.js). state(): what the page starts from. closeImage(token): close a tab's picture, and the window
-// with the last one. openDropped(paths): open the pictures among the paths of a drop. addImages(): ask for pictures to add as layers and
-// decode them. showInFolder(token): show the file in Explorer.
+// images: the open pictures (images.js). state(): what the page starts from. closeImage(token): close a tab's picture, and the
+// window with the last one. openDropped(paths): open the pictures among the paths of a drop. addImages(): ask for pictures to add
+// as layers and decode them. collage: choosing pictures for one with choose(count) or drop(paths, count), count being how many it
+// has, reading the part of each that it needs with read(token, part), and a tab for it with create() (index.js). showInFolder(token): show the file in Explorer.
 // reader: reading a picture's text, copying it and opening an address in it (read-text.js). installFor(purpose): install the engine for 'text' or 'cutOut'.
 // cutter: finding the subject of a picture, and stopping that (cut-out.js).
 // details: the details of a picture and the places to choose from (details.js). setView(patch): keep the valid fields of the view
@@ -14,7 +15,7 @@ const { ipcMain } = require('electron');
 // has dealt with unsaved changes. timings(times): log when the page reached each step of opening. took(what, ms, count, slowest): log how
 // long something in the page took (TOOK in index.js).
 // isEditor(sender): is this the editor window's page.
-function registerEditorIpc({ images, state, closeImage, openDropped, addImages, showInFolder, reader, cutter, installFor, details, setView, setFullScreen, save, setDirty, closeWindow, timings, took, isEditor }) {
+function registerEditorIpc({ images, state, closeImage, openDropped, addImages, collage, showInFolder, reader, cutter, installFor, details, setView, setFullScreen, save, setDirty, closeWindow, timings, took, isEditor }) {
   const guard = (e) => { if (!isEditor(e.sender)) throw new Error('not the editor window'); };
   ipcMain.handle('imged:state', (e) => { guard(e); return state(); });
   ipcMain.handle('imged:pixels', (e, token, begin, end) => { guard(e); return images.pixels(token, begin, end); });
@@ -22,6 +23,10 @@ function registerEditorIpc({ images, state, closeImage, openDropped, addImages, 
   ipcMain.handle('imged:close', (e, token) => { guard(e); closeImage(token); });
   ipcMain.handle('imged:drop', (e, paths) => { guard(e); openDropped(paths); });
   ipcMain.handle('imged:add-images', (e) => { guard(e); return addImages(); });
+  ipcMain.handle('imged:collage-choose', (e, count) => { guard(e); return collage.choose(count); });
+  ipcMain.handle('imged:collage-drop', (e, paths, count) => { guard(e); return collage.drop(paths, count); });
+  ipcMain.handle('imged:collage-read', (e, token, part) => { guard(e); return collage.read(token, part); });
+  ipcMain.handle('imged:collage-create', (e) => { guard(e); return collage.create(); });
   ipcMain.handle('imged:show', (e, token) => { guard(e); showInFolder(token); });
   ipcMain.handle('imged:read-text', (e, token, jpg) => { guard(e); return reader.read(token, jpg); });
   ipcMain.handle('imged:copy-text', (e, text) => { guard(e); reader.copy(text); });

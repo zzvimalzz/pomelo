@@ -64,10 +64,10 @@
     return row;
   };
 
-  // The picture is { ext, writable, only, width, height, redacted, clear }: its format, whether Save can write that format, whether nothing but its details
-  // changed, the size it will have, whether the card says that a redacted picture keeps no details, and whether parts of it are clear. `qualities` is the default
-  // quality of each format that has one. Resolves { format, quality, longEdge, details, untouched } (null where it does not apply; untouched: the copy can have the
-  // very pixels of the file), or null when the user cancels.
+  // The picture is { ext, writable, only, width, height, redacted, clear }: its format, null for a collage, which has no details to keep, whether Save can
+  // write that format, whether nothing but its details changed, the size it will have, whether the card says that a redacted picture keeps no details, and
+  // whether parts of it are clear. `qualities` is the default quality of each format that has one. Resolves { format, quality, longEdge, details, untouched }
+  // (null where it does not apply; untouched: the copy can have the very pixels of the file), or null when the user cancels.
   function saveCopy({ ext, writable, only, width, height, redacted, clear }, qualities) {
     const { box, close } = frame();
     heading(box, 'Save a copy');
@@ -103,7 +103,7 @@
     const save = el('button', 'btn primary', 'Save…');
     const row = el('div', 'row');
     row.append(cancel, save);
-    box.append(field('Format', format.group), white, quality, sizes, custom, field('Details', kept.group, locked), row);
+    box.append(field('Format', format.group), white, quality, sizes, custom, ...(ext ? [field('Details', kept.group, locked)] : []), row);
 
     const edgeValue = () => Number(chosen.edge);
     const edgeOk = () => Number.isInteger(edgeValue()) && edgeValue() >= MIN_EDGE && edgeValue() <= long;

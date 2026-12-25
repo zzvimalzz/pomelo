@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The image editor: a window that shows pictures, one tab for each. The rest of the app uses only this file. The window code is loaded
 // the first time a picture is opened, so a Pomelo that never opens one pays nothing for it.
+const crypto = require('crypto');
 const path = require('path');
 const { PIECE } = require('#shared/core/pieces');
 const { took, pageTimes } = require('#shared/node/log');
+const { sameFile } = require('#shared/node/fs');
 const { createImages } = require('./images');
-const { MAX_TABS, editable } = require('./limits');
+const { MAX_TABS, COLLAGE, SLOW, SLOW_KEPT, editable, isCollage } = require('./limits');
 const { cleanView } = require('./view');
 const { createSave } = require('./save');
 const { createReader } = require('./read-text');
@@ -26,6 +28,9 @@ const TOOK = {
   'backdrop image added': (ms, width, height) => `backdrop image added in ${ms} ms: ${width}x${height}`,
   'backdrop tiles drawn': (ms, count) => `backdrop tiles drawn in ${ms} ms: ${count}`,
   'page resized': (ms, slowest) => `page dragged for ${ms} ms, longest frame ${slowest} ms`,
+  'collage made': (ms, count) => `collage made in ${ms} ms: ${count} pictures`,
+  'collage painted': (ms, count, long) => `collage painted in ${ms} ms: ${count} pictures, ${long} px`,
+  'collage changed': (ms, count, slowest) => `collage dragged for ${ms} ms, longest frame ${slowest} ms, of ${count}`,
   'background removed': (ms, width, height) => `background removed in ${ms} ms: ${width}x${height}`,
 };
 
@@ -37,13 +42,15 @@ const REASONS = {
   EACCES: "Windows won't let Pomelo read this file.", EPERM: "Windows won't let Pomelo read this file.", EBUSY: "Windows won't let Pomelo read this file.",
 };
 
+const TOO_MANY = { title: 'Too many images open', detail: 'Close one to open another.' };
+const IMAGES_ONLY = { title: 'Images only', detail: 'Drop an image to edit it.' };
 const REFUSALS = {
   TOO_LARGE: { title: 'This image is too large to edit', detail: 'Pomelo edits images up to 16,384 pixels on a side.' },
   ANIMATED: { title: "Can't edit an animated image", detail: 'Pomelo edits still images.' },
 };
 
 // asset(name): path of a file shipped in assets/. getSettings(), setSettings(patch): the stored settings. notify({ title, detail }): the
-// notice in the corner of the screen. log(...). readImage(file, { maxEdge }): decode a picture to upright RGBA. showInFolder(file):
+// notice in the corner of the screen. log(...). readImage(file, { maxEdge, part }): decode a picture to upright RGBA. showInFolder(file):
 // show a file in Explorer. writeImage(rgba, out, format, options) and uniquePath(dir, base, ext): the conversion feature's. qualities: its
 // default quality for each format that has one. extOf(file): the format a file name stands for, with spellings like .jpeg folded in.
 // solid: draw an opaque window; by default only before Windows 11. chooseSavePath(suggested, format): where a copy goes, or null; by
@@ -59,6 +66,12 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
   let asked = 0;
   let queue = Promise.resolve();
   let leaving = false;
+  // The files of the pictures in collages, by token: { file, told, identity }, `told` being shared by those chosen together. The page reads each scaled for its
+  // place, and again when it needs more of it, because the pixels of nine large ones would fill the memory.
+  const collaged = new Map();
+  // The collages to make as soon as the page is there, each a list of those tokens.
+  let collages = [], pageReady = false;
+  let folder = null;
   const saver = createSave({
     images, writeImage, uniquePath, notify, log,
     show: async (file) => { await open([file]); return !!images.find(file); },
@@ -84,6 +97,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
 
   function createWindow() {
     asked = Date.now();
+    pageReady = false;
     win = require('./editor.window').create({
       asset, solid, saved: getSettings().imageView?.window,
       onBounds: (bounds) => setSettings({ imageView: { ...getSettings().imageView, window: bounds } }),
@@ -95,7 +109,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
       e.preventDefault();
       win.webContents.send('imged:closing');
     });
-    win.on('closed', () => { win = null; leaving = false; cutter.stopAll(); images.closeAll(); });
+    win.on('closed', () => { win = null; leaving = false; cutter.stopAll(); images.closeAll(); collaged.clear(); collages = []; });
     return win;
   }
 
@@ -104,6 +118,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     try {
       const started = Date.now();
       const image = await images.open(file, options);
+      folder = path.dirname(file);
       log('image decoded in', took(started), `${image.width}x${image.height}`, image.ext);
       return { image };
     } catch (e) {
@@ -120,7 +135,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     for (const file of paths) {
       const known = images.find(file);
       if (known) { shown.push(known); continue; }
-      if (images.list().length >= MAX_TABS) { refusal = { title: 'Too many images open', detail: 'Close one to open another.' }; break; }
+      if (images.list().length >= MAX_TABS) { refusal = TOO_MANY; break; }
       const { image, refusal: why } = await read(file);
       if (image) shown.push(image);
       refusal ??= why;
@@ -159,11 +174,58 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     return added;
   }
 
+  const picturesIn = (paths) => (Array.isArray(paths) ? paths : []).filter((file) => typeof file === 'string' && path.isAbsolute(file) && canEdit(file));
   function openDropped(paths) {
-    if (!Array.isArray(paths)) return;
-    const pictures = paths.filter((file) => typeof file === 'string' && path.isAbsolute(file) && canEdit(file));
+    const pictures = picturesIn(paths);
     if (pictures.length) return open(pictures);
-    notify({ title: 'Images only', detail: 'Drop an image to edit it.' });
+    notify(IMAGES_ONLY);
+  }
+
+  // Gives the page tokens for the pictures among the paths, as many as there is room for, to read with readPart.
+  function hold(paths, room) {
+    const pictures = picturesIn(paths), told = { yet: false };
+    if (!pictures.length && paths.length) notify(IMAGES_ONLY);
+    if (pictures.length > room) notify({ title: `A collage holds ${COLLAGE[1]} pictures`, detail: 'The others were left out.' });
+    return pictures.slice(0, Math.max(0, room)).map((file) => {
+      const token = crypto.randomBytes(32).toString('hex');
+      collaged.set(token, { file, told, identity: null });
+      return token;
+    });
+  }
+  // Null when the file cannot be read, or is no longer the one that was read first, which is only told the first time: the page goes on with what it has. quick: whether it can be read again without a wait.
+  async function readPart(token, part) {
+    const held = collaged.get(token), asker = win;
+    if (!held) throw new Error('unknown image');
+    if (!part || !Object.values(part).every(Number.isFinite)) throw new Error('bad part');
+    const quick = !SLOW.includes(extOf(held.file));
+    const { image, refusal } = await read(held.file, { layer: true, part: part.most && !quick ? { most: Math.max(part.most, SLOW_KEPT) } : part });
+    if (refusal && !held.identity && !held.told.yet) { held.told.yet = true; notify(refusal); }
+    if (!image) return null;
+    const { identity } = images.get(image.token);
+    held.identity ??= identity;
+    if (!asker.isDestroyed() && sameFile(identity, held.identity)) return { ...image, quick };
+    images.close(image.token);
+    return null;
+  }
+  const roomFor = (count) => (Number.isInteger(count) ? COLLAGE[1] - Math.max(0, count) : 0);
+  async function chooseForCollage(count) {
+    return hold(await (chooseImages ?? (() => require('./editor.window').choosePictures(win, 'Add images')))(), roomFor(count));
+  }
+
+  // Makes a collage of these pictures, in the open window or in a new one.
+  const canCollage = (paths) => isCollage(paths.length) && paths.every((file) => typeof file === 'string' && path.isAbsolute(file) && canEdit(file));
+  function openCollage(paths) {
+    if (!win || win.isDestroyed()) createWindow();
+    else focus();
+    const tokens = hold(paths, COLLAGE[1]);
+    if (pageReady) win.webContents.send('imged:collage', tokens);
+    else collages.push(tokens);
+  }
+  // A tab for a collage the page has the pictures of, or null when there are too many tabs.
+  function createCollage() {
+    if (images.list().length < MAX_TABS) return images.create(folder);
+    notify(TOO_MANY);
+    return null;
   }
 
   // Closes the window without asking when no picture has changes, and resolves whether the window is gone.
@@ -187,11 +249,15 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
 
   const registerIpc = () => registerEditorIpc({
     images,
-    state: () => ({ images: images.list(), view: cleanView(getSettings().imageView), piece: PIECE, quality: qualities }),
+    state: () => {
+      pageReady = true;
+      return { images: images.list(), collages: collages.splice(0), view: cleanView(getSettings().imageView), piece: PIECE, quality: qualities };
+    },
     closeImage,
     openDropped,
     addImages,
-    showInFolder: (token) => showInFolder(images.fileOf(token)),
+    collage: { choose: chooseForCollage, drop: (paths, count) => hold(paths, roomFor(count)), read: readPart, create: createCollage },
+    showInFolder: (token) => { const file = images.fileOf(token); if (file) showInFolder(file); },
     reader,
     cutter,
     details: createDetails({ images, log }),
@@ -207,7 +273,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
   });
 
   // readDetails(file, more) and findHidden(file, format) are for a file that is not open here: see describe in details.js and examine in hidden.js.
-  return { readDetails: describe, findHidden: examine, open, openDialog, openDropped, registerIpc, editable: canEdit, unsaved: images.anyDirty, busy: images.anySaving, closeIfSaved, closeAll: images.closeAll };
+  return { readDetails: describe, findHidden: examine, open, openDialog, openDropped, openCollage, canCollage, registerIpc, editable: canEdit, unsaved: images.anyDirty, busy: images.anySaving, closeIfSaved, closeAll: images.closeAll };
 }
 
 module.exports = { createEditor };

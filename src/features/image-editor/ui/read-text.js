@@ -34,6 +34,8 @@
 
     async function read(t, way) {
       reading = t;
+      // A collage that is changed meanwhile has another.
+      const { found } = t;
       const started = performance.now();
       try {
         const { jpg, scale, toSource } = await copyOf(t, way === 'mirrored');
@@ -41,11 +43,11 @@
         missing = !!answer.missing;
         if (answer.lines) {
           const inSource = (item) => ({ ...moved(item, toSource), w: item.w / scale, h: item.h / scale });
-          t.found[way] = { lines: answer.lines.map(inSource), codes: answer.codes.map(inSource) };
+          found[way] = { lines: answer.lines.map(inSource), codes: answer.codes.map(inSource) };
           api.took('text read', performance.now() - started, answer.lines.length, answer.codes.length);
-        } else if (!missing) t.found[way] = { failed: true };
+        } else if (!missing) found[way] = { failed: true };
       } catch {
-        t.found[way] = { failed: true };
+        found[way] = { failed: true };
       }
       reading = null;
       paint();
@@ -223,7 +225,7 @@
       if (!t) { shown = ''; if (textOpen()) list.replaceChildren(); return; }
       const { geometry, redact } = t.edit, way = geometry.flipH === geometry.flipV ? 'plain' : 'mirrored', found = t.found[way];
       if (!found && !missing && !reading) read(t, way);
-      const now = JSON.stringify([t.token, way, !!found, !!found?.failed, missing, geometry, redact]);
+      const now = JSON.stringify([t.token, way, !!found, !!found?.failed, missing, geometry, redact, t.edit.collage]);
       if (now === shown) return;
       shown = now;
       onShow = [];

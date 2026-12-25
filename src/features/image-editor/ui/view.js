@@ -292,6 +292,14 @@
     else if (how === 'switch' && !reduced()) stage.animate([{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.22, 1, .36, 1)' });
   }
 
+  // Takes the picture of a tab from its pixels again, when they have changed.
+  function renew(tab) {
+    if (tab !== shown || !tab.texture) return;
+    renderer.drop(tab.texture);
+    tab.texture = renderer.upload(tab, tab.edit.redact);
+    want();
+  }
+
   function dispose(tab) {
     if (tab.texture) renderer.drop(tab.texture);
     tab.texture = null;
@@ -393,14 +401,15 @@
   const here = () => (shown ? zoomOf(shown) : 1);
   const zoomIn = () => zoomTo(STEPS.find((s) => s > here() * 1.01) ?? MAX_ZOOM);
   const zoomOut = () => zoomTo([...STEPS].reverse().find((s) => s < here() * 0.99) ?? 'fit');
+  const onCollage = (e) => !!e.target.closest('.cells');
   const aboutPointer = (e) => { const b = well.getBoundingClientRect(), d = dpr(); return [(e.clientX - b.left - b.width / 2) * d, (e.clientY - b.top - b.height / 2) * d + lift()]; };
 
   well.addEventListener('wheel', (e) => {
-    if (!shown?.texture || (!e.ctrlKey && ((!tool && !brushing) || cropping))) return;
+    if (!shown?.texture || (!e.ctrlKey && ((!tool && !brushing && !onCollage(e)) || cropping))) return;
     e.preventDefault();
     if (cropping) return;
     if (e.ctrlKey) { zoomNow(here() * wheelZoom(e), ...aboutPointer(e)); return; }
-    // Markup, Redact and the brushes of Background draw with the drag that pans outside them, so there the wheel pans.
+    // Markup, Redact, the brushes of Background and the pictures of a collage take the drag that pans outside them, so there the wheel pans.
     cancelAnimationFrame(tween);
     shown.view.panX -= e.deltaX * dpr();
     shown.view.panY -= e.deltaY * dpr();
@@ -408,12 +417,12 @@
   }, { passive: false });
 
   well.addEventListener('dblclick', (e) => {
-    if (e.target.closest('.pill, .zmenu, .veil, .lines span, .tag, .selbar') || !shown?.texture || tool || brushing) return;
+    if (e.target.closest('.pill, .zmenu, .veil, .lines span, .tag, .selbar') || !shown?.texture || tool || brushing || onCollage(e)) return;
     zoomTo(shown.view.fit ? 1 : 'fit', ...aboutPointer(e));
   });
 
   well.addEventListener('pointerdown', (e) => {
-    if (!well.classList.contains('pan') || tool || brushing || e.button !== 0 || e.target.closest('.pill, .zmenu, .veil, .lines span, .tag, .selbar, .mover, .h')) return;
+    if (!well.classList.contains('pan') || tool || brushing || onCollage(e) || e.button !== 0 || e.target.closest('.pill, .zmenu, .veil, .lines span, .tag, .selbar, .mover, .h')) return;
     cancelAnimationFrame(tween);
     well.setPointerCapture(e.pointerId);
     well.classList.add('panning');
@@ -508,7 +517,16 @@
   // A small copy of the picture on show as `edit` shows it, for the histogram and the preset tiles; null while there is no picture to
   // read.
   const sample = (edit, size) => (renderer && !lost && shown?.texture ? renderer.sample(shown, edit, size) : null);
+  // The same of any tab, drawn from a small copy of its picture { width, height, pixels }.
+  function face(tab, small, size) {
+    if (!renderer || lost) return null;
+    const picture = { ...tab, draft: small };
+    picture.texture = renderer.upload(picture, tab.edit.redact);
+    const made = renderer.sample(picture, tab.edit, size);
+    renderer.drop(picture.texture);
+    return made;
+  }
   const warm = async () => { if (renderer && !lost) await renderer.warm(); };
 
-  window.editorView = { show, dispose, change, crossfade, sample, warm, setCompare, setTool, setBrushing, showRemoved, holdView, releaseView, holdPage, releasePage, setPageRoom, cropFloor, extraRow, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, pointAt, showPoint, onDraw: (listener) => drawn.push(listener) };
+  window.editorView = { show, renew, dispose, change, crossfade, sample, face, warm, setCompare, setTool, setBrushing, showRemoved, holdView, releaseView, holdPage, releasePage, setPageRoom, cropFloor, extraRow, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, pointAt, showPoint, onDraw: (listener) => drawn.push(listener) };
 })();

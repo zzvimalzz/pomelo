@@ -131,15 +131,17 @@
     const reach = Math.min(radius * EARLIER, half);
     return { radius, reach, power: -1 / Math.log2(1 - (1 - Math.SQRT1_2) * radius / reach) };
   }
-  // The outline of a shown picture of w by h pixels, as points of it, or null when it has no rounded corners. Those are for a whole picture, not for a cut-out.
+  // The outline of a box of w by h pixels with these corners, as points of it, or null when they are square.
   const STEPS = 24;
-  function outlineOf({ backdrop, cutout }, w, h) {
-    const { reach, power } = cornerOf(cutout ? 0 : laid(backdrop, w, h).corners, w, h);
+  function roundOf(corners, w, h) {
+    const { reach, power } = cornerOf(corners, w, h);
     if (!reach) return null;
     const quarter = Array.from({ length: STEPS + 1 }, (_, i) => { const turn = i / STEPS * Math.PI / 2; return [Math.sin(turn), Math.cos(turn)].map((v) => reach * (1 - v ** (2 / power))); });
     const back = quarter.toReversed();
     return [...back, ...quarter.map(([x, y]) => [w - x, y]), ...back.map(([x, y]) => [w - x, h - y]), ...quarter.map(([x, y]) => [x, h - y])];
   }
+  // That of a shown picture. Rounded corners are for a whole picture, not for a cut-out.
+  const outlineOf = ({ backdrop, cutout }, w, h) => roundOf(cutout ? 0 : laid(backdrop, w, h).corners, w, h);
 
   // The two shadows of a picture, in its pixels: a tight one where it nearly touches the page, and a wide soft one. Both grow with the lift, as they do with
   // height in real light, and fade in over its first tenth.
@@ -158,5 +160,5 @@
   // Whether parts of the result are clear: the picture has a page, corners or a removed background, and nothing is put behind it.
   const seeThrough = ({ backdrop, cutout }, w, h) => !backdrop.fill && (!!cutout || backdrop.corners > 0 || hasRoom(backdrop, w, h));
 
-  window.editorBackdropModel = { RANGES, NONE, GRADIENTS, COLOURS, PAGES, STYLES, isNone, styled, styleOf, clean, pageOf, freed, movedTo, pulled, coverOf, hasRoom, laid, cornerOf, outlineOf, shadows, seeThrough };
+  window.editorBackdropModel = { RANGES, NONE, GRADIENTS, COLOURS, PAGES, STYLES, isNone, styled, styleOf, clean, pageOf, freed, movedTo, pulled, coverOf, hasRoom, laid, cornerOf, roundOf, outlineOf, shadows, seeThrough };
 })();

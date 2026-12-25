@@ -55,10 +55,11 @@
     cutout: null,
     marks: [],
     details: {},
+    collage: null,
   });
-  const NEUTRAL = JSON.stringify({ ...neutral(), geometry: 0, redact: 0, cutout: 0, backdrop: 0, marks: 0, details: 0 });
-  // Whether anything but the geometry, the redactions, the cut-out, the backdrop, the marks and the details is off its neutral value.
-  const adjusted = (edit) => JSON.stringify({ ...edit, geometry: 0, redact: 0, cutout: 0, backdrop: 0, marks: 0, details: 0 }) !== NEUTRAL;
+  const NEUTRAL = JSON.stringify({ ...neutral(), geometry: 0, redact: 0, cutout: 0, backdrop: 0, marks: 0, details: 0, collage: 0 });
+  // Whether anything but the geometry, the redactions, the cut-out, the backdrop, the marks, the details and the collage is off its neutral value.
+  const adjusted = (edit) => JSON.stringify({ ...edit, geometry: 0, redact: 0, cutout: 0, backdrop: 0, marks: 0, details: 0, collage: 0 }) !== NEUTRAL;
 
   // What a preset is made of, by name: its adjustments, and the amount of each region it tints.
   const parts = (look) => ({ ...look.add, ...Object.fromEntries(Object.entries(look.grading ?? {}).map(([region, tint]) => [`${region}Tint`, tint.amount])) });
@@ -86,9 +87,9 @@
     return drawn;
   }
 
-  // What Copy edits takes, as text: everything but the turn, flips, level, crop, redactions, cut-out, marks and details, which belong to the
+  // What Copy edits takes, as text: everything but the turn, flips, level, crop, redactions, cut-out, marks, details and collage, which belong to the
   // picture they were made on.
-  const copy = (edit) => JSON.stringify({ ...edit, geometry: undefined, redact: undefined, cutout: undefined, marks: undefined, details: undefined });
+  const copy = (edit) => JSON.stringify({ ...edit, geometry: undefined, redact: undefined, cutout: undefined, marks: undefined, details: undefined, collage: undefined });
   const paste = (edit, taken) => ({ ...edit, ...JSON.parse(taken) });
 
   // The look of an edit: what it does to the colours and its backdrop, and nothing that belongs to the picture it was made on. A look may come from the
@@ -115,11 +116,12 @@
   // drawn and deleted can be brought back.
   const bare = (json) => JSON.stringify({ ...JSON.parse(json), details: {} });
 
-  function createHistory() {
-    let entries = [{ json: JSON.stringify(neutral()), key: null }];
+  // collage: what the picture is painted from, for one that is a collage. It is in no file yet, so it begins with something to save.
+  function createHistory(collage = null) {
+    let shown = { ...neutral(), collage };
+    let entries = [{ json: JSON.stringify(shown), key: null }];
     let at = 0;
-    let saved = entries[0].json;
-    let shown = neutral();
+    let saved = collage ? null : entries[0].json;
 
     const show = (i) => { at = i; shown = JSON.parse(entries[i].json); };
 
@@ -146,7 +148,7 @@
       canUndo: () => at > 0,
       canRedo: () => at < entries.length - 1,
       // Whether the picture is drawn as it was: its details do not show in it.
-      isNeutral: () => bare(entries[at].json) === JSON.stringify(neutral()),
+      isNeutral: () => JSON.stringify({ ...shown, details: {}, collage: null }) === JSON.stringify(neutral()),
       dirty: () => entries[at].json !== saved,
       // Whether what is on show differs from what was saved in no more than its details, so that the pixels in the file are right.
       onlyDetails: () => bare(entries[at].json) === bare(saved),

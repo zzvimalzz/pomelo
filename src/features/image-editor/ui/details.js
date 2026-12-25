@@ -233,7 +233,7 @@
 
     function about() {
       const { name, width, height, ext, info } = tab(), top = el('div', 'whatis');
-      const facts = [`${width} × ${height}`, `${(width * height / 1e6).toFixed(1)} MP`, info.size !== null && fileSize(info.size), window.editorDialogs.formatName(ext)];
+      const facts = [`${width} × ${height}`, `${(width * height / 1e6).toFixed(1)} MP`, info.size !== null && fileSize(info.size), ext && window.editorDialogs.formatName(ext)];
       top.append(el('b', '', name), el('span', '', facts.filter(Boolean).join(' · ')));
       if (info.profile) top.append(el('span', '', info.profile));
       top.firstChild.title = name;
@@ -243,7 +243,7 @@
       note.append(words);
       top.append(note);
       sync.push(() => {
-        words.textContent = !tab().holdsDetails ? `A ${window.editorDialogs.formatName(ext)} holds no details` : 'A redacted picture is saved without details';
+        words.textContent = !tab().holdsDetails ? `A ${ext ? window.editorDialogs.formatName(ext) : 'collage'} holds no details` : 'A redacted picture is saved without details';
         note.hidden = tab().holdsDetails && !tab().edit.redact.length;
       });
       return top;
@@ -251,6 +251,7 @@
 
     function build() {
       sync = [];
+      if (!tab().ext) { view.replaceChildren(about()); return; }
       const { info, holdsDetails } = tab(), concealed = hiddenCard();
       const removeAll = button('btn soft wide', 'shield', 'Remove all details', () => change({ all: true, ...Object.fromEntries(ORDER.slice(1).map((key) => [key, undefined])) }));
       sync.push(() => { removeAll.disabled = !hidden().length && !rows().some(({ own }) => own) && !Object.keys(EMPTY).some(now); });

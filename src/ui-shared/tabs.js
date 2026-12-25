@@ -70,7 +70,6 @@
       // A finger scrolls the row.
       if (!tab || e.button !== 0 || e.pointerType === 'touch' || e.target.closest('.x')) return;
       stopDrag = window.pomeloReorder.start(e, tab, [...strip.children], strip, {
-        across: true,
         done(to, took) {
           stopDrag = null;
           if (to === null) return;

@@ -14,9 +14,10 @@ async function describe(file, more) {
 }
 
 function createDetails({ images, log }) {
-  // Resolves what describe gives with { hidden } (hidden.js), or { failed: true }.
+  // Resolves what describe gives with { hidden } (hidden.js), or { failed: true }. A picture without a file has nothing to say.
   async function details(token) {
     const { file, ext } = images.get(token), started = Date.now();
+    if (!file) return { fields: {}, rows: [], hidden: [], size: null, profile: null };
     try {
       const [found, hidden] = await Promise.all([describe(file), find(file, ext)]);
       log(`details read in ${took(started)}: ${found.rows.length} values, ${hidden.length} hidden`);
