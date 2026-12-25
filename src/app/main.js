@@ -37,10 +37,13 @@ if (!cli && !app.requestSingleInstanceLock()) app.exit(0);
 // Pomelo was started from would run. The lock above tells the running Pomelo this folder, so leave it only afterwards.
 const startDir = process.cwd();
 process.chdir(SYSTEM32);
+// A network process would cost about 10 MB for as long as Pomelo sits in the tray, for an update check now and then.
+app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2');
 app.on('window-all-closed', () => { /* tray app: keep running */ });
 // Explorer's right-click menu starts Pomelo once per selected file: the primary instance gathers them and opens one wheel.
 let flow;
-const convertBatch = createBatcher(400, (files) => app.whenReady().then(() => flow.onOpen(files, true)));
+const openWheel = (...args) => { const opened = flow.onOpen(...args); converter.wake(); return opened; };
+const convertBatch = createBatcher(400, (files) => app.whenReady().then(() => openWheel(files, true)));
 const openBatch = createBatcher(400, (files) => app.whenReady().then(() => showPdf(files)));
 const editBatch = createBatcher(400, (files) => app.whenReady().then(() => editor.openDropped(files)).catch((e) => log('image window failed:', e.message)));
 app.on('second-instance', (_e, argv, cwd) => {
@@ -150,12 +153,11 @@ app.whenReady().then(async () => {
     convert: (src, to, opts) => converter.convertFile(src, to, { ...opts, outDir: outputDir(), level: compressLevel(src) }).catch((e) => { log('convert failed:', path.extname(src), e.message); throw e; }),
   });
   const toast = new Toast({ onRemove: (id) => jobs.remove(id), onCancel: (id) => jobs.cancel(id), onClick: (id) => jobs.activate(id) });
-  toast.create();
   jobs.on('change', (view) => toast.update(view));
-  timed('wheel and toast windows');
+  timed('wheel window');
 
   trigger = new Trigger(helper);
-  trigger.on('open', (files, { wheel: kind }) => flow.onOpen(files, false, kind).catch((e) => log('wheel failed to open:', e.message)));
+  trigger.on('open', (files, { wheel: kind }) => openWheel(files, false, kind).catch((e) => log('wheel failed to open:', e.message)));
   trigger.on('switch', flow.onSwitch);
   trigger.on('unsupported', () => jobs.addInfo({ title: 'Nothing to convert here', detail: 'Drag a file or folder from Explorer or the desktop.' }));
   trigger.on('release', () => wheel.releaseSoon());

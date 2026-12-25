@@ -18,9 +18,11 @@ const tmp = require('../../support/tmp');
 const within = (ms, promise) => Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error(`still running after ${ms / 1000}s`)), ms))]);
 const ORANGE = (r, g, b) => r > 220 && g > 100 && g < 180 && b < 80;
 
+const pagesOf = async (file, dpi) => { const pages = []; await pdf.renderPages(file, { format: 'png', dpi }, (image) => pages.push(image)); return pages; };
+
 // does any rendered page of this PDF contain the orange test picture?
 async function pdfHasOrange(file) {
-  const [png] = await pdf.renderPages(file, 'png', 60);
+  const [png] = await pagesOf(file, 60);
   const { data, info } = await sharp(png).raw().toBuffer({ resolveWithObject: true });
   for (let i = 0; i < data.length; i += info.channels) if (ORANGE(data[i], data[i + 1], data[i + 2])) return true;
   return false;
@@ -82,7 +84,7 @@ app.whenReady().then(async () => {
       try {
         await make.toFile(f(name));
         const [out] = await within(60000, convert.convertFile(f(name), 'pdf'));
-        const shown = await sharp((await pdf.renderPages(out, 'png', 72))[0]).raw().toBuffer({ resolveWithObject: true });
+        const shown = await sharp((await pagesOf(out, 72))[0]).raw().toBuffer({ resolveWithObject: true });
         const stored = await sharp(f(name)).flatten({ background: '#ffffff' }).toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
         const off = [];
         for (const x of [0.25, 0.75]) {
