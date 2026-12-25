@@ -4241,6 +4241,10 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     d = await loose('mark', { text: [...lead, [60, 150, 11, 'A form that is late (by a week or more),'], [249.5, 144, 7, ' '], [251.5, 150, 11, 'is read by the panel in the month'], [60, 163.4, 11, 'after it came in, and the applicant hears of it by post within a week of that day.']] });
     expect('a line that goes on after the raised blank of a note mark is one line', !d.xml.includes('<w:tbl>') && parasOf(d.xml).some((p) => p.includes('(by a week or more), is read by the panel in the month')), parasOf(d.xml).join(' | '));
 
+    const sources = [['[54]', 'A. Dhar and G. Mandal, Letters on the harbour, volume 388 of 1996, page 51;'], ['[55]', 'D. Birmingham, I. Sachs and S. Sen, The office and its forms.'], ['[56]', 'M. Cvetic and F. Larsen, Reviews of the town, volume 56 of 1997, and later;']];
+    d = await loose('sources', { text: sources.flatMap((row, r) => row.map((t, c) => [[60, 85][c], 100 + 13 * r, 10, t])) });
+    expect('a numbered source that fills its line starts right after its number', ['A. Dhar', 'M. Cvetic'].every((w) => !/w:val="right"/.test(paraWith(d.xml, w)) && paraWith(d.xml, w).includes('<w:tab/>')), paraWith(d.xml, 'A. Dhar'));
+
     const ports = [['Port', 'Name'], ['21', 'FTP'], ['22', 'SSH'], ['23', 'Telnet'], ['25', 'SMTP'], ['53', 'DNS'], ['80', 'HTTP'], ['1099', 'RMI']];
     const grid = (xs, y, high) => [...ports, 0].map((_, r) => [xs[0], y + high * r, xs.at(-1), y + high * r]).concat(xs.map((x) => [x, y, x, y + high * ports.length]));
     d = await loose('ports', { lines: grid([60, 150, 300], 140, 12), text: [...ports.flatMap((row, r) => row.map((t, c) => [[66, 156][c], 150 + 12 * r, 10, t])), [60, 300, 10, 'What follows the ports.']] });

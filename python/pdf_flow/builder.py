@@ -853,7 +853,8 @@ class Builder:
         for i, l in enumerate(lines):
             if i and l.x0 > lines[i - 1].x1 + 0.05 * l.size:           # pieces that touch are one word, cut at the edge of a table's column
                 leader = f' w:leader="{l.lead_in}"' if l.lead_in else ""
-                if l.x1 >= x1 - max(3.0, 0.6 * l.size) and not l.leader and (l.x0 > first.x1 + 0.8 * l.size or NUMBERED.fullmatch(l.text.strip())):
+                fills = l.x1 - l.x0 > 0.5 * (x1 - x0)          # running text ends at the edge because it is long: it starts where the PDF starts it
+                if l.x1 >= x1 - max(3.0, 0.6 * l.size) and not l.leader and not fills and (l.x0 > first.x1 + 0.8 * l.size or NUMBERED.fullmatch(l.text.strip())):
                     stops += f'<w:tab w:val="right"{leader} w:pos="{tw(l.x1 - x0)}"/>'
                 else:
                     stops += f'<w:tab w:val="left"{leader} w:pos="{tw(l.x0 - x0)}"/>'
