@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Pomelo helper: writes a copy of a PDF whose comments can be read on the page itself, in a margin beside it, for readers that show a
-comment only while the pointer is over it (PyMuPDF, run as a separate process).
+"""Pomelo helper: writes a PDF as it is saved (PyMuPDF, run as a separate process). It is written whole, so nothing that was replaced or
+deleted is left in it, and its comments can be read on the page itself, in a margin beside it, for readers that show a comment only
+while the pointer is over it.
 
 usage: python pdf_margin.py <in.pdf> <out.pdf>
-The first line of standard input is read as pdf_edit.py reads it. <out.pdf> is <in.pdf> with one update appended, then the line
-"%PomeloMargin <n>": the first n bytes of <out.pdf> are the PDF without either. The update widens every page that has a comment on text
-or a note, draws the margin and deletes those comments from the page. A file that cannot take an update is written whole first, and
-those are then the first n bytes. Prints {"comments": n} and OK. Nothing is written when there is no comment to show or the document is
-signed. Exit codes: 0 done, 1 failed (one line on stderr), 2 the PDF engine is not installed.
+The first line of standard input is read as pdf_edit.py reads it. When there is a comment to show, <out.pdf> goes on with one update and
+then the line "%PomeloMargin <n>": the first n bytes of <out.pdf> are the PDF without either. The update widens every page that has a
+comment on text or a note, draws the margin and deletes those comments from the page. Prints {"comments": n} and OK. Nothing is written
+when the document is signed. Exit codes: 0 done, 1 failed (one line on stderr), 2 the PDF engine is not installed.
 """
 import html
 import json
 import os
 import re
-import shutil
 import sys
 from datetime import datetime, timedelta, timezone
 
@@ -145,16 +144,18 @@ def draw(page, found, first):
 
 
 def write(src, dst, password):
-    """Returns how many comments are in the margin of <dst>, which is written only when that is more than none."""
-    with pdf_ops.open_doc(src, password) as doc:
-        marked = [page.number for page in doc if commented(page)]
-        if not marked or doc.get_sigflags() > 0:
+    """Returns how many comments are in the margin of <dst>."""
+    doc = pdf_ops.open_doc(src, password)
+    try:
+        if pdf_ops.signatures.signed(doc):
             return 0
-        whole = not doc.can_save_incrementally()
-        if whole:
-            doc.save(dst, garbage=1, encryption=pymupdf.PDF_ENCRYPT_KEEP)
-    if not whole:
-        shutil.copyfile(src, dst)
+        marked = [] if doc.get_sigflags() > 0 else [page.number for page in doc if commented(page)]
+        pdf_ops.save(doc, dst, False, garbage=0 if doc.is_repaired else 1)
+    finally:
+        if not doc.is_closed:
+            doc.close()
+    if not marked:
+        return 0
     plain = os.path.getsize(dst)
     count = 0
     # The margins are drawn in a document of their own, as the pages are shown, so their fonts can be cut down to the letters used

@@ -32,7 +32,7 @@ def edit(src, dst, ops, accept, secrets, append=True):
     try:
         rule = pdf_ops.signed_rule(doc, ops)
         appends = pdf_ops.incremental(ops)
-        in_place = append and appends and doc.can_save_incrementally()
+        in_place = append and appends and "rewrite" not in accept and doc.can_save_incrementally()
         if rule and appends and not in_place and "rewrite" not in accept:
             raise ValueError(CANNOT_APPEND)
         if rule in pdf_ops.ASKED and rule not in accept:

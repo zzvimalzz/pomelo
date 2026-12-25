@@ -16,6 +16,7 @@ const { scriptPath } = require('../../../src/shared/node/paths');
 const { run: runProcess } = require('../../../src/features/conversion/engine-kit/run');
 const { withContext } = require('../../../src/features/conversion/engine-kit/context');
 const { sleep } = require('../../../src/shared/node/fs');
+const { createDocuments } = require('../../../src/features/pdf-workspace/documents');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 const tmp = require('../../support/tmp');
@@ -113,6 +114,76 @@ const bytes = fs.readFileSync(draw);
   const mixed = at('mixed.pdf');
   await tool(draw, mixed, list(remove([1]), rotate([1], 270)));
   expect('after a deletion, page numbers are those of the document as it is then', JSON.stringify(look(mixed).rotations) === '[270,0]' && /PAGEMARK2/.test(look(mixed).texts[0]), JSON.stringify(look(mixed).rotations));
+
+  console.log('what a page leaves behind');
+  const tagged = at('tagged.pdf');
+  python(String.raw`import sys, pymupdf
+d = pymupdf.open()
+for i in range(1, 5):
+    p = d.new_page()
+    p.insert_text((72, 100), "TEXTMARK%d" % i)
+    p.add_text_annot((300, 300), "NOTEMARK%d" % i)
+    w = pymupdf.Widget()
+    w.field_type, w.field_name, w.field_value, w.rect = pymupdf.PDF_WIDGET_TYPE_TEXT, "field%d" % i, "VALUEMARK%d" % i, pymupdf.Rect(50, 200, 250, 220)
+    p.add_widget(w)
+d.set_toc([[1, "TITLEMARK1", 1], [2, "TITLEMARK2", 2], [3, "TITLEMARK3", 3], [1, "TITLEMARK4", 4]])
+cat = d.pdf_catalog()
+names = d.xref_get_key(cat, "AcroForm/Fields")[1].strip("[]").replace(" 0 R", "").split()
+both = d.get_new_xref()
+d.update_object(both, "<</T(both)/FT/Tx/V(SHAREDMARK)/Kids[%s 0 R %s 0 R]>>" % (names[0], names[1]))
+for kid in names[:2]:
+    d.xref_set_key(int(kid), "Parent", "%d 0 R" % both)
+d.xref_set_key(cat, "AcroForm/Fields", "[%d 0 R %s 0 R %s 0 R]" % (both, names[2], names[3]))
+root, part, *tags = [d.get_new_xref() for _ in range(6)]
+d.update_object(root, "<</Type/StructTreeRoot/K %d 0 R/ParentTree<</Nums[%s]>>>>" % (part, " ".join("%d[%d 0 R]" % (i, t) for i, t in enumerate(tags))))
+d.update_object(part, "<</Type/StructElem/S/Document/P %d 0 R/K[%s]>>" % (root, " ".join("%d 0 R" % t for t in tags)))
+for i, t in enumerate(tags):
+    d.update_object(t, "<</Type/StructElem/S/Figure/P %d 0 R/Alt(ALTMARK%d)/K<</Type/MCR/Pg %d 0 R/MCID 0>>>>" % (part, i + 1, d[i].xref))
+d.xref_set_key(cat, "StructTreeRoot", "%d 0 R" % root)
+d.xref_set_key(cat, "Names", "<</Dests<</Names[(two)[%d 0 R/Fit]]>>>>" % d[1].xref)
+d.xref_set_key(cat, "OpenAction", "[%d 0 R/Fit]" % d[1].xref)
+d.save(sys.argv[1], expand=255)`, tagged);
+  const holds = (file) => JSON.parse(python(String.raw`import json, re, sys, pymupdf
+d = pymupdf.open(sys.argv[1])
+raw = b"".join(d.xref_object(x).encode("latin-1", "replace") + (d.xref_stream(x) or b"") for x in range(1, d.xref_length()))
+raw += b"".join(bytes.fromhex(h.decode()) for h in re.findall(rb"<((?:[0-9a-f]{2})+)>", raw))
+found = {}
+for word, n in re.findall(rb"([A-Z]+MARK)(\d)", raw + open(sys.argv[1], "rb").read()):
+    found.setdefault(word.decode(), set()).add(int(n))
+print(json.dumps({"marks": {k: "".join(map(str, sorted(v))) for k, v in sorted(found.items())}, "shared": b"SHAREDMARK" in raw, "toc": [t[:3] for t in d.get_toc()], "repaired": d.is_repaired,
+  "fields": [[w.field_name, w.field_value] for p in d for w in p.widgets()]}))`, file));
+  const every = (pages, titles = pages) => ({ ALTMARK: pages, NOTEMARK: pages, TEXTMARK: pages, TITLEMARK: titles, VALUEMARK: pages });
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const whole4 = holds(tagged);
+  expect('the test file holds a text, a note, a value, a title and a tag for each of its four pages', same(whole4.marks, every('1234')), JSON.stringify(whole4));
+  const less = async (name, op) => { const out = at(`${name}.pdf`); await tool(tagged, out, list(op)); return holds(out); };
+  const lessOne = await less('tagged-one', remove([4]));
+  expect('nothing of a deleted page is in the file, not even through the tags', same(lessOne.marks, every('123')) && !lessOne.repaired, JSON.stringify(lessOne));
+  const lessTwo = await less('tagged-two', remove([2]));
+  expect('a bookmark to a deleted page stays when one below it goes to a page that is left', same(lessTwo.marks, every('134', '1234')) && same(lessTwo.toc, [[1, 'TITLEMARK1', 1], [2, 'TITLEMARK2', -1], [3, 'TITLEMARK3', 2], [1, 'TITLEMARK4', 3]]), JSON.stringify(lessTwo));
+  expect('a field with a box on another page keeps its value', lessTwo.shared && lessTwo.fields.length === 3);
+  const lastOnly = await less('tagged-three', remove([1, 2, 3]));
+  expect('and goes with its last box', same(lastOnly.marks, every('4')) && !lastOnly.shared && same(lastOnly.toc, [[1, 'TITLEMARK4', 1]]) && lastOnly.fields.length === 1, JSON.stringify(lastOnly));
+  const alone = await less('tagged-extract', { op: 'pages.extract', pages: [3] });
+  expect('an extracted page brings nothing of the others', alone.marks.TEXTMARK === '3' && alone.marks.ALTMARK === '3' && !Object.values(alone.marks).some((v) => /[124]/.test(v)) && !alone.shared, JSON.stringify(alone));
+
+  console.log('what a save leaves behind');
+  const mine = at('mine.pdf');
+  fs.copyFileSync(tagged, mine);
+  const documents = createDocuments({ runPdfTool: conversion.runPdfTool });
+  const { token } = await documents.open(mine);
+  const spots = JSON.parse(python('import json, sys, pymupdf\nd = pymupdf.open(sys.argv[1])\nprint(json.dumps({"note": [a.xref for a in d[3].annots()][0], "field": [w.xref for w in d[3].widgets()][0]}))', mine));
+  const steps = [{ op: 'annot.delete', page: 4, xref: spots.note }, { op: 'form.fill', page: 4, xref: spots.field, value: 'new' }, { op: 'meta.set', title: 'TITLEMARK9', author: '', subject: '', keywords: '' }, { op: 'meta.set', title: 'new', author: '', subject: '', keywords: '' }];
+  for (const step of steps) await documents.apply(token, [step]);
+  await documents.save(token);
+  const saved = holds(mine);
+  expect('a deleted comment, a replaced value and a replaced title are not in the saved file', same(saved.marks, { ...every('1234'), NOTEMARK: '123', VALUEMARK: '123' }) && !saved.repaired, JSON.stringify(saved));
+  await documents.undo(token);
+  expect('and Undo still has them', documents.list()[0].canUndo);
+  const copy = at('mine-copy.pdf');
+  await documents.saveCopy(token, copy);
+  expect('a copy is written whole as well', holds(copy).marks.NOTEMARK === '123');
+  await documents.closeAll();
 
   console.log('pages that move');
   const six = at('six.pdf');

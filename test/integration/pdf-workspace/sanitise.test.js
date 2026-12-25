@@ -26,8 +26,23 @@ const python = (code, ...args) => {
   return r.stdout.trim();
 };
 
+// A JPEG with a colour profile, with what a camera writes about it and a second picture after its end as phones add.
+const JPEG = String.raw`import io
+from PIL import Image, ImageCms
+def jpeg(**more):
+    pic = Image.effect_noise((64, 48), 60).convert("RGB")
+    exif = Image.Exif()
+    exif[0x010f] = "EXIFMARK camera"
+    out = io.BytesIO()
+    pic.save(out, "JPEG", quality=80, exif=exif, comment=b"EXIFMARK comment", icc_profile=ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes(), **more)
+    small = io.BytesIO()
+    pic.resize((8, 6)).save(small, "JPEG", exif=exif)
+    return out.getvalue() + small.getvalue()
+`;
+
 const full = at('full.pdf');
-python(String.raw`import re, sys, pymupdf
+python(String.raw`import re, sys, zlib, pymupdf
+${JPEG}
 d = pymupdf.open()
 page = d.new_page()
 page.insert_text((72, 100), "VISIBLEMARK words you can read")
@@ -72,7 +87,21 @@ d.update_object(thumb, "<</Type/XObject/Subtype/Image/Width 1/Height 1/ColorSpac
 d.update_stream(thumb, b"\x80")
 d.xref_set_key(page.xref, "Thumb", "%d 0 R" % thumb)
 d.new_page().insert_text((72, 100), "SECONDPAGE")
-d.save(sys.argv[1], expand=255)`, full);
+d.set_toc([[1, "To page two", 2], [1, "Starts a program", 1], [1, "Starts one after a link", 1]])
+marks = d.get_outline_xrefs()
+for mark, action in zip(marks[1:], ("<</S/Launch/F(calc.exe)>>", "<</S/URI/URI(https://example.com/)/Next[<</S/Launch/F(calc.exe)>>]>>")):
+    d.xref_set_key(mark, "Dest", "null")
+    d.xref_set_key(mark, "A", action)
+d = pymupdf.open("pdf", d.tobytes(expand=255))
+page = d[0]
+page.insert_image(pymupdf.Rect(300, 130, 364, 178), stream=jpeg(progressive=True))
+page.insert_image(pymupdf.Rect(400, 130, 464, 178), stream=jpeg())
+packed = page.get_images()[-1][0]
+raw = d.xref_stream_raw(packed)
+d.update_stream(packed, zlib.compress(raw), compress=False)
+d.xref_set_key(packed, "Filter", "[/FlateDecode/DCTDecode]")
+d.xref_set_key(packed, "DecodeParms", "[null<</ColorTransform 1>>]")
+d.save(sys.argv[1])`, full);
 
 const LOOK = String.raw`import json, sys, pymupdf
 d = pymupdf.open(sys.argv[1])
@@ -83,12 +112,16 @@ cat = d.pdf_catalog()
 page = d[0]
 raw = b"".join(d.xref_stream_raw(x) or b"" for x in range(1, d.xref_length())) + b"".join(d.xref_object(x).encode("latin-1", "replace") for x in range(1, d.xref_length()))
 kinds = [t for x, t, _ in page.annot_xrefs()]
+shots = [d.extract_image(i[0]) for i in page.get_images() if d.extract_image(i[0])["ext"] == "jpeg"]
 meta = d.metadata
 print(json.dumps({
     "information": bool(meta.get("title") or meta.get("author") or meta.get("creator") or meta.get("producer")) or bool(d.get_xml_metadata().strip()) or d.xref_get_key(cat, "PieceInfo")[0] != "null" or d.xref_get_key(page.xref, "PieceInfo")[0] != "null",
     "attachments": d.embfile_count() + kinds.count(pymupdf.PDF_ANNOT_FILE_ATTACHMENT) + (d.xref_get_key(cat, "AF")[0] != "null"),
     "scripts": [d.xref_get_key(cat, "OpenAction")[0], d.xref_get_key(cat, "AA")[0], d.xref_get_key(cat, "Names/JavaScript")[0], d.xref_get_key(page.xref, "AA")[0],
                 any(d.xref_get_key(x, "AA")[0] != "null" for x, t, _ in page.annot_xrefs()), any(d.xref_get_key(x, "A/S")[1] == "/Launch" for x, t, _ in page.annot_xrefs())],
+    "bookmarks": [d.xref_get_key(x, "A")[0] != "null" for x in d.get_outline_xrefs()],
+    "camera": sum(b"EXIFMARK" in s["image"] for s in shots),
+    "profiles": sum(b"ICC_PROFILE" in s["image"] for s in shots),
     "thumbnails": d.xref_get_key(page.xref, "Thumb")[0],
     "comments": [t for t in kinds if t not in (pymupdf.PDF_ANNOT_WIDGET, pymupdf.PDF_ANNOT_LINK, pymupdf.PDF_ANNOT_POPUP)],
     "links": kinds.count(pymupdf.PDF_ANNOT_LINK),
@@ -110,7 +143,7 @@ const reason = (promise) => promise.then(() => '', (e) => e.message);
 
 (async () => {
   const before = look(full);
-  expect('the test file holds all six kinds and the things that must stay', before.information && before.attachments === 3 && before.scripts.every((v) => v !== 'null' && v !== false) && before.thumbnails === 'xref' && before.comments.length === 3 && before.links >= 2 && before.fields[0] === 'FIELDMARK' && before.text.includes('HIDDENMARK') && before.words.SCRIPTMARK, JSON.stringify(before));
+  expect('the test file holds all six kinds and the things that must stay', before.information && before.camera === 2 && before.bookmarks.join() === 'true,true,true' && before.attachments === 3 && before.scripts.every((v) => v !== 'null' && v !== false) && before.thumbnails === 'xref' && before.comments.length === 3 && before.links >= 2 && before.fields[0] === 'FIELDMARK' && before.text.includes('HIDDENMARK') && before.words.SCRIPTMARK, JSON.stringify(before));
 
   console.log('one box at a time');
   const results = {};
@@ -121,9 +154,9 @@ const reason = (promise) => promise.then(() => '', (e) => e.message);
     results[kind] = look(out);
   }
   const gone = (kind, now) => ({
-    information: !now.information && !now.words.TITLEMARK && !now.words.XMPMARK && !now.words.PIECEMARK,
+    information: !now.information && now.camera === 0 && !now.words.TITLEMARK && !now.words.XMPMARK && !now.words.PIECEMARK,
     attachments: now.attachments === 0 && !now.words.EMBEDDEDMARK && !now.words.ATTACHEDMARK,
-    scripts: now.scripts.every((v) => v === 'null' || v === false) && !now.words.SCRIPTMARK,
+    scripts: now.scripts.every((v) => v === 'null' || v === false) && now.bookmarks.join() === 'true,false,false' && !now.words.SCRIPTMARK,
     thumbnails: now.thumbnails === 'null',
     comments: now.comments.length === 0,
     hidden_text: !now.text.includes('HIDDENMARK'),
@@ -135,6 +168,8 @@ const reason = (promise) => promise.then(() => '', (e) => e.message);
     expect(`${kind}: the page text, links, form field and second page stay`, results[kind].text.includes('VISIBLEMARK') && results[kind].links === before.links && results[kind].fields[0] === 'FIELDMARK' && results[kind].second === 'SECONDPAGE' && results[kind].pages === 2);
   }
   expect('a link that opens a program loses that action with the scripts and stays a link', results.scripts.links === before.links && results.scripts.opening === before.opening - 1 && results.scripts.scripts[5] === false);
+  expect('a bookmark that starts a program loses that action with the scripts and stays, as does one that goes to a page', results.scripts.bookmarks.length === 3 && results.comments.bookmarks.join() === 'true,true,true');
+  expect('the pictures lose what the camera wrote with the information, and keep their colour profile', results.information.profiles === 2 && results.comments.camera === 2);
   expect('comments leaves the links and the form field', results.comments.links === before.links && results.comments.fields[0] === 'FIELDMARK');
   expect('hidden text leaves the visible text and the comments', results.hidden_text.text.includes('VISIBLEMARK') && results.hidden_text.comments.length === 3);
 

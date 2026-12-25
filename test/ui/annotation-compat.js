@@ -31,11 +31,12 @@ ipcMain.handle = (channel, fn) => handle(channel, (event, ...args) => { calls.pu
 const CHANNELS = ['pdfws:state', 'pdfws:read', 'pdfws:unlock', 'pdfws:close', 'pdfws:drop', 'pdfws:focus', 'pdfws:dock', 'pdfws:view', 'pdfws:check-link', 'pdfws:open-link', 'pdfws:copy-link', 'pdfws:copy-links', 'pdfws:put-revision', 'pdfws:apply', 'pdfws:undo', 'pdfws:redo', 'pdfws:save', 'pdfws:save-as', 'pdfws:choose-sources', 'pdfws:drop-sources', 'pdfws:unlock-source', 'pdfws:extract', 'pdfws:split-plan', 'pdfws:split', 'pdfws:reload', 'pdfws:close-window', 'pdfws:properties', 'pdfws:details', 'pdfws:rename', 'pdfws:show', 'pdfws:engine', 'pdfws:install-engine', 'pdfws:convert-targets', 'pdfws:convert', 'pdfws:signatures', 'pdfws:save-signature', 'pdfws:forget-signature', 'pdfws:order-signatures', 'pdfws:default-signature', 'pdfws:unsaved', 'pdfws:timings', 'pdfws:tab-moved'];
 const js = (win, code) => win.webContents.executeJavaScript(code);
 
+const noEngine = async () => { throw Object.assign(new Error('the PDF engine is not installed'), { code: 'NO_ENGINE' }); };
 function fresh(engine) {
   for (const channel of CHANNELS) ipcMain.removeHandler(channel);
   const workspace = createWorkspace({
     hasPdfEngine: () => engine, asset, getSettings: () => ({ pdfView: { window: null } }), setSettings: () => {}, notify: (m) => notices.push(m), log: () => {},
-    openExternal: () => Promise.resolve(), copyText: () => {}, uniquePath, runPdfTool, probeLocked, checkPassword, countPages, asPdf, pdfSourceExts,
+    openExternal: () => Promise.resolve(), copyText: () => {}, uniquePath, runPdfTool: engine ? runPdfTool : noEngine, probeLocked, checkPassword, countPages, asPdf, pdfSourceExts,
     makePdf: (src, outDir, signal) => convertFile(src, 'pdf', { outDir, signal }), showInFolder: () => {}, targetsFor: (file) => targetsFor([file]), explainNoTargets, convert: () => {},
     signaturesFile: path.join(root, 'signatures.json'),
   });
@@ -221,7 +222,6 @@ async function conditions() {
   for (const [name, options] of Object.entries(cases)) {
     console.log(`with the PDF engine: ${name}`);
     const file = await makeDoc(`${name.replace(/\W+/g, '-')}.pdf`, options);
-    const original = fs.readFileSync(file);
     const workspace = fresh(true);
     const win = await open(workspace, file);
     await js(win, `window.counted = 0; const pdf = workspaceViewer.viewer.pdfDocument; for (const call of ['saveDocument', 'getData']) { const was = pdf[call].bind(pdf); pdf[call] = (...a) => { window.counted++; return was(...a); }; } null`);
@@ -232,7 +232,7 @@ async function conditions() {
     const mine = saved.annots.filter((a) => ['Highlight', 'Ink', 'FreeText'].includes(a.type));
     const expected = options.text === false ? ['Highlight', 'Ink'] : ['Highlight', 'Ink', 'FreeText'];
     check('the file holds what was drawn, and what was there before', kinds.join() === expected.join() && saved.links === (options.link ? 1 : 0), JSON.stringify([kinds, saved.links]));
-    check('it was added to the end of the file and reads without repair', fs.readFileSync(file).subarray(0, original.length).equals(original) && !saved.repaired);
+    check('the file reads without repair', !saved.repaired);
     const line = union(saved.words.filter((w) => ['Alpha', 'beta', 'gamma', 'delta'].includes(w.text)));
     const highlight = mine.find((a) => a.type === 'Highlight');
     const margin = options.unit ? 16 : 9;
@@ -567,7 +567,6 @@ const within = (rect, line, by) => rect.every((v, i) => (i < 2 ? v >= line[i] - 
 async function overText() {
   console.log('underline and strike through');
   const file = await makeDoc('Over text.pdf');
-  const original = fs.readFileSync(file);
   const win = await open(fresh(true), file);
   calls.length = 0;
   await tool(win, 'Highlight');
@@ -589,7 +588,7 @@ async function overText() {
   const [under, strike] = [saved.annots.find((a) => a.type === 'Underline'), saved.annots.find((a) => a.type === 'StrikeOut')];
   check('the file holds an underline over the first line and a strike through over the second', under && strike && saved.annots.length === 2 && within(under.rect, lines[0], 9) && within(strike.rect, lines[1], 9)
     && under.rect[2] - under.rect[0] >= 0.7 * (lines[0][2] - lines[0][0]), JSON.stringify([saved.annots.map((a) => [a.type, a.rect]), lines]));
-  check('both are yellow, have an appearance, and were added to the end of the file without repair', [under, strike].every((a) => a.ap && near(a.colors.stroke.map((c) => Math.round(c * 255)), [255, 238, 0], 2)) && fs.readFileSync(file).subarray(0, original.length).equals(original) && !saved.repaired);
+  check('both are yellow, have an appearance, and the file reads without repair', [under, strike].every((a) => a.ap && near(a.colors.stroke.map((c) => Math.round(c * 255)), [255, 238, 0], 2)) && !saved.repaired);
 
   await closeAndWait(win);
 }

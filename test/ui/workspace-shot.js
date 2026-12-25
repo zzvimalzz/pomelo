@@ -2971,7 +2971,7 @@ app.whenReady().then(async () => {
       return JSON.stringify([form.getTextField('name').getText() ?? '', form.getCheckBox('agree').isChecked(), form.getRadioGroup('colour').getSelected() ?? '', form.getDropdown('size').getSelected().join(), form.getOptionList('fruit').getSelected().join()]);
     };
     const CALCULATES = 'Some fields in this form calculate values. Pomelo does not run scripts in documents, so those fields are not updated.';
-    const ADDS = 'This document is signed. Pomelo adds your changes after the signed part and does not check signatures.';
+    const ADDS = 'This document is signed. Pomelo adds your changes after the signed part, so what you replace or delete can still be found in the file. It does not check signatures.';
     const WARNS = 'This document is signed. PDF readers may report it as changed after signing. Continue?';
     const FORBIDS = 'The signer did not allow this kind of change. PDF readers will report the signature as broken by it. Continue?';
     const REWRITES = 'This change rewrites the whole file. The signatures in it will no longer match the document.';
