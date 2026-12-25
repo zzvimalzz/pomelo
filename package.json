@@ -45,7 +45,7 @@
     "build:installer": "node tools/build-installer.js",
     "icons": "node tools/make-icons.js",
     "setup:pdf": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/setup-pdf-engine.ps1",
-    "lint": "eslint .",
+    "lint": "eslint src test tools eslint.config.js",
     "check": "npm run lint && node tools/unused-exports.js && node tools/check-boundaries.js && node tools/check-public.js",
     "pretest": "npm run build:helper",
     "test": "node test/run.js --tier=unit,integration,pdf",
