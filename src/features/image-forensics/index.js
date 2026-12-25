@@ -16,7 +16,7 @@ const MAX_TABS = 10;
 const MAX_EDGE = 16384;
 const MAX_COPIED = 8 * 1048576;
 const OPENING_STEPS = ['page', 'scripts', 'file read', 'picture', 'findings', 'checked'];
-const TOOK = { layout: 'layout of the file drawn', strings: 'strings read' };
+const TOOK = { layout: 'layout of the file drawn', strings: 'strings read', 'tab moved': 'tab dragged' };
 // What a saved file is called when the name of its kind is not the ending Windows knows. A program gets one that does not start it.
 const ENDINGS = { gzip: 'gz', program: 'bin', data: 'bin', text: 'txt', video: 'mp4' };
 // What Windows puts beside a file from the internet, so that it asks before it is opened.

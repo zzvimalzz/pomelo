@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The row of tabs that takes the place of the file name in the title row once more than one PDF is open. A tab selects, its cross
-// closes, and Left, Right, Home and End move along the row while Delete closes the tab that has the focus. File names are only ever
-// set as text. A classic script that adds window.pomeloTabs; create(strip) takes the element that holds the tabs.
+// The row of tabs that takes the place of the file name in the title row once more than one file is open. A tab selects, its cross
+// closes, a tab that is held and dragged goes to another place, and Left, Right, Home and End move along the row while Delete closes the
+// tab that has the focus. File names are only ever set as text. A classic script that adds window.pomeloTabs; create(strip) takes the
+// element that holds the tabs. Load it after reorder.js.
 (() => {
   const { el, icon } = window.pomeloUi;
   const FADE = 24;
 
   function create(strip) {
-    let on = { select: () => {}, close: () => {} };
+    let on = { select: () => {}, close: () => {}, move: () => {} };
+    let last = [[]], stopDrag = null, dragged = false;
 
     // docs: [{ token, name, dirty }] in order, active: the token on show. The strip is hidden while there is only one. A name is followed
-    // by a dot while its document has changes that are not saved.
+    // by a dot while its document has changes that are not saved. While a tab is dragged the row waits, and is drawn when it is let go.
     function render(docs, active) {
+      last = [docs, active];
+      if (strip.querySelector('.held')) return;
+      stopDrag?.();
       const focused = strip.contains(document.activeElement);
       strip.hidden = docs.length < 2;
       strip.replaceChildren(...docs.map(({ token, name, dirty }) => {
@@ -58,9 +63,36 @@
       strip.classList.toggle('more-right', strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1);
     }
 
+    // The window puts its tabs in the new order and draws the row again, which must stay scrolled to where the tab was let go.
+    function lift(e) {
+      const tab = e.target.closest('.tab');
+      dragged = false;
+      // A finger scrolls the row.
+      if (!tab || e.button !== 0 || e.pointerType === 'touch' || e.target.closest('.x')) return;
+      stopDrag = window.pomeloReorder.start(e, tab, [...strip.children], strip, {
+        across: true,
+        done(to, took) {
+          stopDrag = null;
+          if (to === null) return;
+          dragged = true;
+          const { left } = tab.getBoundingClientRect(), { scrollLeft } = strip, { token } = tab.dataset;
+          const from = last[0].findIndex((doc) => doc.token === token);
+          if (from >= 0 && from !== to) on.move(from, to, took);
+          else render(...last);
+          strip.scrollLeft = scrollLeft;
+          const placed = [...strip.children].find((t) => t.dataset.token === token);
+          if (!placed || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+          placed.animate([{ transform: `translateX(${left - placed.getBoundingClientRect().left}px)` }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+        },
+      });
+    }
+
     const tokenOf = (e) => e.target.closest('.tab')?.dataset.token;
 
+    strip.addEventListener('pointerdown', lift);
     strip.addEventListener('click', (e) => {
+      // Letting go of a tab that was dragged is a click too. One made by a script or a screen reader has no detail.
+      if (dragged && e.detail) return;
       const token = tokenOf(e);
       if (token) (e.target.closest('.x') ? on.close : on.select)(token);
     });

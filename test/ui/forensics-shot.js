@@ -270,6 +270,13 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await forensics.open([at('liar.png')]);
   await ready();
   check('a second picture is a second tab, on show', (await js(win, `document.querySelectorAll('.tab').length`)) === 2 && (await text('.tab.on')) === 'liar.png');
+  const names = () => js(win, `[...document.querySelectorAll('.tab')].map((t) => t.title + (t.classList.contains('on') ? '*' : '')).join()`);
+  const [tabX, tabY, wide] = await js(win, `(() => { const [a, b] = [...document.querySelectorAll('.tab')].map((t) => t.getBoundingClientRect()); return [a.left + 20, a.top + a.height / 2, b.left - a.left]; })()`);
+  mouse('mouseDown', [tabX, tabY]);
+  for (let n = 1; n <= 6; n++) { mouse('mouseMove', [tabX + wide * n / 6, tabY], true); await sleep(20); }
+  mouse('mouseUp', [tabX + wide, tabY]);
+  await sleep(400);
+  check('a tab is dragged to another place, and the picture on show stays on show', (await names()) === 'liar.png*,plain.jpg', await names());
   const liar = await cards();
   check('a wrong name and a file cut short are worth a look', liar === 'Worth a look: Named PNG, but it is a JPG | Worth a look: The picture is cut short or damaged', liar);
   check('a picture that cannot be shown says so, and its findings stay', (await text('.mid')) === "This picture can't be shown" && (await seen('#findings')));

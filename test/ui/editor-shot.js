@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Opens the real image editor on pictures made here: that a rotated photo stands upright, that the chequerboard shows only under a
-// transparent picture, the tabs, the pictures that are refused, the zoom readout and menu, the panel that hides, full screen and the
+// transparent picture, the tabs and dragging one to another place, the pictures that are refused, the zoom readout and menu, the panel that hides, full screen and the
 // notice when graphics acceleration is gone; then edits, undo, Compare and saving over a file or as a copy, and the Crop tool: the
 // frame, the aspect chips, Straighten, Esc and Enter. Saves light and dark screenshots.
 //   npx electron test/ui/editor-shot.js
@@ -11,7 +11,7 @@ const sharp = require('sharp');
 const { readImage } = require('../../src/features/conversion');
 const { expect: check, failed } = require('../support/expect');
 const finish = require('../support/finish');
-const { stored, notices, fresh, closeAll, windowOf, js, key, until, firstShown, pixelsOf, sleep } = require('../support/editor-window');
+const { stored, notices, fresh, closeAll, windowOf, js, key, until, firstShown, pixelsOf, hand, sleep } = require('../support/editor-window');
 const { dir: tmpDir } = require('../support/tmp');
 
 app.on('window-all-closed', () => {});
@@ -79,6 +79,17 @@ async function boxOf(win, colour) {
 
 const tabNames = (win) => js(win, `[...document.querySelectorAll('#tabs .tab')].map((t) => t.title + (t.classList.contains('on') ? '*' : '')).join()`);
 
+// Takes hold of the tab at `i` and pulls it `by` pixels; what it resolves lets go.
+async function holdTab(win, i, by) {
+  const { mouse } = hand(() => win);
+  const [x, y] = await js(win, `(() => { const r = document.querySelectorAll('#tabs .tab')[${i}].getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; })()`);
+  mouse('mouseMove', [x, y]);
+  mouse('mouseDown', [x, y]);
+  for (let n = 1; n <= 6; n++) { mouse('mouseMove', [x + by * n / 6, y], true); await sleep(20); }
+  await sleep(300);
+  return async () => { mouse('mouseUp', [x + by, y]); await sleep(400); };
+}
+
 app.whenReady().then(async () => {
   fs.mkdirSync(out, { recursive: true });
   const files = await makePictures();
@@ -123,6 +134,35 @@ app.whenReady().then(async () => {
   await editor.open([files.square]);
   await sleep(700);
   check('another picture adds a tab', (await tabNames(win)) === 'photo.jpg,glass.png,square.png*', await tabNames(win));
+
+  console.log('a tab is dragged to another place');
+  {
+    const lefts = () => js(win, `[...document.querySelectorAll('#tabs .tab')].map((t) => Math.round(t.getBoundingClientRect().left))`);
+    const places = await lefts(), wide = places[1] - places[0];
+    let letGo = await holdTab(win, 0, wide * 1.2);
+    let held = await lefts();
+    check('it follows the pointer and the next tab makes room', Math.abs(held[0] - places[0] - wide * 1.2) <= 2 && Math.abs(held[1] - places[0]) <= 2 && Math.abs(held[2] - places[2]) <= 2, `${places} ${held}`);
+    for (const theme of ['light', 'dark']) { nativeTheme.themeSource = theme; await sleep(300); await shot(win, `editor-tab-held-${theme}.png`); }
+    nativeTheme.themeSource = 'system';
+    await letGo();
+    check('let go, it stays there, and the picture on show stays on show', (await tabNames(win)) === 'glass.png,photo.jpg,square.png*' && (await lefts()).join() === places.join(), `${await tabNames(win)} ${await lefts()}`);
+    letGo = await holdTab(win, 2, -wide * 5);
+    held = await lefts();
+    check('pulled past the end of the row it stops at the end', Math.abs(held[2] - places[0]) <= 2, `${places} ${held}`);
+    await hand(() => win).press('Escape');
+    check('Esc puts it back', (await tabNames(win)) === 'glass.png,photo.jpg,square.png*' && !(await js(win, `document.querySelector('.held')`)));
+    await letGo();
+    letGo = await holdTab(win, 0, 2);
+    await letGo();
+    check('a press that hardly moves is a click', (await tabNames(win)) === 'glass.png*,photo.jpg,square.png', await tabNames(win));
+    letGo = await holdTab(win, 0, wide);
+    await editor.open([files.square]);
+    await sleep(500);
+    check('a tab stays held while another is put on show', !!(await js(win, `document.querySelector('.held')?.title === 'glass.png'`)));
+    await letGo();
+    check('and both changes are there once it is let go', (await tabNames(win)) === 'photo.jpg,glass.png,square.png*', await tabNames(win));
+  }
+
   await js(win, `document.querySelector('#tabs .tab.on .x').click()`);
   await sleep(500);
   check('closing a tab shows its neighbour', (await tabNames(win)) === 'photo.jpg,glass.png*', await tabNames(win));
@@ -167,15 +207,31 @@ app.whenReady().then(async () => {
   await closeAll(editor);
 
   console.log('ten tabs at most');
-  editor = fresh();
-  await editor.open(files.many.slice(0, 10));
-  win = windowOf();
-  await firstShown(win);
-  await sleep(1500);
-  check('ten pictures open as ten tabs', (await js(win, `document.querySelectorAll('#tabs .tab').length`)) === 10);
-  await editor.open([files.many[10]]);
-  check('the eleventh is refused with a notice', notices.at(-1)?.title === 'Too many images open' && (await js(win, `document.querySelectorAll('#tabs .tab').length`)) === 10, JSON.stringify(notices));
-  await closeAll(editor);
+  {
+    const lines = [];
+    editor = fresh(undefined, undefined, undefined, { log: (...line) => lines.push(line.join(' ')) });
+    await editor.open(files.many.slice(0, 10));
+    win = windowOf();
+    await firstShown(win);
+    await sleep(1500);
+    check('ten pictures open as ten tabs', (await js(win, `document.querySelectorAll('#tabs .tab').length`)) === 10);
+    await editor.open([files.many[10]]);
+    check('the eleventh is refused with a notice', notices.at(-1)?.title === 'Too many images open' && (await js(win, `document.querySelectorAll('#tabs .tab').length`)) === 10, JSON.stringify(notices));
+    win.setSize(900, 700);
+    await sleep(400);
+    await js(win, `document.querySelector('#tabs .tab').click()`);
+    await sleep(400);
+    const strip = () => js(win, `(() => { const s = document.getElementById('tabs'); return { at: s.scrollLeft, end: s.scrollWidth - s.clientWidth, width: s.clientWidth }; })()`);
+    const before = await strip();
+    const letGo = await holdTab(win, 1, before.width - 120);
+    await sleep(1500);
+    const after = await strip();
+    check('in a row too long for the window, a tab held at its end scrolls it', before.at === 0 && before.end > 50 && after.at >= after.end - 1, JSON.stringify([before, after]));
+    await letGo();
+    check('and lands there, with the row left where it was scrolled to', (await tabNames(win)).endsWith(',small-1.png') && (await strip()).at === after.at, `${await tabNames(win)} ${JSON.stringify(await strip())}`);
+    check('how long it was held and the longest frame are in the log', lines.some((line) => /^tab dragged for \d+ ms, longest frame \d+ ms, of 10$/.test(line)), lines.join('\n'));
+    await closeAll(editor);
+  }
 
   console.log('zoom, the menu, the panel and full screen');
   editor = fresh();

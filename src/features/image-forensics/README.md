@@ -56,6 +56,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 ## Contracts
 
 - Settings: `forensics` (a boolean, off by default) and `forensicsView.window` (where the window was last).
+- A tab is dragged to another place in the row (`src/ui-shared/reorder.js`).
 - Keys: `0` fits the picture, `+` and `-` zoom, `Ctrl+O` opens, `Ctrl+W` closes the tab.
 - The debug log gets times, sizes and counts. It never gets a file name or text from a file.
 - Text from a file goes into the page only as `textContent`.

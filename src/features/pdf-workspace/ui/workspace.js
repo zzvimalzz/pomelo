@@ -332,7 +332,12 @@
   }
 
   window.workspaceChanges = { apply: applyChange, note };
-  tabStrip.bind({ select: (token) => activate(find(token)), close: closeTab });
+  function moveTab(from, to, { ms, slowest }) {
+    tabs.splice(to, 0, ...tabs.splice(from, 1));
+    drawTabs();
+    window.workspaceApi.tabMoved(ms, slowest, tabs.length);
+  }
+  tabStrip.bind({ select: (token) => activate(find(token)), close: closeTab, move: moveTab });
   window.workspaceAnnotate.listen(drawTabs);
   name.onclick = () => window.workspaceProperties.open();
   saveButton.title = `Save (${window.workspaceKeys.label('save')})`;
