@@ -705,6 +705,8 @@ class Builder:
             fx0 = p.x0 - (first.x0 - (first.marker[2] if first.marker else first.x0))
             fx1 = p.x1 + 3.0 + self.spacing_written(p.lines)
             part, T, B = self.para_xml(p, fx0, fx1, self.metrics(p)[1])
+            if '<w:jc w:val="right"/>' in part and "<w:bidi/>" not in part:       # its right edge stays, and a font that is a little wider has room
+                fx0 -= 0.1 * (fx1 - fx0)
             runs += self.text_box_xml(part, fx0, T, fx1 - fx0, B - T, wraps='<w:jc w:val="left"/>' not in part)
         return xml, runs
 
@@ -787,7 +789,7 @@ class Builder:
     def shape_xml(self, x, y, w, h, prst, fill=None, line=None, adj=None, flow=None):
         """A shape without text behind the text: a rule (`line`, as wide or as tall as it is long) or a rounded box (`roundRect`, `adj` the corner radius as a share of the
         shorter side in 1/100000). It is anchored to the sheet, or with `flow` to the paragraph that holds it (`x` from the column, `y` from the paragraph's top), so that
-        it moves with the text; `flow` is where that column and top are on the sheet. fill: hex or None; line: (width in points, hex, dash name or None) or None."""
+        it moves with the text; `flow` is where that column and top are on the sheet. An outline that moves with its text lies in front, as the shading of a cell covers what is behind. fill: hex or None; line: (width in points, hex, dash name or None) or None."""
         if flow and self.turn:                              # Word never finishes saving as PDF a document with a floating drawing inside a text box
             self.on_sheet.append((flow[0] + x, flow[1] + y, w, h, prst, fill, line, adj))
             return ""
@@ -804,7 +806,7 @@ class Builder:
         paint = f'<a:solidFill><a:srgbClr val="{fill}"/></a:solidFill>' if fill else '<a:noFill/>'
         guide = f'<a:gd name="adj" fmla="val {adj}"/>' if adj is not None else ""
         cx, cy = int(w * 12700), int(h * 12700)
-        return (f'<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="{pid}" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1">'
+        return (f'<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="{pid}" behindDoc="{int(not (flow and fill is None))}" locked="0" layoutInCell="1" allowOverlap="1">'
                 f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="{"column" if flow else "page"}"><wp:posOffset>{int(x * 12700)}</wp:posOffset></wp:positionH>'
                 f'<wp:positionV relativeFrom="{"paragraph" if flow else "page"}"><wp:posOffset>{int(y * 12700)}</wp:posOffset></wp:positionV>'
                 f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>'
@@ -1302,9 +1304,9 @@ class Builder:
                         inner = self.blank_code(c) if "pen" in c else self.blank(cy1 - cy0)
                     elif not inner.rstrip().endswith("</w:p>"):
                         inner += self.spacer(1)
-                    if c.get("ticks") and not placed:                 # a placed table lies on the page picture, which has them
-                        marks = "".join(self.shape_xml(box[0] - cx0 - pad / 20, box[1] - cy0, box[2] - box[0], box[3] - box[1], "rect", None, (width, color, None), flow=(cx0 + pad / 20, cy0))
-                                        for box, width, color in c["ticks"])
+                    if c.get("behind") and not placed:                # a placed table lies on the page picture, which has them
+                        marks = "".join(self.shape_xml(box[0] - cx0 - pad / 20, box[1] - cy0, box[2] - box[0], box[3] - box[1], "rect", fill, line and (*line, None), flow=(cx0 + pad / 20, cy0))
+                                        for box, fill, line in c["behind"])
                         inner = inner.replace("</w:pPr>", "</w:pPr>" + marks, 1)
                 else:
                     inner = self.spacer(1)

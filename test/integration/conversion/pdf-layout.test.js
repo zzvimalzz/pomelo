@@ -1041,6 +1041,80 @@ if kind == "fields":                                # two rows of check boxes wi
         page.insert_text((72, 316), "Days", fontname="helv", fontsize=11)
         widget(pymupdf.PDF_WIDGET_TYPE_LISTBOX, (150, 304, 280, 364), "days", "Monday", choice_values=["Monday", "Tuesday", "Wednesday"])
     doc.save(sys.argv[1]); sys.exit()
+if kind == "taxform":                               # a dense form: tinted fields with values in a drawn grid beside a bar code, boxes for digits, boxes to tick in cells and before words, amounts in a column of touching boxes; extra: larger, two columns of the grid, no bar code, boxes for digits that are cells
+    other = len(sys.argv) > 3
+    page = doc.new_page(width=612, height=792)
+    k = 1.2 if other else 1.0
+    def field(ftype, rect, value=None, border=None, maxlen=0, flags=0):
+        w = pymupdf.Widget()
+        w.field_type, w.field_name, w.rect = ftype, "f%d" % len(list(page.widgets())), pymupdf.Rect(rect)
+        w.fill_color, w.border_color, w.border_width, w.text_fontsize = (0.92, 0.95, 1), border, 0.5 if border else 0, 9 * k
+        w.text_maxlen, w.field_flags = maxlen, flags
+        page.add_widget(w)
+        if value:
+            for added in page.widgets():
+                if added.field_name == w.field_name:
+                    added.field_value = value if isinstance(value, str) else added.on_state()
+                    added.update()
+    TEXT, TICK = pymupdf.PDF_WIDGET_TYPE_TEXT, pymupdf.PDF_WIDGET_TYPE_CHECKBOX
+    say = lambda x, y, t, size=6.5: page.insert_text((x, y), t, fontname="helv", fontsize=size * k)
+    if not other:
+        for i in range(60):
+            page.draw_rect(pymupdf.Rect(430 + i * 2.3, 60, 430 + i * 2.3 + (0.8, 1.4, 0.8)[i % 3], 78), color=None, fill=(0, 0, 0))
+    say(36, 90, "Resident", 8)
+    field(TICK, (100, 90 - 8 * k, 100 + 9 * k, 90 + k), True); say(114, 90, "Married", 8)
+    field(TICK, (200, 90 - 8 * k, 200 + 9 * k, 90 + k)); say(214, 90, "Single", 8)
+    xs = [36, 306, 576] if other else [36, 236, 426, 576]
+    rows = [[("First name", "ALEX J."), ("Last name", "SAMPLE"), ("Number", "")], [("Address", "221 Quarry Lane"), ("Region", "North"), ("Reference", "")]]
+    top, tall = 100, 26 * k
+    for r, row in enumerate(rows):
+        for c, (x0, x1) in enumerate(zip(xs, xs[1:])):
+            y = top + r * tall
+            page.draw_rect(pymupdf.Rect(x0, y, x1, y + tall), color=(0, 0, 0), width=0.5)
+            say(x0 + 2, y + 7 * k, row[c][0])
+            if c < 2:
+                field(TEXT, (x0 + 1.5, y + 11 * k, x1 - 1.5, y + tall - 2), row[c][1])
+            else:
+                for i in range(9):
+                    page.draw_rect(pymupdf.Rect(432 + i * 15.3, y + 11, 432 + i * 15.3 + 15.3, y + 24), color=(0.5, 0.5, 0.6), width=0.5)
+                field(TEXT, (432, y + 11, 570, y + 24), "900700123" if r == 0 else None)
+    top += 2 * tall + 20
+    heads = ["Child", "Relation", "Tax credit"]
+    xs, tall = [36, 236, 512, 576], 18 * k
+    for r in range(3):
+        for c, (x0, x1) in enumerate(zip(xs, xs[1:])):
+            y = top + r * tall
+            page.draw_rect(pymupdf.Rect(x0, y, x1, y + tall), color=(0, 0, 0), width=0.5)
+            if r == 0:
+                say(x0 + 2, y + 8 * k, heads[c])
+            elif c < 2:
+                field(TEXT, (x0 + 1.5, y + 3, x1 - 1.5, y + tall - 2), ("MAYA", "Daughter")[c] if r == 1 else None)
+            else:
+                field(TICK, (x0 + 25, y + 4, x0 + 25 + 9 * k, y + 4 + 9 * k), r == 1)
+    top += 3 * tall + 20
+    amounts = ["64,250.00", "", "120.00", "1,488.12", "", "(2,310.00)", "63,548.12"]
+    for i, amount in enumerate(amounts):
+        y = top + i * 12 * k
+        say(57, y + 8.5 * k, "%da" % (i + 1), 7.5); say(75, y + 8.5 * k, "Income of kind %d" % (i + 1), 7.5); say(446, y + 8.5 * k, "%da" % (i + 1), 7.5)
+        page.draw_rect(pymupdf.Rect(470, y, 576, y + 12 * k), color=(0, 0, 0), width=0.5)
+        field(TEXT, (471, y + 1, 575, y + 12 * k - 1), amount)
+    top += len(amounts) * 12 * k + 30
+    say(36, top, "Code of the office", 8)
+    field(TEXT, (150, top - 10, 150 + 6 * 16, top + 5), "48213", (0, 0, 0), 6, pymupdf.PDF_TX_FIELD_IS_COMB)
+    if other:
+        for i, x in enumerate([36, 306, 351, 396, 441, 486, 531]):
+            page.draw_rect(pymupdf.Rect(x, top + 40, x + (270 if i == 0 else 45), top + 70), color=(0, 0, 0), width=0.5)
+        say(40, top + 60, "Number of the employer", 8)
+        field(TEXT, (306, top + 40, 576, top + 70))
+    doc.save(sys.argv[1]); sys.exit()
+if kind == "amounts":                               # a coloured page with a column of amounts that end at one edge
+    page = doc.new_page(width=595, height=842)
+    page.draw_rect(page.rect, color=None, fill=(0.85, 1, 0.96))
+    for i, t in enumerate(("3,927.00", "34,742.00", "5,104.00")):
+        page.insert_text((500 - pymupdf.get_text_length(t, "helv", 9), 200 + i * 12), t, fontname="helv", fontsize=9)
+    for i in range(12):
+        page.insert_text((60, 200 + i * 12), "Line %d of the return, as the office prints it" % (i + 1), fontname="helv", fontsize=9)
+    doc.save(sys.argv[1]); sys.exit()
 if kind == "drawnboxes":                            # three answers, each after a small square drawn as a stroke (with an extra argument: larger squares, thicker strokes and text)
     other = len(sys.argv) > 3
     page = doc.new_page(width=595, height=842)
@@ -2640,7 +2714,8 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     const framed = paras.map((p, i) => (/<w:framePr /.test(p) ? i : -1)).filter((i) => i >= 0);
     const flow = paras.findIndex((p) => !/<w:framePr /.test(p));
     expect(`${name}: the frames of a page are before its running text, so a page the text fills does not push them to the next sheet`,
-      framed.length >= 4 && Math.max(...framed) < flow && !missingFrom(d.text, ['Annual report', 'Page 7', 'number 0', 'number 40']).length, `${framed.length} frames, flow from ${flow}, last frame ${Math.max(...framed)}`);
+      framed.length >= 2 && Math.max(...framed) < flow && !missingFrom(d.text, ['Annual report', 'Page 7', 'number 0', 'number 40']).length, `${framed.length} frames, flow from ${flow}, last frame ${Math.max(...framed)}`);
+    expect(`${name}: the check boxes stand in the running text, not in frames`, (d.xml.match(/☐/g) || []).length === 2 && !framed.some((i) => paras[i].includes('☐')));
     expect(`${name}: the page is one section`, (d.xml.match(/<w:sectPr/g) || []).length === 1);
     fs.rmSync(docx);
   }
@@ -2882,14 +2957,46 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
 
   console.log('form fields');
   const outlined = (xml) => (xml.match(/prst="rect"><a:avLst\/><\/a:prstGeom><a:noFill\/><a:ln w=/g) || []).length;
-  for (const [name, extra, ticked, outlines, words] of [['fields', '', 2, 2, ['Employed', 'Retired', 'Student', 'Single', 'Married', 'Free text of the applicant.', 'Wednesday']], ['fields-other', 'other', 0, 2, ['Employed', 'Retired', 'Student', 'Single', 'Married', 'Surname', 'Forename']]]) {
+  for (const [name, extra, ticked, words] of [['fields', '', 2, ['Employed', 'Retired', 'Student', 'Single', 'Married', 'Free text of the applicant.', 'Wednesday']], ['fields-other', 'other', 0, ['Employed', 'Retired', 'Student', 'Single', 'Married', 'Surname', 'Forename']]]) {
     [docx] = await convert.convertFile(draw(name, 'fields', extra), 'docx');
     d = await read(docx);
     const count = (c) => d.text.split(c).length - 1;
     expect(`${name}: the five check boxes are characters, ${ticked} of them ticked, and no tick is left as a text of its own`, count('☐') === 5 - ticked && count('☒') === ticked && !missingFrom(d.text, words).length && !/✓|✔|Wingdings|ZapfDingbats/.test(d.text), d.text.slice(-120));
-    expect(`${name}: the text area and the list box, or the two empty fields, keep their outline as a shape behind the text`, outlined(d.xml) === outlines, `${outlined(d.xml)} outlines`);
+    if (extra) {
+      expect(`${name}: the two empty fields keep their outline as a shape`, outlined(d.xml) === 2, `${outlined(d.xml)} outlines`);
+    } else {
+      const boxes = (d.xml.match(/<w:tbl[ >](?:(?!<w:tbl[ >]).)*?<\/w:tbl>/gs) || []).filter((t) => /<w:tcBorders>/.test(t) && /<w:shd [^>]*w:fill="CCD6FF"/.test(t)).map((t) => t.replace(/<[^>]+>/g, ''));
+      expect(`${name}: the text area and the list box are boxes that hold their text, so it stays inside when it moves`, boxes.join('|') === 'Free text of the applicant.|MondayTuesdayWednesday' && !outlined(d.xml), boxes.join('|'));
+    }
     fs.rmSync(docx);
   }
+
+  console.log('a dense form');
+  for (const [name, extra, wide] of [['taxform', '', true], ['taxform-other', 'other', false]]) {
+    [docx] = await convert.convertFile(draw(name, 'taxform', extra), 'docx');
+    d = await read(docx);
+    fs.rmSync(docx);
+    const [grid, children, income] = (d.xml.match(/<w:tbl[ >].*?<\/w:tbl>/gs) || []).map((t) => (t.match(/<w:tr>.*?<\/w:tr>/gs) || []).map((r) => r.match(/<w:tc>.*?<\/w:tc>/gs).map((c) => c.replace(/<w:drawing>.*?<\/w:drawing>|<[^>]+>/gs, ' ').replace(/\s+/g, ' ').trim()).join(' | ')));
+    const seen = [grid, children, income].map((t) => (t || []).join(' // ')).join(' ### ');
+    const number = wide ? [' | Number 900700123', ' | Reference'] : ['', ''];
+    expect(`${name}: the grid has the rows and columns of the form, each value once and with its label`, (grid || []).join(' // ') === `First name ALEX J. | Last name SAMPLE${number[0]} // Address 221 Quarry Lane | Region North${number[1]}`, seen);
+    expect(`${name}: a box to tick is a character in its cell, or before its words`, (children || []).join(' // ') === 'Child | Relation | Tax credit // MAYA | Daughter | ☒ //  |  | ☐' && /Resident.*☒ Married.*☐ Single/.test(d.text), `${seen} | ${d.text.slice(0, 60)}`);
+    expect(`${name}: the lines that end in a box for the amount are one table with a row for each`, (income || []).join(' // ') === ['64,250.00', '', '120.00', '1,488.12', '', '(2,310.00)', '63,548.12'].map((v, i) => `${i + 1}a | Income of kind ${i + 1} | ${i + 1}a | ${v}`).join(' // '), seen);
+    const pictures = Object.keys(d.zip.files).filter((f) => f.startsWith('word/media/')).length;
+    expect(`${name}: no part of a field is left in a picture`, pictures === (wide ? 1 : 0), `${pictures} pictures`);
+    expect(`${name}: the boxes for digits are outlines in front of the shading, which move with the text of their cell`, outlined(d.xml) === (wide ? 18 : 0) && !/behindDoc="1"[^>]*>(?:(?!<\/wp:anchor>).)*relativeFrom="paragraph"(?:(?!<\/wp:anchor>).)*<a:noFill\/><a:ln w=/s.test(d.xml), `${outlined(d.xml)} outlines`);
+    expect(`${name}: a field for six letters shows a box for each`, (d.xml.match(/prst="rect"><a:avLst\/><\/a:prstGeom><a:solidFill><a:srgbClr val="EBF2FF"\/><\/a:solidFill><a:ln w=/g) || []).length === 6, '');
+    const widths = [...d.xml.matchAll(/<w:tblGrid>(.*?)<\/w:tblGrid>/gs)].map((m) => m[1].match(/\d+/g).map((w) => Math.round(w / 20)).join(' '));
+    expect(`${name}: the columns are as wide as the form draws them`, widths[0] === (wide ? '200 190 150' : '270 270') && widths[1] === '200 276 64' && (wide || widths[3] === '270 45 45 45 45 45 45'), widths.join(' | '));
+  }
+
+  console.log('amounts that end at one edge on a coloured page');
+  [docx] = await convert.convertFile(draw('amounts', 'amounts'), 'docx');
+  d = await read(docx);
+  fs.rmSync(docx);
+  const amounts = (d.xml.match(/<wp:anchor .*?<\/wp:anchor>/gs) || []).find((a) => a.includes('34,742')) || '';
+  const [boxLeft, boxWide] = [/<wp:positionH [^>]*><wp:posOffset>(\d+)/, /<wp:extent cx="(\d+)"/].map((p) => Number((p.exec(amounts) || [])[1]) / 12700);
+  expect('their text box ends where the PDF has them and is wider than they are, so none wraps in a wider font', /<w:jc w:val="right"\/>/.test(amounts) && Math.abs(boxLeft + boxWide - 503) <= 1 && boxWide >= 1.08 * 43, `${boxLeft} + ${boxWide}`);
 
   console.log('check boxes drawn as squares');
   for (const [name, extra] of [['drawnboxes', ''], ['drawnboxes-other', 'other']]) {
