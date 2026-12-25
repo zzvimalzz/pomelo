@@ -8,18 +8,21 @@
   const { shrunk, factorOf } = window.forensicsPicture;
   const api = window.forensicsApi;
   const $ = (id) => document.getElementById(id);
-  const BYTES_MS = 10000;
+  const { nameOf } = window.forensicsFindings;
+  const CHECK_MS = 10000;
   // The longest side of the copy the histogram counts.
   const SAMPLE = 512;
-  const CHECKS = ['file', 'details', 'carried', 'layout', 'rows', 'strings', 'picture', 'inside'];
+  const CHECKS = ['file', 'details', 'carried', 'layout', 'rows', 'strings', 'picture', 'inside', 'unseen'];
+  // The formats that keep each pixel as it was, so that its low bits mean something.
+  const LOSSLESS = ['png', 'bmp', 'tiff'];
   const tabs = [];
   let active = null, reported = false, piece = 0;
 
   const strip = window.pomeloTabs.create($('tabs'));
   const picture = window.forensicsPicture.create({ well: $('well'), canvas: $('canvas'), frames: [$('under'), $('sweep')], ring: $('ring'), zoomed: (text) => { $('zoomval').textContent = text; }, sharpen: (look, area) => views.sharpen(look, area) });
-  const views = window.forensicsViews.create({ tools: $('tools'), strip: $('strip'), lens: $('lens'), what: $('what'), how: $('how'), pic: picture, load: () => exact(active), opening: conceal, took: api.took });
+  const views = window.forensicsViews.create({ tools: $('tools'), strip: $('strip'), lens: $('lens'), what: $('what'), how: $('how'), pic: picture, load: () => exact(active), isJpg: () => !!active && kindOf(active) === 'jpg', opening: conceal, took: api.took });
   const side = window.pomeloSidePanel.create($('panel'), { button: $('panelbtn'), shut: () => side.set(false) });
-  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt });
+  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt });
   const frames = window.forensicsFrames.create({ bar: $('frames'), play: $('play'), slider: $('slider'), count: $('count'), go: goTo, took: api.took });
   // Decodes the frames of the picture on show, once one is asked for.
   let reader = null;
@@ -60,6 +63,7 @@
     $('sweep').hidden = !shown || t.done;
     $('busy').hidden = lone || t.done;
     paintFrames();
+    views.paint();
     $('mid').hidden = shown || (!lone && !t.picture);
     if (!t) middle('fingerprint', 'Drop a picture', 'Open…');
     else if (t.tooLarge) middle('image', 'Over 100 MB, too large to examine');
@@ -115,6 +119,13 @@
   function stopAt(frame) {
     frames.pause();
     return goTo(frame);
+  }
+
+  // What was seen in the pixels is on the first page.
+  async function lookAt(view) {
+    const t = active;
+    if (t.frame) await stopAt(0);
+    if (t === active) views.show(view);
   }
 
   // Resolves what decode gives for a frame of an animated picture, or null.
@@ -200,7 +211,7 @@
     return bytes;
   }
 
-  // The main process holds the pixels of a picture once, so they are asked for one after the other. Resolves { data, width, height, alpha, pages }
+  // The main process holds the pixels of a picture once, so they are asked for one after the other. Resolves { data, width, height, alpha, pages, exact }
   // or { failed: true }. The tab keeps only the turn: with the answer it would hold every pixel for as long as it is open.
   function pixels(t, exact, page) {
     const answer = (t.turn ?? Promise.resolve()).then(async () => {
@@ -213,7 +224,9 @@
 
   async function decode(t, page) {
     const found = await pixels(t, false, page);
-    if (found.failed) return found;
+    return found.failed ? found : shownOf(found);
+  }
+  async function shownOf(found) {
     return pictured(await createImageBitmap(new ImageData(new Uint8ClampedArray(found.data.buffer), found.width, found.height)), found);
   }
 
@@ -244,7 +257,7 @@
   function readBytes(bytes, end, kind) {
     const started = performance.now(), { length } = bytes, worker = new Worker('layout.js'), answers = Object.fromEntries(['layout', 'rows', 'strings'].map((name) => [name, Promise.withResolvers()]));
     const fail = (why) => { for (const { resolve } of Object.values(answers)) resolve(why); };
-    const late = setTimeout(() => fail({ failed: true, slow: true }), BYTES_MS);
+    const late = setTimeout(() => fail({ failed: true, slow: true }), CHECK_MS);
     worker.onerror = () => fail({ failed: true });
     worker.onmessage = ({ data: { name, found } }) => {
       if (!found.off) api.took(name, performance.now() - started, found.list?.length ?? length);
@@ -253,6 +266,27 @@
     worker.postMessage({ bytes: bytes.buffer, end, kind }, [bytes.buffer]);
     answers.strings.promise.then(() => { clearTimeout(late); worker.terminate(); });
     return Object.fromEntries(Object.entries(answers).map(([name, { promise }]) => [name, promise]));
+  }
+
+  // Whether a file says that its pixels are numbers of colours in a list.
+  const palette = ({ kind, rows = [] }) => rows.some(({ name, value }) => (/^(Color Type|Photometric Interpretation)$/.test(name) && /palette/i.test(value)) || (kind === 'bmp' && name === 'Bit Depth' && Number(value) <= 8));
+
+  // What pixel-findings.js sees in the first picture of the file. own: a promise of its pixels, when they came with the values in the file, or of null.
+  async function lookThrough(t, own) {
+    const kind = kindOf(t);
+    if (!LOSSLESS.includes(kind)) return { off: `Not for ${nameOf(kind)}` };
+    if (timesOf(t)) return { off: 'Not for an animation' };
+    if (t.picture.failed) return { off: 'Not looked through' };
+    const { data, width, height } = await own ?? await pixels(t, true, 0), started = performance.now(), listed = palette(t.details);
+    if (!data) return { failed: true };
+    let slow = false;
+    const worker = window.forensicsWorker.open('pixel-findings.js', async () => [{ pixels: data.buffer, width, height, palette: listed }, [data.buffer]], () => worker.end());
+    const late = setTimeout(() => { slow = true; worker.end(); }, CHECK_MS), seen = await worker.ask({});
+    clearTimeout(late);
+    worker.end();
+    if (!seen) return { failed: true, slow };
+    api.took('unseen', performance.now() - started, width * height);
+    return listed ? { ...seen, off: 'Not for a palette' } : seen;
   }
 
   async function compared(inside, decoded) {
@@ -276,12 +310,21 @@
       return found;
     };
     const bytes = api.file(t.token).then(async (found) => (found.failed ? found : { ...found, bytes: await take(t, 'bytes', found.length) })).catch(() => ({ failed: true }));
-    const decoded = check('picture', async () => { const found = await decode(t, 0); performance.mark('picture'); return found; });
+    const own = Promise.withResolvers();
+    const decoded = check('picture', async () => {
+      const found = await pixels(t, false, 0), shown = found.failed ? found : await shownOf(found);
+      const kept = found.exact && LOSSLESS.includes(kindOf(t));
+      own.resolve(kept ? found : null);
+      // Gives the memory back now, before the same picture is read a second time.
+      if (!kept) found.data?.buffer.transfer(0);
+      performance.mark('picture');
+      return shown;
+    });
+    const details = check('details', () => api.details(t.token)), contents = check('carried', () => api.carried(t.token));
     await Promise.all([
-      decoded,
+      Promise.all([decoded, details, contents]).then(() => tabs.includes(t) && check('unseen', () => lookThrough(t, own.promise))),
       check('file', async () => { const { hashes, failed } = await bytes; performance.mark('file read'); return { hashes, failed }; }),
-      check('details', () => api.details(t.token)),
-      check('carried', () => api.carried(t.token)).then(async (carried) => {
+      contents.then(async (carried) => {
         performance.mark('findings');
         const { bytes: all } = await bytes;
         if (!tabs.includes(t)) return;

@@ -17,6 +17,7 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 | Rows | `ui/jpg-rows.js`, in the same worker | Rows of pixels that a JPG holds past its height |
 | Strings | `ui/strings.js`, in the same worker | The text in the bytes, what kind each piece is, and the words in one that was encoded |
 | Picture | `readImage`, the conversion feature's, in its own process | The pixels, upright and in sRGB |
+| Pixels | `ui/pixel-findings.js`, a worker | Whether the lowest bits hold a pattern, and whether there is another colour under what is fully clear. For a PNG, BMP or TIFF |
 | Small picture | `ui/inside.js` | Whether the small picture in the EXIF data shows the same as the picture on show |
 
 4. The bytes and the pixels go to the page in pieces of 16 MiB (`pieceOf` in `src/shared/core/pieces.js`), and the main process lets go of its copy when the page has them. The bytes end with the worker, so a tab keeps the text that was found and not the file.
@@ -32,6 +33,8 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 **The small picture inside** is found through the `Thumbnail Offset` that ExifTool gives. Both pictures are made 32 x 32 grey points and compared in every position a picture can be turned or flipped to, because a camera held upright stores the small one lying down. Black bars round it are left out. Below .6, where 1 is the same, the card shows the two side by side.
 
+**The pixels** are looked through once the details and the contents are read. The values have to be those in the file. Without a colour profile the ones that came for the picture are, and `pixels` in `index.js` says so (`exact`). With one they are read a second time. They go to the worker, and nothing else keeps them. **Show** opens **Bit planes** or **Channels** where there is something to see, for a TIFF on its first page, the only one looked at. 12 megapixels take 0.25 s on an i7-10700K.
+
 **Save as…** on a finding saves what follows the picture or stands before its pixels, a second picture stored with it, the small picture inside, or an unknown part. The page sends the token and the `id` of what to save. `save` in `index.js` checks that `offers` in `scan.js` has it, asks where with a Save dialog, and `extract` in `scan.js` reads the file again and refuses it when its SHA-256 is no longer the one that was examined. What follows the picture is saved from where it begins (`at` in `hidden.js`): a Samsung phone puts labels before the video of a moving photo, and with them no player opens it. The bytes are written as they are, with the mark that Windows gives a downloaded file (`Zone.Identifier`). The picture itself is refused as the place to save to. A program is offered with the ending `.bin`, so that a double click does not start it.
 
 **The picture** (`ui/picture.js`) is drawn on a canvas as large as the well, not as large as the picture. A copy of at most 2560 pixels is used when the picture is shown smaller than it is. From 150% each pixel is a sharp square. A frame that takes the place of another is drawn without the graphics card (`drawAnother`), because Chromium keeps up to 300 MB of the bitmaps the card has drawn, also after the window is closed.
@@ -45,20 +48,23 @@ An animated GIF, WebP or PNG and a TIFF with several pages have a bar over the t
 3. Each frame is given as it is shown, with what the frames before it leave standing. The old one is freed when the next is in its place, and while one is on its way only the last that was asked for is remembered (`goTo` in `ui/forensics.js`).
 4. The view that is on, the lens, the zoom and the histogram go along to the next frame. The exact values of a frame come from the same worker. Chromium changes the colour of pixels that are not solid, so a frame of a WebP that has any is read by the main process instead (`exact` in `ui/forensics.js`). That decodes every frame before it: 1 s for the hundredth of 1000 x 1000 pixels.
 
-## Channels, bit planes and the lens
+## The views and the lens
 
 `ui/views.js` has the tools under the picture, the strip of small views over them, and the words behind **What am I looking at?** at the top left of the window, which is there while a view is on.
 
 - **Channels** shows red, green, blue or, for a format with transparency, alpha as shades of grey. The transparency does not dim the other three, so a colour under fully clear pixels shows.
 - **Bit planes** shows one of the eight bits of a channel, white where it is set. Bit 0 is the lowest.
-- **The lens** shows the view only in a circle round the pointer, with the picture everywhere else. `+`, `-` and the wheel zoom about it.
+- **Error levels** shows what changes when the picture is saved as a JPG of quality 90, 20 times stronger. It is for a JPG only, and its tool is not there for anything else.
+- **Noise** shows how far the brightness of each pixel is from the middle one of the nine round it, 12 times stronger.
+- **Spectrum** shows how much of each repeating pattern is in the picture (`ui/spectrum.js`), the slow ones in the middle. It takes the middle 1024 x 1024 pixels, with the edges faded out, and is always that size. White is what one point in a thousand reaches, so faint dots show in a plain picture too.
+- **The lens** shows the view only in a circle round the pointer, with the picture everywhere else. `+`, `-` and the wheel zoom about it. It is off for the spectrum, which does not lie over the picture but stands in its place (`stand` in `ui/picture.js`).
 
 1. The first view of a picture asks `pixels(token, exact)` for the values as they are in the file: `readImage` then leaves out the colour profile, whose conversion to sRGB changes the low bits. The picture is still turned upright, which moves the values and changes none, so that a view lies exactly over the picture. A file that changed since it was opened is refused with a notice.
 2. The exact pixels go to a worker (`ui/planes.js`) and nothing else keeps them. There is one worker at a time, for the tab on show. It ends when another tab is shown, and a tab always starts as **Picture**.
-3. The worker draws the whole view at most 2560 pixels wide, each point the mean of the pixels under it. One pass over the pixels counts four bits at once, and the counts of a channel are kept, so going from bit to bit does not read the pixels again.
-4. When the zoom needs more than that, `picture.js` asks for the part in the well, with a quarter of its size more on each side to drag into.
+3. The worker draws the whole view at most 2560 pixels wide, each point the mean of the pixels under it. One pass over the pixels counts four bits at once, and the counts of a channel are kept, so going from bit to bit does not read the pixels again. Error levels and noise are worked out in bands of 1024 rows, so a second picture is never whole in memory.
+4. When the zoom needs more than that, `picture.js` asks for the part in the well, with a quarter of its size more on each side to drag into. For error levels that part is saved with one more block of the JPG round it, which gives the same values as saving the whole picture.
 
-Measured on 12 megapixels with an i7-10700K: the first view after 0.3 s, then about 30 ms from bit to bit, and 40 ms at 100%.
+Measured on 12 megapixels with an i7-10700K: the first view after 0.3 s, then about 30 ms from bit to bit, and 40 ms at 100%. Error levels take about 0.8 s, noise 0.4 s and the spectrum 0.3 s.
 
 ## When something is worth a look
 
@@ -69,6 +75,8 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - **Characters that can't be seen**: at least 8 in a row in a detail. An emoji flag has up to 6.
 - **The small picture inside differs**: 75 pictures had one. 74 came to .74 or more, and one that showed another crop to .05.
 - **A frame too short to see**: on show at most a quarter as long as the middle one, when that is 0.1 s or more. None of 222 animated pictures had one.
+- **A pattern in the lowest bits**: in squares of 32 x 32 pixels, one of the bits 0 to 2 is in order while the bit over it is noise. At least 8 such squares, or 4 when they are a tenth of the picture. Of 838 PNG, BMP and TIFF files one had it, a scanned poster. A picture with a palette is not looked at, because the numbers of its colours mean nothing.
+- **Colour under the clear parts** is a Note: more than 1,000 fully clear pixels, over 8 pixels away from anything that can be seen, have another colour than most. One picture of the 838 had it.
 - **Frame times that spell text**: at least 8 frames, each on show for as many hundredths of a second as the code of a letter, and half of the times different. None of the 222 had that either.
 - **Another picture stored with it**: the list that a phone puts in its JPG names a full picture. Its previews and gain maps are left out.
 - Hidden rows, unknown parts and what stands before the pixels were looked for in 362 GIFs, 272 WebPs, 944 JPGs, 8 BMPs and 6 TIFFs that nobody had hidden anything in, and none was found.
@@ -88,31 +96,34 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/layout.js` | The worker that reads the bytes. It answers three times, so the rows and the strings do not hold up the ribbon |
 | `ui/jpg-rows.js` | How a JPG is built, and counting its rows. For the worker |
 | `ui/inside.js` | Comparing the small picture inside with the one on show |
+| `ui/pixel-findings.js` | The worker that looks through the pixels for a finding |
 | `ui/whole.js` | Decoding a picture with what its file leaves out |
 | `ui/strings.js` | Finding and decoding text. The worker and `ui/findings.js` use it |
 | `ui/panel.js`, `ui/lines.js`, `ui/string-list.js` | The panel with Findings and Details, a line of it, and its list of strings |
 | `ui/picture.js` | The picture with its zoom, the view laid over it and the lens |
 | `ui/views.js` | The tools, the strip and the words of the views |
 | `ui/frames.js`, `frame-reader.js` | The bar for the frames and pages, with playing them, and the worker that decodes a frame |
-| `ui/worker.js` | Keeps a worker that answers questions about one picture: `frame-reader.js` and `planes.js` |
-| `ui/planes.js` | The worker that draws a channel or a bit from the exact pixels |
+| `ui/worker.js` | Keeps a worker that answers questions about one picture: `frame-reader.js`, `planes.js` and `pixel-findings.js` |
+| `ui/planes.js`, `ui/spectrum.js` | The worker that draws a view from the exact pixels |
 
 ## Contracts
 
 - Settings: `forensics` (a boolean, off by default) and `forensicsView.window` (where the window was last).
 - A tab is dragged to another place in the row (`src/ui-shared/reorder.js`).
-- Keys: `1` to `3` choose the view, `L` the lens, the left and right arrows the bit. `0` fits the picture, `+` and `-` zoom, `Space` plays, `,` and `.` go to the frame before and the next, `Ctrl+O` opens, `Ctrl+W` closes the tab.
+- Keys: `1` to `6` choose the view, `L` the lens, the left and right arrows the bit. `0` fits the picture, `+` and `-` zoom, `Space` plays, `,` and `.` go to the frame before and the next, `Ctrl+O` opens, `Ctrl+W` closes the tab.
 - The debug log gets times, sizes and counts. It never gets a file name or text from a file.
 - Text from a file goes into the page only as `textContent`.
 
 ## Testing
 
-- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes` takes about 20 s. `forensics-scan` needs `native/bin/exiftool`.
-- `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about two and a half minutes.
+- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes,forensics-pixel-findings` takes about 20 s. `forensics-scan` needs `native/bin/exiftool`.
+- `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about three minutes.
 
 ## Known limits
 
-- A message mixed into the pixels makes no finding. **Bit planes** and **Channels** can show it.
+- A message spread evenly over the lowest bits looks like noise and makes no finding, and neither does text one step brighter than what is round it, which smooth shading looks like too. **Bit planes** can show the second.
+- Error levels, noise and the spectrum make no finding. What they show has ordinary causes as well, which **What am I looking at?** names.
+- The pixels of a WebP, GIF or animated PNG, and those of the later pages of a TIFF, are not looked through for a finding.
 - Of a picture with 16 bits a channel, the views show the upper eight. A BMP with partly clear pixels can lose low bits, because it is read through a canvas.
 - Strings finds letters of the Latin alphabet without accents. Text in other scripts is not listed.
 - The list of strings ends after 500,000 or 16 million letters and says so. Pictures stored as plain pixels, such as a large BMP, can reach that, and their pixels can look like flags by chance.

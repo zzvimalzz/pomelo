@@ -136,7 +136,8 @@ const noise = (width, height) => sharp(Buffer.from(Uint8Array.from({ length: wid
   const named = await Promise.all(Object.keys(kinds).map(async (start, i) => (await look(`kind-${i}.jpg`, Buffer.concat([plain.jpg, Buffer.from(start, 'latin1'), secret(300)])))[0].kind));
   expect('sounds, pictures, archives and databases are called what they are', named.join() === Object.values(kinds).join(), named.join());
 
-  const started = performance.now(), many = await after(zip(Array.from({ length: 60000 }, () => 'a'))), long = await after(Buffer.alloc(30e6, 'word '));
+  const [crowd, wordy] = [zip(Array.from({ length: 60000 }, () => 'a')), Buffer.alloc(30e6, 'word ')].map((extra, i) => put(`large-${i}.jpg`, Buffer.concat([plain.jpg, extra])));
+  const started = performance.now(), [many] = await find(crowd, 'jpg'), [long] = await find(wordy, 'jpg');
   expect('a ZIP of very many files and a very long text take no time to speak of', many.kind === 'zip' && many.names.length === 5 && long.kind === 'data' && performance.now() - started < 3000, `${Math.round(performance.now() - started)} ms`);
 
   const sizeless = path.join(root, 'sizeless.bmp');
