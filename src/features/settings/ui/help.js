@@ -45,6 +45,8 @@
           <span class="clock"><b>10:42</b><small>06/11/2026</small></span>
         </div>
       </figure>`),
+    faq('What can I do with a picture?', '<p>Drag it, tap <kbd>Shift</kbd> and drop it on <b>Edit</b>. You can crop it, change its light and colours, draw and write on it, cover what is private, copy its text and remove its background.</p>' +
+      '<p class="note">Drag two to nine pictures at once to put them together as a <b>Collage</b>.</p>'),
   ];
 
   const TOUR = `<section class="tour tour-card" id="tour" aria-label="Animation: a file is dragged, Ctrl is tapped, and the file is dropped on a format">

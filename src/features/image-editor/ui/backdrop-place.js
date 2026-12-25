@@ -16,7 +16,6 @@
     const mover = el('button', 'mover'), stage = document.getElementById('stage'), drag = window.editorDrag.create(tab);
     mover.type = 'button';
     mover.hidden = true;
-    mover.setAttribute('aria-label', 'Picture on its page. Move it with the arrow keys');
     const guides = ['x', 'y'].map((axis) => { const line = el('i', `guide ${axis}`); line.hidden = true; return line; });
     const frame = el('div', 'frame pageframe');
     for (const handle of ['nw', 'ne', 'sw', 'se', 'n', 's', 'w', 'e']) { const grip = el('b', `h ${handle}`); grip.dataset.h = handle; frame.append(grip); }
@@ -45,8 +44,9 @@
       if (!by) return;
       e.preventDefault();
       settle();
-      const { x, y } = page(), step = Math.max(1, STEP * Math.max(...size()) / 1000) * (e.shiftKey ? 10 : 1);
-      commit(movedTo(now(), ...size(), x + by[0] * step, y + by[1] * step), 'backdrop-place');
+      const from = page(), step = Math.max(1, STEP * Math.max(...size()) / 1000) * (e.shiftKey ? 10 : 1), [dx, dy] = by.map((v) => v * step);
+      if (!e.ctrlKey) commit(movedTo(now(), ...size(), from.x + dx, from.y + dy), 'backdrop-place');
+      else if (now().page === 'free') commit(pulled(now(), ...size(), from, dx ? 'e' : 's', dx, dy, null), 'backdrop-place');
     });
 
     frame.addEventListener('pointerdown', (e) => {
@@ -85,6 +85,7 @@
       const t = tab(), free = t?.edit.backdrop.page === 'free', shown = isOpen() && !!t?.texture && !!layout?.sheet && !layout.comparing && !adjusting();
       mover.hidden = !shown || !(free || hasRoom(t.edit.backdrop, ...size()));
       frame.classList.toggle('on', shown && free);
+      mover.setAttribute('aria-label', `Picture on its page. Move it with the arrow keys${free ? ', and size the page with Ctrl and the arrow keys' : ''}`);
       if (!shown) return;
       const [w, h] = size().map((side) => side * layout.zoom), { x, y, sheet } = layout;
       Object.assign(mover.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });

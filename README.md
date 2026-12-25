@@ -79,9 +79,14 @@ Drop a picture on **Edit**, choose **Edit in Pomelo** from Explorer, or pick **E
 - **Effects and detail:** clarity, dehaze, vignette, grain, fade, sharpening and noise reduction.
 - **Crop and straighten**, rotate and flip.
 - **Markup:** pen, highlighter, straight and bent arrows, shapes, text and emoji.
+- **Redact** names, faces and numbers with a box or a brush. What was under it is not in the saved file.
+- **Layers** for everything you put on a picture, other images included.
 - **Remove the background** in one click, and touch up the edge with two brushes.
+- **Backdrop:** a colour, a gradient, a blur or an image of your own behind the picture, with rounded corners and a shadow.
+- **Collage** of two to nine pictures, with layouts whose lines you can drag.
 - **Text and codes:** select and copy the words in a picture, and see what a QR code or barcode holds.
-- **Fifteen looks** drawn from your own picture, and copy and paste of edits between pictures.
+- **Info:** see, change or remove the date, the place, the camera and the other details saved in a picture.
+- **Fifteen looks** shown on your own picture, looks you save yourself, and copy and paste of edits between pictures.
 - **Save** over the file or as a copy in JPG, PNG, WebP, AVIF, HEIC, TIFF, BMP, GIF or PDF. Hold **Compare** to see the original.
 
 <p align="center">
@@ -213,7 +218,7 @@ Settings shows your version, a **Check for updates** button and a **Check automa
 
 - Only drags that start in File Explorer or on the desktop are detected, and not from windows running as administrator.
 - The PDF window does not retype text that is already in a PDF. Its text boxes use three standard fonts, and no script in a document runs, so calculated form fields keep their old value.
-- The image editor does not open GIFs or animations, or pictures over 16,384 pixels on a side. You cannot save your own presets.
+- The image editor does not open GIFs or animations, or pictures over 16,384 pixels on a side. A saved collage is one picture, and what you draw or write cannot be moved once the file is closed.
 - OCR reads Latin-script text (English and similar languages) in scans; a scanned page keeps its look in Word as a picture behind the recognised text.
 - Some symbol-font glyphs in a PDF stay as pictures in the Word file.
 - PDF to Word needs the PDF engine; without it a basic rebuild of headings and paragraphs is used.
