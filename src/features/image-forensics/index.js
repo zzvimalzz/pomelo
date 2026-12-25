@@ -16,7 +16,7 @@ const MAX_TABS = 10;
 const MAX_EDGE = 16384;
 const MAX_COPIED = 8 * 1048576;
 const OPENING_STEPS = ['page', 'scripts', 'file read', 'picture', 'findings', 'checked'];
-const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', 'tab moved': 'tab dragged', frame: 'first frame shown', played: 'frames played' };
+const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', unseen: 'pixels looked through', levels: 'error levels drawn', noise: 'noise drawn', spectrum: 'spectrum drawn', 'tab moved': 'tab dragged', frame: 'first frame shown', played: 'frames played' };
 // What a saved file is called when the name of its kind is not the ending Windows knows. A program gets one that does not start it.
 const ENDINGS = { gzip: 'gz', bzip2: 'bz2', sqlite: 'db', tiff: 'tif', program: 'bin', data: 'bin', text: 'txt', video: 'mp4' };
 const CHANGED = 'The picture has changed. Open it again.';
@@ -112,20 +112,20 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     return { length: data.length, hashes };
   }
 
-  // Resolves { length, width, height, alpha, pages } of the decoded picture, or { failed: true } for one that cannot be shown. exact: the values
-  // as they are in the file, for the views. page: which one of several, from 0. After the first time it has to be the same file, because the page
-  // puts it with what it has.
+  // Resolves { length, width, height, alpha, pages, exact } of the decoded picture, or { failed: true } for one that cannot be shown. exact: the
+  // values as they are in the file, for the views; the answer says whether they are, as they always are without a colour profile. page: which one
+  // of several, from 0. After the first time it has to be the same file, because the page puts it with what it has.
   async function pixels(token, exact, page) {
     if (!Number.isInteger(page) || page < 0) throw new Error('unknown page');
     const picture = examined(token), started = Date.now(), again = !!picture.identity;
     try {
       const identity = await fileIdentity(picture.file);
       if (again && !sameFile(identity, picture.identity)) throw Object.assign(new Error('the file changed'), { code: 'CHANGED' });
-      const { data, width, height, hasAlpha, pages } = await readImage(picture.file, { maxEdge: MAX_EDGE, exact, page });
+      const { data, width, height, hasAlpha, pages, profile } = await readImage(picture.file, { maxEdge: MAX_EDGE, exact, page });
       log(`forensic: ${exact ? 'exact pixels' : 'picture'} decoded in ${took(started)}: ${width}x${height}`);
       picture.identity = identity;
       picture.pixels = data;
-      return { length: data.length, width, height, alpha: hasAlpha, pages };
+      return { length: data.length, width, height, alpha: hasAlpha, pages, exact: exact || !profile };
     } catch (e) {
       log(`forensic: picture not decoded after ${took(started)}:`, e.code || e.name);
       if (again) notify({ title: exact ? "Can't show this view" : "Can't show this page", detail: e.code === 'CHANGED' ? CHANGED : 'The file could not be read.' });

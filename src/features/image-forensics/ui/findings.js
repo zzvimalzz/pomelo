@@ -11,6 +11,7 @@
     zip: 'ZIP file', rar: 'RAR file', '7z': '7Z file', gzip: 'GZIP file', xz: 'XZ file', bzip2: 'BZIP2 file', sqlite: 'SQLite database', pdf: 'PDF', program: 'Program', text: 'Text', data: 'Unknown data', video: 'Video',
     ...Object.fromEntries(['jpg', 'png', 'gif', 'webp', 'bmp', 'tiff'].map((kind) => [kind, 'Another picture'])), ...Object.fromEntries(['wav', 'mp3', 'ogg', 'flac'].map((kind) => [kind, 'Sound'])),
   };
+  const CHANNELS = ['Red', 'Green', 'Blue', 'Alpha'];
   const SHORT = { program: 'Program', text: 'Text', data: 'Data', video: 'Video' };
   const ORDER = ['found', 'worth', 'note'];
   // The formats whose parts can be followed from the first to the last, so that one that ends too early is noticed.
@@ -73,6 +74,14 @@
     return out;
   }
 
+  // What pixel-findings.js saw in the pixels, which of several pages is the first.
+  function fromUnseen({ unseen, picture }) {
+    const out = [], { low, clear } = unseen ?? {}, page = picture?.pages > 1 && 'page 1';
+    if (low) out.push({ id: 'low', level: 'worth', icon: 'bits', title: 'A pattern in the lowest bits', text: [CHANNELS[low.channel], `bit ${low.bit}`, page].filter(Boolean).join(', '), more: 'Noise is normal there. A pattern is rare.', view: { view: 'bits', ...low }, part: 'picture' });
+    if (clear) out.push({ id: 'clear', level: 'note', icon: 'eye-off', title: 'Colour under the clear parts', text: [CHANNELS[clear.channel], page].filter(Boolean).join(', '), more: 'Programs often leave it there.', view: { view: 'channels', ...clear }, part: 'picture' });
+    return out;
+  }
+
   function spanOf(times) {
     const sorted = [...times].sort((a, b) => a - b);
     return { least: sorted[0], middle: sorted[sorted.length >> 1], most: sorted.at(-1) };
@@ -107,17 +116,18 @@
     return out;
   }
 
-  // What is known so far of one picture: { ext, size, details, carried, rows, inside }, each from details on missing until its check is done. The
-  // findings as { id, level, icon, title, text, more, find, saves, whole, frame, pair, part }, the plainest first. find: what to look for in Details.
-  // saves: what can be saved, as { id, label }. whole: the picture can be shown with what it leaves out. frame: the one it is about, from 0. pair: two pictures to compare. part: of
+  // What is known so far of one picture: { ext, size, details, carried, rows, inside, unseen, picture }, each from details on missing until its check is done. The
+  // findings as { id, level, icon, title, text, more, find, saves, whole, frame, view, pair, part }, the plainest first. find: what to look for in Details.
+  // saves: what can be saved, as { id, label }. whole: the picture can be shown with what it leaves out. frame: the one it is about, from 0. view: the way to look at the picture that
+  // shows it. pair: two pictures to compare. part: of
   // the ribbon.
   function list(known) {
-    const all = [...fromFile(known), ...fromPixels(known), ...fromFrames(known), ...(known.details && !known.details.failed ? fromDetails(known.details) : [])];
+    const all = [...fromFile(known), ...fromPixels(known), ...fromFrames(known), ...fromUnseen(known), ...(known.details && !known.details.failed ? fromDetails(known.details) : [])];
     return ORDER.flatMap((level) => all.filter((one) => one.level === level));
   }
 
   // [{ name, state, result }] with state ok, off (does not apply), bad (did not finish) or wait.
-  function checks({ ext, file, details, carried, layout, rows, strings, inside }) {
+  function checks({ ext, file, details, carried, layout, rows, strings, inside, unseen }) {
     const line = (name, from, say) => {
       if (!from) return { name, state: 'wait', result: '' };
       if (from.failed) return { name, state: 'bad', result: from.slow ? 'Took too long' : 'Could not be read' };
@@ -135,10 +145,11 @@
       line('Kind of file', details, () => ({ text: details.kind === ext ? 'Matches' : details.kind ? nameOf(details.kind) : 'Not known' })),
       line('After the picture', carried, () => (carried.followed ? { text: after ? SHORT[after.kind] ?? nameOf(after.kind) : 'Nothing' } : damaged())),
       line('Parts of the file', kind === 'jpg' && carried?.followed ? rows : carried, () => (carried.followed ? built() : damaged())),
+      line('Pixels', unseen, () => (unseen.low ? { text: 'Pattern' } : unseen.clear ? { text: 'Colour' } : unseen.off ? unseen : { text: 'As expected' })),
       line('Small picture inside', inside, () => (inside.off ? inside : { text: inside.differs ? 'Differs' : 'Matches' })),
       line('Strings', file?.failed ? file : strings, listed),
     ];
   }
 
-  window.forensicsFindings = { list, checks, nameOf, spoken, seconds, spanOf };
+  window.forensicsFindings = { CHANNELS, list, checks, nameOf, spoken, seconds, spanOf };
 })();

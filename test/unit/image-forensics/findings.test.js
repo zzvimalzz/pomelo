@@ -57,6 +57,11 @@ const titles = (one) => list(one).map(({ level, title }) => `${level}: ${title}`
   expect('unknown data is worth a look, the video of a moving photo a note', titles(known({ carried: carried({ found: [{ kind: 'data', size: 90 }] }) })) === 'worth: Unknown data after the picture' && titles(known({ carried: carried({ found: [{ kind: 'video', size: 90 }] }) })) === 'note: Video after the picture');
   expect('a file that ends too early is worth a look', titles(known({ carried: carried({ followed: false }) })) === 'worth: The picture is cut short or damaged');
   expect('but not a format whose parts are not read', list(known({ ext: 'tiff', details: details({ kind: 'tiff' }), carried: carried({ followed: false }) })).length === 0);
+  const low = list(known({ ext: 'png', details: details({ kind: 'png' }), unseen: { low: { channel: 1, bit: 0 }, clear: { channel: 2 } } }));
+  expect('a pattern in the pixels is worth a look, colour under clear parts a note, each with the view that shows it', low.map(({ level, title, text, view }) => [level, title, text, JSON.stringify(view)].join()).join(' | ') === 'worth,A pattern in the lowest bits,Green, bit 0,{"view":"bits","channel":1,"bit":0} | note,Colour under the clear parts,Blue,{"view":"channels","channel":2}', JSON.stringify(low));
+  expect('of several pages it says which', list(known({ unseen: { low: { channel: 0, bit: 2 }, clear: null }, picture: { pages: 3 } }))[0].text === 'Red, bit 2, page 1');
+  const said = (unseen) => checks(known({ unseen })).filter(({ name }) => name === 'Pixels').map(({ state, result }) => `${state} ${result}`).join();
+  expect('and the checks say what they said', [{ low: null, clear: null }, { low: { channel: 0, bit: 0 }, clear: null }, { low: null, clear: { channel: 0 } }, { off: 'Not for JPG' }, { failed: true, slow: true }, undefined].map(said).join() === 'ok As expected,ok Pattern,ok Colour,off Not for JPG,bad Took too long,wait ', said(undefined));
   expect('hidden rows are found', list(known({ carried: carried({ rows: 1 }) }))[0].text === '1 hidden row' && list(known({ carried: carried({ rows: 1200 }) }))[0].text === '1,200 hidden rows');
   expect('unknown parts are named', list(known({ carried: carried({ unknown: [{ name: 'noTe', size: 212 }] }) }))[0].text === '“noTe”, 212 B');
   const saves = (patch) => list(known({ carried: carried(patch) }))[0].saves.map(({ id, label }) => `${id}: ${label}`).join(' | ');
@@ -103,17 +108,17 @@ const titles = (one) => list(one).map(({ level, title }) => `${level}: ${title}`
   expect('a flag, a family and a word in Persian are not', unseen('\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f} \u{1f468}\u200d\u{1f469}\u200d\u{1f467} \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645') === '');
 
   console.log('the list of checks');
-  const say = (one) => checks({ file: { hashes: {} }, layout: { bars: [] }, rows: { rows: 0 }, inside: { off: 'None' }, strings: { list: Array(1234).fill('') }, ...one }).map(({ state, result }) => `${state} ${result}`.trim()).join(' | ');
+  const say = (one) => checks({ file: { hashes: {} }, layout: { bars: [] }, rows: { rows: 0 }, unseen: { off: 'Not for JPG' }, inside: { off: 'None' }, strings: { list: Array(1234).fill('') }, ...one }).map(({ state, result }) => `${state} ${result}`.trim()).join(' | ');
   const png = known({ ext: 'png', details: details({ kind: 'png' }) });
-  expect('all of them for an ordinary picture', say(png) === 'ok Read | ok 0 | ok Matches | ok Nothing | ok As expected | off None | ok 1,234', say(png));
+  expect('all of them for an ordinary picture', say(png) === 'ok Read | ok 0 | ok Matches | ok Nothing | ok As expected | off Not for JPG | off None | ok 1,234', say(png));
   const built = (patch) => { const { state, result } = checks({ file: { hashes: {} }, ...known(patch) })[4]; return `${state} ${result}`.trim(); }, of = (kind, patch) => ({ ext: kind, details: details({ kind }), carried: carried(patch) });
   expect('how a file is built is said for the formats that are looked through', built(of('gif', { rows: 3 })) === 'ok Hidden rows' && built(of('webp', { unknown: [{ name: 'NOTE', size: 2 }] })) === 'ok 1 unknown' && built(of('bmp', { before: { kind: 'zip', size: 2 } })) === 'ok ZIP' && built(of('avif')) === 'off Not for AVIF');
   expect('that of a JPG waits for its rows', built() === 'wait' && built({ rows: { rows: 0 } }) === 'ok As expected' && built({ rows: { rows: 16 } }) === 'ok Hidden rows' && built({ rows: { off: true } }) === 'off Not for this JPG' && built({ rows: { failed: true, slow: true } }) === 'bad Took too long');
   const small = (inside) => checks({ ...known(), inside }).find(({ name }) => name === 'Small picture inside').result;
   expect('and whether the small picture inside fits', small({ differs: true }) === 'Differs' && small({ differs: false }) === 'Matches' && small({ off: 'Not compared' }) === 'Not compared');
   expect('a list that was cut says so', say({ ...known(), strings: { list: ['a'], more: true } }).endsWith('ok First 1'));
-  expect('a TIFF says what does not apply to it, not that nothing was found', say(known({ ext: 'tiff', details: details({ kind: 'tiff' }), carried: carried({ followed: false }) })) === 'ok Read | ok 0 | ok Matches | off Not for TIFF | off Not for TIFF | off None | ok 1,234');
-  expect('one that took too long is named, and the others are not affected', say(known({ carried: { failed: true, slow: true } })) === 'ok Read | ok 0 | ok Matches | bad Took too long | bad Took too long | off None | ok 1,234');
+  expect('a TIFF says what does not apply to it, not that nothing was found', say(known({ ext: 'tiff', details: details({ kind: 'tiff' }), carried: carried({ followed: false }) })) === 'ok Read | ok 0 | ok Matches | off Not for TIFF | off Not for TIFF | off Not for JPG | off None | ok 1,234');
+  expect('one that took too long is named, and the others are not affected', say(known({ carried: { failed: true, slow: true } })) === 'ok Read | ok 0 | ok Matches | bad Took too long | bad Took too long | off Not for JPG | off None | ok 1,234');
   expect('those that are still running wait', checks({ ext: 'jpg' }).every(({ state }) => state === 'wait'));
 
   console.log('the bytes');

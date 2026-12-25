@@ -22,6 +22,7 @@
 .zv { height: 34px; }
 .pill.plain :is(.tools, #lens, .sep) { display: none; }
 .tools { display: flex; gap: 2px; }
+.tools .tool[hidden] { display: none; }
 .tools .tool.on { color: var(--chosen); }
 #frames { flex-wrap: nowrap; bottom: 70px; gap: 10px; height: 46px; padding: 0 14px 0 6px; border-radius: 15px; }
 #frames .ib { width: 34px; height: 34px; border-radius: 10px; }

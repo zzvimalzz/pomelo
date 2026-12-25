@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Drives the real Forensic window: every state, the findings with the ribbon, the details and the strings with their search, saving what was
-// found, what a file leaves out of its picture, the frames and pages, the small picture inside, the views with their strip and the lens, zoom,
-// tabs and the keys, in light and dark. Saves screenshots.   npx electron test/ui/forensics-shot.js
+// found, what a file leaves out of its picture, the frames and pages, the small picture inside, what is in the pixels, the views with their strip
+// and the lens, zoom, tabs and the keys, in light and dark. Saves screenshots.   npx electron test/ui/forensics-shot.js
 const { app, ipcMain, nativeTheme } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -83,6 +83,21 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await sharp(scene).extract({ left: 850, top: 60, width: 600, height: 400 }).jpeg().toFile(at('cropped.jpg'));
   await sharp(scene).resize(160).jpeg().toFile(at('inside.jpg'));
   await runCapture(inApp('native', 'bin', 'exiftool', 'perl.exe'), [inApp('native', 'bin', 'exiftool', 'exiftool.pl'), '-config', '', '-overwrite_original', `-ThumbnailImage<=${at('inside.jpg')}`, at('cropped.jpg')]);
+  // Noise that was compressed hard, with a square of the noise as it was put into it.
+  const [PW, PH] = [1200, 800], put = { left: 480, top: 240, width: 240, height: 240 }, raw = { raw: { width: PW, height: PH, channels: 3 } };
+  let seed = 1;
+  const noise = () => { seed = Math.imul(seed, 1103515245) + 12345 & 0x7fffffff; return seed >> 16 & 255; };
+  const fine = Buffer.from(Uint8Array.from({ length: PW * PH * 3 }, () => 110 + (noise() >> 4))), hard = await sharp(await sharp(fine, raw).jpeg({ quality: 30 }).toBuffer()).composite([{ input: await sharp(fine, raw).extract(put).png().toBuffer(), left: put.left, top: put.top }]).removeAlpha().raw().toBuffer();
+  await sharp(hard, raw).jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toFile(at('pasted.jpg'));
+  // Squares of 16 pixels in bit 0 of green, in a part of noise. The same as the first of two pages.
+  const woven = Buffer.from(fine);
+  for (let y = put.top; y < put.top + put.height; y++) for (let x = put.left; x < put.left + put.width; x++) { const i = (y * PW + x) * 3 + 1; woven[i] = woven[i] & 254 | (x >> 4) + (y >> 4) & 1; }
+  await sharp(woven, raw).png().toFile(at('woven.png'));
+  fs.writeFileSync(at('woven.tif'), pagedTiff([{ width: PW, height: PH, data: woven }, { width: 300, height: 400, data: Buffer.alloc(360000, 180) }]));
+  // Clear all round a solid square, with a blue one under it that nobody sees.
+  await sharp(Buffer.from(Uint8Array.from({ length: PW * PH * 4 }, (_, i) => { const x = (i >> 2) % PW, y = Math.floor((i >> 2) / PW); if (x >= 700 && y >= 300) return [200, 90, 30, 255][i % 4]; return i % 4 === 3 ? 0 : i % 4 === 2 && x >= 100 && x < 400 && y >= 100 && y < 300 ? 230 : 40; })), { raw: { width: PW, height: PH, channels: 4 } }).png().toFile(at('under.png'));
+  // A wave that repeats every 8 pixels across and every 16 down.
+  await sharp(Buffer.from(Uint8Array.from({ length: PW * PH * 3 }, (_, i) => { const at = Math.floor(i / 3); return Math.round(120 + 50 * Math.cos(2 * Math.PI * (at % PW / 8 + Math.floor(at / PW) / 16)) + noise() / 32); })), raw).png().toFile(at('wave.png'));
   fs.writeFileSync(at('large.tif'), '');
   fs.truncateSync(at('large.tif'), 101 * 1048576);
 
@@ -675,6 +690,110 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     check('and as itself', (await drawn(150, 200, 300)) === greyOf(180));
     check('no error in the page', errors.length === 0, errors.join('\n'));
   }
+
+  const tools = () => js(win, `[...document.querySelectorAll('.tool')].filter((n) => n.checkVisibility()).map((n) => n.title).join()`);
+  // How bright a part of the picture is drawn, on average.
+  const glow = ({ left, top, width, height }) => js(win, `(() => { const d = devicePixelRatio, u = document.getElementById('under').getBoundingClientRect(), c = document.getElementById('canvas').getBoundingClientRect(), k = u.width / ${PW} * d; const { data } = document.getElementById('canvas').getContext('2d').getImageData((u.left - c.left) * d + ${left} * k, (u.top - c.top) * d + ${top} * k, ${width} * k, ${height} * k); return data.reduce((sum, v, i) => sum + (i % 4 === 3 ? 0 : v), 0) / data.length * 4 / 3; })()`);
+  const corner = { left: 40, top: 40, width: 240, height: 240 }, ALL = 'Picture (1),Channels (2),Bit planes (3),Error levels (4),Noise (5),Spectrum (6)', drew = (what) => until(what, () => logged.some((line) => line.includes(`${what} drawn in`))).then(() => sleep(900));
+  for (const theme of ['light', 'dark']) {
+    console.log(`${theme}: error levels, noise and the spectrum`);
+    await start(theme, ['pasted.jpg']);
+    await ready();
+    check('a JPG has all six ways to look at it', (await tools()) === ALL, await tools());
+    await press('4');
+    await drew('error levels');
+    const [part, rest] = [await glow(put), await glow(corner)];
+    check('a part that was compressed less stands out in the error levels', part > rest * 1.3 && !(await seen('#strip')) && !(await js(win, `document.getElementById('lens').disabled`)), `${part} ${rest}`);
+    await shot(`${theme}-levels`);
+    await click('#what');
+    check('What am I looking at? explains them', /saved once more/.test(await text('#how')) && /never proof/.test(await text('#how')));
+    await press('5');
+    await drew('noise');
+    check('noise shows the grain, stronger where it was not compressed away', (await text('#tools .on')) === 'Noise' && (await glow(put)) > (await glow(corner)) * 1.2 && !(await seen('#how')), `${await glow(put)} ${await glow(corner)}`);
+    await shot(`${theme}-noise`);
+    const own = await glow(corner);
+    await press('L');
+    mouse('mouseMove', await spot(600, 360, PW));
+    await sleep(300);
+    check('the lens works on it', (await seen('#ring')) && Math.abs((await glow(corner)) - own) > 20);
+    await press('6');
+    await drew('spectrum');
+    check('the spectrum stands in place of the picture, without the lens', (await under()) === 1000 && !(await seen('#ring')) && (await js(win, `document.getElementById('lens').disabled`)) && (await zoom()) === 'Fit', `${await under()} ${await zoom()}`);
+    check('the name of the view on can be read', (await readable('.tool.on .lbl')) >= 4.5);
+    await press('5');
+    await sleep(1800);
+    check('another view brings the picture back, and the lens', (await under()) === 667 && (await seen('#ring')), String(await under()));
+    await press('1');
+    await sleep(900);
+    win.setSize(900, 600);
+    await press('4');
+    await sleep(900);
+    check('the smallest window holds all six', await js(win, `(() => { const w = document.getElementById('well').getBoundingClientRect(), r = document.getElementById('pill').getBoundingClientRect(); return r.left >= w.left && r.right <= w.right; })()`));
+    await shot(`${theme}-levels-small-window`);
+
+    await start(theme, ['wave.png']);
+    await ready();
+    check('error levels are for a JPG only', (await tools()) === ALL.replace('Error levels (4),', ''), await tools());
+    await press('4');
+    await sleep(300);
+    check('and their key does nothing', (await text('#tools .on')) === 'Picture');
+    await press('=');
+    await sleep(600);
+    const [near, there] = [await zoom(), await place()];
+    await press('6');
+    await drew('spectrum');
+    const dots = [await drawn(640, 576, 1024), await drawn(384, 448, 1024), await drawn(640, 448, 1024)];
+    check('a wave is two dots in the right place', parseInt(dots[0], 10) > 240 && parseInt(dots[1], 10) > 240 && parseInt(dots[2], 10) < 160, dots.join(' '));
+    await shot(`${theme}-spectrum`);
+    await press('=');
+    await sleep(600);
+    check('it can be zoomed', parseInt(await zoom(), 10) > 0, await zoom());
+    await press('1');
+    await sleep(600);
+    check('and the picture is as near and in the same place as before', (await zoom()) === near && (await place()) === there, `${near} ${await zoom()}, ${there} ${await place()}`);
+    check('no error in the page', errors.length === 0, errors.join('\n'));
+  }
+  await start('light', ['five.gif']);
+  await ready();
+  await press('6');
+  await drew('spectrum');
+  await press('.');
+  await sleep(900);
+  check('the spectrum stays on for the next frame', (await place2()) === '2 / 5' && (await under()) === 1000 && (await text('#tools .on')) === 'Spectrum', `${await place2()} ${await under()}`);
+  await press('1');
+  await sleep(600);
+  check('which is the one that comes back', (await stands(2)) && (await under()) === 667, `${await place2()} ${await middleOf()} ${await under()}`);
+
+  for (const theme of ['light', 'dark']) {
+    console.log(`${theme}: what is in the pixels`);
+    await start(theme, ['woven.png']);
+    await ready();
+    check('a pattern in the lowest bits is worth a look', (await cards()) === 'Worth a look: A pattern in the lowest bits' && (await text('.finding .ds')) === 'Green, bit 0' && (await lines('.folds')).Pixels === 'Pattern', `${await cards()} ${await text('.finding .ds')}`);
+    await tap('.finding button');
+    await act('Show');
+    await filled();
+    const squares = [await drawn(put.left + 8, put.top + 8, PW), await drawn(put.left + 24, put.top + 8, PW)];
+    check('Show opens that bit, with the pattern in it', (await text('#tools .on')) === 'Bit planes' && (await chosen()) === 'Green,Bit 0' && squares.sort().join() === [BLACK, WHITE].join(), `${await chosen()} ${squares}`);
+    await shot(`${theme}-pattern`);
+    await start(theme, ['under.png']);
+    await ready();
+    check('colour under clear parts is a note', (await cards()) === 'Note: Colour under the clear parts' && (await text('.finding .ds')) === 'Blue', await cards());
+    await tap('.finding button');
+    await act('Show');
+    check('and Show opens the channel it is in', (await text('#tools .on')) === 'Channels' && (await chosen()) === 'Blue' && (await drawn(200, 200, PW)) === '230,230,230' && (await drawn(500, 200, PW)) === '40,40,40', `${await chosen()} ${await drawn(200, 200, PW)}`);
+    await shot(`${theme}-under`);
+    check('no error in the page', errors.length === 0, errors.join('\n'));
+  }
+  await start('light', ['woven.tif']);
+  await ready();
+  check('of several pages it is said which', (await text('.finding .ds')) === 'Green, bit 0, page 1', await text('.finding .ds'));
+  await press('.');
+  await sleep(600);
+  await tap('.finding button');
+  await act('Show');
+  await sleep(600);
+  check('and Show goes there', (await place2()) === '1 / 2' && (await chosen()) === 'Green,Bit 0', `${await place2()} ${await chosen()}`);
+  check('the log says how long looking through the pixels took', logged.some((line) => /pixels looked through in \d+ ms: 960000/.test(line)), logged.join('\n'));
 
   for (const theme of ['light', 'dark']) {
     console.log(`${theme}: the small picture inside`);

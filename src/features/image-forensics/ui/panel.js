@@ -14,8 +14,8 @@
   const dark = matchMedia('(prefers-color-scheme: dark)');
 
   // findings, details, strings: the elements it fills. turn(name): bring that one of them on show. reveal(): resolves when the picture is shown
-  // with what its file leaves out, or as it was again, by turns. goTo(frame): bring that frame on show.
-  function create({ findings, details, strings, turn, reveal, goTo }) {
+  // with what its file leaves out, or as it was again, by turns. goTo(frame): bring that frame on show. lookAt(view): show the picture that way.
+  function create({ findings, details, strings, turn, reveal, goTo, lookAt }) {
     let tab = null, cards = new Map(), chosen = null, listed = null, drawn = '', aim = '', revealer = null, sample;
     const wave = el('canvas'), words = el('div'), ribbon = el('div', 'ribbon'), stack = el('div'), quiet = el('div', 'quiet'), folds = el('div', 'folds');
     const search = seek('Search details', () => { aim = ''; paintDetails(); }), body = el('div', 'scrolly'), texts = window.forensicsStringList.create(strings);
@@ -94,6 +94,7 @@
       const acts = el('nav');
       if (finding.whole) acts.append(showing());
       if (finding.frame !== undefined) acts.append(button('btn soft', '', 'Show', () => goTo(finding.frame)));
+      if (finding.view) acts.append(button('btn soft', '', 'Show', () => lookAt(finding.view)));
       acts.append(...(finding.saves ?? []).map(saver));
       if (finding.find) acts.append(button('btn soft', '', 'Show in Details', () => look(finding.find)));
       if (acts.firstChild) inner.append(acts);
@@ -224,7 +225,7 @@
         sample = tab.picture?.sample;
         histogram.show(sample?.data ?? null);
       }
-      const known = [tab.token, `${tab.picture?.width} ${tab.picture?.height}`, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.picture, tab.done].map((one) => (typeof one === 'string' ? one : !!one)).join();
+      const known = [tab.token, `${tab.picture?.width} ${tab.picture?.height}`, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.unseen, tab.picture, tab.done].map((one) => (typeof one === 'string' ? one : !!one)).join();
       // Drawing the same again would fold and scroll back what the user opened.
       if (known === drawn) return;
       drawn = known;

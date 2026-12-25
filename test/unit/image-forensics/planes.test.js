@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The exact pixels of a picture, whatever its colours are stored as, also of one of its pages or frames, and the worker that draws one channel or one bit of them.
+// The exact pixels of a picture, whatever its colours are stored as, also of one of its pages or frames, and the worker that draws one channel or one bit of them, their
+// grain and their spectrum.
 //   node test/unit/image-forensics/planes.test.js
 const fs = require('fs');
 const path = require('path');
@@ -13,7 +14,7 @@ const { dir } = require('../../support/tmp');
 const { pagedTiff } = require('../../support/paged-tiff');
 
 const root = dir('forensics-planes');
-const planesCode = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'features', 'image-forensics', 'ui', 'planes.js'), 'utf8');
+const [spectrumCode, planesCode] = ['spectrum.js', 'planes.js'].map((name) => fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'features', 'image-forensics', 'ui', name), 'utf8'));
 
 function part(name, data) {
   const body = Buffer.concat([Buffer.from(name), data]), size = Buffer.alloc(4), sum = Buffer.alloc(4);
@@ -41,8 +42,9 @@ const exact = (file) => readImage(file, { maxEdge: 16384, exact: true });
 // Starts the worker on some pixels. Gives ask(what), which resolves { width, height, at(x, y) } with the shade of each point.
 function open(pixels, width, height, factor, bitmapOf = async (image) => image) {
   let answer;
-  const self = { postMessage: (data) => { answer = data; } };
-  vm.runInNewContext(planesCode, { self, ImageData: class { constructor(data, w, h) { Object.assign(this, { data, width: w, height: h }); } }, createImageBitmap: bitmapOf });
+  class ImageData { constructor(...args) { const [w, h] = args.slice(-2); Object.assign(this, { data: args.length === 3 ? args[0] : new Uint8ClampedArray(w * h * 4), width: w, height: h }); } }
+  const self = { postMessage: (data) => { answer = data; }, importScripts: () => vm.runInContext(spectrumCode, context) }, context = vm.createContext({ self, ImageData, createImageBitmap: bitmapOf });
+  vm.runInContext(planesCode, context);
   self.onmessage({ data: { pixels: Uint8Array.from(pixels).buffer, width, height, factor } });
   return async (what) => {
     await self.onmessage({ data: { id: 1, ...what } });
@@ -68,7 +70,9 @@ function open(pixels, width, height, factor, bitmapOf = async (image) => image) 
   const { icc } = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#808080' } }).withIccProfile('p3').png().toBuffer().then((data) => sharp(data).metadata());
   const wide = png('wide.png', W, 2, colours, [part('iCCP', Buffer.concat([Buffer.from('p3\0\0'), zlib.deflateSync(icc)]))]);
   expect('a wide-gamut profile is left out of it', same((await exact(wide)).data, wanted));
-  expect('while the picture on show is converted by it', !same((await readImage(wide, { maxEdge: 16384 })).data, wanted));
+  const converted = await readImage(wide, { maxEdge: 16384 }), plain = await readImage(path.join(root, 'rgb.png'), { maxEdge: 16384 });
+  expect('while the picture on show is converted by it, and says so', !same(converted.data, wanted) && converted.profile);
+  expect('without a profile the picture on show has the values in the file', same(plain.data, wanted) && !plain.profile);
   const paged = path.join(root, 'paged.tif'), second = mixed(30 * 50 * 3);
   fs.writeFileSync(paged, pagedTiff([{ width: W, height: H, data: Buffer.from(colours) }, { width: 30, height: 50, data: Buffer.from(second) }]));
   const pages = await Promise.all([0, 1].map((page) => readImage(paged, { maxEdge: 16384, exact: true, page })));
@@ -129,6 +133,35 @@ function open(pixels, width, height, factor, bitmapOf = async (image) => image) 
   expect('a full box is white in every bit', (await all({ view: 'bits', channel: 0, bit: 3 })).at(0, 0) === 255 && (await all({ view: 'bits', channel: 0, bit: 7 })).at(0, 0) === 255);
   const full = await open(clear, W, H, 1, async () => { throw new Error('no memory'); })({ view: 'bits', channel: 0, bit: 0 });
   expect('a drawing there is no memory for is said to have failed', full.failed === true);
+
+  console.log('the grain and the spectrum');
+  const light = (x, y) => { const i = (Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))) * 4; return big[i] * 77 + big[i + 1] * 150 + big[i + 2] * 29; };
+  const grain = (x, y) => { const near = [-1, 0, 1].flatMap((b) => [-1, 0, 1].map((a) => light(x + a, y + b))).sort((a, b) => a - b); return Math.min(255, Math.abs(light(x, y) - near[4]) * 12 >> 8); };
+  const grey1 = open(big, w, h, 1), noisy = await grey1({ view: 'noise' });
+  expect('the grain is how far each pixel is from the middle one of the nine round it', noisy.width === w && noisy.grey && greysOf(noisy, w, h).every((v, i) => v === grain(i % w, Math.floor(i / w))));
+  const piece = await grey1({ view: 'noise', area: { x: 11, y: 9, w: 20, h: 12, factor: 1 } });
+  expect('an area of it is the same as that area of the whole', piece.width === 20 && piece.height === 12 && greysOf(piece, 20, 12).every((v, i) => v === noisy.at(11 + i % 20, 9 + Math.floor(i / 20))));
+  const less = await small({ view: 'noise' }), under = (x, y) => { const all = []; for (let b = y * factor; b < Math.min(h, (y + 1) * factor); b++) for (let a = x * factor; a < Math.min(w, (x + 1) * factor); a++) all.push(grain(a, b)); return all.reduce((sum, v) => sum + v) / all.length; };
+  expect('and a small copy has its mean', less.width === 7 && less.height === 5 && greysOf(less, 7, 5).every((v, i) => Math.abs(v - under(i % 7, Math.floor(i / 7))) <= .5));
+  const flat = await open(rgba(N, (i, c) => (c === 3 ? 255 : 90)), W, H, 1)({ view: 'noise' });
+  expect('one colour has no grain', greysOf(flat, W, H).every((v) => v === 0));
+
+  // 1 in 8 pixels across and 1 in 16 down, which is 128 and 64 points from the middle of 1024. The grain comes before the rounding, which makes dots of its own without it.
+  let seed = 1;
+  const noise = () => { seed = Math.imul(seed, 1103515245) + 12345 & 0x7fffffff; return (seed >> 8 & 0xffff) / 0x4000; };
+  const wave = async (wide1, high) => {
+    const waves = rgba(wide1 * high, (i, c) => (c === 3 ? 255 : Math.round(128 + 60 * Math.cos(2 * Math.PI * (i % wide1 / 8 + Math.floor(i / wide1) / 16)) + noise())));
+    const shown = await open(waves, wide1, high, 1)({ view: 'spectrum' }), bright = [];
+    for (let y = 0; y < 1024; y++) for (let x = 0; x < 1024; x++) if (shown.at(x, y) === 255) bright.push([x, y]);
+    const near = (x, y) => bright.filter(([a, b]) => Math.hypot(a - x, b - y) < 24).length, dots = [near(640, 576), near(384, 448)];
+    return { size: [shown.width, shown.height].join(), dots: dots.every(Boolean) && dots[0] + dots[1] === bright.length, bright: bright.length };
+  };
+  for (const [wide1, high] of [[1024, 1024], [1500, 1100], [400, 300]]) {
+    const found = await wave(wide1, high);
+    expect(`a wave in ${wide1} x ${high} pixels is two dots in the right place`, found.size === '1024,1024' && found.dots, JSON.stringify(found));
+  }
+  const dull = await open(rgba(N, (i, c) => (c === 3 ? 255 : 90)), W, H, 1)({ view: 'spectrum' });
+  expect('one colour repeats nothing', dull.width === 1024 && new Set(greysOf(dull, 1024, 1024)).size === 1);
 
   finish();
 })().catch((e) => { console.error(e); finish(1); });

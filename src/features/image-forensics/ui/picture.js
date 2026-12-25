@@ -4,7 +4,7 @@
 (() => {
   // The room kept free round the picture, under it for the tools, and for the frames and the strip over those.
   const AIR = 28, FOOT = 84, ROOMS = { frames: 54, strip: 94 };
-  const GLIDE_MS = 450, IRIS_MS = 700;
+  const GLIDE_MS = 450, IRIS_MS = 700, FADE_MS = 250;
   const LENS = 120;
   const CONTROLS = '.pill, .optbar, .how';
   const MAX_ZOOM = 32, STEP = 1.4;
@@ -42,6 +42,8 @@
     let ctx = screen, another = false;
     let shown = null, view = { scale: 1, x: 0, y: 0 }, fitted = true, glide = 0, drag = null, asked = false, foot = FOOT, rooms = {};
     let layer = null, iris = null, lens = false, pointed = null, sharpening = false;
+    // The picture, and how it was seen, while something with a size of its own stands in its place.
+    let behind = null;
     const dpr = () => window.devicePixelRatio || 1;
 
     function fitView() {
@@ -216,8 +218,31 @@
       iris = null;
     }
 
+    // Shows a bitmap that does not lie over the picture in its place, until the next look().
+    function stand(bitmap) {
+      if (behind) shown.full.close();
+      else {
+        look(null, false);
+        behind = { shown, view, fitted };
+      }
+      const again = shown !== behind.shown;
+      shown = { full: bitmap, small: bitmap, factor: 1 };
+      if (again) { drawAnother(); return; }
+      fit(false);
+      if (!calm.matches) canvas.animate({ opacity: [0, 1] }, FADE_MS);
+    }
+    function leave() {
+      if (!behind) return;
+      const was = behind;
+      shown.full.close();
+      behind = null;
+      ({ shown, fitted } = was);
+      go(fitted ? fitView() : held(was.view), false);
+    }
+
     // Puts a layer in the place of the one on show, or for null the picture itself, and frees the old one. smooth: it opens from the middle.
     function look(next, smooth) {
+      leave();
       shutIris();
       const from = layer;
       layer = next;
@@ -253,7 +278,6 @@
 
     // picture: { full, small, factor }, or null for none. frames: there is a bar for its frames under it.
     function show(picture, frames) {
-      shown = null;
       look(null, false);
       [shown, lens, rooms, foot, ring.hidden] = [picture, false, {}, FOOT, true];
       reserve('frames', frames);
@@ -265,7 +289,12 @@
     // Another frame or page in the place of the one on show, where that is, unless it has another size. The view of the old one stays over it until
     // the next is drawn.
     function swap(picture) {
-      const { width, height } = shown.full, same = picture.full.width === width && picture.full.height === height;
+      const { width, height } = (behind?.shown ?? shown).full, same = picture.full.width === width && picture.full.height === height;
+      if (behind) {
+        behind.shown = picture;
+        behind.fitted ||= !same;
+        return;
+      }
       if (!same) look(null, false);
       shown = picture;
       if (!same) fit(false);
@@ -279,7 +308,7 @@
       fit(true);
     }
 
-    return { show, swap, grow, look, setLens, reserve, wanted, fit: () => fit(true), closer: () => zoomTo(view.scale * STEP), further: () => zoomTo(view.scale / STEP), toggle: () => { if (fitted) zoomTo(1); else fit(true); } };
+    return { show, swap, grow, look, stand, setLens, reserve, wanted, fit: () => fit(true), closer: () => zoomTo(view.scale * STEP), further: () => zoomTo(view.scale / STEP), toggle: () => { if (fitted) zoomTo(1); else fit(true); } };
   }
 
   window.forensicsPicture = { create, shrunk, factorOf, free };
