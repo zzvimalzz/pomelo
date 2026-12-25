@@ -82,11 +82,16 @@ function runCapture(cmd, args, { timeout = 180000, cwd, env, onLine, signal, inp
 }
 
 // onLine gets each line of output that has text or a progress bar's numbers. env: extra environment variables for the child.
-function runStatus(cmd, args, { onLine, timeout = 45 * 60 * 1000, env, cwd } = {}) {
+// input: a promise of the text for the program's standard input, which is closed after it.
+function runStatus(cmd, args, { onLine, timeout = 45 * 60 * 1000, env, cwd, input } = {}) {
   return new Promise((resolve) => {
     let out = '';
     let child;
     try { child = track(spawn(cmd, args, { cwd, windowsHide: true, env: env && { ...process.env, ...env } })); } catch (e) { return resolve({ code: -1, out: e.message }); }
+    if (input) {
+      child.stdin.on('error', () => {});
+      input.then((text) => child.stdin.end(text));
+    }
     const timer = setTimeout(() => child.kill(), timeout);
     const feed = (d) => {
       const text = d.toString();

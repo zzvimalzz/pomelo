@@ -183,6 +183,12 @@ print(json.dumps({"marks": {k: "".join(map(str, sorted(v))) for k, v in sorted(f
   const copy = at('mine-copy.pdf');
   await documents.saveCopy(token, copy);
   expect('a copy is written whole as well', holds(copy).marks.NOTEMARK === '123');
+  const cutShort = at('mine-cut-short.pdf');
+  fs.writeFileSync(cutShort, fs.readFileSync(tagged).subarray(0, -40));
+  const hurt = await documents.open(cutShort);
+  await documents.apply(hurt.token, [{ op: 'annot.delete', page: 4, xref: spots.note }]);
+  await documents.save(hurt.token);
+  expect('and a comment deleted from a file that had to be repaired is gone too', holds(cutShort).marks.NOTEMARK === '123', JSON.stringify(holds(cutShort).marks));
   await documents.closeAll();
 
   console.log('pages that move');

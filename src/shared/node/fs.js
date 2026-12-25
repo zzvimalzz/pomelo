@@ -131,9 +131,15 @@ function keepDownloadMark(src, written) {
 }
 
 const POWERSHELL = path.join(SYSTEM32, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-// The paths travel in the environment, never in the command text. Exit 3 is a sharing violation, which is worth another try.
-const REPLACE = "try { [IO.File]::Replace($env:POMELO_FROM, $env:POMELO_TO, [NullString]::Value) } catch [IO.IOException] { exit 3 } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }";
-const RETRY_MS = [50, 100, 200];
+// The paths travel in the environment, never in the command text. PowerShell takes about 0.2 s to start, so it is started before the new
+// file is ready and waits for the word. A sharing violation is worth another try; exit 3 says that it stayed.
+const REPLACE = `if ([Console]::In.ReadLine() -ne 'go') { exit 1 }
+foreach ($wait in 50, 100, 200, 400, 500, 0) {
+  try { [IO.File]::Replace($env:POMELO_FROM, $env:POMELO_TO, [NullString]::Value); exit 0 }
+  catch [IO.IOException] { Start-Sleep -Milliseconds $wait }
+  catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }
+}
+exit 3`;
 const FREE_MARGIN = 64 * 1048576;
 
 // Puts the bytes of src where target is. `expected` is the identity target had when the caller last looked, or null when nothing
@@ -141,20 +147,28 @@ const FREE_MARGIN = 64 * 1048576;
 // replaced target, or made it), 'read-only', 'no-space' or 'locked' (another program holds target open without letting go of it).
 // A rename over the target fails with EPERM while any handle on it is open, Pomelo's own included, so an existing target goes
 // through ReplaceFileW, which also keeps its permissions, creation time and Zone.Identifier stream. `complete(tail)` says whether
-// the last bytes of the copy look like a finished file; the default is a PDF's end marker.
+// the last bytes of the copy look like a finished file; the default is a PDF's end marker. `prepare()` may resolve the path of a temp file
+// to put there instead of src; that file is used up.
 const PDF_END = (tail) => tail.includes('%%EOF');
-async function replaceFile(src, target, expected, complete = PDF_END) {
-  let now = null;
-  try { now = await fileIdentity(target); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  if (expected ? !now || !sameFile(now, expected) : now) return { stop: 'changed' };
+async function replaceFile(src, target, expected, { complete = PDF_END, prepare = async () => null } = {}) {
+  const there = () => fileIdentity(target).catch((e) => { if (e.code === 'ENOENT') return null; throw e; });
+  const changed = (now) => (expected ? !now || !sameFile(now, expected) : !!now);
+  const now = await there();
+  if (changed(now)) return { stop: 'changed' };
   if (now) { try { await fs.promises.access(target, fs.constants.W_OK); } catch { return { stop: 'read-only' }; } }
-  const size = (await fs.promises.stat(src)).size;
   const free = await fs.promises.statfs(path.dirname(target));
-  if (free.bavail * free.bsize < size + FREE_MARGIN) return { stop: 'no-space' };
+  if (free.bavail * free.bsize < (await fs.promises.stat(src)).size + FREE_MARGIN) return { stop: 'no-space' };
 
   const temp = path.join(path.dirname(target), `.${path.basename(target)}.pomelo-${crypto.randomBytes(4).toString('hex')}.tmp`);
+  let say;
+  const swap = now && runStatus(POWERSHELL, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', REPLACE],
+    { env: { POMELO_FROM: temp, POMELO_TO: target }, input: new Promise((resolve) => { say = resolve; }) });
   try {
-    await fs.promises.copyFile(src, temp, fs.constants.COPYFILE_EXCL);
+    const made = await prepare();
+    const { size } = await fs.promises.stat(made ?? src);
+    // A file moved out of the temp folder keeps the permissions it had there, unless it takes the place of one that has its own.
+    const moved = made && now && await fs.promises.rename(made, temp).then(() => true, () => false);
+    if (!moved) await fs.promises.copyFile(made ?? src, temp, fs.constants.COPYFILE_EXCL);
     const handle = await fs.promises.open(temp, 'r+');
     try {
       await handle.sync();
@@ -162,18 +176,17 @@ async function replaceFile(src, target, expected, complete = PDF_END) {
       await handle.read(tail, 0, tail.length, size - tail.length);
       if ((await handle.stat()).size !== size || !complete(tail)) throw new Error('The copy to save is incomplete');
     } finally { await handle.close(); }
+    if (changed(await there())) return { stop: 'changed' };
     if (!now) await fs.promises.rename(temp, target);
     else {
-      for (let attempt = 0; ; attempt++) {
-        const { code, out } = await runStatus(POWERSHELL, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', REPLACE], { env: { POMELO_FROM: temp, POMELO_TO: target } });
-        if (code === 0) break;
-        if (code !== 3) throw new Error(out.trim() || 'Windows would not replace the file');
-        if (attempt === RETRY_MS.length) return { stop: 'locked' };
-        await sleep(RETRY_MS[attempt]);
-      }
+      say('go\n');
+      const { code, out } = await swap;
+      if (code === 3) return { stop: 'locked' };
+      if (code !== 0) throw new Error(out.trim() || 'Windows would not replace the file');
     }
     return { identity: await fileIdentity(target) };
   } finally {
+    say?.('');
     fs.rmSync(temp, { force: true });
   }
 }

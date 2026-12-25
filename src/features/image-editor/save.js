@@ -81,7 +81,7 @@ function createSave({ images, writeImage, uniquePath, chooseSavePath, show, noti
         await writeImage(rgba, temp, format, { width: options.width, height: options.height, quality: options.quality ?? undefined, longEdge: options.longEdge, metadataFrom: from });
         await changeDetails(temp, format, { from, changes });
       }
-      return replaceFile(temp, target, expected, () => true);
+      return replaceFile(temp, target, expected, { complete: () => true });
     });
     if (result.stop) return stopped(result.stop, name, target);
     if (options.untouched) log(`image saved in ${took(started)}, pixels as they were: ${format}`);

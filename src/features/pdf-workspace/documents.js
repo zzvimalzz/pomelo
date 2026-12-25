@@ -290,22 +290,21 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
     });
   }
 
-  // Calls write(path) with what Pomelo puts on disk for a PDF: a copy written whole, so that nothing replaced or deleted is left in it, with
-  // its comments in a margin for readers that only show a comment under the pointer. A signed file, or one the PDF engine is not there for
-  // or cannot write, is `file` itself: a save never fails for the want of either.
-  const asSaved = (doc, token, file, write) => withTempFile('pdf', async (out) => {
-    let made = file;
+  // Puts `file` at `target` as Pomelo saves a PDF: written whole, so that nothing replaced or deleted is left in it, with its comments in a
+  // margin for readers that only show a comment under the pointer. A signed file, or one the PDF engine is not there for
+  // or cannot write, goes there as it is: a save never fails for the want of either.
+  const putSaved = (doc, token, file, target, expected) => withTempFile('pdf', (out) => replaceFile(file, target, expected, { prepare: async () => {
     try {
       const started = Date.now();
       await runPdfTool('pdf_margin.py', [file, out], { src: file, signal: doc.stop.signal, secrets: secretsOf(token) });
-      if (fs.existsSync(out)) made = out;
       log('PDF prepared for saving in', took(started));
+      return fs.existsSync(out) ? out : null;
     } catch (e) {
       if (e.name === 'CancelledError') throw e;
       if (e.code !== 'NO_ENGINE') log('PDF saved with its earlier versions and no comment margin:', e.code || e.message);
+      return null;
     }
-    return write(made);
-  });
+  } }));
 
   // Writes what a change of kind `output` makes from the revision on show as a new PDF at `target`, leaving the document and its revisions
   // as they are. Resolves { done } or { stop } like saveCopy, and rejects with the helper's reason when it fails. Runs inside the document's turn.
@@ -317,7 +316,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
     return withTempFile('pdf', (out) => withTempFile('json', async (listFile) => {
       await fs.promises.writeFile(listFile, JSON.stringify({ version: 1, ops: [change] }));
       await runPdfTool('pdf_edit.py', [source.file, out, listFile], { src: source.file, signal: doc.stop.signal, secrets: secretsOf(token) });
-      const result = await asSaved(doc, token, out, (made) => replaceFile(made, target, there));
+      const result = await putSaved(doc, token, out, target, there);
       return result.stop ? stopped(doc, result.stop, target) : { done: true };
     }));
   }
@@ -406,7 +405,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
     const doc = get(token);
     return serial(doc, async () => {
       if (!doc.revisions.dirty()) return { info: info(doc) };
-      const result = await asSaved(doc, token, doc.revisions.current().file, (made) => replaceFile(made, doc.file, doc.identity));
+      const result = await putSaved(doc, token, doc.revisions.current().file, doc.file, doc.identity);
       if (result.stop) return stopped(doc, result.stop, doc.file);
       doc.identity = result.identity;
       doc.revisions.markSaved();
@@ -418,7 +417,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
     const doc = get(token);
     return serial(doc, async () => {
       const there = await fileIdentity(target).catch((e) => { if (e.code === 'ENOENT') return null; throw e; });
-      const result = await asSaved(doc, token, doc.revisions.current().file, (made) => replaceFile(made, target, there));
+      const result = await putSaved(doc, token, doc.revisions.current().file, target, there);
       return result.stop ? stopped(doc, result.stop, target) : { info: info(doc) };
     });
   }
