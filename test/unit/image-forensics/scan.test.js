@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The checks that read a file: its hashes, what it is whatever its name says, what follows the picture and how a PNG is built.
+// The checks that read a file: its hashes, what it is whatever its name says, what follows the picture, and how a PNG, a WebP and
+// a GIF are built.
 //   node test/unit/image-forensics/scan.test.js
+const { execFileSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const sharp = require('sharp');
 const { createScan } = require('../../../src/features/image-forensics/scan');
-const { pngParts } = require('../../../src/features/image-forensics/png-parts');
+const { partsIn } = require('../../../src/features/image-forensics/parts');
 const { describe } = require('../../../src/features/image-editor/details');
 const { examine } = require('../../../src/features/image-editor/hidden');
 const { extOf } = require('../../../src/features/conversion/catalog/formats');
@@ -74,46 +76,77 @@ function png(rows, said, { extra = [], interlaced = 0, width = 40 } = {}) {
   expect('also when the name says another format', hiddenInLiar.found[0]?.kind === 'zip', JSON.stringify(hiddenInLiar));
   const short = await scan.carried(put('short.jpg', jpg.subarray(0, jpg.length - 40)));
   expect('one that is cut short is not followed', short.followed === false && short.end === null);
-  expect('nor is a format whose parts are not read', (await scan.carried(put('b.tif', tiff))).followed === false);
+  const paged = await scan.carried(put('b.tif', Buffer.concat([tiff, Buffer.from('PK\x03\x04 rest of it')])));
+  expect('a TIFF is followed as well', paged.end === tiff.length && paged.found[0]?.kind === 'zip', JSON.stringify(paged));
   expect('an empty file ends in an answer', (await scan.carried(nothing)).followed === false);
 
   console.log('how a PNG is built');
   const whole = await scan.carried(put('whole.png', png(30, 30)));
   expect('one with as many rows as it says has none left over', whole.rows === 0 && whole.followed, JSON.stringify(whole));
   expect('rows the header leaves out are counted', (await scan.carried(put('rows.png', png(30, 20)))).rows === 10);
-  expect('one with fewer rows than it says has none left over', (await pngParts(png(10, 20))).rows === 0);
-  expect('an interlaced picture is not counted', (await pngParts(png(30, 20, { interlaced: 1 }))).rows === 0);
-  const odd = await pngParts(png(8, 8, { extra: [part('noTe', Buffer.alloc(12)), part('noTe', Buffer.alloc(30)), part('tEXt', Buffer.from('Title\0Hello'))] }));
+  expect('one with fewer rows than it says has none left over', (await partsIn(png(10, 20), 'png')).rows === 0);
+  expect('an interlaced picture is not counted', (await partsIn(png(30, 20, { interlaced: 1 }), 'png')).rows === 0);
+  const odd = await partsIn(png(8, 8, { extra: [part('noTe', Buffer.alloc(12)), part('noTe', Buffer.alloc(30)), part('tEXt', Buffer.from('Title\0Hello'))] }), 'png');
   expect('a part that no standard knows is named, with the bytes of all of them', JSON.stringify(odd.unknown) === '[{"name":"noTe","size":42}]', JSON.stringify(odd));
-  const many = await pngParts(png(8, 8, { extra: Array.from({ length: 60 }, (_, i) => part(`q${String.fromCharCode(97 + (i % 26))}Q${i < 26 ? 'a' : i < 52 ? 'b' : 'c'}`, Buffer.alloc(1))) }));
+  const many = await partsIn(png(8, 8, { extra: Array.from({ length: 60 }, (_, i) => part(`q${String.fromCharCode(97 + (i % 26))}Q${i < 26 ? 'a' : i < 52 ? 'b' : 'c'}`, Buffer.alloc(1))) }), 'png');
   expect('a file full of made-up parts does not fill the list', many.unknown.length === 20, many.unknown.length);
   const broken = png(30, 30);
   broken.writeUInt32BE(0xfffffff0, 8);
-  expect('a part that claims to be larger than the file ends the walk', (await pngParts(broken)).unknown.length === 0);
+  expect('a part that claims to be larger than the file ends the walk', (await partsIn(broken, 'png')).unknown.length === 0);
   const crumbs = Buffer.concat([png(8, 8).subarray(0, -12), Buffer.concat(Array(1000000).fill(part('IDAT', Buffer.alloc(1)))), part('IEND', Buffer.alloc(0))]), tinyStart = Date.now();
-  const refused = await pngParts(crumbs).then(() => false, (e) => e.code === 'SLOW');
+  const refused = await partsIn(crumbs, 'png').then(() => false, (e) => e.code === 'SLOW');
   expect('a file of a million tiny parts is given up on at once', refused && Date.now() - tinyStart < 500, `${Date.now() - tinyStart} ms`);
-  const started = Date.now(), bomb = await pngParts(png(120000, 1, { width: 1000 }));
+  const started = Date.now(), bomb = await partsIn(png(120000, 1, { width: 1000 }), 'png');
   expect('compressed zeros stop being counted far past the picture', bomb.rows > 60000 && bomb.rows < 70000 && Date.now() - started < 5000, `${bomb.rows} rows in ${Date.now() - started} ms`);
 
+  console.log('how a WebP and a GIF are built');
+  const webp = await sharp(jpg).webp().toBuffer(), riff = (...extra) => { const body = Buffer.concat([webp.subarray(12), ...extra.flatMap(([name, data]) => { const size = Buffer.alloc(4); size.writeUInt32LE(data.length); return [Buffer.from(name), size, data, Buffer.alloc(data.length & 1)]; })]), head = Buffer.from(webp.subarray(0, 12)); head.writeUInt32LE(body.length + 4, 4); return Buffer.concat([head, body]); };
+  const secret = crypto.randomBytes(601);
+  expect('an ordinary WebP has no unknown part', (await partsIn(webp, 'webp')).unknown.length === 0 && (await partsIn(riff(['EXIF', secret], ['XMP ', secret]), 'webp')).unknown.length === 0);
+  const fern = put('fern.webp', riff(['nOTe', secret], ['EXIF', secret]));
+  expect('one that nobody knows is named', JSON.stringify((await scan.carried(fern)).unknown) === '[{"name":"nOTe","size":601}]');
+  expect('a WebP that is cut off ends in an answer', (await Promise.all([0, 5, 13, 21, 40].map((n) => partsIn(fs.readFileSync(fern.file).subarray(0, n), 'webp')))).every(({ unknown }) => !unknown.length));
+
+  // Three frames of 4 x 4, of which the last begins at `left`, `top` and is `width` x `height`, with an application block of this name.
+  const pieces = (data) => Buffer.concat([...Array.from({ length: Math.ceil(data.length / 255) }, (_, i) => { const some = data.subarray(i * 255, i * 255 + 255); return Buffer.concat([Buffer.from([some.length]), some]); }), Buffer.from([0])]);
+  const frame = (...place) => { const head = Buffer.alloc(10); head[0] = 0x2c; place.forEach((value, i) => head.writeUInt16LE(value, 1 + i * 2)); return Buffer.concat([head, Buffer.from([2]), pieces(Buffer.from([0x84, 0x51]))]); };
+  const gif = ({ name = 'NETSCAPE2.0', data = Buffer.from([1, 0, 0]), first = [0, 0, 4, 4], last = [0, 0, 4, 4] } = {}) => Buffer.concat([Buffer.from('GIF89a\x04\0\x04\0\x80\0\0\0\0\0\xff\xff\xff', 'latin1'), Buffer.from([0x21, 0xff, 11]), Buffer.from(name), pieces(data), frame(...first), frame(0, 0, 4, 4), frame(...last), Buffer.from(';')]);
+  const mill = put('mill.gif', gif({ name: 'MILLSTONE10', data: secret })), ground = await scan.carried(mill);
+  expect('a block that a GIF gets from no known program is named, and the usual one is not', JSON.stringify(ground.unknown) === '[{"name":"MILLSTONE10","size":601}]' && ground.followed && (await partsIn(gif(), 'gif')).unknown.length === 0, JSON.stringify(ground));
+  const past = async (options) => { const { frame: at, rows, columns } = await partsIn(gif(options), 'gif'); return [at, rows, columns].join(); };
+  expect('a frame that reaches past the picture is told, by its number', (await past({ last: [0, 1, 4, 9] })) === '3,6,0' && (await past({ last: [3, 0, 4, 4] })) === '3,0,3', await past({ last: [0, 1, 4, 9] }));
+  expect('but not one that fits, or the first, which viewers make room for', (await past()) === ',0,' && (await past({ last: [2, 2, 2, 2] })) === ',0,' && (await past({ first: [0, 0, 4, 9] })) === ',0,', await past({ first: [0, 0, 4, 9] }));
+  const whale = gif({ last: [0, 0, 4, 9] });
+  expect('a GIF that is cut off gives what stands before that', (await partsIn(whale.subarray(0, -4), 'gif')).rows === 5 && (await Promise.all([0, 3, 12, 20, 30].map((n) => partsIn(whale.subarray(0, n), 'gif')))).every(({ rows }) => rows === 0));
+
   console.log('taking something out');
+  const offered = async (picture, id) => scan.extract(picture, (await scan.offers(picture)).get(id));
   const tail = Buffer.concat([Buffer.from('PK\x03\x04'), crypto.randomBytes(5000)]), both = put('both.jpg', Buffer.concat([jpg, tail]));
   await scan.read(both);
   await scan.carried(both);
   scan.release(both);
-  expect('what follows the picture comes out byte for byte', (await scan.extract(both, null)).equals(tail));
+  expect('what follows the picture comes out byte for byte', (await offered(both, 'after')).equals(tail));
   expect('and the file is let go again', both.reading === null);
   const late = put('late.jpg', Buffer.concat([jpg, Buffer.alloc(900), tail]));
-  expect('from where it begins, without the empty bytes before it', (await scan.extract(late, null)).equals(tail));
+  expect('from where it begins, without the empty bytes before it', (await offered(late, 'after')).equals(tail));
   const notes = [crypto.randomBytes(40), crypto.randomBytes(7)], noted = put('noted.png', png(8, 8, { extra: [part('noTe', notes[0]), part('maPs', Buffer.alloc(3)), part('noTe', notes[1])] }));
   await scan.carried(noted);
-  expect('so does an unknown part, in all its pieces', (await scan.extract(noted, 'noTe')).equals(Buffer.concat(notes)));
+  expect('so does an unknown part, in all its pieces', (await offered(noted, 'part noTe')).equals(Buffer.concat(notes)));
+  expect('and an unknown part of a WebP and of a GIF', (await offered(fern, 'part nOTe')).equals(secret) && (await offered(mill, 'part MILLSTONE10')).equals(secret));
+  const ways = await scan.offers(put('ways.gif', gif({ name: '..\\..\\up ab' })));
+  expect('a name from the file can be no path', [...ways.values()].map(({ label }) => label).join() === '______up_ab', [...ways.values()].map(({ label }) => label).join());
+  const inside = await sharp(jpg).resize(32).jpeg().toBuffer(), photo = put('photo.jpg', jpg), tool = (name) => path.join(__dirname, '..', '..', '..', 'native', 'bin', 'exiftool', name);
+  fs.writeFileSync(path.join(root, 'inside.jpg'), inside);
+  execFileSync(tool('perl.exe'), [tool('exiftool.pl'), '-config', '', '-q', '-overwrite_original', `-ThumbnailImage<=${path.join(root, 'inside.jpg')}`, photo.file]);
+  photo.size = fs.statSync(photo.file).size;
+  expect('and the small picture inside', (await offered(photo, 'thumbnail')).equals(inside));
+  expect('nothing else can be asked for', !['before', 'stored 0', 'part noTe', 'comment', null, undefined].some((id) => ways.has(id)));
   const swapped = Buffer.concat([jpg, tail]);
   swapped[swapped.length - 1] ^= 1;
   fs.writeFileSync(both.file, swapped);
-  expect('a file that was changed since then is refused, also at the same size', (await scan.extract(both, null).catch((e) => e.code)) === 'CHANGED');
+  expect('a file that was changed since then is refused, also at the same size', (await offered(both, 'after').catch((e) => e.code)) === 'CHANGED');
   fs.rmSync(both.file);
-  expect('and so is one that is gone', (await scan.extract(both, null).catch((e) => e.code)) === 'CHANGED');
+  expect('and so is one that is gone', (await offered(both, 'after').catch((e) => e.code)) === 'CHANGED');
 
   console.log('pieces, and the log');
   const data = Buffer.from([1, 2, 3, 4]), piece = pieceOf(data, 1, 3);

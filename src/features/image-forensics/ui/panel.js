@@ -1,124 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The panel beside the picture: the ribbon with a card for each finding and the list of checks, the details and the text in the file, each
-// with a search. Everything that comes from a file goes in as text. A classic script that adds window.forensicsPanel.
+// The panel beside the picture: the ribbon with a card for each finding and the list of checks, and the details with their search. The text in
+// the file is in string-list.js. Everything that comes from a file goes in as text. A classic script that adds window.forensicsPanel.
 (() => {
   const { el, icon, fileSize, degrees, detailGroup } = window.pomeloUi;
   const { list, checks, nameOf, spoken } = window.forensicsFindings;
-  const { LINK, PATH, CODE, FLAG } = window.forensicsStrings;
+  const { button, copier, marked, seek } = window.forensicsLines;
   const api = window.forensicsApi;
   const LEVELS = { found: 'Found', worth: 'Worth a look', note: 'Note' };
   const STATES = { ok: 'check', off: 'minus', bad: 'ban', wait: 'more' };
   const PARTS = { details: '--wave-text', picture: '--wave', extra: '--accent' };
   const RIBBON_W = 304, RIBBON_H = 40, GAP = 1.2;
-  const MAX_VALUE = 500, BEFORE = 40, COPIED_MS = 1200;
-  const KINDS = [['All', 0], ['Links', LINK], ['Paths', PATH], ['Encoded', CODE], ['Flags', FLAG]];
-  // Rows are made in blocks of this many, and only near the part on show. A row is about this high until it has been drawn.
-  const BLOCK = 50, ROW_H = 28;
+  const SAVED_MS = 1200;
   const dark = matchMedia('(prefers-color-scheme: dark)');
 
-  function button(cls, glyph, text, run) {
-    const made = el('button', cls);
-    made.type = 'button';
-    if (glyph) { made.innerHTML = icon(glyph); made.title = text; made.setAttribute('aria-label', text); } else made.textContent = text;
-    made.onclick = run;
-    return made;
-  }
-
-  const copier = (value) => {
-    const made = button('cp', 'copy', 'Copy', () => { api.copy(value); made.innerHTML = icon('check'); setTimeout(() => { made.innerHTML = icon('copy'); }, COPIED_MS); });
-    return made;
-  };
-  // A long text is cut, but never before the words that were searched for.
-  function marked(text, wanted) {
-    const hit = wanted ? text.toLowerCase().indexOf(wanted) : -1, from = hit + wanted.length > MAX_VALUE ? Math.max(0, hit - BEFORE) : 0;
-    const shown = `${from ? '…' : ''}${text.slice(from, from + MAX_VALUE)}${text.length > from + MAX_VALUE ? '…' : ''}`, at = wanted ? shown.toLowerCase().indexOf(wanted) : -1, bold = el('b');
-    if (at < 0) bold.textContent = shown;
-    else bold.append(shown.slice(0, at), el('mark', '', shown.slice(at, at + wanted.length)), shown.slice(at + wanted.length));
-    return bold;
-  }
-
-  // A search box. changed(): the user typed in it or cleared it. reset() empties it without that call.
-  function seek(label, changed) {
-    const box = el('div', 'seek'), input = Object.assign(el('input', 'tfield'), { type: 'search', placeholder: 'Search', spellcheck: false });
-    const reset = () => { input.value = ''; clearer.hidden = true; }, clear = () => { reset(); changed(); };
-    const clearer = button('clear', 'close', 'Clear the search', () => { clear(); input.focus(); });
-    box.innerHTML = icon('search');
-    input.setAttribute('aria-label', label);
-    input.oninput = () => { clearer.hidden = !input.value; changed(); };
-    input.onkeydown = (e) => { if (e.key === 'Escape' && input.value) { e.stopPropagation(); clear(); } };
-    box.append(input, clearer);
-    clearer.hidden = true;
-    return { box, reset, wanted: () => input.value.trim().toLowerCase() };
-  }
-
-  // The text in the file, in `host`. paint(tab) draws it again only when it is another tab's or has just been read.
-  function createStrings(host) {
-    const search = seek('Search strings', () => fill()), chips = el('div', 'chips'), body = el('div', 'scrolly'), blocks = new Map();
-    let tab = null, drawn = null, kind = 0;
-    chips.setAttribute('role', 'radiogroup');
-    chips.setAttribute('aria-label', 'Kind');
-    chips.append(...KINDS.map(([name, bit]) => { const made = button('chip', '', name, () => pick(bit)); made.setAttribute('role', 'radio'); return made; }));
-
-    function row(at) {
-      const { list: all, words } = tab.strings, wanted = search.wanted(), made = el('div', 'str'), told = words.get(at);
-      made.append(marked(all[at], wanted), copier(all[at]));
-      if (told === undefined) return made;
-      const line = el('p');
-      line.innerHTML = icon('wand');
-      line.append(marked(told, wanted), copier(told));
-      made.classList.add('told');
-      made.append(line);
-      return made;
-    }
-    const near = new IntersectionObserver((entries) => {
-      for (const { target, isIntersecting, boundingClientRect: { height } } of entries) {
-        if (isIntersecting) {
-          target.replaceChildren(...blocks.get(target).map(row));
-          target.style.height = '';
-        } else if (height && target.firstChild) {
-          // Without a height the whole tab is out of sight, and it comes back as it was.
-          target.replaceChildren();
-          target.style.height = `${height}px`;
-        }
-      }
-    }, { root: body, rootMargin: '600px 0px' });
-
-    function fill() {
-      const wanted = search.wanted(), found = tab.strings, fits = [];
-      near.disconnect();
-      blocks.clear();
-      body.scrollTop = 0;
-      if (!found || found.failed) { body.replaceChildren(...(found ? [el('p', 'nope', found.slow ? 'Took too long' : 'Could not be read')] : [])); return; }
-      found.list.forEach((text, at) => { if ((!kind || found.kinds[at] & kind) && (!wanted || `${text}\n${found.words.get(at) ?? ''}`.toLowerCase().includes(wanted))) fits.push(at); });
-      for (let at = 0; at < fits.length; at += BLOCK) {
-        const block = el('div'), some = fits.slice(at, at + BLOCK);
-        block.style.height = `${some.length * ROW_H}px`;
-        blocks.set(block, some);
-      }
-      body.replaceChildren(...(found.more ? [el('p', 'few', `The first ${found.list.length.toLocaleString('en')}. The file has more.`)] : []), ...(fits.length ? blocks.keys() : [el('p', 'nope', found.list.length ? 'No match' : 'No text')]));
-      for (const block of blocks.keys()) near.observe(block);
-    }
-    function pick(bit) {
-      kind = bit;
-      [...chips.children].forEach((chip, i) => { const on = KINDS[i][1] === kind; chip.classList.toggle('on', on); chip.setAttribute('aria-checked', String(on)); });
-      fill();
-    }
-    function paint(to) {
-      if (to === tab && to.strings === drawn) return;
-      const other = to !== tab;
-      tab = to;
-      drawn = to.strings;
-      if (other) { search.reset(); pick(0); } else fill();
-    }
-    host.append(search.box, chips, body);
-    return { paint };
-  }
-
-  // findings, details, strings: the elements it fills. turn(name): bring that one of them on show.
-  function create({ findings, details, strings, turn }) {
-    let tab = null, cards = new Map(), chosen = null, listed = null, drawn = '', aim = '';
+  // findings, details, strings: the elements it fills. turn(name): bring that one of them on show. reveal(): resolves when the picture is shown
+  // with what its file leaves out, or as it was again, by turns.
+  function create({ findings, details, strings, turn, reveal }) {
+    let tab = null, cards = new Map(), chosen = null, listed = null, drawn = '', aim = '', revealer = null;
     const wave = el('canvas'), words = el('div'), ribbon = el('div', 'ribbon'), stack = el('div'), quiet = el('div', 'quiet'), folds = el('div', 'folds');
-    const search = seek('Search details', () => { aim = ''; paintDetails(); }), body = el('div', 'scrolly'), texts = createStrings(strings);
+    const search = seek('Search details', () => { aim = ''; paintDetails(); }), body = el('div', 'scrolly'), texts = window.forensicsStringList.create(strings);
     const hist = el('canvas', 'hist'), histogram = window.pomeloHistogram.create(hist), verdict = el('b');
 
     function paintRibbon() {
@@ -155,13 +55,31 @@
       paintRibbon();
     }
 
-    function saver({ name, label }) {
+    function saver({ id, label }) {
       const { token } = tab, made = button('btn soft', '', label, async () => {
-        if (!(await api.save(token, name))) return;
+        if (!(await api.save(token, id))) return;
         made.textContent = 'Saved';
-        setTimeout(() => { made.textContent = label; }, COPIED_MS);
+        setTimeout(() => { made.textContent = label; }, SAVED_MS);
       });
       return made;
+    }
+    function showing() {
+      revealer = button('btn soft', '', 'Show', async (e) => {
+        const { currentTarget: made } = e;
+        made.disabled = true;
+        await reveal();
+        made.disabled = false;
+      });
+      return revealer;
+    }
+    function pairOf([shown, inside]) {
+      const pair = el('div', 'pair');
+      for (const [canvas, words] of [[shown, 'On show'], [inside, 'Inside']]) {
+        const one = el('figure');
+        one.append(canvas, el('figcaption', '', words));
+        pair.append(one);
+      }
+      return pair;
     }
     function cardOf(finding) {
       const card = el('article', `finding ${finding.level}`), mark = el('i'), text = el('span'), more = el('div', 'more'), inner = el('div');
@@ -171,8 +89,10 @@
       if (finding.text) text.append(el('div', 'ds', finding.text));
       head.append(mark, text);
       head.setAttribute('aria-expanded', 'false');
+      if (finding.pair) inner.append(pairOf(finding.pair));
       if (finding.more) inner.append(el('p', '', finding.more));
       const acts = el('nav');
+      if (finding.whole) acts.append(showing());
       acts.append(...(finding.saves ?? []).map(saver));
       if (finding.find) acts.append(button('btn soft', '', 'Show in Details', () => look(finding.find)));
       if (acts.firstChild) inner.append(acts);
@@ -296,11 +216,12 @@
       if (to !== tab) { tab = to; cards = new Map(); chosen = null; aim = ''; search.reset(); stack.replaceChildren(); findings.scrollTop = 0; body.scrollTop = 0; }
       if (!tab) return;
       texts.paint(tab);
-      const known = [tab.token, tab.file, tab.details, tab.carried, tab.layout, tab.picture, tab.done].map((one) => (typeof one === 'string' ? one : !!one)).join();
+      if (revealer) revealer.textContent = tab.whole ? 'Hide' : 'Show';
+      const known = [tab.token, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.picture, tab.done].map((one) => (typeof one === 'string' ? one : !!one)).join();
       // Drawing the same again would fold and scroll back what the user opened.
       if (known === drawn) return;
       drawn = known;
-      histogram.show(tab.picture?.sample ?? null);
+      histogram.show(tab.picture?.sample?.data ?? null);
       paintCards();
       paintRibbon();
       paintChecks();

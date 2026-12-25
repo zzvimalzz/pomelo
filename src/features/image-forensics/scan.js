@@ -4,7 +4,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const { took } = require('#shared/node/log');
-const { pngParts, partBytes } = require('./png-parts');
+const { partsIn, partBytes } = require('./parts');
 
 const MAX_FILE = 100 * 1048576;
 const HASHES = ['md5', 'sha1', 'sha256'];
@@ -38,10 +38,11 @@ function createScan({ readDetails, findHidden, log }) {
     }
   }
 
-  // The bytes are kept until release(), for the page and for carried().
+  // The bytes are kept until release(), for the page and for carried(). Read again after that, a file that is no longer the same is a failure.
   const read = (picture) => (picture.reading ??= check('file read', async () => {
     const found = await readFile(picture.file, picture.size);
     picture.sha256 ??= found.hashes.sha256;
+    if (found.hashes.sha256 !== picture.sha256) throw Object.assign(new Error('the file changed'), { code: 'CHANGED' });
     return found;
   }, () => `${picture.size} bytes`));
   const release = (picture) => { picture.reading = null; };
@@ -53,29 +54,48 @@ function createScan({ readDetails, findHidden, log }) {
     return { ...found, kind: SPELLINGS[kind] ?? kind ?? null };
   }, ({ rows }) => `${rows.length} values`));
 
-  // Resolves { followed, end, found, unknown, rows }: whether the way the file is built could be followed to the picture's end, where
-  // that is, what is hidden in the file, and png-parts.js.
+  // Where the small picture in the EXIF data is, as { at, size }, or null.
+  function thumbnailIn({ rows = [] }, data) {
+    const [at, size] = ['Thumbnail Offset', 'Thumbnail Length'].map((name) => Number(rows.find((row) => row.group === 'IFD1' && row.name === name)?.value));
+    return size > 0 && at + size <= data.length && data.readUInt16BE(at) === 0xffd8 ? { at, size } : null;
+  }
+
+  // Resolves { followed, end, found, before, stored, thumbnail } and what partsIn gives: whether the way the file is built could be followed to the
+  // picture's end, then what findHidden says, and the small picture inside.
   const carried = (picture) => (picture.carried ??= follow(picture));
   async function follow(picture) {
-    const file = read(picture), kind = (await details(picture)).kind ?? picture.ext;
+    const file = read(picture), told = await details(picture), kind = told.kind ?? picture.ext;
     return check('contents followed', async () => {
       const { data } = await file;
-      const [picked, parts] = await Promise.all([findHidden(picture.file, kind), kind === 'png' && data ? pngParts(data) : { unknown: [], rows: 0 }]);
-      return { followed: !!picked, end: picked?.end ?? null, found: picked?.found ?? [], ...parts };
+      const [picked, parts] = await Promise.all([findHidden(picture.file, kind), data ? partsIn(data, kind) : { unknown: [], rows: 0 }]);
+      return { followed: !!picked, end: null, found: [], before: null, stored: [], ...picked, ...parts, thumbnail: data ? thumbnailIn(told, data) : null };
     }, ({ found, unknown }) => `${found.length} hidden, ${unknown.length} unknown parts`);
   }
 
-  // Resolves the bytes of an unknown part called `name`, or for null of what follows the picture. The file is read again, and refused with code
-  // CHANGED when it is no longer the one that was examined.
-  async function extract(picture, name) {
-    const { end, found } = await carried(picture), { data, hashes } = await read(picture);
-    release(picture);
-    if (!data || hashes.sha256 !== picture.sha256) throw Object.assign(new Error('the file changed'), { code: 'CHANGED' });
-    if (name !== null) return partBytes(data, name);
-    return data.subarray(end + (found.find(({ kind }) => kind !== 'comment').at ?? 0));
+  // Resolves what can be taken out of a picture, by the id that the page asks for it with: { kind, label, bytes(data) }. label: what tells it
+  // from the picture in the name of a saved file.
+  async function offers(picture) {
+    const { failed, end, found, before, stored, unknown, thumbnail } = await carried(picture), all = new Map();
+    if (failed) return all;
+    const { kind } = await details(picture), after = found.find((one) => one.kind !== 'comment');
+    const add = (id, type, label, at, size) => all.set(id, { kind: type, label, bytes: (data) => data.subarray(at, at + size) });
+    if (after) add('after', after.kind, 'hidden', end + (after.at ?? 0), after.size);
+    if (before) add('before', before.kind, 'hidden', before.from + (before.at ?? 0), before.size);
+    stored.forEach(({ at, size }, i) => add(`stored ${i}`, 'jpg', 'stored', at, size));
+    if (thumbnail) add('thumbnail', 'jpg', 'inside', thumbnail.at, thumbnail.size);
+    for (const { name } of unknown) all.set(`part ${name}`, { kind: 'data', label: name.replace(/[^\w-]/g, '_'), bytes: (data) => partBytes(data, kind, name) });
+    return all;
   }
 
-  return { read, release, details, carried, extract };
+  // Resolves the bytes of one of the offers. The file is read again, and refused with code CHANGED when it is no longer the one that was examined.
+  async function extract(picture, offer) {
+    const { data } = await read(picture);
+    release(picture);
+    if (!data) throw Object.assign(new Error('the file changed'), { code: 'CHANGED' });
+    return offer.bytes(data);
+  }
+
+  return { read, release, details, carried, offers, extract };
 }
 
 module.exports = { MAX_FILE, createScan };

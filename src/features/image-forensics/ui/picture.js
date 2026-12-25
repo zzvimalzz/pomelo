@@ -252,7 +252,14 @@
       if (shown) { resize(); fit(false); }
     }
 
-    return { show, look, setLens, reserve, wanted, fit: () => fit(true), closer: () => zoomTo(view.scale * STEP), further: () => zoomTo(view.scale / STEP), toggle: () => { if (fitted) zoomTo(1); else fit(true); } };
+    // The picture on show with rows added at its bottom, or without them again.
+    function grow(picture) {
+      look(null, false);
+      shown = picture;
+      fit(true);
+    }
+
+    return { show, grow, look, setLens, reserve, wanted, fit: () => fit(true), closer: () => zoomTo(view.scale * STEP), further: () => zoomTo(view.scale / STEP), toggle: () => { if (fitted) zoomTo(1); else fit(true); } };
   }
 
   window.forensicsPicture = { create, shrunk, factorOf, free };
