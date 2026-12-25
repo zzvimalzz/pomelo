@@ -12,7 +12,7 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 |---|---|---|
 | Bytes | `readFile` in `scan.js` | The file in one pass, with its MD5, SHA-1 and SHA-256 |
 | Details | `readDetails`, the image editor's, handed in by `src/app/main.js` | Every tag that ExifTool reads, what the file is whatever it is called, and the quality and program that the tables of a JPG point to |
-| Contents | `findHidden`, the image editor's, and `png-parts.js` | Where the picture ends, what follows it, comments, parts of a PNG that no standard knows, and rows of pixels the header leaves out |
+| Contents | `findHidden`, the image editor's, and `parts.js` | Where the picture ends, what follows it, comments, parts of a PNG that no standard knows, and rows of pixels the header leaves out |
 | Layout | `ui/layout.js`, a worker | The ribbon and the quantization tables |
 | Strings | `ui/strings.js`, in the same worker | The text in the bytes, what kind each piece is, and the words in one that was encoded |
 | Picture | `readImage`, the conversion feature's, in its own process | The pixels, upright and in sRGB |
@@ -60,7 +60,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 |---|---|
 | `index.js` | The open pictures, their tokens, the window, what the page may ask, and saving |
 | `scan.js` | The checks that need the file, and taking something out of it. Each check logs how long it took. No Electron |
-| `png-parts.js` | Unknown parts, what they hold, and hidden rows of a PNG. No Electron |
+| `parts.js` | Unknown parts, what they hold, and hidden rows of a PNG. No Electron |
 | `forensics.window.js`, `forensics.ipc.js` | The window with its Open and Save dialogs; the channels `forensics:*`, which refuse any other page |
 | `ui/forensics.js` | The tabs, the checks of a tab, the keys |
 | `ui/findings.js` | The words. No DOM, so it runs under plain Node in tests |

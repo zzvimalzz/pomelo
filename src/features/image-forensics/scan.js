@@ -4,7 +4,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const { took } = require('#shared/node/log');
-const { pngParts, partBytes } = require('./png-parts');
+const { pngParts, partBytes } = require('./parts');
 
 const MAX_FILE = 100 * 1048576;
 const HASHES = ['md5', 'sha1', 'sha256'];
@@ -54,7 +54,7 @@ function createScan({ readDetails, findHidden, log }) {
   }, ({ rows }) => `${rows.length} values`));
 
   // Resolves { followed, end, found, unknown, rows }: whether the way the file is built could be followed to the picture's end, where
-  // that is, what is hidden in the file, and png-parts.js.
+  // that is, what is hidden in the file, and parts.js.
   const carried = (picture) => (picture.carried ??= follow(picture));
   async function follow(picture) {
     const file = read(picture), kind = (await details(picture)).kind ?? picture.ext;
