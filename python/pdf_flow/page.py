@@ -42,6 +42,7 @@ class Page:
         self.ticks = []                   # the boxes to tick that table cells hold
         self.homed = []                   # the grounds of form fields that a table cell or a box holds
         self.over = []                    # the boxes that lie over a table
+        self.chips = {}                   # the grounds of words in table cells, by the id of their rectangle
 
     # -- reading
     def read(self):
@@ -400,10 +401,43 @@ class Page:
         like = lambda b: (round(b.y1 - b.y0), round(b.radius))
         filled = [d for d in self.drawings if "f" in d["type"] and (d.get("fill_opacity") if d.get("fill_opacity") is not None else 1) >= 0.85]
         over = [d for d in filled if over_grid(d["rect"], d["seqno"])]
+        self.find_chips(in_cell)
         out = [b for b in boxes(over) if not b.bar or whole(b)]
         bars, crossing = {like(b) for b in out if b.bar}, {id(d) for d in over}
         inner = [d for d in filled if id(d) not in crossing and in_cell(d["rect"], d["seqno"])] if bars else []
         return out + [b for b in boxes(inner) if b.bar and like(b) in bars]
+
+    def find_chips(self, in_cell):
+        """The fills that end right beside a word or two inside a cell, as the ground of code does on a web page. Where such words wrap, the whole ground is drawn on each of their
+        lines and cut to the piece that belongs there: the shape becomes that piece."""
+        top = lambda s: s["bbox"][1]
+        spans = sorted((s for l in self.upright for s in l.spans if s["text"].strip()), key=top)
+        held = lambda r: [s for s in spans[bisect_left(spans, r.y0 - 0.5 * r.height, key=top):bisect_left(spans, r.y1, key=top)] if inside(s["bbox"], r, 0)]
+        cuts, seen = None, {}
+        for d in self.drawings:
+            r = d["rect"]
+            words = held(r) if d["type"] == "f" else []
+            if not words or r.height > 1.9 * max(s["size"] for s in words):
+                continue
+            cuts = cuts or self.cuts()
+            part = pymupdf.Rect(r)
+            for cut in cuts.get(d["seqno"], []):
+                part &= cut
+            words = held(part)
+            if words and max(min(s["bbox"][0] for s in words) - part.x0, part.x1 - max(s["bbox"][2] for s in words)) <= 0.6 * words[0]["size"] and in_cell(part, d["seqno"]):
+                seen[id(r)] = part
+        self.chips = {**seen, **{id(part): part for part in seen.values()}}
+        self.shapes = [(seen.get(id(r), r), *look) for r, *look in self.shapes]
+
+    def cuts(self):
+        """The clips that each drawing is cut by, under its place in the painting order."""
+        out, stack = {}, []
+        for d in self.page.get_drawings(extended=True):
+            if d["type"] in ("clip", "group"):
+                stack[d["level"]:] = [d.get("scissor")]
+            else:
+                out[d["seqno"]] = [cut for cut in stack[:d["level"]] if cut is not None]
+        return out
 
     def box_under(self, it):
         """The box over a table that a line or a picture stands on, or None."""
@@ -443,10 +477,10 @@ class Page:
         self.tbls = []
         bars = bar_codes(self.drawings)
         paths = None
-        if bars or self.field_boxes or self.field_lines or self.over:  # it would take the bars and the tints, combs and boxes of fields for edges of cells
-            paths = [dict(d, items=list(d["items"])) for d in self.drawings if id(d) not in bars]
+        if bars or self.chips or self.field_boxes or self.field_lines or self.over:  # it would take the bars, the chips and the tints, combs and boxes of fields for edges of cells
+            paths = [dict(d, items=list(d["items"])) for d in self.drawings if id(d) not in bars and id(d["rect"]) not in self.chips]
         try:
-            found = self.page.find_tables(paths=paths).tables if len(self.drawings) >= 4 else []
+            found = self.page.find_tables(paths=paths).tables if len(self.drawings) >= 4 or len(self.segments) > 4 else []     # a grid can be one drawing of many lines
         except Exception:
             found = []
         shaded = self.shaded_cells() if found else []
@@ -476,14 +510,14 @@ class Page:
                 continue
             if len(xs) == 2 and len(ys) == 2:
                 continue
-            empty = sum(1 for c in cells if not self.page.get_text("text", clip=pymupdf.Rect(c)).strip())
-            tagged = any(t[1] == "Table" for l in self.upright if inside(l.bbox, (xs[0], ys[0], xs[-1], ys[-1]), 0) for t in l.tags)
-            if len(ys) - 1 >= 6 and empty > 0.4 * len(cells) and not tagged:
-                continue                                   # a grid read into unrelated parts of the page, not a table; a form the PDF tags as a table has empty rows to fill in
             grid = []
             for c in cells:
                 c0, c1, r0, r1 = nearest(xs, c[0]), nearest(xs, c[2]), nearest(ys, c[1]), nearest(ys, c[3])
                 grid.append(dict(c0=c0, c1=c1, r0=r0, r1=r1, bbox=(xs[c0], ys[r0], xs[c1], ys[r1]), raw=tuple(c), items=[], fill=None, borders={}))
+            empty = [g for g in grid if not self.page.get_text("text", clip=pymupdf.Rect(g["raw"])).strip()]
+            tagged = any(t[1] == "Table" for l in self.upright if inside(l.bbox, (xs[0], ys[0], xs[-1], ys[-1]), 0) for t in l.tags)
+            if len(ys) - 1 >= 6 and len(empty) > 0.4 * len(grid) and not tagged and not self.to_fill_in(grid, empty):
+                continue                                   # a grid read into unrelated parts of the page, not a table; a form the PDF tags as a table has empty rows to fill in
             if lead is not None:
                 grid += [dict(c0=0, c1=1, r0=r, r1=r + 1, bbox=(xs[0], ys[r], xs[1], ys[r + 1]), raw=(xs[0], ys[r], xs[1], ys[r + 1]), items=[], fill=None, borders={}) for r in range(len(ys) - 1)]
             bbox = (min(xs), min(ys), max(xs), max(ys))
@@ -496,7 +530,8 @@ class Page:
             # text inside it belongs to one of its cells
             on = lambda edges, a, b: any(abs(a - e) <= 3 for e in edges) and any(abs(b - e) <= 3 for e in edges)
             band = lambda r: (on(ys, r.y0, r.y1) and r.x0 <= bbox[0] + 4 and r.x1 >= bbox[2] - 4) or (on(xs, r.x0, r.x1) and r.y0 <= bbox[1] + 4 and r.y1 >= bbox[3] - 4)
-            sticks = any(overlap(tuple(r), bbox) > 0 and (r.x0 < bbox[0] - 4 or r.x1 > bbox[2] + 4 or r.y0 < bbox[1] - 4 or r.y1 > bbox[3] + 4) and area(tuple(r)) < 0.5 * self.w * self.h and not band(r)
+            panel = lambda r: r.x0 < bbox[0] - 4 and r.x1 > bbox[2] + 4 and r.y0 <= bbox[1] and r.y1 >= bbox[3]       # the table stands on it
+            sticks = any(overlap(tuple(r), bbox) > 0 and (r.x0 < bbox[0] - 4 or r.x1 > bbox[2] + 4 or r.y0 < bbox[1] - 4 or r.y1 > bbox[3] + 4) and area(tuple(r)) < 0.5 * self.w * self.h and not band(r) and not panel(r)
                          for r, fill, border, dashed in self.shapes)
             inside_lines = [l for l in self.upright if inside(l.bbox, bbox, 0.5)]
             stray = [l for l in inside_lines if not any(inside(l.bbox, g["bbox"], 1.0) for g in cells_ok)]
@@ -533,18 +568,34 @@ class Page:
                 c["fill"] = best
                 for side, (o, pos) in {"top": ("h", b[1]), "bottom": ("h", b[3]), "left": ("v", b[0]), "right": ("v", b[2])}.items():
                     lo, hi = (b[0], b[2]) if o == "h" else (b[1], b[3])
-                    along = [(i, s) for i, s in enumerate(self.segments) if s[0] == o and abs(s[1] - pos) <= 1.8 and min(s[3], hi) > max(s[2], lo)]
-                    reach, drawn = lo, 0.0
-                    for a, end in sorted((s[2], min(s[3], hi)) for _, s in along):
-                        drawn += max(0.0, end - max(a, reach))
-                        reach = max(reach, end)
-                    if drawn >= 0.6 * (hi - lo):                   # a cell wider than its neighbours has its border drawn in their pieces
+                    along = self.rules_along(o, pos, lo, hi)
+                    if along:
                         c["borders"][side] = max((s for _, s in along), key=lambda s: min(s[3], hi) - max(s[2], lo))[4:6]
                         # a border drawn twice, as a stroke and as a thin rectangle, is one border: the copy left over would be a rule inside the cell
                         self.used_segments.update(i for i, _ in along)
-            self.shapes = [sh for sh in self.shapes if not (overlap(tuple(sh[0]), t.bbox) >= 0.6 * area(tuple(sh[0])))]
+            self.shapes = [sh for sh in self.shapes if id(sh[0]) in self.chips or not (overlap(tuple(sh[0]), t.bbox) >= 0.6 * area(tuple(sh[0])))]
         self.tick_boxes()
         self.fields_in_cells()
+
+    def rules_along(self, o, pos, lo, hi):
+        """The rules, with their index, that draw the side of a cell from lo to hi; [] when they leave much of it open. A cell wider than its neighbours has its border drawn in their pieces."""
+        along = [(i, s) for i, s in enumerate(self.segments) if s[0] == o and abs(s[1] - pos) <= 1.8 and min(s[3], hi) > max(s[2], lo)]
+        reach, drawn = lo, 0.0
+        for a, end in sorted((s[2], min(s[3], hi)) for _, s in along):
+            drawn += max(0.0, end - max(a, reach))
+            reach = max(reach, end)
+        return along if drawn >= 0.6 * (hi - lo) else []
+
+    def to_fill_in(self, grid, empty):
+        """Whether a grid of mostly empty cells is a form or a log to write in, and not the gridlines of a chart: a heading stands in every cell of a row from side to side (the corner
+        above a column of labels can be empty) and every cell is ruled all round."""
+        blank, rows = {id(c) for c in empty}, {}
+        for c in grid:
+            rows.setdefault(c["r0"], []).append(c)
+        labelled = sum(c["c0"] == 0 for c in empty) == 1
+        headed = lambda row: len(row) >= 2 and sum(c["c1"] - c["c0"] for c in row) == max(c["c1"] for c in grid) and not any(id(c) in blank and not (labelled and c["c0"] == 0 and len(row) >= 3) for c in row)
+        ruled = lambda x0, y0, x1, y1: all(self.rules_along(*side) for side in (("h", y0, x0, x1), ("h", y1, x0, x1), ("v", x0, y0, y1), ("v", x1, y0, y1)))
+        return any(map(headed, rows.values())) and all(ruled(*c["bbox"]) for c in grid)
 
     def tick_boxes(self):
         """A small empty rectangle in a table cell, a box to tick, goes to the cell's `behind` to be a shape that moves with the cell's text. As part of the picture behind

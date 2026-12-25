@@ -577,6 +577,11 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
     def in_margin(bb):
         # printers' marks (mailing and sorting bars) stand in the outer edge of the sheet; set in the line they would be a column of their own beside the text
         return bb[2] <= 0.08 * P.w or bb[0] >= 0.92 * P.w
+
+    def before_panel(bb):
+        # art in a table goes behind it, where the colour of a panel under the table would cover it
+        return any(bx.fill and inside(bb, bx.bbox, 0) for bx in boxes) and not any(overlap(l.bbox, bb) > 0 for l in text_lines)
+
     # a photo cropped to a circle is placed as the photo itself, so the page copy the ring and shadow under it are cut from must not show it again
     placed = {}
     for r, info in P.imgs:
@@ -592,6 +597,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
         under = any(inside(r, c["bbox"], 1.0) and any(inside(l.bbox, c["bbox"], 1.0) and min(l.y1, r[3]) - max(l.y0, r[1]) >= 0.5 * (r[3] - r[1]) for l in text_lines) for t in tbls for c in t.cells)
         elements.append(Img(r, data[0], data[1], floating=under or sits_on(r) or ends_page(r) or in_margin(r), crop=info.get("crop"), ellipse=info.get("ellipse"), order=info.get("number") or 0))
         elements[-1].under_table = under
+        elements[-1].in_front = under and before_panel(r)
     for f in P.figs:
         data = P.render_clip(f)
         if not data:
@@ -601,6 +607,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
         drawn_on = any(overlap(l.bbox, f) >= 0.5 * area(f) for l in text_lines)       # a mark drawn over a line of text (an underline) is not a block of its own between two lines
         elements.append(Fig(f, data[0], data[1], floating=under or in_margin(f) or drawn_on or (sits_on(f) and area(f) > 600)))
         elements[-1].under_table = under
+        elements[-1].in_front = under and before_panel(f)
     pics = [e for e in elements if e.kind == "img"]
     layered = [a for a in pics if any(b is not a and overlap(a.bbox, b.bbox) >= 0.5 * min(area(a.bbox), area(b.bbox)) for b in pics)]
     for a in layered:
@@ -709,7 +716,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
         for c in containers:
             if c is b:
                 continue
-            if c.kind == "tbl":
+            if c.kind == "tbl" and not (b.x0 < c.x0 - 4 and b.x1 > c.x1 + 4):     # the middle of a panel lies in a cell of the table that stands on it
                 for cell in c.cells:
                     if inside(b.bbox, cell["bbox"], 1.0):
                         cell["items"].append(b)
