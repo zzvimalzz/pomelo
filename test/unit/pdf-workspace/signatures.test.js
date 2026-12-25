@@ -85,6 +85,17 @@ expect('a signature is not kept under a name that is refused, and nothing is wri
 })());
 expect('an unknown kind is not kept', createSignatures(file('f.json')).save({ png: png(1), kind: 'stamp' }).signatures[0].kind === undefined);
 
+console.log('a file that cannot be read');
+const keeper = createSignatures(file('q.json'));
+keeper.save({ png: png(1) });
+const before = fs.readFileSync(file('q.json'), 'utf8');
+const realRead = fs.readFileSync;
+fs.readFileSync = () => { throw Object.assign(new Error('EBUSY: resource busy or locked, open \'C:\\Users\\me\\q.json\''), { code: 'EBUSY' }); };
+const said = (() => { try { keeper.save({ png: png(2) }); return ''; } catch (e) { return e.message; } })();
+fs.readFileSync = realRead;
+expect('is not written over with the new signature alone, and the sentence says so without a path', said === 'Your saved signatures cannot be read right now. Try again' && fs.readFileSync(file('q.json'), 'utf8') === before, said);
+expect('and has them all afterwards', keeper.save({ png: png(2) }).signatures.length === 2);
+
 console.log('a file that is damaged');
 fs.writeFileSync(file('g.json'), '{ not json');
 expect('gives an empty state, and one can be kept over it', createSignatures(file('g.json')).state().signatures.length === 0 && createSignatures(file('g.json')).save({ png: png(3) }).signatures.length === 1);

@@ -20,6 +20,8 @@ Drag a file, tap a key, drop it on a format, or tap Shift and drop a PDF on Open
 
 **A page that dies.** The wheel window is made once and reused. When its page's process is gone (`render-process-gone`, logged as `wheel page gone:` with the reason) the window folds the wheel away and sets `gone`; the next `openWheel` reloads the page and waits for `overlay:ready` before it draws. It does not reload at once, so a page that cannot start does not reload in a loop. A failure while a wheel is being opened is logged by the app as `wheel failed to open:`.
 
+The debug log has a line for the release of a drag or a wheel (`mouse up, state=`), not for ordinary clicks.
+
 ## Files
 
 | File | Role |

@@ -2,6 +2,7 @@
 // Printing an HTML page to PDF in a hidden Electron window. The page is built from a user's document, so the window runs offline.
 const fs = require('fs');
 const { pathToFileURL } = require('url');
+const { currentContext, CancelledError } = require('../engine-kit/context');
 const { withTempFile } = require('#shared/node/fs');
 
 // The page that gets printed is built from a user's document. It gets the pictures, fonts and style sheets it names on this PC, or on
@@ -27,9 +28,12 @@ function offlineSession() {
 let elsewhere = null;
 const printWith = (print) => { elsewhere = print; };
 
-// src: the document the page was built from.
-async function htmlToPdf(html, out, { landscape = false, src } = {}) {
-  if (elsewhere) return elsewhere(html, out, { landscape, src });
+const PRINT_LIMIT_MS = 10 * 60 * 1000;
+
+// src: the document the page was built from. signal: closes the window and rejects with CancelledError; the conversion's own by default.
+async function htmlToPdf(html, out, { landscape = false, src, signal = currentContext()?.signal } = {}) {
+  if (signal?.aborted) throw new CancelledError();
+  if (elsewhere) return elsewhere(html, out, { landscape, src }, signal);
   const { BrowserWindow } = require('electron');
   await withTempFile('html', async (file) => {
     fs.writeFileSync(file, html, 'utf8');
@@ -38,14 +42,22 @@ async function htmlToPdf(html, out, { landscape = false, src } = {}) {
     const { host } = src ? pathToFileURL(src) : {};
     if (host) shares.set(id, `file://${host}/`);
     require('#shared/electron/windows').lockNavigation(win);
-    try {
+    const printing = async () => {
       await win.loadFile(file);
-      const buf = await win.webContents.printToPDF({
+      return win.webContents.printToPDF({
         pageSize: 'A4', landscape, printBackground: true, preferCSSPageSize: true,   // a document that states its own page size keeps it
         margins: { top: 0.7, bottom: 0.7, left: 0.8, right: 0.8 },
       });
-      fs.writeFileSync(out, buf);
+    };
+    let timer;
+    const stopped = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('This file took too long and was stopped')), PRINT_LIMIT_MS);
+      signal?.addEventListener('abort', () => reject(new CancelledError()), { once: true });
+    });
+    try {
+      fs.writeFileSync(out, await Promise.race([printing(), stopped]));
     } finally {
+      clearTimeout(timer);
       win.destroy();
       shares.delete(id);
     }

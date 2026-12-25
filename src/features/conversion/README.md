@@ -13,6 +13,8 @@ Turns one file into another format, next to the original or, when `convertFile` 
 
 6. **The conversion process** (`worker.js`). The app does not convert in its main process, which draws the wheel and the toast. It starts `worker.js` as an Electron utility process on the first request and calls `convertFile`, `readImage`, `writeImage`, `probeLocked`, `checkPassword` and `countPages` in it through `src/app/converter.js`, so none of `sharp`, `pdf-lib`, `docx`, `xlsx`, `@napi-rs/canvas` or pdf.js is ever loaded in the main process. Printing HTML to PDF needs a window, so `htmlToPdf` in the worker sends the page back to the main process, which prints it.
 
+7. **Work that does not end.** Every helper program has a time limit. Two limits are here because a long run can be sound. FFmpeg is stopped when the place it reports (`out_time`) has not moved for 30 minutes (`STALLED_MS` in `engines/ffmpeg/index.js`); it goes on printing progress when it hangs, and it stands still for minutes while a palette is made or the index of a large MP4 is moved. Printing a page to PDF is stopped after 10 minutes (`PRINT_LIMIT_MS` in `lib/print-pdf.js`; a table of 20 000 rows took 38 s). Both say "This file took too long and was stopped", and a cancel ends both at once.
+
 ## Compress
 
 `convertFile(src, 'compress')` makes a picture, a HEIC photo, a PDF, an Office or EPUB file, a song or a video smaller and keeps its format. `compress` is a target like any other, so cancel, progress, the output folder and the timing log work as for a conversion, but it is in no `TARGET_ORDER`, so the Ctrl wheel never lists it; `plansFor(ext, 'compress')` and `canConvert(ext, 'compress')` say which files an engine can compress.
@@ -65,7 +67,7 @@ Engines and what they do:
 
 ## Contracts
 
-- Messages between `worker.js` and `src/app/converter.js`. To the worker: `{ id, op, args, engines }`, `{ cancel: id }` and `{ printed: number, error }`. From it: `{ id, progress }`, then `{ id, value }` or `{ id, error: { name, message, code, kind, pixels, edge } }`; `{ log: line }`; and `{ print: number, html, out, options }`. The worker refuses an `op` it does not list and a path that is not absolute.
+- Messages between `worker.js` and `src/app/converter.js`. To the worker: `{ id, op, args, engines }`, `{ cancel: id }` and `{ printed: number, error }`. From it: `{ id, progress }`, then `{ id, value }` or `{ id, error: { name, message, code, kind, pixels, edge } }`; `{ log: line }`; `{ print: number, html, out, options }` and `{ stopPrint: number }`, which closes the window of that page. The worker refuses an `op` it does not list and a path that is not absolute.
 - The Python helpers' arguments, the `POMELO_PROGRESS` lines, `OK` and exit codes 1, 2 and 3 (`runHelper` and the scripts in `python/`). A helper that crashes or reaches its time limit gives no reason of its own, so `runHelper` says "This file could not be processed" or "This file took too long and was stopped" and logs the exit code.
 - `readPicture(jpg)` (`index.js`) runs `python/read_picture.py` with the OCR engine, the picture on its standard input, and resolves with the text and codes in it. It rejects with code `NO_ENGINE` when there is no engine, and stops after five minutes.
 - `findSubject(jpg, { signal })` (`index.js`) runs `python/cut_out.py` the same way and resolves with `{ width, height, data }`, one byte for each pixel, or null when there is no clear subject. It rejects with code `NO_ENGINE` without the model.

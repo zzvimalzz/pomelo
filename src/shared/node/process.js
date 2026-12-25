@@ -59,6 +59,7 @@ function parsePercent(line) {
   return m ? Math.min(100, +m[1]) / 100 : undefined;
 }
 
+// timeout: when it is over the program and all it started are stopped, and the error's exitCode is null.
 // env: extra environment variables for the child. onLine: each output line while the program runs (progress).
 // signal: an AbortSignal; aborting it kills the program and rejects (with the program's message, or at once if already aborted).
 // input: written to the program's standard input, which is always closed afterwards: 7-Zip waits at its password prompt for as long as
@@ -67,9 +68,13 @@ function runCapture(cmd, args, { timeout = 180000, cwd, env, onLine, signal, inp
   if (signal?.aborted) return Promise.reject(new Error('Cancelled'));
   return new Promise((resolve, reject) => {
     let stop = () => {};
-    const child = execFile(cmd, args, { windowsHide: true, timeout, cwd, env: env && { ...process.env, ...env }, maxBuffer }, (err, stdout, stderr) => {
+    let late = false;
+    // execFile's own time limit ends only the program it started, not what that program started.
+    const timer = setTimeout(() => { late = true; killTree(child); }, timeout);
+    const child = execFile(cmd, args, { windowsHide: true, cwd, env: env && { ...process.env, ...env }, maxBuffer }, (err, stdout, stderr) => {
+      clearTimeout(timer);
       stop();
-      if (err) return reject(Object.assign(new Error(lastMeaningfulLine(stderr || stdout || err.message, err.message)), { exitCode: err.code }));   // pdf2docx and friends log progress to stderr
+      if (err) return reject(Object.assign(new Error(lastMeaningfulLine(stderr || stdout || err.message, err.message)), { exitCode: late ? null : err.code }));   // pdf2docx and friends log progress to stderr
       resolve(stdout.toString());
     });
     track(child);
@@ -92,7 +97,7 @@ function runStatus(cmd, args, { onLine, timeout = 45 * 60 * 1000, env, cwd, inpu
       child.stdin.on('error', () => {});
       input.then((text) => child.stdin.end(text));
     }
-    const timer = setTimeout(() => child.kill(), timeout);
+    const timer = setTimeout(() => killTree(child), timeout);
     const feed = (d) => {
       const text = d.toString();
       out = (out + text).slice(-8000);
