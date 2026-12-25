@@ -39,12 +39,13 @@ function createSave({ images, writeImage, uniquePath, chooseSavePath, show, noti
     const replacing = options.mode === 'replace';
     if ((replacing || untouched) && (!same || longEdge || redacted)) throw new Error('cannot save that way');
     if (untouched ? replacing && !holds(format) : same && !WRITABLE.includes(format)) throw new Error('cannot save that way');
+    if (!image.file && (replacing || same)) throw new Error('cannot save that way');
     if (image.saving) return { stop: 'busy' };
     image.saving = true;
     try {
       return await write(image, rgba, options, format, replacing);
     } catch (e) {
-      if (e.code === 'NO_ENGINE') return stopped('engine', image.name, image.file);
+      if (e.code === 'NO_ENGINE') return stopped('engine', image.name);
       log('cannot save image:', e.code || e.message);
       notify({ title: "Can't save", detail: e.code === 'DETAILS' ? `The details of ${image.name} could not be written.` : `${image.name} could not be written.` });
       return { stop: 'failed' };
@@ -56,7 +57,7 @@ function createSave({ images, writeImage, uniquePath, chooseSavePath, show, noti
   async function write(image, rgba, options, format, replacing) {
     let target = image.file;
     if (!replacing) {
-      const suggested = uniquePath(path.dirname(image.file), `${path.basename(image.file, path.extname(image.file))} (${options.redacted ? 'redacted' : 'edited'})`, format);
+      const suggested = image.file ? uniquePath(path.dirname(image.file), `${path.basename(image.file, path.extname(image.file))} (${options.redacted ? 'redacted' : 'edited'})`, format) : uniquePath(image.folder, image.name, format);
       target = await chooseSavePath(suggested, format);
       if (!target) return { stop: 'cancelled' };
       if (!(SPELLINGS[format] ?? [format]).includes(path.extname(target).slice(1).toLowerCase())) target = uniquePath(path.dirname(target), path.basename(target), format);
@@ -68,9 +69,9 @@ function createSave({ images, writeImage, uniquePath, chooseSavePath, show, noti
 
     const expected = original ? image.identity : await fileIdentity(target).catch((e) => { if (e.code === 'ENOENT') return null; throw e; });
     // The original can also be chosen through another path to the same file.
-    if (options.redacted && (original || expected?.ino === image.identity.ino)) return stopped('redacted', name, target);
+    if (options.redacted && image.file && (original || expected?.ino === image.identity.ino)) return stopped('redacted', name, target);
     const { all, ...changes } = options.redacted ? {} : options.details === 'none' ? { all: true } : { ...options.changes, ...(options.details === 'place' && { place: null }) };
-    const from = options.redacted || all || !holds(format) ? undefined : await fs.promises.access(image.file).then(() => image.file, () => undefined);
+    const from = options.redacted || all || !image.file || !holds(format) ? undefined : await fs.promises.access(image.file).then(() => image.file, () => undefined);
     const started = Date.now();
     const result = await withTempFile(format, async (temp) => {
       if (options.untouched) {
@@ -87,7 +88,8 @@ function createSave({ images, writeImage, uniquePath, chooseSavePath, show, noti
     if (options.untouched) log(`image saved in ${took(started)}, pixels as they were: ${format}`);
     else log(`image saved in ${took(started)}, drawn in ${options.rendered ?? '?'} ms${options.marked ? `, marks in ${options.marked} ms` : ''}:`, `${options.width}x${options.height} ${format}${options.redacted ? ' redacted' : ''}`);
     if (original) { image.identity = result.identity; return { ok: true }; }
-    if (replacing) return { ok: true };
+    // A collage stays on show, where it can still be changed, instead of the copy.
+    if (replacing || !image.file) return { ok: true };
     return { ok: true, copy: editable(format) && await show(target) ? 'opened' : 'written' };
   }
 
@@ -105,7 +107,7 @@ function createSave({ images, writeImage, uniquePath, chooseSavePath, show, noti
   }
 
   function stopped(why, name, target) {
-    const detail = WHY_NOT_SAVED[why]?.({ name, drive: driveOf(target) });
+    const detail = WHY_NOT_SAVED[why]?.({ name, drive: target && driveOf(target) });
     if (detail) notify({ title: "Can't save", detail });
     return { stop: why };
   }

@@ -39,7 +39,7 @@
 | Tap | The wheel offers |
 | --- | --- |
 | **Ctrl** | Formats to convert to. The copy is saved next to the original, or in the folder you choose under **Save conversions to** in Settings. The original is never changed |
-| **Shift** | Tools: **Open** for a PDF, **Edit** for a picture, **Forensic** for a picture when it is switched on in **Settings > Customise** (it shows what a file holds besides its picture), and **Compress** for pictures, PDFs, Word, Excel, PowerPoint, OpenDocument and EPUB files, audio and video, which makes them smaller in their own format. Compress saves `name.pomelo.ext` next to the original and says how much smaller it is, or that it was already small |
+| **Shift** | Tools: **Open** for a PDF, **Edit** for a picture, **Collage** for two to nine pictures, **Forensic** for a picture when it is switched on in **Settings > Customise** (it shows what a file holds besides its picture), and **Compress** for pictures, PDFs, Word, Excel, PowerPoint, OpenDocument and EPUB files, audio and video, which makes them smaller in their own format. Compress saves `name.pomelo.ext` next to the original and says how much smaller it is, or that it was already small |
 
 <p align="center">
   <img src="assets/screenshots/wheel.png" alt="The conversion wheel for a PDF" width="250">

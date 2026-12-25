@@ -3,7 +3,7 @@
 // the Open wheel, the Edit wheel or on a format does.   node test/unit/app/drop-flow.test.js
 const { createDropFlow } = require('../../../src/app/drop-flow');
 const { extOf, groupOf, labelOf } = require('../../../src/features/conversion/catalog/formats');
-const { editable } = require('../../../src/features/image-editor/limits');
+const { editable, isCollage } = require('../../../src/features/image-editor/limits');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
@@ -25,7 +25,7 @@ const conversion = {
 };
 let keys = true;
 let forensics = false;
-const pictures = { canEdit: (file) => editable(extOf(file)), openImages: record('openImages'), canExamine: (file) => forensics && ['jpg', 'png', 'gif'].includes(extOf(file)), examine: record('examine') };
+const pictures = { canEdit: (file) => editable(extOf(file)), openImages: record('openImages'), canCollage: (files) => isCollage(files.length) && files.every((file) => editable(extOf(file))), openCollage: record('openCollage'), canExamine: (file) => forensics && ['jpg', 'png', 'gif'].includes(extOf(file)), examine: record('examine') };
 const flow = createDropFlow({
   conversion, log: () => {}, ...pictures,
   getWheel: () => ({ openWheel: record('openWheel'), switchWheel: record('switchWheel') }),
@@ -35,6 +35,7 @@ const flow = createDropFlow({
 });
 const OPEN = [{ id: 'open', label: 'Open', icon: 'book' }];
 const EDIT = [{ id: 'edit', label: 'Edit', icon: 'pencil' }];
+const COLLAGE = [{ id: 'collage', label: 'Collage', icon: 'collage' }];
 const COMPRESS = [{ id: 'compress', label: 'Compress', icon: 'shrink' }];
 const targets = [{ id: 'pdf', label: 'PDF' }, { id: 'docx', label: 'DOCX' }];
 
@@ -95,10 +96,10 @@ expect('and on a file nothing handles it does nothing too', take().length === 0)
 console.log('the Edit wheel');
 flow.onOpen(['C:\\a.jpg', 'C:\\b.svg'], false, 'open');
 [open] = take();
-expect('Shift on pictures Compress cannot take shows the Edit wheel, one ring with a pencil', open[0] === 'openWheel' && json(open[2]) === json(EDIT) && open[3] === null && json(open[4]) === json({ wheel: 'open', switchable: true }), json(open));
+expect('Shift on pictures Compress cannot take shows the Edit wheel, one ring with a pencil and, for two of them, Collage', open[0] === 'openWheel' && json(open[2]) === json([...EDIT, ...COLLAGE]) && open[3] === null && json(open[4]) === json({ wheel: 'open', switchable: true }), json(open));
 flow.onOpen(['C:\\a.jpg', 'C:\\b.PNG'], false, 'open');
 [open] = take();
-expect('Shift on pictures Compress takes shows Edit above Compress', json(open[2]) === json([...EDIT, ...COMPRESS]) && json(open[4]) === json({ wheel: 'open', switchable: true }), json(open));
+expect('Shift on pictures Compress takes shows Edit above Compress', json(open[2]) === json([...EDIT, ...COLLAGE, ...COMPRESS]) && json(open[4]) === json({ wheel: 'open', switchable: true }), json(open));
 flow.onOpen(['C:\\a.gif'], false, 'open');
 [open] = take();
 expect('Shift on a GIF shows Compress alone, one ring', json(open[2]) === json(COMPRESS), json(open));
@@ -107,6 +108,14 @@ flow.onOpen(['C:\\a.jpg', 'C:\\b.pdf'], false, 'open');
 expect('Shift on a picture and a PDF shows Compress alone', json(open[2]) === json(COMPRESS), json(open));
 flow.onOpen(['C:\\a.jpg', 'C:\\b.docx'], false, 'open');
 expect('Shift on a picture and a document does nothing', take().length === 0);
+
+const nine = Array.from({ length: 9 }, (_, i) => `C:\\${i}.jpg`), offers = (files) => { flow.onOpen(files, false, 'open'); return take()[0][2].some(({ id }) => id === 'collage'); };
+expect('Collage is for two to nine pictures', !offers(nine.slice(0, 1)) && offers(nine.slice(0, 2)) && offers(nine) && !offers([...nine, 'C:\\9.jpg']));
+await flow.onDrop(nine.slice(0, 3), 'collage');
+expect('dropped on it they are put together in the image editor, all at once', json(take()) === json([['openCollage', nine.slice(0, 3)]]));
+await flow.onDrop(['C:\\a.jpg', 'C:\\b.docx'], 'collage');
+await flow.onDrop(['C:\\a.jpg'], 'collage');
+expect('a drop the wheel would not have offered it for does nothing', take().length === 0);
 
 console.log('turning the wheel');
 flow.onOpen(['C:\\a.pdf'], false, 'open'); take();
@@ -174,7 +183,7 @@ const FORENSIC = [{ id: 'forensic', label: 'Forensic', icon: 'fingerprint' }];
 const tools = (...files) => { flow.onOpen(files, false, 'open'); return json(take()[0]?.[2]); };
 expect('Forensic is not on the wheel while it is switched off', tools('C:\\a.jpg') === json([...EDIT, ...COMPRESS]));
 forensics = true;
-expect('switched on it stands between Edit and Compress', tools('C:\\a.jpg', 'C:\\b.png') === json([...EDIT, ...FORENSIC, ...COMPRESS]));
+expect('switched on it stands between Edit and Compress', tools('C:\\a.jpg', 'C:\\b.png') === json([...EDIT, ...COLLAGE, ...FORENSIC, ...COMPRESS]));
 expect('and is offered only when every file is a picture it takes', !tools('C:\\a.jpg', 'C:\\b.pdf').includes('forensic') && !tools('C:\\a.pdf').includes('forensic'));
 expect('an animation that Edit does not take can still be examined', tools('C:\\a.gif') === json([...FORENSIC, ...COMPRESS]));
 await flow.onDrop(['C:\\a.jpg', 'C:\\b.docx', 'C:\\c.png'], 'forensic');

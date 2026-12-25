@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From the gesture to the jobs: the selection the user is dragging becomes a wheel of formats (or an explanation of why there is
 // none), and files dropped on a segment become one job each. Shift shows the tools: Open for PDFs (they are opened in the PDF
-// workspace), Edit for pictures (they are opened in the image editor), Forensic for pictures when it is switched on (they are examined) and
-// Compress for files that can be made smaller. A file that needs a password is held back: the wheel asks for it, and the job starts once it opens.
+// workspace), Edit for pictures (they are opened in the image editor), Collage for several pictures (they are put together in one
+// there), Forensic for pictures when it is switched on (they are examined) and Compress for files that can be made smaller. A
+// file that needs a password is held back: the wheel asks for it, and the job starts once it opens.
 const crypto = require('crypto');
 const path = require('path');
 const { middleEllipsis } = require('#shared/core/text');
@@ -16,15 +17,17 @@ function describeSelection(files, conversion) {
 
 const OPEN = { id: 'open', label: 'Open', icon: 'book' };
 const EDIT = { id: 'edit', label: 'Edit', icon: 'pencil' };
+const COLLAGE = { id: 'collage', label: 'Collage', icon: 'collage' };
 const FORENSIC = { id: 'forensic', label: 'Forensic', icon: 'fingerprint' };
 const COMPRESS = { id: 'compress', label: 'Compress', icon: 'shrink' };
 const OPEN_VIEW = { wheel: 'open', switchable: true };
 
 // conversion: the conversion feature's public API. getWheel() / getJobs(): the wheel window and the job list, which are created
-// after this. openPdfs(paths): show PDFs in the PDF workspace. openImages(paths): show pictures in the image editor. canEdit(file): the
-// image editor can open this file. examine(paths): show pictures in the Forensic window. canExamine(file): Forensic is switched on and takes
-// this file. keysSupported(): the input helper reports Shift, so the conversion wheel can name it. log(...)
-function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, canEdit, examine, canExamine, keysSupported, log }) {
+// after this. openPdfs(paths): show PDFs in the PDF workspace. openImages(paths): show pictures in the image editor.
+// canEdit(file): the image editor can open this file. openCollage(paths): make a collage of these pictures. canCollage(files): it
+// takes these, and as many. examine(paths): show pictures in the Forensic window. canExamine(file): Forensic is switched on and
+// takes this file. keysSupported(): the input helper reports Shift, so the conversion wheel can name it. log(...)
+function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, canEdit, openCollage, canCollage, examine, canExamine, keysSupported, log }) {
   let selection = [];            // the files the wheel on show was opened for
   let session = null;            // the protected files of the last drop that are still waiting for a password: { to, files: Map(token -> { file, kind }) }
   const isPdf = (file) => conversion.extOf(file) === 'pdf';
@@ -50,6 +53,7 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
     const tools = [];
     if (files.every(isPdf)) tools.push(OPEN);
     if (files.every(canEdit)) tools.push(EDIT);
+    if (canCollage(files)) tools.push(COLLAGE);
     if (files.every(canExamine)) tools.push(FORENSIC);
     if (files.every(compressible)) tools.push(COMPRESS);
     return tools;
@@ -103,6 +107,10 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
       if (to === EDIT.id) {
         const pictures = paths.filter(canEdit);
         if (pictures.length) openImages(pictures);
+        return [];
+      }
+      if (to === COLLAGE.id) {
+        if (canCollage(paths)) openCollage(paths);
         return [];
       }
       if (to === FORENSIC.id) {

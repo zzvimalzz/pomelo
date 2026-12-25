@@ -35,11 +35,13 @@
     $('stage').append(sweeping);
 
     async function find(t) {
-      const started = performance.now();
+      const started = performance.now(), { settled } = t;
       try {
         const { jpg } = await window.editorPictureCopy.create(t);
         const answer = await api.cutOut(t.token, jpg);
         if (!answer.data) return answer;
+        // It is of a collage that was changed meanwhile.
+        if (t.settled !== settled) return {};
         t.mask = answer;
         api.took('background removed', performance.now() - started, answer.width, answer.height);
         return answer;

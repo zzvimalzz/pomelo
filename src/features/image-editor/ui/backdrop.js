@@ -3,8 +3,7 @@
 // choice glides in; the sliders show what they do at once. A classic script that adds window.editorBackdrop.
 (() => {
   const { el, icon } = window.pomeloUi;
-  const { radio, group } = window.pomeloMarkupBar;
-  const { RANGES, NONE, GRADIENTS, COLOURS, PAGES, STYLES, styled, styleOf, pageOf, freed, hasRoom } = window.editorBackdropModel;
+  const { RANGES, NONE, GRADIENTS, PAGES, STYLES, styled, styleOf, pageOf, freed, hasRoom } = window.editorBackdropModel;
   const { pictures } = window.editorBackdropDraw;
   const view = window.editorView;
   // The tiles of the styles in CSS pixels, as in tools.css, and of the fills, which are square.
@@ -69,7 +68,7 @@
     }
     // Shows whether a tile is chosen; one that just was is brought into sight in its row.
     function mark(button, on) {
-      const row = button.closest('.strip, .pages'), before = button.getBoundingClientRect().left - row.getBoundingClientRect().left, left = before + row.scrollLeft;
+      const row = button.closest('.strip'), before = button.getBoundingClientRect().left - row.getBoundingClientRect().left, left = before + row.scrollLeft;
       if (on && !button.classList.contains('on') && (before < FADE || before + button.offsetWidth > row.clientWidth - FADE)) row.scrollTo({ left: left - (row.clientWidth - button.offsetWidth) / 2, behavior: reduced() ? 'auto' : 'smooth' });
       button.classList.toggle('on', on);
       button.setAttribute('aria-pressed', String(on));
@@ -125,23 +124,11 @@
       changed: paint, ended: () => fills.find((made) => made.tune && alike(made.fill, now().fill))?.button.focus({ preventScroll: true }),
     });
 
-    const colours = group('Colour', 'dots');
-    const swatches = COLOURS.map(([name, value]) => {
-      const button = radio('sw', name, false, () => fillWith({ kind: 'colour', value }));
-      button.style.background = value;
-      return { value, button };
+    const colours = window.editorChoices.colours({
+      pick: (value) => fillWith({ kind: 'colour', value }),
+      live: (value) => { finishGlide(); live(filled({ kind: 'colour', value })); },
+      done: () => commit(now(), 'backdrop-colour'),
     });
-    const any = el('label', 'sw more'), picker = el('input');
-    picker.type = 'color';
-    any.title = 'Any colour';
-    picker.setAttribute('aria-label', 'Any colour');
-    any.append(picker);
-    picker.addEventListener('input', () => {
-      finishGlide();
-      live(filled({ kind: 'colour', value: picker.value }));
-    });
-    picker.addEventListener('change', () => commit(now(), 'backdrop-colour'));
-    colours.append(...swatches.map(({ button }) => button), any);
 
     const slider = (label, key) => window.editorSliders.create({
       label, min: RANGES[key][0], max: RANGES[key][1], step: 1, neutral: RANGES[key][2], show: String, get: () => chosen()[key],
@@ -160,24 +147,14 @@
     shadow.el.classList.add('sub');
     shadow.inner.append(...shades.map((made) => made.el), pad.el);
 
-    const pages = el('div', 'pages');
-    pages.setAttribute('role', 'group');
-    pages.setAttribute('aria-label', 'Page');
-    const shapes = Object.keys(PAGES).map((page) => {
-      const button = el('button'), name = page[0].toUpperCase() + page.slice(1);
-      button.type = 'button';
-      button.append(window.editorCrop.glyphOf([page, null, page]), name);
-      button.onclick = () => {
-        settle();
-        if (page !== 'free') set({ page, at: [0, 0], free: NONE.free }, 'backdrop-page');
-        else if (now().page !== 'free') commit(freed(now(), ...size(), pageOf(now(), ...size())), 'backdrop-page');
-      };
-      pages.append(button);
-      return { page, button };
+    const pages = window.editorChoices.pages(Object.keys(PAGES), (page) => {
+      settle();
+      if (page !== 'free') set({ page, at: [0, 0], free: NONE.free }, 'backdrop-page');
+      else if (now().page !== 'free') commit(freed(now(), ...size(), pageOf(now(), ...size())), 'backdrop-page');
     });
 
     const heading = (text) => el('h3', 'grouphead', text);
-    root.append(heading('Style'), looks, heading('Fill'), backs, image.el, colours, heading('Frame'), ...frames.map((made) => made.el), shadow.el, heading('Page'), pages);
+    root.append(heading('Style'), looks, heading('Fill'), backs, image.el, colours.el, heading('Frame'), ...frames.map((made) => made.el), shadow.el, heading('Page'), pages.el);
     const place = window.editorBackdropPlace.create({ tab, isOpen, live, commit, settle, adjusting: image.isOn });
 
     function drawInto(canvas, edit, size, filter = 'none') {
@@ -239,12 +216,8 @@
         if (on) made.fill = fill;
         made.tune.setAttribute('aria-expanded', String(on && image.isOn()));
       }
-      const plain = fill?.kind === 'colour' ? fill.value : null, listed = swatches.some(({ value }) => value === plain);
-      for (const { value, button } of swatches) { button.classList.toggle('on', value === plain); button.setAttribute('aria-checked', String(value === plain)); }
-      any.classList.toggle('on', !!plain && !listed);
-      any.style.background = plain && !listed ? plain : '';
-      if (plain) picker.value = plain;
-      for (const made of shapes) mark(made.button, made.page === page);
+      colours.paint(fill?.kind === 'colour' ? fill.value : null);
+      pages.paint(page);
       // The corners and the light on them belong to a whole picture; a cut-out has an outline of its own.
       for (const made of [frames[1], frames[3]]) { made.el.classList.toggle('off', !whole); made.el.inert = !whole; }
       paintControls();

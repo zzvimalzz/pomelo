@@ -196,6 +196,18 @@ async function cameraPhoto(file, preview) {
   const noEngine = createSave({ images, writeImage: async () => { throw Object.assign(new Error('missing'), { code: 'NO_ENGINE' }); }, uniquePath, notify: (m) => notices.push(m), log: () => {}, chooseSavePath: async () => path.join(root, 'none.heic'), show: async () => true });
   expect('a missing HEIC engine stops the save with a sentence that says what to install', (await noEngine.save(token, pixels(1, 2, 3), { mode: 'copy', format: 'heic', ...sizes }))?.stop === 'engine' && /HEIC components/.test(notices.at(-1)?.detail) && !fs.existsSync(path.join(root, 'none.heic')));
 
+  console.log('a collage');
+  const albums = [], collage = images.create(root).token;
+  const album = createSave({ images, writeImage, uniquePath, notify: (m) => notices.push(m), log: () => {}, chooseSavePath: async (suggested) => { albums.push(suggested); return nextPath; }, show: async () => { throw new Error('a collage opened its copy'); } });
+  nextPath = path.join(root, 'album.jpg');
+  expect('it is saved as a copy, and stays the one on show', (await album.save(collage, pixels(9, 200, 9), { mode: 'copy', format: 'jpg', ...sizes }))?.ok === true && (await look(nextPath)).first[1] > 180);
+  expect('with its own name, in the folder of the pictures', albums[0] === path.join(root, 'Collage.jpg'), albums[0]);
+  fs.writeFileSync(path.join(root, 'Collage.png'), 'x');
+  nextPath = path.join(root, 'album.png');
+  await album.save(collage, pixels(9, 200, 9), { mode: 'copy', format: 'png', redacted: true, ...sizes });
+  expect('and another where that one is taken', albums[1] === path.join(root, 'Collage (1).png') && fs.existsSync(nextPath), albums[1]);
+  expect('it cannot be written over a file it does not have', await threw(() => album.save(collage, pixels(1, 2, 3), { mode: 'replace', format: 'same', ...sizes })) && await threw(() => album.save(collage, pixels(1, 2, 3), { mode: 'copy', format: 'same', ...sizes })));
+
   console.log('a save at a time');
   const busy = images.get(token);
   busy.saving = true;

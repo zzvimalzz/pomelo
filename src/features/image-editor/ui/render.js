@@ -11,7 +11,7 @@
   const BLUR = { longest: 256, sigma: 0.03 };
   const { BANDS, REGIONS, neutral, adjusted, effective } = window.editorModel;
   const { lut } = window.editorCurves;
-  const { changed } = window.editorBurn;
+  const { changed, scaled } = window.editorBurn;
   const { burnIn } = window.editorMarks;
   const backdrops = window.editorBackdropDraw;
   const { isNone, pageOf, outlineOf } = window.editorBackdropModel;
@@ -25,6 +25,8 @@
   // The outline of a cut-out moves by its edge value in pixels of a picture this long.
   const EDGE_LONGEST = 1600;
 
+  // Where the pixels of a picture's texture come from: a collage that is being changed has a `draft`, a smaller one, and the shader takes a picture of any size.
+  const sourceOf = (picture) => picture.draft ?? picture;
   const shownSize = ({ geometry }, { width, height }) => geometryOf.outputSize(geometry, width, height);
 
   // Null when the page has no WebGL2.
@@ -83,7 +85,7 @@
 
     // Below 50 % zoom plain linear filtering aliases badly; above it the mipmaps only blur. The mipmaps and the blurred copy depend on the
     // source and its redactions alone, so no slider ever makes them again.
-    function derive(texture, width, height) {
+    function derive(texture, { width, height }) {
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.deleteTexture(blurred.get(texture) ?? null);
@@ -92,11 +94,12 @@
 
     // Replaces the pixels that change when the redactions go from the ones in the texture to `redact`. Everything the shader reads comes
     // from the texture, so nothing drawn or saved has seen what is under them. Returns whether there was anything to replace.
-    function burn(texture, { width, height, pixels }, redact) {
-      const boxes = changed(burned.get(texture), redact, width, height);
+    function burn(texture, picture, redact) {
+      const source = sourceOf(picture), { width, height } = source, fit = (items) => (source === picture ? items : items.map((item) => scaled(item, width / picture.width)));
+      const boxes = changed(fit(burned.get(texture)), fit(redact), width, height);
       burned.set(texture, redact);
       if (!boxes.length) return false;
-      const layer = window.editorBurn.create({ width, height, pixels }, redact);
+      const layer = window.editorBurn.create(source, fit(redact));
       gl.bindTexture(gl.TEXTURE_2D, texture);
       for (const { x, y, w, h } of boxes) {
         const rows = Math.max(1, Math.floor(PATCH_BYTES / (w * 4)));
@@ -109,22 +112,22 @@
     }
     // w, h: the shown picture.
     function follow(picture, edit, [w, h] = shownSize(edit, picture)) {
-      if (burned.get(picture.texture) !== edit.redact && burn(picture.texture, picture, edit.redact)) derive(picture.texture, picture.width, picture.height);
+      if (burned.get(picture.texture) !== edit.redact && burn(picture.texture, picture, edit.redact)) derive(picture.texture, sourceOf(picture));
       if (edit.cutout) masks.follow(picture, edit);
       if (!isNone(edit.backdrop)) backs.prepare(picture, edit, w, h);
     }
 
     function upload(picture, redact) {
-      const texture = gl.createTexture();
+      const texture = gl.createTexture(), source = sourceOf(picture);
       gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, picture.width, picture.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, picture.pixels);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, source.width, source.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, source.pixels);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       burned.set(texture, []);
       burn(texture, picture, redact);
-      derive(texture, picture.width, picture.height);
+      derive(texture, source);
       return texture;
     }
 

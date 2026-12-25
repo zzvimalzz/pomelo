@@ -238,6 +238,9 @@
     return parts.map((item) => boundsOf(shapesOf(item), width, height)).filter(Boolean);
   }
 
+  // An item on a copy of the picture that is k times as large.
+  const scaled = (item, k) => (item.kind === 'box' ? { ...item, cx: item.cx * k, cy: item.cy * k, w: item.w * k, h: item.h * k } : { ...item, size: item.size * k, points: item.points.map(([x, y]) => [x * k, y * k]) });
+
   // Whether a redaction covers any part of a box { cx, cy, w, h, angle }.
   function meets(item, box) {
     const area = plank(box.cx, box.cy, box.angle * Math.PI / 180, box.w / 2, box.h / 2);
@@ -249,5 +252,5 @@
     return false;
   }
 
-  window.editorBurn = { GROW, create, changed, meets, eachRun, covers: (item, x, y) => covers(shapesOf(item), Math.floor(x), Math.floor(y)) };
+  window.editorBurn = { GROW, create, changed, scaled, meets, eachRun, covers: (item, x, y) => covers(shapesOf(item), Math.floor(x), Math.floor(y)) };
 })();

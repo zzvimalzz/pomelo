@@ -2,7 +2,7 @@
 // The pictures the editor has open, one for each tab. A picture is decoded once, when it is opened; the page reads the pixels in pieces
 // and then says it has them, which frees the main process's copy. An entry also keeps what Save needs: the file, what it was when it
 // was read, and whether the page has changes to save. A picture put on another one as a layer has no tab and is kept only until the page
-// has its pixels. The page never gets a path. No Electron in here.
+// has its pixels. A collage has a tab but no file, until a copy of it is saved. The page never gets a path. No Electron in here.
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -45,6 +45,16 @@ function createImages({ readImage, extOf }) {
     return info(image);
   }
 
+  // A tab for a collage, whose pixels the page makes. folder: where Save suggests to put it.
+  function create(folder) {
+    const names = tabs().map((image) => image.name);
+    let name = 'Collage';
+    for (let n = 2; names.includes(name); n++) name = `Collage ${n}`;
+    const image = { token: crypto.randomBytes(32).toString('hex'), file: null, key: null, name, ext: null, folder, density: 96, alpha: false, data: null, identity: null, layer: false, dirty: true, saving: false };
+    byToken.set(image.token, image);
+    return info(image);
+  }
+
   const pixels = (token, begin, end) => pieceOf(get(token).data, begin, end);
 
   // The page sends the picture it rendered for Save in pieces too, in order: a message of hundreds of megabytes crashed the page. With room put
@@ -74,7 +84,7 @@ function createImages({ readImage, extOf }) {
   const setDirty = (token, dirty) => { get(token).dirty = dirty; };
   const close = (token) => { byToken.delete(get(token).token); };
 
-  return { find, list, open, pixels, pixelsDone, receive, received, fileOf, setDirty, anyDirty: () => [...byToken.values()].some((i) => i.dirty), anySaving: () => [...byToken.values()].some((i) => i.saving), get, close, closeAll: () => byToken.clear() };
+  return { find, list, open, create, pixels, pixelsDone, receive, received, fileOf, setDirty, anyDirty: () => [...byToken.values()].some((i) => i.dirty), anySaving: () => [...byToken.values()].some((i) => i.saving), get, close, closeAll: () => byToken.clear() };
 }
 
 module.exports = { createImages };

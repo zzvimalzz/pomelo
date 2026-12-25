@@ -6,8 +6,9 @@
   const { seeThrough, pageOf } = window.editorBackdropModel;
   const sizeOf = (tab) => window.editorGeometry.outputSize(tab.edit.geometry, tab.width, tab.height);
 
-  // Whether what a tab shows can only be saved as a copy: its file would lose what is under the redactions, or cannot have clear parts.
-  const onlyCopy = (tab) => tab.edit.redact.length > 0 || (NO_CLEAR.includes(tab.ext) && seeThrough(tab.edit, ...sizeOf(tab)));
+  // Whether what a tab shows can only be saved as a copy: a collage has no file, and that of a picture would lose what is under the redactions, or cannot have clear
+  // parts.
+  const onlyCopy = (tab) => !!tab.edit.collage || tab.edit.redact.length > 0 || (NO_CLEAR.includes(tab.ext) && seeThrough(tab.edit, ...sizeOf(tab)));
 
   // piece: the most bytes in one message. qualities: the default quality of each format that has one. tabs: the open tabs. active(): the
   // one on show. settleEdits(): finish a drag or a slider before the picture is read. saved(tab): the file now holds the tab's edit.
@@ -18,6 +19,7 @@
 
     // Draws the picture and sends it to be saved.
     async function rendered(tab, how) {
+      await tab.painting;
       const started = performance.now();
       const { rgba, marked, width, height } = window.editorRender.exportPixels({ width: tab.width, height: tab.height, pixels: tab.pixels, mask: tab.mask, alpha: tab.alpha }, tab.edit);
       const drawn = Math.round(performance.now() - started) - marked;
@@ -34,7 +36,7 @@
       if (tab.saving || !tab.texture || window.pomeloCard.isOpen()) return false;
       settleEdits();
       const redacted = tab.edit.redact.length > 0;
-      const only = tab.history.onlyDetails(), changes = tab.edit.details;
+      const only = !tab.edit.collage && tab.history.onlyDetails(), changes = tab.edit.details;
       copy ||= onlyCopy(tab) || !(tab.writable || (only && tab.holdsDetails));
       if (!copy && !tab.replaceAsked) {
         const answer = await choose('Replace the original?', `Save over ${tab.name}, or keep it as it is and save a copy.`, [{ label: 'Cancel', value: null }, { label: 'Save a copy', value: 'copy' }, { label: 'Replace', value: 'replace', primary: true }]);

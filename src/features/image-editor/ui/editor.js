@@ -88,7 +88,15 @@
     mine: state.view.mine ?? [],
     remember: api.setView,
   });
-  const settleEdits = () => { layers.settle(); crop.settle(); markup.settle(); redact.settle(); cutOut.settle(); backdrop.settle(); adjust.settle(); presets.settle(); };
+  const { follow, forget: forgetSources } = window.editorCollagePaint;
+  const { arranged } = window.editorCollageModel;
+  const collage = window.editorCollage.create({
+    tabs, tab: () => active, read, isOpen: () => panels.editOpen() && tool === 'collage', show: () => setTool('collage'),
+    live: (next) => { active.edit = arranged(active.edit, next); follow(active, false); view.redraw(); },
+    commit: (next, key) => { commit(arranged(active.edit, next), key); adjust.edited(); presets.edited(); },
+    open: (info, made, sources) => activate(add({ ...info, sources }, made)),
+  });
+  const settleEdits = () => { layers.settle(); crop.settle(); markup.settle(); redact.settle(); cutOut.settle(); backdrop.settle(); adjust.settle(); presets.settle(); collage.settle(); };
 
   function paintGeometry() {
     resetButton.disabled = !active || geometry.isNeutral(active.edit.geometry);
@@ -107,6 +115,7 @@
     backdrop.paint();
     adjust.paint();
     presets.paint();
+    collage.paint();
     reader.paint();
     details.paint();
     const changed = !!history?.dirty();
@@ -160,6 +169,7 @@
     layers.paint();
     cutOut.paint();
     backdrop.paint();
+    collage.paint();
     reader.paint();
   }
 
@@ -170,6 +180,7 @@
     tabs.splice(at, 1);
     view.dispose(tab);
     forget(tab);
+    if (tab.sources) forgetSources(tab);
     api.close(token);
     if (active === tab) {
       active = null;
@@ -179,10 +190,14 @@
     refresh();
   }
 
-  function add(info) {
-    const history = window.editorModel.createHistory();
+  // made: the collage the tab is of, whose pictures are in info.sources.
+  function add(info, made = null) {
+    const history = window.editorModel.createHistory(made);
     const tab = { ...info, history, edit: history.current(), reported: false, replaceAsked: false, saving: false, pixels: null, images: [], found: {}, info: null, reading: false, mask: null, cutting: null, texture: null, view: { fit: true, zoom: 1, panX: 0, panY: 0 }, shownBefore: false };
-    tab.loading = read(info).then((pixels) => { tab.pixels = pixels; }, () => close(info.token));
+    if (made) {
+      tab.known = new Map();
+      follow(tab, true);
+    } else tab.loading = read(info).then((pixels) => { tab.pixels = pixels; }, () => close(info.token));
     tabs.push(tab);
     return tab;
   }
@@ -197,20 +212,24 @@
   const ready = () => { settleEdits(); return !!active?.texture && !window.pomeloCard.isOpen(); };
 
   // Changes with the same key in a row fold into one undo step.
+  function stepped() {
+    active.edit = active.history.current();
+    follow(active, true);
+  }
   function commit(edit, key, how, keep) {
-    view.change(() => { active.history.commit(edit, key, keep); active.edit = active.history.current(); }, how);
+    view.change(() => { active.history.commit(edit, key, keep); stepped(); }, how);
     refresh();
   }
   const turn = (dir) => { if (ready()) commit({ ...active.edit, geometry: geometry.rotate(active.edit.geometry, dir) }, 'rotate', { turn: dir }); };
   const flip = (axis) => { if (ready()) commit({ ...active.edit, geometry: geometry.flip(active.edit.geometry, axis) }, `flip-${axis}`, { flip: axis }); };
-  const resetAll = () => { if (ready()) commit(window.editorModel.neutral(), null); };
+  const resetAll = () => { if (ready()) commit({ ...window.editorModel.neutral(), collage: active.edit.collage }, null); };
   // Kept for the life of the window, so edits can be carried from one picture to another.
   let copied = null;
   const copyEdits = () => { if (ready()) copied = window.editorModel.copy(active.edit); };
   const pasteEdits = () => { if (copied && ready()) commit(window.editorModel.paste(active.edit, copied), null); };
   function step(way) {
     if (!ready()) return;
-    view.change(() => { active.history[way](); active.edit = active.history.current(); });
+    view.change(() => { active.history[way](); stepped(); });
     refresh();
   }
 
@@ -270,10 +289,10 @@
   const menu = $('mmenu');
   fill(more, 'more', 'More');
   more.setAttribute('aria-haspopup', 'menu');
-  let pasteItem = null;
-  const { toggle, close: closeMenu } = window.editorMenu.create(menu, () => { pasteItem.disabled = !copied; });
+  const off = [];
+  const { toggle, close: closeMenu } = window.editorMenu.create(menu, () => { for (const update of off) update(); });
   more.onclick = () => toggle(more);
-  for (const [text, keyId, run] of [['Save a copy…', 'saveCopy', () => active && save(active, true)], ['Copy edits', 'copyEdits', copyEdits], ['Paste edits', 'pasteEdits', pasteEdits], ['Reset all', null, resetAll], [], ['Show in folder', null, () => active && api.showInFolder(active.token)]]) {
+  for (const [text, keyId, run, cannot] of [['Save a copy…', 'saveCopy', () => active && save(active, true)], ['Copy edits', 'copyEdits', copyEdits], ['Paste edits', 'pasteEdits', pasteEdits, () => !copied], ['Reset all', null, resetAll], [], ['Show in folder', null, () => active && api.showInFolder(active.token), () => !!active?.edit.collage]]) {
     if (!run) { menu.append(el('hr')); continue; }
     const item = el('button', 'mi');
     item.type = 'button';
@@ -281,11 +300,11 @@
     item.append(el('span', '', text));
     if (keyId) item.append(el('kbd', '', label(keyId)));
     item.onclick = () => { closeMenu(); run(); };
-    if (keyId === 'pasteEdits') pasteItem = item;
+    if (cannot) off.push(() => { item.disabled = cannot(); });
     menu.append(item);
   }
 
-  const PANEL_TOOLS = ['adjust', 'presets'];
+  const PANEL_TOOLS = ['adjust', 'presets', 'collage'];
   const switcher = $('tools');
   const views = $('views');
   let tool = 'adjust';
@@ -299,14 +318,17 @@
     for (const t of PANEL_TOOLS) $(`view-${t}`).hidden = t !== tool;
     if (tool === 'adjust') adjust.edited();
     presets.paint();
+    collage.paint();
   }
   switcher.addEventListener('click', (e) => { const button = e.target.closest('button'); if (button) setTool(button.dataset.tool); });
-  for (const id of PANEL_TOOLS) bind(id, () => (panels.editOpen() && tool === id ? panels.toggleEdit() : setTool(id)));
+  for (const id of ['adjust', 'presets']) bind(id, () => (panels.editOpen() && tool === id ? panels.toggleEdit() : setTool(id)));
 
-  panels.start(state.view, { leave: () => tools.end(true), placed: () => { layers.paint(); cutOut.paint(); backdrop.paint(); reader.paint(); details.paint(); } });
+  panels.start(state.view, { leave: () => tools.end(true), placed: () => { layers.paint(); cutOut.paint(); backdrop.paint(); collage.paint(); reader.paint(); details.paint(); } });
   // A new window comes up before its first picture has been read, so there may be none yet, and the panel has nothing to change.
   $('inner').inert = !state.images.length;
   refresh();
   open(state.images);
   api.onOpened(open);
+  api.onCollage(collage.makeOf);
+  for (const tokens of state.collages) collage.makeOf(tokens);
 })();

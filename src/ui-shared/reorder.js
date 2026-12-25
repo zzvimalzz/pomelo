@@ -1,47 +1,51 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Dragging a row of a list, or a tab along its strip, to another place while those between make room for it. The rows are as high as
-// each other, or the tabs as wide, and keep their place in the page until the drag is over. A classic script that adds window.pomeloReorder.
+// Dragging a row of a list, a tab along its strip or a tile of a grid to another place while those between make room for it. They are as
+// large as each other, and keep their place in the page until the drag is over. A classic script that adds window.pomeloReorder.
 (() => {
   // In CSS pixels: a press that moves less than this is a click, and a row held this near an end of the list scrolls it, this much a frame.
   const THRESHOLD = 4, EDGE = 30, SCROLL = 6;
 
-  // Follows the pointer from the press `e` on `row`, one of `rows`, in the list that `scroller` scrolls. across: the rows stand side by
-  // side. moved(from, to): the row has another place among them. done(at, { ms, slowest }): it was let go there, `at` being null for a press
-  // that never became a drag. The numbers are how long it was held and the longest time between two frames. Esc and a pointer that is taken
-  // away put it back first.
+  // Follows the pointer from the press `e` on `row`, one of `rows`, in the list that `scroller` scrolls. moved(from, to): the row has another
+  // place among them. done(at, { ms, slowest }): it was let go there, `at` being null for a press that never became a drag. The numbers are
+  // how long it was held and the longest time between two frames. Esc and a pointer that is taken away put it back first.
   // Returns what ends the drag where the row is.
-  function start(e, row, rows, scroller, { across, moved, done }) {
-    const pointer = across ? 'clientX' : 'clientY', scroll = across ? 'scrollLeft' : 'scrollTop', shift = (px) => `translate${across ? 'X' : 'Y'}(${px}px)`;
-    const from = rows.indexOf(row), step = across ? (rows.at(-1).offsetLeft - rows[0].offsetLeft) / (rows.length - 1) : row.offsetHeight, scrolled = scroller[scroll], began = performance.now();
-    let at = from, now = e[pointer], held = false, frame = 0, last = 0, slowest = 0;
+  function start(e, row, rows, scroller, { moved, done }) {
+    const spots = rows.map((other) => [other.offsetLeft, other.offsetTop]), from = rows.indexOf(row), scrolled = [scroller.scrollLeft, scroller.scrollTop], began = performance.now();
+    const ends = [0, 1].map((n) => { const all = spots.map((spot) => spot[n]); return [Math.min(...all), Math.max(...all)]; });
+    let at = from, now = e, held = false, frame = 0, last = 0, slowest = 0;
 
+    const shift = (other, by) => { other.style.transform = by.some(Boolean) ? `translate(${by[0]}px, ${by[1]}px)` : ''; };
     function follow() {
-      const by = Math.min(Math.max(now - e[pointer] + scroller[scroll] - scrolled, -from * step), (rows.length - 1 - from) * step);
-      row.style.transform = shift(by);
-      place(Math.round(from + by / step));
+      const by = [now.clientX - e.clientX + scroller.scrollLeft - scrolled[0], now.clientY - e.clientY + scroller.scrollTop - scrolled[1]]
+        .map((v, n) => Math.min(Math.max(v, ends[n][0] - spots[from][n]), ends[n][1] - spots[from][n]));
+      shift(row, by);
+      const far = spots.map(([x, y]) => Math.hypot(x - spots[from][0] - by[0], y - spots[from][1] - by[1]));
+      place(far.indexOf(Math.min(...far)));
     }
     function place(to) {
       if (to === at) return;
       const was = at;
       at = to;
       rows.forEach((other, i) => {
-        if (other !== row) other.style.transform = i > from && i <= at ? shift(-step) : i < from && i >= at ? shift(step) : '';
+        const spot = spots[i > from && i <= at ? i - 1 : i < from && i >= at ? i + 1 : i];
+        if (other !== row) shift(other, [spot[0] - spots[i][0], spot[1] - spots[i][1]]);
       });
       moved?.(was, at);
     }
+    // A list that cannot be scrolled one way stays where it is.
     function roll(time) {
       if (last) slowest = Math.max(slowest, time - last);
       last = time;
-      const box = scroller.getBoundingClientRect(), was = scroller[scroll];
-      if (now < (across ? box.left : box.top) + EDGE) scroller[scroll] -= SCROLL;
-      else if (now > (across ? box.right : box.bottom) - EDGE) scroller[scroll] += SCROLL;
-      if (scroller[scroll] !== was) follow();
+      const box = scroller.getBoundingClientRect(), was = [scroller.scrollLeft, scroller.scrollTop];
+      const push = (v, low, high) => (v < low + EDGE ? -SCROLL : v > high - EDGE ? SCROLL : 0);
+      scroller.scrollBy(push(now.clientX, box.left, box.right), push(now.clientY, box.top, box.bottom));
+      if (scroller.scrollLeft !== was[0] || scroller.scrollTop !== was[1]) follow();
       frame = requestAnimationFrame(roll);
     }
     function move(m) {
-      now = m[pointer];
+      now = m;
       if (!held) {
-        if (Math.abs(now - e[pointer]) < THRESHOLD) return;
+        if (Math.hypot(...[m.clientX - e.clientX, m.clientY - e.clientY].filter((_, n) => ends[n][1] > ends[n][0])) < THRESHOLD) return;
         held = true;
         row.classList.add('held');
         frame = requestAnimationFrame(roll);

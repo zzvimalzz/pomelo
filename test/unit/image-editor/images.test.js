@@ -61,6 +61,16 @@ const readImage = async (file, limits) => {
   images.pixelsDone(layer.token);
   expect('and nothing of it is kept once the page has them', (() => { try { images.get(layer.token); return false; } catch { return true; } })());
 
+  console.log('a collage');
+  const beside = createImages({ readImage, extOf });
+  await beside.open(jpg);
+  const [first, second] = [beside.create(root), beside.create(root)];
+  expect('it is a tab with a name of its own, no format, and a copy as the only way to save it', first.name === 'Collage' && second.name === 'Collage 2' && first.ext === null && !first.writable && !first.holdsDetails && beside.list().length === 3, JSON.stringify(first));
+  expect('it has no file, and takes nothing from the others', beside.fileOf(first.token) === null && beside.find(jpg) !== null && beside.get(first.token).folder === root);
+  expect('it is not saved, until the page says so', beside.anyDirty() && (beside.setDirty(first.token, false), beside.setDirty(second.token, false), !beside.anyDirty()));
+  beside.close(first.token);
+  expect('a name is free again when its tab is closed', beside.create(root).name === 'Collage');
+
   console.log('what Save needs');
   const entry = images.get(info.token);
   expect('the file and what it was when it was read are kept for the main process', entry.file === jpg && entry.identity.size === 1 && typeof entry.identity.ino === 'string');

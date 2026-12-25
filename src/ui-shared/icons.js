@@ -60,6 +60,7 @@ window.pomeloUi.icon = (() => {
     eraser: '<path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l9.6-9.6a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L13 21"/><path d="M22 21H7M5 11l9 9"/>',
     extract: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M12 18v-6M9 15l3 3 3-3"/>',
     combine: '<path d="M8 3H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h3"/><path d="M16 3h3a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-3"/><path d="M12 6v12M9 15l3 3 3-3"/>',
+    shuffle: '<path d="m18 14 4 4-4 4M18 2l4 4-4 4"/><path d="M2 18h2a4 4 0 0 0 3.3-1.7l5.4-8.6A4 4 0 0 1 16 6h6"/><path d="M2 6h2a4 4 0 0 1 3.6 2.2M22 18h-6a4 4 0 0 1-3.3-1.8l-.4-.5"/>',
     split: '<path d="M12 3v18" stroke-dasharray="2 2.6"/><rect x="3" y="5" width="6" height="14" rx="1.5"/><rect x="15" y="5" width="6" height="14" rx="1.5"/>',
     insert: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M12 12v6M9 15h6"/>',
     redact: '<path d="M3 6h7M14 6h7M3 18h4M17 18h4"/><rect x="3" y="10" width="18" height="4.5" rx="1.2" fill="currentColor"/>',

@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The numbers of a collage: every layout from two to nine pictures, its size, what is seen in a cell, the lines between them and what a change does to the rest of the edit.
+//   node test/unit/image-editor/collage.test.js
+const { loadPageScripts } = require('../../support/page-script');
+const { COLLAGE } = require('../../../src/features/image-editor/limits');
+const { expect } = require('../../support/expect');
+const finish = require('../../support/finish');
+
+const { editorCollageModel: C, editorModel: model } = loadPageScripts(...['geometry', 'backdrop-model', 'model', 'collage-model'].map((name) => `src/features/image-editor/ui/${name}.js`));
+const photos = (n, width = 6000, height = 4000) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, width, height }));
+const near = (a, b, by = 1e-6) => Math.abs(a - b) <= by;
+const json = JSON.stringify;
+
+console.log('the layouts');
+const counts = Object.keys(C.LAYOUTS).map(Number);
+expect('there are some for every number from the least to the most, which the main process knows too', counts.join() === '2,3,4,5,6,7,8,9' && json([C.LEAST, C.MOST]) === json(COLLAGE));
+for (const n of counts) {
+  const wrong = C.LAYOUTS[n].filter((boxes) => {
+    const area = boxes.reduce((sum, [l, t, r, b]) => sum + (r - l) * (b - t), 0);
+    const apart = boxes.every((a, i) => boxes.every((b, j) => i === j || a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1]));
+    return boxes.length !== n || !near(area, 1) || !apart || boxes.flat().some((v) => v < 0 || v > 1);
+  });
+  expect(`${n} pictures fill the page in ${C.LAYOUTS[n].length} layouts, none over another`, C.LAYOUTS[n].length > 1 && wrong.length === 0, json(wrong));
+}
+const shares = counts.flatMap((n) => C.LAYOUTS[n]).filter((boxes) => {
+  const collage = { ...C.start(photos(boxes.length)), boxes, gap: 14 }, size = C.sizeOf(collage), rects = C.rectsOf(collage, size), gap = 0.014 * size[0];
+  const left = Math.min(...rects.map((r) => r.x)), right = size[0] - Math.max(...rects.map((r) => r.x + r.w)), top = Math.min(...rects.map((r) => r.y)), bottom = size[1] - Math.max(...rects.map((r) => r.y + r.h));
+  return [left, right, top, bottom].some((v) => !near(v, gap, 1)) || rects.some((r) => ![r.x, r.y, r.w, r.h].every(Number.isInteger) || r.w < 100 || r.h < 100);
+});
+expect('the gap round the page is the one between the pictures, and every cell is in whole pixels', shares.length === 0, json(shares));
+
+console.log('the size');
+const long = (n, w, h) => C.start(photos(n, w, h)).long;
+expect('photos make one of 6000 pixels at most, small pictures a smaller one, and tiny ones 1500 at least', long(2) === 6000 && long(4, 800, 600) === 1600 && long(9, 100, 80) === 1500, `${long(2)} ${long(4, 800, 600)} ${long(9, 100, 80)}`);
+const made = C.start(photos(3));
+expect('each shape of page has its long side as long', Object.entries(C.PAGES).every(([page, ratio]) => { const [w, h] = C.sizeOf({ ...made, page }); return Math.max(w, h) === 6000 && near(w / h, ratio, 0.001); }));
+
+console.log('what is seen of a picture');
+const rect = { x: 0, y: 0, w: 300, h: 300 }, picture = { width: 600, height: 400 }, cell = C.cell('a');
+expect('it covers its cell, from the middle', json(C.seenIn(cell, rect, picture)) === json({ x: 100, y: 0, w: 400, h: 400, k: 0.75 }));
+expect('it can be moved to its edge and no further, and not where there is nothing more', json(C.moved(cell, rect, picture, 5000, 5000)) === json({ id: 'a', x: 0, y: 0.5, zoom: 1 }) && C.moved(cell, rect, picture, -30, 0).x === 0.7);
+const closer = C.zoomed(cell, rect, picture, 2, 0.25, 0.25), was = C.seenIn(cell, rect, picture), is = C.seenIn(closer, rect, picture);
+expect('zoomed, what is under the pointer stays there', closer.zoom === 2 && near(was.x + was.w / 4, is.x + is.w / 4) && near(was.y + was.h / 4, is.y + is.h / 4), json([was, is]));
+expect('never smaller than its cell, nor over five times as large', C.zoomed(closer, rect, picture, 0.01).zoom === 1 && C.zoomed(closer, rect, picture, 100).zoom === 5);
+
+console.log('more, fewer and other pictures');
+const five = C.withCells({ ...made, layout: 2, gap: 3 }, photos(5).map(({ id }) => C.cell(id)));
+expect('another number begins with the first layout, and keeps the rest', five.layout === 0 && five.boxes.length === 5 && five.gap === 3);
+expect('as many in another order keep the layout, dragged lines and all', C.withCells({ ...made, boxes: 'mine' }, [...made.cells].reverse()).boxes === 'mine');
+expect('two that are swapped take what is seen of them along', C.swapped([{ id: 'a', x: 0 }, { id: 'b', x: 1 }, { id: 'c', x: 0.5 }], 0, 1).map(({ id, x }) => id + x).join() === 'b1,a0,c0.5');
+
+console.log('the lines');
+const two = C.linesOf(C.LAYOUTS[4][1]);
+expect('a grid of four has one line each way, over the whole page', two.length === 2 && two.every((line) => line.at === 0.5 && line.from === 0 && line.to === 1 && line.before.length === 2 && line.after.length === 2), json(two));
+const steps = C.linesOf(C.LAYOUTS[4][0]);
+expect('lines that do not meet are dragged apart from each other', steps.length === 3 && steps.filter((line) => line.axis === 0).map((line) => line.at).sort().join() === '0.4,0.6', json(steps));
+const broken = counts.flatMap((n) => C.LAYOUTS[n].flatMap((boxes) => C.linesOf(boxes).flatMap((line) => [line.low - 1, line.high + 1, line.at + 0.03].filter((to) => {
+  const next = C.pulled(boxes, line, to), area = next.reduce((sum, [l, t, r, b]) => sum + (r - l) * (b - t), 0);
+  return !near(area, 1) || next.some(([l, t, r, b]) => r - l < 0.1 - 1e-9 || b - t < 0.1 - 1e-9);
+}))));
+expect('wherever one is dragged the page stays full, and no picture gets thinner than a tenth of it', broken.length === 0, json(broken));
+
+console.log('the rest of the edit');
+const edit = { ...model.neutral(), collage: made, cutout: { strokes: [], edge: 0 }, marks: [{ kind: 'text', cx: 3000, cy: 2000, w: 10 }, { kind: 'pen', points: [[0, 0, 1], [600, 400, 1]] }], redact: [{ kind: 'box', cx: 600, cy: 400, w: 50, h: 20, angle: 0 }] };
+const gapped = C.arranged(edit, { ...made, gap: 0 }), square = C.arranged(edit, { ...made, page: '1:1' });
+expect('a change of the collage gives up the cut-out, and leaves marks and redactions alone', gapped.cutout === null && gapped.marks === edit.marks && gapped.redact === edit.redact);
+expect('on a page of another shape they keep their size and their place on it', json(square.marks[0]) === json({ kind: 'text', cx: 3000, cy: 3000, w: 10 }) && json(square.marks[1].points) === json([[0, 100, 1], [600, 500, 1]]) && square.redact[0].cy === 600 && square.redact[0].h === 20, json(square.marks));
+
+const history = model.createHistory(made);
+expect('a new collage has something to save, nothing to undo, and nothing to compare with', history.dirty() && !history.canUndo() && history.isNeutral());
+history.commit(C.arranged(history.current(), { ...made, gap: 0 }), 'collage-gap');
+expect('its settings are a step like any other', history.canUndo() && history.isNeutral());
+history.markSaved();
+expect('and once it is saved there is nothing to save, until it is changed', !history.dirty() && (history.undo(), history.dirty()));
+expect('Copy edits leaves the collage behind', !('collage' in JSON.parse(model.copy(edit))) && model.paste({ ...model.neutral(), collage: made }, model.copy(model.neutral())).collage === made);
+finish();
