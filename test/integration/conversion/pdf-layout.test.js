@@ -2162,6 +2162,36 @@ if kind == "noteover":                              # a ruled table with a box d
         page.insert_text((at.x0 + 12, at.y0 + p.get("down", 17) + 13 * n), line, fontname="helv", fontsize=10)
     page.insert_text((60, 320), "The next count is in September.", fontname="helv", fontsize=11)
     doc.save(sys.argv[1]); sys.exit()
+if kind == "ruled":                                 # a ruled table; extra: {"rows", "at": the edges of its columns, "once": all rules are one drawing, "panel": a tinted box under it, "dot": where a mark is, "code": [row, column, where the ground of its words starts, the piece of it that shows]}
+    import json
+    p = json.loads(sys.argv[3])
+    page = doc.new_page(width=595, height=842)
+    xs, ys = p["at"], [150 + 24 * r for r in range(len(p["rows"]) + 1)]
+    page.insert_text((60, 90), "What the visitors were told in May", fontname="helv", fontsize=11)
+    if p.get("panel"):
+        page.draw_rect(pymupdf.Rect(p["panel"]), color=(0.8, 0.85, 0.85), fill=(0.95, 0.96, 0.95), width=1)
+        page.insert_text((p["panel"][0] + 10, p["panel"][1] + 18), "Sign here", fontname="hebo", fontsize=10)
+    shape = page.new_shape()
+    for a, b in [((xs[0], y), (xs[-1], y)) for y in ys] + [((x, ys[0]), (x, ys[-1])) for x in xs]:
+        shape.draw_line(a, b)
+        if not p.get("once"):
+            shape.finish(color=(0.6, 0.6, 0.6), width=0.7)
+    if p.get("once"):
+        shape.finish(color=(0.6, 0.6, 0.6), width=0.7)
+    shape.commit()
+    for r, c, start, (x0, x1) in p.get("code", []):
+        shape = page.new_shape()
+        shape.draw_rect(pymupdf.Rect(start, ys[r] + 5, x1, ys[r] + 19))
+        shape.finish(color=None, fill=(0.9, 0.92, 0.96))
+        shape.totalcont = "q %g %g %g 18 re W n\\n%sQ\\n" % (x0, 842 - ys[r] - 21, x1 - x0, shape.totalcont)
+        shape.commit()
+    for r, row in enumerate(p["rows"]):
+        for c, words in enumerate(row):
+            page.insert_text((xs[c] + 6, ys[r] + 16), words, fontname="helv", fontsize=10)
+    if p.get("dot"):
+        page.draw_circle(p["dot"], 5, color=None, fill=(0.8, 0.3, 0.1))
+    page.insert_text((60, 420), "The next visit is in September.", fontname="helv", fontsize=11)
+    doc.save(sys.argv[1]); sys.exit()
 if kind == "planner":                               # three weeks of a calendar; extra: {"events": [first column, last column, week, line in the day, words, "|" between those of each day], "rules": the grid is lines, not cells, "clip": events end with their first day}
     import json
     p = json.loads(sys.argv[3])
@@ -4135,6 +4165,44 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
       const d = await planner(what, how);
       expect(`${what}: no bar over several days`, !d.xml.includes('<w:txbxContent>') && how.events.every((e) => e[4].split('|').every((w) => d.text.split(w).length === 2)), d.rows);
     }
+  }
+
+  console.log('ruled tables that are easy to miss');
+  {
+    const cells = (row) => row.match(/<w:tc>.*?<\/w:tc>/gs).map((c) => c.replace(/<[^>]+>/g, '').trim()).join('|');
+    const ruled = async (name, how) => {
+      const [file] = await convert.convertFile(draw(`ruled-${name.replace(/\W+/g, '-')}`, 'ruled', JSON.stringify(how)), 'docx');
+      const d = await read(file);
+      return { ...d, tables: (d.xml.match(/<w:tbl>(?:(?!<w:tbl>).)*?<\/w:tbl>/gs) || []).map((t) => t.match(/<w:tr>.*?<\/w:tr>/gs).map(cells)) };
+    };
+    const at = [60, 220, 380, 540];
+    const stock = [['Shop', 'March', 'June'], ['Harbour', '140', '151'], ['Station', '82', '79'], ['Market', '64', '70'], ['Airport', '33', '38']];
+    const blank = Array(7).fill(['', '', '']);
+    const hours = ['9:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00'];
+    // [what, how it is drawn]
+    for (const [what, how] of [
+      ['all rules in one drawing', { rows: stock, once: true }],
+      ['a log with nothing in it yet', { rows: [['Date', 'Work done', 'Name'], ...blank] }],
+      ['a list of questions with room for the marks', { at: [60, 200, 300], rows: [['Question', 'Mark'], ...hours.map((h, i) => [`No ${i + 1}`, ''])] }],
+      ['a timetable to fill in', { rows: [['', 'Monday', 'Tuesday'], ...hours.map((h) => [h, '', ''])] }],
+      ['a table on a panel', { rows: stock, panel: [40, 110, 560, 300] }],
+      ['one row in the middle of a panel', { rows: [['Signature', 'Date', 'Occupation']], panel: [40, 110, 560, 214] }],
+      ['words on a ground of their own', { rows: stock, code: [[1, 0, 63, [63, 105]], [2, 1, 223, [223, 240]]] }],
+      ['words whose ground is cut to a piece', { rows: stock, code: [[1, 1, -90, [223, 246]], [3, 1, 20, [223, 241]]] }],
+    ]) {
+      const d = await ruled(what, { at, ...how });
+      expect(`${what}: one table with every row and cell`, d.tables.some((t) => t.join(' // ') === how.rows.map((r) => r.join('|')).join(' // ')), JSON.stringify(d.tables));
+      const words = [...how.rows.flat().filter(Boolean), ...(how.panel ? ['Sign here'] : []), 'What the visitors were told in May', 'The next visit is in September.'];
+      expect(`${what}: nothing is lost`, !missingFrom(d.text, words).length, missingFrom(d.text, words).join(' | '));
+      if (how.code) expect(`${what}: the ground is the shading of the words`, (d.xml.match(/<w:shd [^>]*w:fill="E5EBF5"\/>/g) || []).length === 2 && !d.xml.includes('<wp:anchor'), (d.xml.match(/<w:shd [^>]*>/g) || []).join(' '));
+    }
+    for (const [what, panel, front] of [['a row on a panel', [40, 110, 560, 214], '0'], ['a row on paper', null, '1']]) {
+      const d = await ruled(`${what} with a mark`, { at, rows: [['Signature', 'Date', 'Occupation']], panel, dot: [320, 162] });
+      const placed = [...d.xml.matchAll(/behindDoc="(\d)"(?:(?!<\/wp:anchor>).)*<pic:pic>/gs)].map((m) => m[1]).join();
+      expect(`${what}: a mark in a cell lies ${front === '0' ? 'in front of the panel, which would cover it' : 'behind the text'}`, placed === front, placed);
+    }
+    const puzzle = await ruled('a crossword', { at: [60, 90, 120, 150, 180, 210, 240, 270], rows: ['1  2   ', '   3  4', ' 5     ', '    6  ', '7      ', '  8  9 ', '       '].map((r) => [...r].map((c) => c.trim())) });
+    expect('a crossword: its squares are not a table', !puzzle.tables.length, JSON.stringify(puzzle.tables));
   }
 
   console.log('light text has something darker under it in every PDF drawn above');
