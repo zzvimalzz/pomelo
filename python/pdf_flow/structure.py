@@ -412,10 +412,10 @@ class Furniture:
 
 
 def attach(out, states, log=lambda m: None, pictures=None):
-    """Header and footer parts for the sections. `states` holds, for each section, the XML of its header and of its footer. A section that differs from the one before it
-    gets its own references; the others carry on with the previous one, as the headers of a Word document do. When the counts differ, the lines that were taken out of the
-    pages are still kept: the first header and the first footer that exist go to the first section. A picture in a part is named by its xref after a control character, which
-    no text can hold, and is related from the part itself, which `pictures` ({xref: (image bytes, drawing id)}) supplies."""
+    """Header and footer parts for the sections. `states` holds, for each section, the XML of its header and of its footer, and then of those of its first page when they differ.
+    A section that differs from the one before it gets its own references; the others carry on with the previous one, as the headers of a Word document do. When the counts
+    differ, the lines that were taken out of the pages are still kept: the first header and the first footer that exist go to the first section. A picture in a part is named by
+    its xref after a control character, which no text can hold, and is related from the part itself, which `pictures` ({xref: (image bytes, drawing id)}) supplies."""
     sections = out.sections
     if len(sections) != len(states):
         log("%d sections but %d header and footer states; the header and footer go to the first section" % (len(sections), len(states)))
@@ -424,19 +424,25 @@ def attach(out, states, log=lambda m: None, pictures=None):
     part = out.part
     made = {}
     before = ("", "")
+
+    def refer(sec, kind, xml, which):
+        if (kind, xml) not in made:
+            new, rid = (part.add_header_part if kind == "header" else part.add_footer_part)()
+            own = re.sub(r'<w:hyperlink r:id="(rId\d+)"', lambda m: '<w:hyperlink r:id="%s"' % new.relate_to(part.rels[m.group(1)].target_ref, RELATIONSHIP_TYPE.HYPERLINK, is_external=True), xml)
+            own = re.sub(r'r:embed="(rId\d+)"', lambda m: 'r:embed="%s"' % new.relate_to(part.related_parts[m.group(1)], RELATIONSHIP_TYPE.IMAGE), own)
+            own = LOGO.sub(lambda m: 'r:embed="%s"' % new.get_or_add_image(io.BytesIO(pictures[int(m.group(1))][0]))[0], own)
+            for old in list(new.element):
+                new.element.remove(old)
+            for el in parse_xml(f'<w:body {NS}>{own}{SPACER}</w:body>'):
+                new.element.append(el)
+            made[(kind, xml)] = rid
+        (sec._sectPr.add_headerReference if kind == "header" else sec._sectPr.add_footerReference)(which, made[(kind, xml)])
+
     for sec, state in zip(sections, states):
         for i, kind in enumerate(("header", "footer")):
-            if state[i] == before[i]:
-                continue
-            if (kind, state[i]) not in made:
-                new, rid = (part.add_header_part if kind == "header" else part.add_footer_part)()
-                xml = re.sub(r'<w:hyperlink r:id="(rId\d+)"', lambda m: '<w:hyperlink r:id="%s"' % new.relate_to(part.rels[m.group(1)].target_ref, RELATIONSHIP_TYPE.HYPERLINK, is_external=True), state[i])
-                xml = LOGO.sub(lambda m: 'r:embed="%s"' % new.get_or_add_image(io.BytesIO(pictures[int(m.group(1))][0]))[0], xml)
-                for old in list(new.element):
-                    new.element.remove(old)
-                for el in parse_xml(f'<w:body {NS}>{xml}{SPACER}</w:body>'):
-                    new.element.append(el)
-                made[(kind, state[i])] = rid
-            add = sec._sectPr.add_headerReference if kind == "header" else sec._sectPr.add_footerReference
-            add(WD_HEADER_FOOTER.PRIMARY, made[(kind, state[i])])
+            if state[i] != before[i]:
+                refer(sec, kind, state[i], WD_HEADER_FOOTER.PRIMARY)
+            if len(state) > 2:
+                refer(sec, kind, state[i + 2], WD_HEADER_FOOTER.FIRST_PAGE)
+        sec.different_first_page_header_footer = len(state) > 2
         before = state
