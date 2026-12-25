@@ -6,9 +6,7 @@
 
   // The picture as a JPG, on white where it is clear, with its size, and mirrored if asked.
   async function create(tab, mirrored = false) {
-    // A collage is painted in full a moment after its last change.
-    await tab.painting;
-    const { pixels, width, height } = tab;
+    const pixels = await window.editorCollagePaint.allOf(tab), { width, height } = tab;
     const scale = Math.min(1, MAX_SIDE / Math.max(width, height), Math.sqrt(MAX_PIXELS / (width * height))), w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
     const picture = await createImageBitmap(new ImageData(new Uint8ClampedArray(pixels.buffer), width, height), { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' });
     const canvas = new OffscreenCanvas(w, h), context = canvas.getContext('2d');

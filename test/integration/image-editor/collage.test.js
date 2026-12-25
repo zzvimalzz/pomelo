@@ -1,18 +1,42 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A collage as the page paints it: every layout against its formula, the smaller size against the full one, corners, a zoomed cell, redactions, and what a
-// save, an undo and a quick second change get.
+// A collage as the page paints it: every layout against its formula, the smaller size against the full one, corners, a zoomed cell, redactions, what a save,
+// an undo and a quick second change get, and the parts of its pictures that are read from their files.
 //   npx electron test/integration/image-editor/collage.test.js
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const sharp = require('sharp');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
+const { dir } = require('../../support/tmp');
+const { readImage } = require('../../../src/features/conversion');
 
 app.on('window-all-closed', () => {});
 const off = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
 const ui = path.join(__dirname, '..', '..', '..', 'src', 'features', 'image-editor', 'ui');
 
 app.whenReady().then(async () => {
+  console.log('a part of a picture');
+  const turned = path.join(dir('collage'), 'turned.png');
+  const ramp = Buffer.alloc(300 * 200 * 3);
+  for (let y = 0, i = 0; y < 200; y++) for (let x = 0; x < 300; x++, i += 3) ramp.set([Math.round(x * 255 / 299), Math.round(y * 255 / 199), 60], i);
+  const wrong = [];
+  for (const orientation of [1, 2, 3, 6, 8]) {
+    await sharp(ramp, { raw: { width: 300, height: 200, channels: 3 } }).withMetadata({ orientation }).png().toFile(turned);
+    const whole = await readImage(turned, { maxEdge: 1000 });
+    for (const part of [{ most: 15000 }, { k: 0.5, x: 40, y: 60, w: 100, h: 80 }, { k: 3, x: -20, y: 150, w: 90, h: 900 }]) {
+      const { data, width, height, cut } = await readImage(turned, { maxEdge: 1000, part }), { of } = cut;
+      let most = 0;
+      for (const [u, v] of [[0.1, 0.1], [0.5, 0.4], [0.9, 0.8]]) {
+        const x = Math.floor(u * width), y = Math.floor(v * height), at = [of.x + (x + 0.5) * of.w / width, of.y + (y + 0.5) * of.h / height].map(Math.floor);
+        for (let c = 0; c < 4; c++) most = Math.max(most, Math.abs(data[(y * width + x) * 4 + c] - whole.data[(at[1] * whole.width + at[0]) * 4 + c]));
+      }
+      const inside = of.x >= 0 && of.y >= 0 && of.x + of.w <= whole.width + 0.01 && of.y + of.h <= whole.height + 0.01;
+      if (most > 4 || !inside || cut.width !== whole.width || cut.height !== whole.height || (part.most && width * height > part.most * 1.02)) wrong.push([orientation, part, most, width, height, cut]);
+    }
+  }
+  expect('it shows what it says, whichever way the camera was held', wrong.length === 0, JSON.stringify(wrong.slice(0, 3)));
+
   const win = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } });
   await win.loadURL('about:blank');
   const page = (code) => win.webContents.executeJavaScript(code);
@@ -106,6 +130,64 @@ app.whenReady().then(async () => {
   expect('a drag shows the smaller size and keeps the pixels until it is let go; back where it began they are shown again', change.moving.draft && change.moving.pixels && !change.back.draft);
   expect('who waits for one that was changed again gets the newest, and only that was painted', change.last.size.join() === '1800,1800' && change.last.pixels === 1800 * 1800 * 4 && off(change.last.corner, [200, 30, 30, 255]) <= 1 && change.last.painted === 1, JSON.stringify(change.last));
   expect('what was found in the picture goes with it, and is there again after undo', change.lost[0] === 0 && change.lost[1] === null && change.found === 'of the first' && change.mask === 'the first', JSON.stringify(change));
+
+  console.log('pictures that are held smaller than they are');
+  const read = await page(`(async () => {
+    const whole = [ramp(1600, 1200), ramp(1600, 1200)], asked = [], gone = { now: false };
+    const all = { x: 0, y: 0, w: 1600, h: 1200 }, tab = { found: {}, mask: null, known: new Map(), sources: new Map() }, collage = { ...C.start(whole.map(({ width, height }, i) => ({ id: 'p' + i, width, height }))), gap: 0, corners: 0, long: 900 };
+    for (const [i, picture] of whole.entries()) tab.sources.set('p' + i, await P.prepare(picture, { held: await P.takeFrom(picture, all, 0.25), quick: true, cut: async (box, k) => { asked.push({ i, k }); return gone.now ? null : P.takeFrom(picture, box, k); } }));
+    const history = M.createHistory(collage);
+    tab.edit = history.current();
+    P.follow(tab, true);
+    await tab.painting;
+    const wrong = (pixels) => {
+      const picture = pixels ? { width: tab.width, height: tab.height, pixels } : tab.draft ?? tab;
+      let most = 0;
+      C.rectsOf(tab.edit.collage, [picture.width, picture.height]).forEach((r, c) => {
+        const seen = C.seenIn(tab.edit.collage.cells[c], r, whole[c]);
+        for (const u of [0.1, 0.5, 0.9]) for (const v of [0.1, 0.5, 0.9]) most = Math.max(most, off(at(picture, Math.floor(r.x + u * r.w), Math.floor(r.y + v * r.h)), [255 * (seen.x + u * seen.w) / 1600, 255 * (seen.y + v * seen.h) / 1200, 60, 255]));
+      });
+      return most;
+    };
+    const first = { asked: asked.length, wrong: wrong() };
+    set(tab, { gap: 2 });
+    await tab.painting;
+    const again = asked.length;
+    const [a, b] = tab.edit.collage.cells;
+    set(tab, { cells: [{ ...a, x: 0.8, y: 0.3, zoom: 1.5 }, b] });
+    await tab.painting;
+    const zoomed = { asked: asked.slice(again).map(({ i }) => i).join(), wrong: wrong() };
+    asked.length = 0;
+    const pixels = await P.allOf(tab, true), saved = { asked: asked.length, wrong: wrong(pixels) };
+    gone.now = true;
+    set(tab, { cells: [{ ...a, x: 0.1, y: 0.9, zoom: 2 }, b] });
+    await tab.painting;
+    const lost = { wrong: wrong(), saved: wrong(await P.allOf(tab, true)) };
+    return { first, again, zoomed, saved, lost };
+  })()`);
+  expect('each is read again when it is seen more closely, and not for a small change', read.first.asked === 2 && read.first.wrong <= 3 && read.again === 2 && read.zoomed.asked === '0' && read.zoomed.wrong <= 3, JSON.stringify(read));
+  expect('a save reads each at the size it is seen in', read.saved.asked === 2 && read.saved.wrong <= 3, JSON.stringify(read.saved));
+  expect('one that cannot be read any more is painted from what there is', read.lost.wrong <= 4 && read.lost.saved <= 4, JSON.stringify(read.lost));
+
+  console.log('a collage larger than a screen');
+  const large = await page(`(async () => {
+    const tab = await open([plain(3000, 2000, [200, 30, 30]), plain(3000, 2000, [30, 30, 200])], { gap: 0, corners: 0 }), size = [tab.width, tab.height];
+    await tab.painting;
+    const screen = { pixels: !!tab.pixels, side: Math.max(tab.draft.width, tab.draft.height), colour: at(tab.draft, 5, 5) };
+    const all = await P.allOf(tab), whole = { long: all.length === size[0] * size[1] * 4, colour: at({ width: size[0], pixels: all }, 5, 5), kept: !!tab.pixels };
+    P.look(tab, 2560 / Math.max(...size));
+    const same = !!tab.draft;
+    P.look(tab, 1);
+    await tab.painting;
+    const close = { pixels: tab.pixels?.length === size[0] * size[1] * 4, draft: !!tab.draft };
+    const grain = await open([plain(3000, 2000, [200, 30, 30]), plain(3000, 2000, [30, 30, 200])]);
+    grain.edit = { ...grain.edit, grain: 20 };
+    P.look(grain, 0.1);
+    await grain.painting;
+    return { screen, whole, same, close, grain: !!grain.pixels };
+  })()`);
+  expect('it is painted as large as a screen, and in full for a save without keeping that', !large.screen.pixels && large.screen.side === 2560 && off(large.screen.colour, [200, 30, 30, 255]) <= 1 && large.whole.long && !large.whole.kept && off(large.whole.colour, [200, 30, 30, 255]) <= 1, JSON.stringify(large));
+  expect('and in full when it is seen more closely, or has grain', large.same && large.close.pixels && !large.close.draft && large.grain, JSON.stringify(large));
 
   console.log('redactions');
   const hidden = await page(`(async () => {

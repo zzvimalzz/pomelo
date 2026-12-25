@@ -275,6 +275,24 @@ const nameOf = (colour) => Object.keys(INKS).find((ink) => near(colour, INKS[ink
   check('with another tab of the panel open a dropped file opens as a picture of its own', await tabNames() === 'halves.png,red.png,blue.png', await tabNames());
   await closeAll(editor);
 
+  console.log('large pictures from files');
+  const many = path.join(root, 'many');
+  fs.mkdirSync(many);
+  const larges = Object.keys(INKS).slice(0, 9).map((ink) => path.join(many, `${ink}.jpg`));
+  await Promise.all(larges.map((name, i) => sharp({ create: { width: 3600, height: 2400, channels: 3, background: `rgb(${Object.values(INKS)[i]})` } }).jpeg({ quality: 100 }).toFile(name)));
+  await start('light', (e) => e.openCollage(larges));
+  await until('the collage', () => js(win, `!!document.querySelector('.cells:not([hidden]) .cell')`));
+  await settled();
+  check('nine of them are each in their cell', await cells() === Object.keys(INKS).slice(0, 9).join(), await cells());
+  fs.rmSync(many, { recursive: true });
+  await click('#savebtn');
+  await sleep(500);
+  await click('.veil .primary');
+  await until('the file', () => timings.some((line) => line.includes('image saved in')));
+  const of = await sharp(saveTo).metadata(), last = [...await sharp(saveTo).extract({ left: of.width - 300, top: of.height - 300, width: 1, height: 1 }).raw().toBuffer()];
+  check('and are saved without a complaint when their files are gone', of.width === 6000 && near(last, INKS.slate, 8) && notices.length === 0 && errors.length === 0, `${of.width} ${last} ${JSON.stringify(notices)} ${errors}`);
+  await closeAll(editor);
+
   console.log('a redacted picture');
   await start('light', (e) => e.open([file.red, file.green]));
   await key(win, 'x');

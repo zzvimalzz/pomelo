@@ -11,7 +11,7 @@ contextBridge.exposeInMainWorld('editorApi', {
   addImages: () => ipcRenderer.invoke('imged:add-images'),
   chooseForCollage: (count) => ipcRenderer.invoke('imged:collage-choose', count),
   dropOnCollage: (files, count) => ipcRenderer.invoke('imged:collage-drop', pathsOf(files), count),
-  readForCollage: (token) => ipcRenderer.invoke('imged:collage-read', token),
+  readForCollage: (token, part) => ipcRenderer.invoke('imged:collage-read', token, part),
   createCollage: () => ipcRenderer.invoke('imged:collage-create'),
   showInFolder: (token) => ipcRenderer.invoke('imged:show', token),
   readText: (token, jpg) => ipcRenderer.invoke('imged:read-text', token, jpg),

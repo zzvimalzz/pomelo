@@ -117,5 +117,5 @@
     return { ...edit, collage, cutout: null, redact: carry(edit.redact), marks: carry(edit.marks) };
   }
 
-  window.editorCollageModel = { LONGEST, PAGES, RANGES, LAYOUTS, LEAST, MOST, cell, laidOut, withCells, start, sizeOf, rectsOf, seenIn, moved, zoomed, swapped, linesOf, pulled, arranged };
+  window.editorCollageModel = { PAGES, RANGES, LAYOUTS, LEAST, MOST, cell, laidOut, withCells, start, sizeOf, rectsOf, seenIn, moved, zoomed, swapped, linesOf, pulled, arranged };
 })();

@@ -61,6 +61,9 @@ const readImage = async (file, limits) => {
   images.pixelsDone(layer.token);
   expect('and nothing of it is kept once the page has them', (() => { try { images.get(layer.token); return false; } catch { return true; } })());
 
+  const part = { most: 4 }, some = createImages({ readImage: async (file, limits) => ({ ...await readImage(file, limits), cut: { of: limits.part } }), extOf });
+  expect('a part of it can be asked for, and it says which part it shows', (await some.open(jpg, { layer: true, part })).cut.of === part && asked.at(-1).maxEdge === MAX_EDGE);
+
   console.log('a collage');
   const beside = createImages({ readImage, extOf });
   await beside.open(jpg);

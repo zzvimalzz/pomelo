@@ -5,8 +5,9 @@ const crypto = require('crypto');
 const path = require('path');
 const { PIECE } = require('#shared/core/pieces');
 const { took, pageTimes } = require('#shared/node/log');
+const { sameFile } = require('#shared/node/fs');
 const { createImages } = require('./images');
-const { MAX_TABS, COLLAGE, editable, isCollage } = require('./limits');
+const { MAX_TABS, COLLAGE, SLOW, SLOW_KEPT, editable, isCollage } = require('./limits');
 const { cleanView } = require('./view');
 const { createSave } = require('./save');
 const { createReader } = require('./read-text');
@@ -49,7 +50,7 @@ const REFUSALS = {
 };
 
 // asset(name): path of a file shipped in assets/. getSettings(), setSettings(patch): the stored settings. notify({ title, detail }): the
-// notice in the corner of the screen. log(...). readImage(file, { maxEdge }): decode a picture to upright RGBA. showInFolder(file):
+// notice in the corner of the screen. log(...). readImage(file, { maxEdge, part }): decode a picture to upright RGBA. showInFolder(file):
 // show a file in Explorer. writeImage(rgba, out, format, options) and uniquePath(dir, base, ext): the conversion feature's. qualities: its
 // default quality for each format that has one. extOf(file): the format a file name stands for, with spellings like .jpeg folded in.
 // solid: draw an opaque window; by default only before Windows 11. chooseSavePath(suggested, format): where a copy goes, or null; by
@@ -65,9 +66,9 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
   let asked = 0;
   let queue = Promise.resolve();
   let leaving = false;
-  // Pictures to put in a collage that the page has not asked for yet, by token: { file, told }, `told` being shared by those chosen together. Decoded one at a time,
-  // because nine large ones at once would fill the memory.
-  const waiting = new Map();
+  // The files of the pictures in collages, by token: { file, told, identity }, `told` being shared by those chosen together. The page reads each scaled for its
+  // place, and again when it needs more of it, because the pixels of nine large ones would fill the memory.
+  const collaged = new Map();
   // The collages to make as soon as the page is there, each a list of those tokens.
   let collages = [], pageReady = false;
   let folder = null;
@@ -107,7 +108,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
       e.preventDefault();
       win.webContents.send('imged:closing');
     });
-    win.on('closed', () => { win = null; leaving = false; cutter.stopAll(); images.closeAll(); waiting.clear(); collages = []; });
+    win.on('closed', () => { win = null; leaving = false; cutter.stopAll(); images.closeAll(); collaged.clear(); collages = []; });
     return win;
   }
 
@@ -179,25 +180,31 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     notify(IMAGES_ONLY);
   }
 
-  // Gives the page tokens for the pictures among the paths, as many as there is room for, to read with readWaiting.
+  // Gives the page tokens for the pictures among the paths, as many as there is room for, to read with readPart.
   function hold(paths, room) {
     const pictures = picturesIn(paths), told = { yet: false };
     if (!pictures.length && paths.length) notify(IMAGES_ONLY);
     if (pictures.length > room) notify({ title: `A collage holds ${COLLAGE[1]} pictures`, detail: 'The others were left out.' });
     return pictures.slice(0, Math.max(0, room)).map((file) => {
       const token = crypto.randomBytes(32).toString('hex');
-      waiting.set(token, { file, told });
+      collaged.set(token, { file, told, identity: null });
       return token;
     });
   }
-  async function readWaiting(token) {
-    const held = waiting.get(token), asker = win;
+  // Null when the file cannot be read, or is no longer the one that was read first, which is only told the first time: the page goes on with what it has. quick: whether it can be read again without a wait.
+  async function readPart(token, part) {
+    const held = collaged.get(token), asker = win;
     if (!held) throw new Error('unknown image');
-    waiting.delete(token);
-    const { image, refusal } = await read(held.file, { layer: true });
-    if (refusal && !held.told.yet) { held.told.yet = true; notify(refusal); }
-    if (image && asker.isDestroyed()) images.close(image.token);
-    return image ?? null;
+    if (!part || !Object.values(part).every(Number.isFinite)) throw new Error('bad part');
+    const quick = !SLOW.includes(extOf(held.file));
+    const { image, refusal } = await read(held.file, { layer: true, part: part.most && !quick ? { most: Math.max(part.most, SLOW_KEPT) } : part });
+    if (refusal && !held.identity && !held.told.yet) { held.told.yet = true; notify(refusal); }
+    if (!image) return null;
+    const { identity } = images.get(image.token);
+    held.identity ??= identity;
+    if (!asker.isDestroyed() && sameFile(identity, held.identity)) return { ...image, quick };
+    images.close(image.token);
+    return null;
   }
   const roomFor = (count) => (Number.isInteger(count) ? COLLAGE[1] - Math.max(0, count) : 0);
   async function chooseForCollage(count) {
@@ -248,7 +255,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     closeImage,
     openDropped,
     addImages,
-    collage: { choose: chooseForCollage, drop: (paths, count) => hold(paths, roomFor(count)), read: readWaiting, create: createCollage },
+    collage: { choose: chooseForCollage, drop: (paths, count) => hold(paths, roomFor(count)), read: readPart, create: createCollage },
     showInFolder: (token) => { const file = images.fileOf(token); if (file) showInFolder(file); },
     reader,
     cutter,

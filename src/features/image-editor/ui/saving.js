@@ -17,11 +17,10 @@
     const savedNote = document.getElementById('imgsaved');
     let savedTimer = 0;
 
-    // Draws the picture and sends it to be saved.
-    async function rendered(tab, how) {
-      await tab.painting;
-      const started = performance.now();
-      const { rgba, marked, width, height } = window.editorRender.exportPixels({ width: tab.width, height: tab.height, pixels: tab.pixels, mask: tab.mask, alpha: tab.alpha }, tab.edit);
+    // Draws the picture and sends it to be saved. all: its pixels, on their way.
+    async function rendered(tab, how, all) {
+      const pixels = await all, started = performance.now();
+      const { rgba, marked, width, height } = window.editorRender.exportPixels({ width: tab.width, height: tab.height, pixels, mask: tab.mask, alpha: tab.alpha }, tab.edit);
       const drawn = Math.round(performance.now() - started) - marked;
       // slice, not subarray: a view would carry its whole buffer with every piece.
       for (let at = 0; at < rgba.length; at += piece) await window.editorApi.savePixels(tab.token, rgba.length, at, rgba.slice(at, at + piece));
@@ -45,6 +44,9 @@
         tab.replaceAsked = true;
       }
       const size = sizeOf(tab), { width, height } = pageOf(tab.edit.backdrop, ...size);
+      // Those of a collage are painted while the dialog is open.
+      const all = window.editorCollagePaint.allOf(tab, true);
+      all.catch(() => {});
       const options = copy ? await saveCopy({ ext: tab.ext, writable: tab.writable, only, width, height, redacted, clear: seeThrough(tab.edit, ...size) }, qualities) : { format: 'same', quality: null, longEdge: null, untouched: only };
       if (!options) return false;
       tab.saving = true;
@@ -53,7 +55,7 @@
       try {
         const how = { mode: copy ? 'copy' : 'replace', ...options, redacted, changes };
         if (options.untouched) result = await window.editorApi.save(tab.token, { ...how, width, height });
-        else result = await rendered(tab, how);
+        else result = await rendered(tab, how, all);
       } catch {
         result = { stop: 'failed' };
       } finally {

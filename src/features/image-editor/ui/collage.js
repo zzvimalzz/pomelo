@@ -66,11 +66,11 @@
         paint();
       }
     }
-    // Reads the pictures behind these tokens one after the other, and resolves [id, source] for each that could be read.
-    async function sourcesOf(tokens) {
+    // Reads the pictures behind these tokens one after the other, and resolves [id, source] for each that could be read. count: how many the collage will have.
+    async function sourcesOf(tokens, count) {
       const made = [];
       for (const token of tokens) {
-        const source = await sources.fromFile(token).catch(() => null);
+        const source = await sources.fromFile(token, count).catch(() => null);
         if (source) made.push([token, source]);
       }
       return made;
@@ -79,7 +79,7 @@
       const t = tab(), there = () => tabs.includes(t) && (t.sources ? t === tab() : !now());
       if (!tokens.length || !t) return null;
       return working(async () => {
-        const made = await sourcesOf(tokens);
+        const made = await sourcesOf(tokens, ids().length + tokens.length);
         if (!made.length || !there()) { for (const [, { small }] of made) small.close(); return; }
         settle();
         const next = ids().toSpliced(at, 0, ...made.map(([id]) => id));
@@ -103,9 +103,9 @@
       await working(async () => {
         // Lets the button say what it is doing before the first picture is drawn.
         await new Promise((resolve) => { setTimeout(resolve, 0); });
-        const entries = [];
-        for (const id of gathered()) {
-          const source = files.get(id) ?? await sources.fromTab(tabs.find((t) => t.token === id)).catch(() => null);
+        const entries = [], list = gathered();
+        for (const id of list) {
+          const source = files.get(id) ?? await sources.fromTab(tabs.find((t) => t.token === id), list.length).catch(() => null);
           if (source) entries.push([id, source]);
         }
         if (!await make(entries, began)) return;
@@ -118,7 +118,7 @@
     async function makeOf(tokens) {
       const began = performance.now();
       show();
-      const made = await working(async () => make(await sourcesOf(tokens), began));
+      const made = await working(async () => make(await sourcesOf(tokens, tokens.length), began));
       if (!made && !tabs.length) api.closeWindow();
     }
 
@@ -166,6 +166,7 @@
     settings.append(heading('Layout'), layouts, heading('Page'), pages.el, heading('Spacing'), ...sliders.map((made) => made.el), heading('Colour'), colours.el);
     root.append(top, tray.el, makeButton, wait, settings);
 
+    window.editorView.onDraw(({ zoom }) => window.editorCollagePaint.look(tab(), zoom * devicePixelRatio));
     const place = window.editorCollagePlace.create({ tab, isOpen, live, commit, settle: () => settle() });
 
     function paint() {
