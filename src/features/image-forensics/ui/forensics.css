@@ -20,6 +20,7 @@
 .pill .ib { width: 34px; height: 34px; border-radius: 10px; }
 .pill .ib[aria-pressed="true"] { background: var(--accent-soft); color: var(--chosen); }
 .zv { height: 34px; }
+.pill.plain :is(.tools, #lens, .sep) { display: none; }
 .tools { display: flex; gap: 2px; }
 .tools .tool.on { color: var(--chosen); }
 #strip { bottom: 70px; flex-wrap: nowrap; gap: 6px; padding: 9px 10px 7px; border-radius: 16px; }
@@ -76,6 +77,10 @@
 .more > div { overflow: hidden; min-height: 0; }
 .more p { padding: 0 14px 13px 58px; font-size: 12.5px; line-height: 1.45; }
 .more nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 13px 58px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 8px; padding: 0 14px 10px 58px; }
+.pair figure { margin: 0; }
+.pair canvas { display: block; max-width: 100%; max-height: 130px; border-radius: 7px; box-shadow: 0 0 0 1px var(--line); }
+.pair figcaption { margin-top: 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
 .btn.soft { height: 30px; padding: 0 12px; border-color: transparent; background: var(--tab-hover); }
 .btn.soft:hover:not(:disabled) { background: color-mix(in srgb, var(--txt) 14%, transparent); }
 .quiet { display: grid; justify-items: center; gap: 14px; padding: 46px 0 50px; animation: fade .4s; }

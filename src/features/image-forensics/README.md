@@ -12,10 +12,12 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 |---|---|---|
 | Bytes | `readFile` in `scan.js` | The file in one pass, with its MD5, SHA-1 and SHA-256 |
 | Details | `readDetails`, the image editor's, handed in by `src/app/main.js` | Every tag that ExifTool reads, what the file is whatever it is called, and the quality and program that the tables of a JPG point to |
-| Contents | `findHidden`, the image editor's, and `png-parts.js` | Where the picture ends, what follows it, comments, parts of a PNG that no standard knows, and rows of pixels the header leaves out |
+| Contents | `findHidden`, the image editor's, and `parts.js` | Where the picture ends, what follows it or stands before its pixels, a second picture stored with it, comments, parts of a PNG, WebP or GIF that no standard knows, rows of a PNG that its header leaves out, and frames of a GIF that reach past the picture |
 | Layout | `ui/layout.js`, a worker | The ribbon and the quantization tables |
+| Rows | `ui/jpg-rows.js`, in the same worker | Rows of pixels that a JPG holds past its height |
 | Strings | `ui/strings.js`, in the same worker | The text in the bytes, what kind each piece is, and the words in one that was encoded |
 | Picture | `readImage`, the conversion feature's, in its own process | The pixels, upright and in sRGB |
+| Small picture | `ui/inside.js` | Whether the small picture in the EXIF data shows the same as the picture on show |
 
 4. The bytes and the pixels go to the page in pieces of 16 MiB (`pieceOf` in `src/shared/core/pieces.js`), and the main process lets go of its copy when the page has them. The bytes end with the worker, so a tab keeps the text that was found and not the file.
 5. `ui/findings.js` turns the answers into words. A finding is **Found**, **Worth a look** or **Note**, and says what is in the file, never what that proves. `list` gives the findings and `checks` what each check said. "Nothing found" is shown only when every check finished.
@@ -24,9 +26,13 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 **Show in Details** marks the lines a finding is about and scrolls to the first. All the others stay on show. Only the search leaves lines out, and its cross or `Esc` brings them back.
 
-**Strings** lists text of six characters or more, in ASCII and in UTF-16 of either byte order, in the order of the file. Base64 and hexadecimal that turn into readable text show it underneath, and the search and the chips look in that text too. The chips are **Links**, **Paths** (file names as well), **Encoded** and **Flags** (`name{...}`, the way capture-the-flag puzzles write their answers). The list can have half a million rows, so `createStrings` in `ui/panel.js` makes them in blocks of 50 and only near the part on show.
+**Strings** lists text of six characters or more, in ASCII and in UTF-16 of either byte order, in the order of the file. Base64 and hexadecimal that turn into readable text show it underneath, and the search and the chips look in that text too. The chips are **Links**, **Paths** (file names as well), **Encoded** and **Flags** (`name{...}`, the way capture-the-flag puzzles write their answers). The list can have half a million rows, so `ui/string-list.js` makes them in blocks of 50 and only near the part on show.
 
-**Save as…** on a finding saves what follows the picture, or an unknown part of a PNG. The page sends the token and the name of the part. `save` in `index.js` checks that this was found, asks where with a Save dialog, and `extract` in `scan.js` reads the file again and refuses it when its SHA-256 is no longer the one that was examined. What follows the picture is saved from where it begins (`at` in `hidden.js`): a Samsung phone puts labels before the video of a moving photo, and with them no player opens it. The bytes are written as they are, with the mark that Windows gives a downloaded file (`Zone.Identifier`). The picture itself is refused as the place to save to. A program is offered with the ending `.bin`, so that a double click does not start it.
+**Show** on hidden rows gives the picture with what its file leaves out, and **Hide** takes it away again (`reveal` in `ui/forensics.js`). The page asks for the bytes again, `ui/whole.js` puts the right size into its copy of them, and Chromium decodes that. The file is not touched. The tools for channels and bits work on the picture as the file gives it, so choosing one hides the rows again. For a GIF, the frame that is too large is shown by itself. The rows of a JPG are counted by reading its blocks without working out a pixel: a 28 MB photo takes 0.4 s on an i7-10700K, in the worker. A JPG stores whole blocks, so the rows shown can be up to 15 more than the picture had. Fewer rows than one line of blocks are not reported, because an ordinary JPG has them too.
+
+**The small picture inside** is found through the `Thumbnail Offset` that ExifTool gives. Both pictures are made 32 x 32 grey points and compared in every position a picture can be turned or flipped to, because a camera held upright stores the small one lying down. Black bars round it are left out. Below .6, where 1 is the same, the card shows the two side by side.
+
+**Save as…** on a finding saves what follows the picture or stands before its pixels, a second picture stored with it, the small picture inside, or an unknown part. The page sends the token and the `id` of what to save. `save` in `index.js` checks that `offers` in `scan.js` has it, asks where with a Save dialog, and `extract` in `scan.js` reads the file again and refuses it when its SHA-256 is no longer the one that was examined. What follows the picture is saved from where it begins (`at` in `hidden.js`): a Samsung phone puts labels before the video of a moving photo, and with them no player opens it. The bytes are written as they are, with the mark that Windows gives a downloaded file (`Zone.Identifier`). The picture itself is refused as the place to save to. A program is offered with the ending `.bin`, so that a double click does not start it.
 
 **The picture** (`ui/picture.js`) is drawn on a canvas as large as the well, not as large as the picture. A copy of at most 2560 pixels is used when the picture is shown smaller than it is. From 150% each pixel is a sharp square.
 
@@ -51,6 +57,10 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 
 - **Saved again after it was taken**: the file has the date it was taken, and was written more than a minute later or names an editor (`EDITORS`).
 - **Encoded text in a detail**: base64 or hexadecimal of at least 16 characters that turns into readable text, also in the text of a PNG.
+- **Characters that can't be seen**: at least 8 in a row in a detail. An emoji flag has up to 6.
+- **The small picture inside differs**: 75 pictures had one. 74 came to .74 or more, and one that showed another crop to .05.
+- **Another picture stored with it**: the list that a phone puts in its JPG names a full picture. Its previews and gain maps are left out.
+- Hidden rows, unknown parts and what stands before the pixels were looked for in 362 GIFs, 272 WebPs, 944 JPGs, 8 BMPs and 6 TIFFs that nobody had hidden anything in, and none was found.
 - **Unusually long text in a detail**: over 1,000 characters, outside the details that are meant for long text (`WORDY`).
 - The video of a moving photo, a comment and a place are Notes.
 
@@ -60,13 +70,16 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 |---|---|
 | `index.js` | The open pictures, their tokens, the window, what the page may ask, and saving |
 | `scan.js` | The checks that need the file, and taking something out of it. Each check logs how long it took. No Electron |
-| `png-parts.js` | Unknown parts, what they hold, and hidden rows of a PNG. No Electron |
+| `parts.js` | Unknown parts of a PNG, WebP or GIF, what they hold, and the rows or columns that a PNG or a GIF leaves out. No Electron |
 | `forensics.window.js`, `forensics.ipc.js` | The window with its Open and Save dialogs; the channels `forensics:*`, which refuse any other page |
 | `ui/forensics.js` | The tabs, the checks of a tab, the keys |
 | `ui/findings.js` | The words. No DOM, so it runs under plain Node in tests |
-| `ui/layout.js` | The worker that reads the bytes. It answers twice, so the strings do not hold up the ribbon |
+| `ui/layout.js` | The worker that reads the bytes. It answers three times, so the rows and the strings do not hold up the ribbon |
+| `ui/jpg-rows.js` | How a JPG is built, and counting its rows. For the worker |
+| `ui/inside.js` | Comparing the small picture inside with the one on show |
+| `ui/whole.js` | Decoding a picture with what its file leaves out |
 | `ui/strings.js` | Finding and decoding text. The worker and `ui/findings.js` use it |
-| `ui/panel.js` | The panel with Findings, Details and Strings |
+| `ui/panel.js`, `ui/lines.js`, `ui/string-list.js` | The panel with Findings and Details, a line of it, and its list of strings |
 | `ui/picture.js` | The picture with its zoom, the view laid over it and the lens |
 | `ui/views.js` | The tools, the strip and the words of the views |
 | `ui/planes.js` | The worker that draws a channel or a bit from the exact pixels |
@@ -91,8 +104,11 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - Strings finds letters of the Latin alphabet without accents. Text in other scripts is not listed.
 - The list of strings ends after 500,000 or 16 million letters and says so. Pictures stored as plain pixels, such as a large BMP, can reach that, and their pixels can look like flags by chance.
 - A file saved to a drive that is not NTFS, such as most USB sticks, does not get the mark of a downloaded file.
-- Unknown parts are looked for only in a PNG. For the others, **Parts of the file** says "Not for JPG".
-- Hidden rows of a PNG cannot be saved.
-- An animated picture is not shown, because `readImage` refuses it. Its details and hashes are.
-- The parts of a TIFF and a GIF are not followed, so **After the picture** says "Not for TIFF". A BMP that does not give its own size is not followed either.
-- The rows of an interlaced PNG are not counted.
+- Unknown parts are looked for in a PNG, a WebP and a GIF. For a TIFF, HEIC or AVIF, **Parts of the file** says "Not for TIFF".
+- Hidden rows can be shown and not saved.
+- The rows of a progressive JPG and of an interlaced PNG are not counted. **Parts of the file** says "Not for this JPG".
+- A damaged JPG can seem to hold more rows than it says, because its pixels are read wrongly after the damage.
+- A first frame of a GIF that is larger than the picture makes no finding, because programs that show it make the picture larger for it.
+- A small picture that shows only part of the picture, and looks much like the whole of it, is taken for the same.
+- An animated picture is not shown, because `readImage` refuses it. Its details and hashes are, and a frame that reaches past the picture.
+- A BMP that does not give its own size is not followed.

@@ -11,15 +11,15 @@
   const BYTES_MS = 10000;
   // The longest side of the copy the histogram counts.
   const SAMPLE = 512;
-  const CHECKS = ['file', 'details', 'carried', 'layout', 'strings', 'picture'];
+  const CHECKS = ['file', 'details', 'carried', 'layout', 'rows', 'strings', 'picture', 'inside'];
   const tabs = [];
   let active = null, reported = false, piece = 0;
 
   const strip = window.pomeloTabs.create($('tabs'));
   const picture = window.forensicsPicture.create({ well: $('well'), canvas: $('canvas'), frames: [$('under'), $('sweep')], ring: $('ring'), zoomed: (text) => { $('zoomval').textContent = text; }, sharpen: (look, area) => views.sharpen(look, area) });
-  const views = window.forensicsViews.create({ tools: $('tools'), strip: $('strip'), lens: $('lens'), what: $('what'), how: $('how'), pic: picture, load: () => exact(active), took: api.took });
+  const views = window.forensicsViews.create({ tools: $('tools'), strip: $('strip'), lens: $('lens'), what: $('what'), how: $('how'), pic: picture, load: () => exact(active), opening: conceal, took: api.took });
   const side = window.pomeloSidePanel.create($('panel'), { button: $('panelbtn'), shut: () => side.set(false) });
-  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn });
+  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal });
 
   function turn(name) {
     const views = $('views'), order = [...views.children].map((box) => box.id), was = order.findIndex((id) => !$(id).hidden);
@@ -46,19 +46,20 @@
   }
 
   function paint() {
-    const t = active, lone = !t || t.tooLarge, shown = !lone && !!t.picture && !t.picture.failed;
+    const t = active, lone = !t || t.tooLarge, own = !lone && !!t.picture && !t.picture.failed, shown = own || !!t?.whole;
     strip.render(tabs, t?.token);
     $('nameline').hidden = tabs.length !== 1;
     $('name').textContent = $('name').title = t?.name ?? '';
     $('panelbtn').hidden = lone;
     $('pill').hidden = $('under').hidden = $('canvas').hidden = !shown;
-    $('under').classList.toggle('clear', shown && t.picture.alpha);
+    $('pill').classList.toggle('plain', !own);
+    $('under').classList.toggle('clear', own && t.picture.alpha);
     $('sweep').hidden = !shown || t.done;
     $('busy').hidden = lone || t.done;
     $('mid').hidden = shown || (!lone && !t.picture);
     if (!t) middle('fingerprint', 'Drop a picture', 'Open…');
     else if (t.tooLarge) middle('image', 'Over 100 MB, too large to examine');
-    else if (t.picture?.failed) middle('image', "This picture can't be shown");
+    else if (t.picture?.failed && !shown) middle('image', "This picture can't be shown");
     if (lone) return;
     $('busy').style.setProperty('--done', `${CHECKS.filter((name) => t[name]).length * 100 / CHECKS.length}%`);
     panel.paint(t);
@@ -69,8 +70,44 @@
     views.open(shown);
   }
 
+  // Takes what the file leaves out off the picture again.
+  function conceal() {
+    const { whole } = active;
+    if (!whole) return;
+    active.whole = null;
+    if (active.picture.full) picture.grow(active.picture);
+    else picture.show(null);
+    free(whole);
+    paint();
+  }
+
+  // Shows the picture with what its file leaves out, or as it was again. A picture that cannot be shown itself gives way to the frame that is.
+  async function reveal() {
+    const t = active;
+    if (t.whole) { conceal(); return; }
+    await t.examined;
+    const found = await api.file(t.token).catch(() => null);
+    // The main process says why.
+    if (!found || found.failed) return;
+    const whole = await grown(t, found.length).catch(() => null);
+    if (t !== active) { free(whole); return; }
+    if (!whole) { views.say("The hidden rows can't be shown"); return; }
+    views.close();
+    t.whole = whole;
+    paint();
+    if (t.picture.full) picture.grow(whole);
+    else picture.show(whole);
+  }
+  async function grown(t, length) {
+    const bytes = await take(t, 'bytes', length), started = performance.now(), kind = t.details.kind ?? t.ext;
+    const full = await window.forensicsWhole.decode(bytes, kind, kind === 'jpg' ? t.rows : t.carried), small = await shrunk(full);
+    api.took('whole', performance.now() - started, full.width * full.height);
+    return { full, small, factor: factorOf(full.width, full.height) };
+  }
+
   function select(t) {
     const before = active;
+    if (before?.whole && before !== t) conceal();
     active = t;
     paint();
     if (before !== t || !t) {
@@ -78,7 +115,7 @@
       side.still(() => side.set(!!t && !t.tooLarge));
       turn('findings');
     }
-    if (t && !t.tooLarge && !t.started) { t.started = true; examine(t); }
+    if (t && !t.tooLarge && !t.started) { t.started = true; t.examined = examine(t); }
   }
 
   function free(picture) {
@@ -101,7 +138,7 @@
     const k = Math.min(1, SAMPLE / Math.max(full.width, full.height)), w = Math.max(1, Math.round(full.width * k)), h = Math.max(1, Math.round(full.height * k));
     const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
     ctx.drawImage(small, 0, 0, w, h);
-    return { width: found.width, height: found.height, alpha: found.alpha, factor: factorOf(found.width, found.height), full, small, sample: ctx.getImageData(0, 0, w, h).data };
+    return { width: found.width, height: found.height, alpha: found.alpha, factor: factorOf(found.width, found.height), full, small, sample: ctx.getImageData(0, 0, w, h) };
   }
 
   // The pixels with the values they have in the file, or null. They are not kept, only shared by those who ask while they are on their way.
@@ -110,19 +147,29 @@
     .catch(() => null)
     .finally(() => { t.exact = null; }));
 
-  // What layout.js finds in the bytes, as promises of its two answers. A worker of its own for each file, so one that takes too long can be stopped.
+  // What layout.js finds in the bytes, as a promise for each of its answers. A worker of its own for each file, so one that takes too long can be
+  // stopped.
   function readBytes(bytes, end, kind) {
-    const started = performance.now(), { length } = bytes, worker = new Worker('layout.js'), layout = Promise.withResolvers(), strings = Promise.withResolvers();
-    const fail = (why) => { layout.resolve(why); strings.resolve(why); };
+    const started = performance.now(), { length } = bytes, worker = new Worker('layout.js'), answers = Object.fromEntries(['layout', 'rows', 'strings'].map((name) => [name, Promise.withResolvers()]));
+    const fail = (why) => { for (const { resolve } of Object.values(answers)) resolve(why); };
     const late = setTimeout(() => fail({ failed: true, slow: true }), BYTES_MS);
     worker.onerror = () => fail({ failed: true });
-    worker.onmessage = ({ data }) => {
-      api.took(data.bars ? 'layout' : 'strings', performance.now() - started, data.list?.length ?? length);
-      (data.bars ? layout : strings).resolve(data);
+    worker.onmessage = ({ data: { name, found } }) => {
+      if (!found.off) api.took(name, performance.now() - started, found.list?.length ?? length);
+      answers[name].resolve(found);
     };
     worker.postMessage({ bytes: bytes.buffer, end, kind }, [bytes.buffer]);
-    strings.promise.then(() => { clearTimeout(late); worker.terminate(); });
-    return { layout: layout.promise, strings: strings.promise };
+    answers.strings.promise.then(() => { clearTimeout(late); worker.terminate(); });
+    return Object.fromEntries(Object.entries(answers).map(([name, { promise }]) => [name, promise]));
+  }
+
+  async function compared(inside, decoded) {
+    if (!inside) return { off: 'None' };
+    const shown = await decoded, started = performance.now();
+    if (shown.failed) return { off: 'Not compared' };
+    const found = await window.forensicsInside.compare(inside, shown);
+    api.took('inside', performance.now() - started, inside.length);
+    return found;
   }
 
   async function examine(t) {
@@ -137,16 +184,18 @@
       return found;
     };
     const bytes = api.file(t.token).then(async (found) => (found.failed ? found : { ...found, bytes: await take(t, 'bytes', found.length) })).catch(() => ({ failed: true }));
+    const decoded = check('picture', async () => { const found = await decode(t); performance.mark('picture'); return found; });
     await Promise.all([
+      decoded,
       check('file', async () => { const { hashes, failed } = await bytes; performance.mark('file read'); return { hashes, failed }; }),
       check('details', () => api.details(t.token)),
-      check('picture', async () => { const found = await decode(t); performance.mark('picture'); return found; }),
       check('carried', () => api.carried(t.token)).then(async (carried) => {
         performance.mark('findings');
         const { bytes: all } = await bytes;
         if (!tabs.includes(t)) return;
+        const place = all && carried.thumbnail, inside = place && all.slice(place.at, place.at + place.size);
         const found = all ? readBytes(all, carried.end ?? null, t.details?.kind ?? t.ext) : {};
-        await Promise.all(['layout', 'strings'].map((name) => check(name, async () => found[name] ?? { failed: true })));
+        await Promise.all([...['layout', 'rows', 'strings'].map((name) => check(name, async () => found[name] ?? { failed: true })), check('inside', () => compared(inside, decoded))]);
       }),
     ]);
     if (!tabs.includes(t)) return;
@@ -199,11 +248,11 @@
     if (e.altKey || e.metaKey || e.defaultPrevented) return;
     if (e.ctrlKey && key === 'w') { if (active) close(active.token); }
     else if (e.ctrlKey && key === 'o') api.openDialog();
-    else if (e.ctrlKey || e.target.matches('input') || !active?.picture?.full) return;
+    else if (e.ctrlKey || e.target.matches('input') || !(active?.whole ?? active?.picture?.full)) return;
     else if (key === '0') picture.fit();
     else if (key === '+' || key === '=') picture.closer();
     else if (key === '-') picture.further();
-    else if (!views.press(key)) return;
+    else if (!active.picture.full || !views.press(key)) return;
     e.preventDefault();
   });
 

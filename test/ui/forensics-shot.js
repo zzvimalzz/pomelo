@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Drives the real Forensic window: every state, the findings with the ribbon, the details and the strings with their search, saving what was
-// found, the views with their strip and the lens, zoom, tabs and the keys, in light and dark. Saves screenshots.   npx electron test/ui/forensics-shot.js
+// found, what a file leaves out of its picture, the small picture inside, the views with their strip and the lens, zoom, tabs and the keys, in
+// light and dark. Saves screenshots.   npx electron test/ui/forensics-shot.js
 const { app, ipcMain, nativeTheme } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const sharp = require('sharp');
 const { createForensics } = require('../../src/features/image-forensics');
 const { createEditor } = require('../../src/features/image-editor');
@@ -52,6 +54,21 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await sharp(secret, { raw: { width: VW, height: VH, channels: 4 } }).png().toFile(at('secret.png'));
   // 85 is 01010101: every step from bit to bit turns the whole view from white to black or back.
   await sharp({ create: { width: 4000, height: 3000, channels: 3, background: { r: 85, g: 85, b: 85 } } }).png().toFile(at('steps.png'));
+  // Blue, with 100 green rows at the bottom that the file does not speak of, and a GIF whose second frame has them.
+  const LW = 600, LH = 400, LEFT_OUT = 100, layers = await sharp({ create: { width: LW, height: LH + LEFT_OUT, channels: 3, background: '#2040c0' } }).composite([{ input: { create: { width: LW, height: LEFT_OUT, channels: 3, background: '#10a040' } }, left: 0, top: LH }]).png().toBuffer();
+  const low = { 'low.png': Buffer.from(layers), 'low.jpg': await sharp(layers).jpeg({ quality: 90 }).toBuffer() };
+  low['low.png'].writeUInt32BE(LH, 20);
+  low['low.png'].writeUInt32BE(zlib.crc32(low['low.png'].subarray(12, 29)), 29);
+  low['low.jpg'].writeUInt16BE(LH, low['low.jpg'].indexOf(Buffer.from([0xff, 0xc0])) + 5);
+  const [short, tall] = await Promise.all([sharp(layers).extract({ left: 0, top: 0, width: LW, height: LH }), sharp(layers)].map((one) => one.gif().toBuffer()));
+  // The second frame brings its own colours, which stood at the start of its file.
+  const colours = 13 + 3 * 2 ** ((tall[10] & 7) + 1), second = tall.indexOf(Buffer.from([0x2c, 0, 0, 0, 0]), colours);
+  low['low.gif'] = Buffer.concat([short.subarray(0, -1), tall.subarray(second, second + 9), Buffer.from([0x80 | tall[10] & 7]), tall.subarray(13, colours), tall.subarray(second + 10)]);
+  for (const [name, data] of Object.entries(low)) fs.writeFileSync(at(name), data);
+  // A photo of the whole scene inside a picture of the sun in it.
+  await sharp(scene).extract({ left: 850, top: 60, width: 600, height: 400 }).jpeg().toFile(at('cropped.jpg'));
+  await sharp(scene).resize(160).jpeg().toFile(at('inside.jpg'));
+  await runCapture(inApp('native', 'bin', 'exiftool', 'perl.exe'), [inApp('native', 'bin', 'exiftool', 'exiftool.pl'), '-config', '', '-overwrite_original', `-ThumbnailImage<=${at('inside.jpg')}`, at('cropped.jpg')]);
   fs.writeFileSync(at('large.tif'), '');
   fs.truncateSync(at('large.tif'), 101 * 1048576);
 
@@ -204,7 +221,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   check('the button can be used again', (await told()) === 'Save as…');
   const { token } = await js(win, `window.forensicsApi.state()`).then(({ pictures }) => pictures[0]);
   offered = null;
-  check('only what was found can be asked for', (await js(win, `Promise.allSettled([['${token}', 'IDAT'], ['${token}', '../x'], ['${token}'], ['none', null]].map((args) => window.forensicsApi.save(...args))).then((all) => all.every((one) => one.status === 'rejected'))`)) && offered === null, offered);
+  check('only what was found can be asked for', (await js(win, `Promise.allSettled([['${token}', 'part IDAT'], ['${token}', '../x'], ['${token}'], ['${token}', 'thumbnail'], ['none', 'after']].map((args) => window.forensicsApi.save(...args))).then((all) => all.every((one) => one.status === 'rejected'))`)) && offered === null, offered);
   fs.appendFileSync(at('harbour.jpg'), 'more');
   target = at('late.zip');
   await save();
@@ -245,7 +262,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await click('.folds .tog');
   await sleep(350);
   const all = await lines('.folds');
-  check('the checks say what each one said', all['After the picture'] === 'Nothing' && all['Parts of the file'] === 'Not for JPG' && all['Kind of file'] === 'Matches', JSON.stringify(all));
+  check('the checks say what each one said', all['After the picture'] === 'Nothing' && all['Parts of the file'] === 'As expected' && all['Small picture inside'] === 'None' && all['Kind of file'] === 'Matches', JSON.stringify(all));
   await shot('light-nothing');
   const opened = logged.find((line) => line.startsWith('forensic window:'));
   check('the log says how long the window and each check took, and names no file', /page \d+ ms.*checked \d+ ms/.test(opened ?? '') && logged.some((line) => /layout of the file drawn in \d+ ms/.test(line)) && !logged.some((line) => /plain/.test(line)), logged.join('\n'));
@@ -402,6 +419,74 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   })()`);
   check('going from bit to bit of 12 megapixels is quick', steps[8] < 200, `${steps.join(' ')} ms`);
   check('no error in the page', errors.length === 0, errors.join('\n'));
+
+  const act = (label) => js(win, `[...document.querySelectorAll('.finding .btn')].find((n) => n.textContent === '${label}')?.click()`).then(() => sleep(1000));
+  const BLUE = '32,64,192', GREEN = '16,160,64', close = (a, b) => a.split(',').every((value, i) => Math.abs(value - b.split(',')[i]) < 12);
+  const labels = () => js(win, `[...document.querySelectorAll('.finding .btn')].map((n) => n.textContent).join()`);
+  // A JPG keeps whole blocks of 16 rows, so its 500 rows are stored as 512.
+  for (const [theme, name, hidden] of [['light', 'low.png', 100], ['dark', 'low.jpg', 112]]) {
+    console.log(`${theme}: rows that ${name} hides`);
+    await start(theme, [name]);
+    await ready();
+    check('they are found', (await cards()) === 'Found: More picture than is shown' && (await text('.finding .ds')) === `${hidden} hidden rows`, `${await cards()} ${await text('.finding .ds')}`);
+    await tap('.finding button');
+    const height = () => js(win, `(() => { const { width, height } = document.getElementById('under').getBoundingClientRect(); return Math.round(height / width * ${LW}); })()`);
+    const own = await height();
+    await act('Show');
+    check('Show adds them at the bottom', own === LH && (await height()) === LH + hidden && close(await drawn(300, LH + 50, LW), GREEN) && close(await drawn(300, 50, LW), BLUE) && (await labels()) === 'Hide' && (await zoom()) === 'Fit', `${own} ${await height()} ${await drawn(300, LH + 50, LW)} ${await labels()}`);
+    await shot(`${theme}-hidden-rows`);
+    await act('Hide');
+    check('Hide takes them away', (await height()) === LH && (await labels()) === 'Show');
+    await act('Show');
+    await press('2');
+    await sleep(1200);
+    check('a view lies over the picture as it was', (await height()) === LH && (await labels()) === 'Show' && (await text('#tools .on')) === 'Channels' && close(await drawn(300, 50, LW), '32,32,32'), `${await height()} ${await drawn(300, 50, LW)}`);
+    await act('Show');
+    check('and Show leaves the view', (await height()) === LH + hidden && (await text('#tools .on')) === 'Picture' && close(await drawn(300, LH + 50, LW), GREEN));
+    await forensics.open([at('small.png')]);
+    await ready();
+    await js(win, `document.querySelector('.tab').click()`);
+    await sleep(400);
+    check('a tab that is shown again starts without them', (await height()) === LH && (await labels()) === 'Show');
+    fs.appendFileSync(at(name), 'more');
+    await act('Show');
+    check('a file that changed since then is refused, and a notice says why', notices.at(-1)?.title === "Can't show this" && notices.at(-1).detail === 'The picture has changed. Open it again.' && (await height()) === LH && (await labels()) === 'Show', JSON.stringify(notices));
+    check('the log says how long it took', logged.some((line) => line.includes('hidden rows shown in') && line.endsWith(`: ${LW * (LH + hidden)}`)), logged.join('\n'));
+    check('no error in the page', errors.length === 0, errors.join('\n'));
+  }
+
+  console.log('a frame that reaches past the picture');
+  await start('light', ['low.gif']);
+  await ready();
+  check('it is found by its number, though the picture cannot be shown', (await text('.finding .ds')) === 'Frame 2, 100 hidden rows' && (await seen('#mid')) && !(await seen('#canvas')), await text('.finding .ds'));
+  await tap('.finding button');
+  await act('Show');
+  check('Show gives the whole frame, with nothing over it and no views', !(await seen('#mid')) && (await seen('#canvas')) && !(await seen('#tools')) && !(await seen('#lens')) && (await seen('#zoomval')) && close(await drawn(300, LH + 50, LW), GREEN), await drawn(300, LH + 50, LW));
+  await press('2');
+  await press('=');
+  await sleep(600);
+  check('the keys for the zoom work, those for the views do nothing', parseInt(await zoom(), 10) > 0 && !(await seen('#strip')));
+  await shot('light-hidden-frame');
+  await act('Hide');
+  check('Hide brings the message back', (await text('#mid')) === "This picture can't be shown" && !(await seen('#canvas')) && !(await seen('#pill')));
+  check('no error in the page', errors.length === 0, errors.join('\n'));
+
+  for (const theme of ['light', 'dark']) {
+    console.log(`${theme}: the small picture inside`);
+    await start(theme, ['cropped.jpg']);
+    await ready();
+    check('one that differs is worth a look', (await cards()) === 'Worth a look: The small picture inside differs', await cards());
+    await tap('.finding button');
+    await sleep(400);
+    const pair = await js(win, `[...document.querySelectorAll('.pair figure')].map((n) => { const c = n.querySelector('canvas'), r = c.getBoundingClientRect(), card = n.closest('.finding').getBoundingClientRect(); return [n.innerText.trim(), c.width, r.width > 80 && r.right < card.right && r.bottom < card.bottom].join(); }).join(' | ')`);
+    check('both are there to compare', pair === 'On show,240,true | Inside,160,true', pair);
+    check('and what they are can be read', (await readable('.pair figcaption')) >= 4.5);
+    await shot(`${theme}-inside`);
+  }
+  target = at('small picture.jpg');
+  await act('Save as…');
+  check('it is saved byte for byte, and its name says what it is', offered === at('cropped (inside).jpg') && fs.readFileSync(target).equals(fs.readFileSync(at('inside.jpg'))), offered);
+  target = null;
 
   console.log('tabs');
   await start('light', ['plain.jpg']);
