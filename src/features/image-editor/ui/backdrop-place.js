@@ -58,7 +58,7 @@
       const seen = [(edge[0] - layout.x) / layout.zoom, (edge[1] - layout.y) / layout.zoom];
       const room = view.holdPage();
       let pointer = e, id = 0, last = began, slowest = 0;
-      const step = (time) => {
+      const follow = (time) => {
         const took = Math.max(0, time - last), push = PUSH * took;
         slowest = Math.max(slowest, took);
         last = time;
@@ -67,14 +67,15 @@
           return (at - origin) / layout.zoom - seen[i];
         });
         live(pulled(start, ...sides, from, handle, ...by, pointer.shiftKey ? from.width / from.height : null));
-        id = requestAnimationFrame(step);
       };
+      const step = (time) => { follow(time); id = requestAnimationFrame(step); };
       frame.classList.add('dragging');
       id = requestAnimationFrame(step);
       drag.start(e.target, e, (m) => { pointer = m; }, (still) => {
         cancelAnimationFrame(id);
         frame.classList.remove('dragging');
-        if (still) commit(now(), null);
+        // The pointer may have moved since the last frame.
+        if (still) { follow(performance.now()); commit(now(), null); }
         view.releasePage();
         window.editorApi.took('page resized', performance.now() - began, slowest);
       });
