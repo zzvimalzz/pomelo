@@ -252,16 +252,17 @@ function cutOf(part, width, height) {
 // A picture for the image editor: upright (EXIF orientation applied), sRGB, 8 bits a channel with an alpha channel. It refuses an
 // animated picture and one over the limits before any pixel is decoded. exact: leave out the colour profile, which changes the low bits.
 // part: only these pixels (cutOf), and the result says in `cut` how large the picture is and which box of it they show.
-async function readImage(src, { maxEdge, exact = false, part }) {
-  const from = extOf(src), img = await sharpInput(src, from, { ignoreIcc: exact });
+// page: read this one, counted from 0, of a picture with several pages or frames, instead of refusing it.
+async function readImage(src, { maxEdge, exact = false, part, page }) {
+  const from = extOf(src), img = await sharpInput(src, from, { ignoreIcc: exact, page });
   const { width, height, autoOrient, pages = 1, hasAlpha, density = DENSITY } = await img.metadata();
-  if (pages > 1) throw Object.assign(new Error('animated image'), { code: 'ANIMATED' });
+  if (pages > 1 && page === undefined) throw Object.assign(new Error('animated image'), { code: 'ANIMATED' });
   if (Math.max(width, height) > maxEdge) throw Object.assign(new Error('image too large'), { code: 'TOO_LARGE' });
   const cut = part && cutOf(part, autoOrient.width, autoOrient.height);
   img.rotate();
   if (cut) img.resize(...cut.size, { kernel: 'lanczos3', fit: 'fill' }).extract(cut.box);
   const { data, info } = await img.toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  return { data, width: info.width, height: info.height, density: UNSAID.includes(from) ? DENSITY : density, hasAlpha, cut: cut && { ...autoOrient, of: cut.of } };
+  return { data, width: info.width, height: info.height, density: UNSAID.includes(from) ? DENSITY : density, hasAlpha, pages, cut: cut && { ...autoOrient, of: cut.of } };
 }
 
 const EXIF_FORMATS = ['jpg', 'png', 'webp', 'avif'];

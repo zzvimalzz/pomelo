@@ -23,6 +23,7 @@
       <main class="well" id="well">
         <div id="under" hidden></div><canvas id="canvas" hidden></canvas><div id="ring" hidden></div><div id="sweep" hidden></div>
         <div class="mid" id="mid" hidden></div>
+        <div class="optbar" id="frames" hidden><button class="ib" id="play" type="button"></button><canvas id="slider" role="slider" tabindex="0" aria-valuemin="1"></canvas><span id="count"><b></b><small></small></span></div>
         <div class="optbar" id="strip" role="radiogroup" hidden></div>
         <div class="how" id="how" role="note" hidden></div>
         <div class="pill" id="pill" hidden><div class="tools" id="tools" role="radiogroup" aria-label="View"></div><span class="sep"></span><button class="ib" id="lens" type="button" title="Lens (L)" aria-label="Lens (L)" aria-pressed="false"></button><span class="sep"></span><button class="ib" id="zoomout" type="button"></button><button class="zv" id="zoomval" type="button"></button><button class="ib" id="zoomin" type="button"></button></div>
@@ -47,6 +48,8 @@
   <script src="findings.js"></script>
   <script src="inside.js"></script>
   <script src="whole.js"></script>
+  <script src="worker.js"></script>
+  <script src="frames.js"></script>
   <script src="picture.js"></script>
   <script src="views.js"></script>
   <script src="lines.js"></script>

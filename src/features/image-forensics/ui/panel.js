@@ -3,7 +3,7 @@
 // the file is in string-list.js. Everything that comes from a file goes in as text. A classic script that adds window.forensicsPanel.
 (() => {
   const { el, icon, fileSize, degrees, detailGroup } = window.pomeloUi;
-  const { list, checks, nameOf, spoken } = window.forensicsFindings;
+  const { list, checks, nameOf, spoken, seconds, spanOf } = window.forensicsFindings;
   const { button, copier, marked, seek } = window.forensicsLines;
   const api = window.forensicsApi;
   const LEVELS = { found: 'Found', worth: 'Worth a look', note: 'Note' };
@@ -14,9 +14,9 @@
   const dark = matchMedia('(prefers-color-scheme: dark)');
 
   // findings, details, strings: the elements it fills. turn(name): bring that one of them on show. reveal(): resolves when the picture is shown
-  // with what its file leaves out, or as it was again, by turns.
-  function create({ findings, details, strings, turn, reveal }) {
-    let tab = null, cards = new Map(), chosen = null, listed = null, drawn = '', aim = '', revealer = null;
+  // with what its file leaves out, or as it was again, by turns. goTo(frame): bring that frame on show.
+  function create({ findings, details, strings, turn, reveal, goTo }) {
+    let tab = null, cards = new Map(), chosen = null, listed = null, drawn = '', aim = '', revealer = null, sample;
     const wave = el('canvas'), words = el('div'), ribbon = el('div', 'ribbon'), stack = el('div'), quiet = el('div', 'quiet'), folds = el('div', 'folds');
     const search = seek('Search details', () => { aim = ''; paintDetails(); }), body = el('div', 'scrolly'), texts = window.forensicsStringList.create(strings);
     const hist = el('canvas', 'hist'), histogram = window.pomeloHistogram.create(hist), verdict = el('b');
@@ -93,6 +93,7 @@
       if (finding.more) inner.append(el('p', '', finding.more));
       const acts = el('nav');
       if (finding.whole) acts.append(showing());
+      if (finding.frame !== undefined) acts.append(button('btn soft', '', 'Show', () => goTo(finding.frame)));
       acts.append(...(finding.saves ?? []).map(saver));
       if (finding.find) acts.append(button('btn soft', '', 'Show in Details', () => look(finding.find)));
       if (acts.firstChild) inner.append(acts);
@@ -142,9 +143,11 @@
 
     function fileRows() {
       const { file, size, details: found, picture } = tab, stored = (name) => found?.rows?.find((row) => row.name === name)?.value;
+      const times = tab.carried?.times ?? [], { least, middle, most } = spanOf(times), moving = times.length > 1;
       const width = picture?.width ?? stored('Image Width'), height = picture?.height ?? stored('Image Height');
       return [
         ['Kind', found?.kind && `${nameOf(found.kind)} image`], ['Size', fileSize(size)], ['Dimensions', width && height && `${Number(width).toLocaleString('en')} × ${Number(height).toLocaleString('en')}`],
+        ['Frames', moving && times.length.toLocaleString('en')], ['Shown for', moving && (least === most ? seconds(least) : `${seconds(middle)}, ${least / 1000} to ${seconds(most)}`)], ['Pages', !moving && picture?.pages > 1 && picture.pages.toLocaleString('en')],
         ...(file?.hashes ? [['MD5', file.hashes.md5, 'mono'], ['SHA-1', file.hashes.sha1, 'mono'], ['SHA-256', file.hashes.sha256, 'mono']] : []),
       ];
     }
@@ -217,11 +220,14 @@
       if (!tab) return;
       texts.paint(tab);
       if (revealer) revealer.textContent = tab.whole ? 'Hide' : 'Show';
-      const known = [tab.token, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.picture, tab.done].map((one) => (typeof one === 'string' ? one : !!one)).join();
+      if (sample !== tab.picture?.sample) {
+        sample = tab.picture?.sample;
+        histogram.show(sample?.data ?? null);
+      }
+      const known = [tab.token, `${tab.picture?.width} ${tab.picture?.height}`, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.picture, tab.done].map((one) => (typeof one === 'string' ? one : !!one)).join();
       // Drawing the same again would fold and scroll back what the user opened.
       if (known === drawn) return;
       drawn = known;
-      histogram.show(tab.picture?.sample?.data ?? null);
       paintCards();
       paintRibbon();
       paintChecks();

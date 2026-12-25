@@ -74,6 +74,16 @@ const titles = (one) => list(one).map(({ level, title }) => `${level}: ${title}`
   expect('found comes before worth a look, and notes come last', order === 'found: More picture than is shown | worth: Unknown part in the file | note: Says where it was taken', order);
   expect('no finding says what it proves', !/fake|edited|clean|manipulat|authentic/i.test(fs.readFileSync(path.join(ui, 'findings.js'), 'utf8')));
 
+  console.log('the frames');
+  const shownFor = (times) => list(known({ carried: carried({ times }) })).map(({ title, text }) => `${title}: ${text}`).join(' | ');
+  expect('a frame that is over at once is worth a look, by its number and its time', shownFor([2500, 20, 2500]) === 'A frame too short to see: Frame 2, 0.02 s' && list(known({ carried: carried({ times: [2500, 20, 2500] }) }))[0].frame === 1, shownFor([2500, 20, 2500]));
+  expect('the first of several is named', shownFor([100, 25, 100, 20, 100, 100, 100]) === 'A frame too short to see: Frame 2, 0.025 s, and 1 more', shownFor([100, 25, 100, 20, 100, 100, 100]));
+  expect('but not one that is a little shorter, or one among frames that are all short', shownFor([100, 26, 100]) === '' && shownFor([90, 10, 90]) === '' && shownFor([0, 0, 0]) === '' && shownFor([100]) === '');
+  const spelt = (text) => [...text].map((letter) => letter.charCodeAt(0) * 10);
+  expect('times that are the codes of letters are read', shownFor(spelt('pond at 6')) === 'Frame times that spell text: “pond at 6”', shownFor(spelt('pond at 6')));
+  expect('but not fewer than eight, the same few over and over, or with one that is no letter', [spelt('pond at'), spelt('ababababab'), [...spelt('pond at 6'), 2000], [...spelt('pond at 6'), 310]].every((times) => shownFor(times) === ''));
+  expect('two hundred thousand frames end in an answer', shownFor(Array(200000).fill(400)) === '');
+
   console.log('the details');
   const taken = { when: '2026-06-14T19:42:00' };
   const again = (rows) => list(known({ details: details({ rows, fields: taken }) }))[0];

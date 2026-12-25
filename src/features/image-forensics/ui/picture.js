@@ -2,8 +2,8 @@
 // The picture in its well: fitted or zoomed, and dragged, with a view of it (views.js) in its place, or only inside the lens. The canvas is
 // only as large as the well, whatever the size of the picture. A classic script that adds window.forensicsPicture.
 (() => {
-  // The room kept free round the picture, under it for the tools, and for the strip over those.
-  const AIR = 28, FOOT = 84, STRIP = 94;
+  // The room kept free round the picture, under it for the tools, and for the frames and the strip over those.
+  const AIR = 28, FOOT = 84, ROOMS = { frames: 54, strip: 94 };
   const GLIDE_MS = 450, IRIS_MS = 700;
   const LENS = 120;
   const CONTROLS = '.pill, .optbar, .how';
@@ -36,8 +36,11 @@
   // well: the element it stands in, with canvas. frames: the elements laid over the picture's own place. ring: the edge of the lens.
   // zoomed(text): called with the zoom in words. sharpen(look, area): resolves a bitmap of that area of a view, or null.
   function create({ well, canvas, frames, ring, zoomed, sharpen }) {
-    const ctx = canvas.getContext('2d');
-    let shown = null, view = { scale: 1, x: 0, y: 0 }, fitted = true, glide = 0, drag = null, asked = false, foot = FOOT;
+    // Chromium keeps up to 300 MB of the bitmaps that the graphics card has drawn, also after the window is closed. An animation would fill that,
+    // so a frame that takes the place of another is drawn without the card, on `kept`.
+    const screen = canvas.getContext('2d'), kept = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
+    let ctx = screen, another = false;
+    let shown = null, view = { scale: 1, x: 0, y: 0 }, fitted = true, glide = 0, drag = null, asked = false, foot = FOOT, rooms = {};
     let layer = null, iris = null, lens = false, pointed = null, sharpening = false;
     const dpr = () => window.devicePixelRatio || 1;
 
@@ -84,7 +87,7 @@
           mine.part?.bitmap.close();
           mine.part = { bitmap, area };
         } else bitmap.close();
-        draw();
+        drawAnother();
       });
     }
 
@@ -121,13 +124,17 @@
     function paint() {
       asked = false;
       if (!shown) return;
-      const { scale, x, y } = view, d = dpr(), w = shown.full.width * scale, h = shown.full.height * scale, lensed = lens && !!layer;
+      const { scale, x, y } = view, d = dpr(), w = shown.full.width * scale, h = shown.full.height * scale, lensed = lens && !!layer, still = another;
+      another = false;
+      ctx = still ? kept : screen;
+      if (still) [kept.canvas.width, kept.canvas.height] = [canvas.width, canvas.height];
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.imageSmoothingEnabled = scale < CRISP;
       ctx.imageSmoothingQuality = 'high';
       drawView(lensed ? null : iris ? iris.from : layer);
       if (lensed) drawInside(lensAt(), LENS * d);
       else if (iris) drawInside([x + w / 2, y + h / 2], Math.hypot(w, h) / 2 * iris.open);
+      if (still) screen.putImageData(kept.getImageData(0, 0, canvas.width, canvas.height), 0, 0);
       ring.hidden = !lensed;
       if (lensed) ring.style.transform = `translate(${lensAt()[0] / d}px, ${lensAt()[1] / d}px)`;
       sharpenPart();
@@ -135,6 +142,7 @@
       zoomed(fitted ? 'Fit' : `${Math.round(scale * 100)}%`);
     }
     function draw() { if (!asked) { asked = true; requestAnimationFrame(paint); } }
+    function drawAnother() { another = rooms.frames > 0; draw(); }
 
     function stop() { cancelAnimationFrame(glide); glide = 0; }
 
@@ -215,7 +223,7 @@
       layer = next;
       if (!smooth || lens || calm.matches || from === next) {
         free(from);
-        draw();
+        drawAnother();
         return;
       }
       const started = performance.now();
@@ -235,21 +243,33 @@
       draw();
     }
 
-    // Whether room for the strip is kept free.
-    function reserve(on) {
+    // Whether room is kept free for the frames or for the strip.
+    function reserve(what, on) {
       const was = foot;
-      foot = on ? FOOT + STRIP : FOOT;
+      rooms[what] = on ? ROOMS[what] : 0;
+      foot = FOOT + Object.values(rooms).reduce((sum, room) => sum + room);
       if (shown && fitted && foot !== was) go(fitView(), true);
     }
 
-    // picture: { full, small, factor }, or null for none.
-    function show(picture) {
+    // picture: { full, small, factor }, or null for none. frames: there is a bar for its frames under it.
+    function show(picture, frames) {
       shown = null;
       look(null, false);
-      [shown, lens, foot, ring.hidden] = [picture, false, FOOT, true];
+      [shown, lens, rooms, foot, ring.hidden] = [picture, false, {}, FOOT, true];
+      reserve('frames', frames);
       stop();
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      screen.clearRect(0, 0, canvas.width, canvas.height);
       if (shown) { resize(); fit(false); }
+    }
+
+    // Another frame or page in the place of the one on show, where that is, unless it has another size. The view of the old one stays over it until
+    // the next is drawn.
+    function swap(picture) {
+      const { width, height } = shown.full, same = picture.full.width === width && picture.full.height === height;
+      if (!same) look(null, false);
+      shown = picture;
+      if (!same) fit(false);
+      drawAnother();
     }
 
     // The picture on show with rows added at its bottom, or without them again.
@@ -259,7 +279,7 @@
       fit(true);
     }
 
-    return { show, grow, look, setLens, reserve, wanted, fit: () => fit(true), closer: () => zoomTo(view.scale * STEP), further: () => zoomTo(view.scale / STEP), toggle: () => { if (fitted) zoomTo(1); else fit(true); } };
+    return { show, swap, grow, look, setLens, reserve, wanted, fit: () => fit(true), closer: () => zoomTo(view.scale * STEP), further: () => zoomTo(view.scale / STEP), toggle: () => { if (fitted) zoomTo(1); else fit(true); } };
   }
 
   window.forensicsPicture = { create, shrunk, factorOf, free };

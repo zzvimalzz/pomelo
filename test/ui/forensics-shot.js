@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Drives the real Forensic window: every state, the findings with the ribbon, the details and the strings with their search, saving what was
-// found, what a file leaves out of its picture, the small picture inside, the views with their strip and the lens, zoom, tabs and the keys, in
-// light and dark. Saves screenshots.   npx electron test/ui/forensics-shot.js
+// found, what a file leaves out of its picture, the frames and pages, the small picture inside, the views with their strip and the lens, zoom,
+// tabs and the keys, in light and dark. Saves screenshots.   npx electron test/ui/forensics-shot.js
 const { app, ipcMain, nativeTheme } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -17,6 +17,7 @@ const { expect: check } = require('../support/expect');
 const finish = require('../support/finish');
 const { contrast, SEEN } = require('../support/contrast');
 const { dir } = require('../support/tmp');
+const { pagedTiff } = require('../support/paged-tiff');
 const { closeAll, windowOf, js, until, sleep, hand } = require('../support/editor-window');
 
 app.on('window-all-closed', () => {});
@@ -65,6 +66,19 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   const colours = 13 + 3 * 2 ** ((tall[10] & 7) + 1), second = tall.indexOf(Buffer.from([0x2c, 0, 0, 0, 0]), colours);
   low['low.gif'] = Buffer.concat([short.subarray(0, -1), tall.subarray(second, second + 9), Buffer.from([0x80 | tall[10] & 7]), tall.subarray(13, colours), tall.subarray(second + 10)]);
   for (const [name, data] of Object.entries(low)) fs.writeFileSync(at(name), data);
+  // Five frames of one grey each, of which the third is over at once. The same as a PNG, with a red picture before them that is not one of them.
+  const FW = 480, FH = 320, SHADES = [40, 81, 120, 160, 200], flat = (shade) => Buffer.alloc(FW * FH * 3, shade);
+  await sharp(Buffer.concat(SHADES.map(flat)), { raw: { width: FW, height: FH * 5, channels: 3, pageHeight: FH } }).gif({ delay: [100, 100, 20, 100, 400] }).toFile(at('five.gif'));
+  // Lossy and solid, but for its third frame, which is nearly clear.
+  const hues = Buffer.concat(SHADES.map((shade, k) => { const one = Buffer.alloc(FW * FH * 4, k === 2 ? 3 : 255); for (let i = 0; i < FW * FH; i++) one.set(k === 2 ? [201, 90, 30] : [shade, i % 256, i >> 8 & 255], i * 4); return one; }));
+  await sharp(hues, { raw: { width: FW, height: FH * 5, channels: 4, pageHeight: FH } }).webp({ quality: 80, exact: true, delay: 100 }).toFile(at('five.webp'));
+  fs.writeFileSync(at('cut.gif'), fs.readFileSync(at('five.gif')).subarray(0, -40));
+  const part = (name, ...data) => { const body = Buffer.concat([Buffer.from(name), ...data]), ends = Buffer.alloc(8); ends.writeUInt32BE(body.length - 4); ends.writeUInt32BE(zlib.crc32(body), 4); return Buffer.concat([ends.subarray(0, 4), body, ends.subarray(4)]); };
+  const numbers = (...all) => { const out = Buffer.alloc(all.length * 4); all.forEach((value, i) => out.writeUInt32BE(value, i * 4)); return out; };
+  const rowsOf = (colour) => zlib.deflateSync(Buffer.concat(Array(FH).fill(Buffer.concat([Buffer.from([0]), Buffer.concat(Array(FW).fill(Buffer.from(colour)))]))));
+  fs.writeFileSync(at('five.png'), Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), part('IHDR', numbers(FW, FH), Buffer.from([8, 2, 0, 0, 0])), part('acTL', numbers(5, 0)), part('IDAT', rowsOf([200, 0, 0])),
+    ...SHADES.flatMap((shade, i) => [part('fcTL', numbers(i * 2, FW, FH, 0, 0), Buffer.from([0, 1, 0, 10, 0, 0])), part('fdAT', numbers(i * 2 + 1), rowsOf([shade, shade, shade]))]), part('IEND')]));
+  fs.writeFileSync(at('pages.tif'), pagedTiff([{ width: FW, height: FH, data: flat(50) }, { width: 300, height: 400, data: Buffer.alloc(360000, 180) }]));
   // A photo of the whole scene inside a picture of the sun in it.
   await sharp(scene).extract({ left: 850, top: 60, width: 600, height: 400 }).jpeg().toFile(at('cropped.jpg'));
   await sharp(scene).resize(160).jpeg().toFile(at('inside.jpg'));
@@ -458,18 +472,209 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   console.log('a frame that reaches past the picture');
   await start('light', ['low.gif']);
   await ready();
-  check('it is found by its number, though the picture cannot be shown', (await text('.finding .ds')) === 'Frame 2, 100 hidden rows' && (await seen('#mid')) && !(await seen('#canvas')), await text('.finding .ds'));
+  const place2 = () => text('#count b'), under = () => js(win, `(() => { const { width, height } = document.getElementById('under').getBoundingClientRect(); return Math.round(height / width * 1000); })()`);
+  check('it is found by its number, and the picture stands on its first frame', (await text('.finding .ds')) === 'Frame 2, 100 hidden rows' && (await place2()) === '1 / 2', `${await text('.finding .ds')} ${await place2()}`);
   await tap('.finding button');
   await act('Show');
-  check('Show gives the whole frame, with nothing over it and no views', !(await seen('#mid')) && (await seen('#canvas')) && !(await seen('#tools')) && !(await seen('#lens')) && (await seen('#zoomval')) && close(await drawn(300, LH + 50, LW), GREEN), await drawn(300, LH + 50, LW));
+  check('Show goes to that frame, and shows all of it', (await place2()) === '2 / 2' && (await under()) === Math.round((LH + LEFT_OUT) / LW * 1000) && close(await drawn(300, LH + 50, LW), GREEN), `${await place2()} ${await under()} ${await drawn(300, LH + 50, LW)}`);
+  await shot('light-hidden-frame');
+  await act('Hide');
+  check('Hide leaves the frame as it is shown', (await place2()) === '2 / 2' && (await under()) === Math.round(LH / LW * 1000));
+  await act('Show');
+  await press(',');
+  await sleep(500);
+  check('another frame comes without hidden rows', (await place2()) === '1 / 2' && (await under()) === Math.round(LH / LW * 1000) && (await labels()) === 'Show', `${await place2()} ${await labels()}`);
+  check('no error in the page', errors.length === 0, errors.join('\n'));
+
+  await start('light', ['low.gif'], { readImage: async () => { throw new Error('no picture'); } });
+  await ready();
+  check('one in a picture that cannot be shown is found as well', (await text('.finding .ds')) === 'Frame 2, 100 hidden rows' && (await seen('#mid')) && !(await seen('#canvas')) && !(await seen('#frames')), await text('.finding .ds'));
+  await act('Show');
   await press('2');
+  await press('.');
   await press('=');
   await sleep(600);
-  check('the keys for the zoom work, those for the views do nothing', parseInt(await zoom(), 10) > 0 && !(await seen('#strip')));
-  await shot('light-hidden-frame');
+  check('Show gives the whole frame, with nothing over it, and with the zoom only', !(await seen('#mid')) && (await seen('#canvas')) && !(await seen('#tools')) && !(await seen('#lens')) && !(await seen('#strip')) && parseInt(await zoom(), 10) > 0 && close(await drawn(300, LH + 50, LW), GREEN), await drawn(300, LH + 50, LW));
   await act('Hide');
   check('Hide brings the message back', (await text('#mid')) === "This picture can't be shown" && !(await seen('#canvas')) && !(await seen('#pill')));
   check('no error in the page', errors.length === 0, errors.join('\n'));
+
+  const middleOf = () => drawn(240, 160, FW), greyOf = (shade) => [shade, shade, shade].join(), stands = async (frame) => (await place2()) === `${frame} / 5` && (await middleOf()) === greyOf(SHADES[frame - 1]);
+  for (const theme of ['light', 'dark']) {
+    console.log(`${theme}: an animated picture`);
+    await start(theme, ['five.gif']);
+    await ready();
+    check('it stands on its first frame and does not play', (await stands(1)) && (await text('#count small')) === '0.1 s' && (await js(win, `document.getElementById('play').title`)) === 'Play (Space)', `${await place2()} ${await middleOf()}`);
+    await sleep(400);
+    check('and goes on standing there', await stands(1));
+    check('a frame that is over at once is found', (await cards()) === 'Worth a look: A frame too short to see' && (await text('.finding .ds')) === 'Frame 3, 0.02 s', await cards());
+    await tap('.finding button');
+    await act('Show');
+    check('Show goes to it', (await stands(3)) && (await text('#count small')) === '0.02 s', `${await place2()} ${await middleOf()}`);
+    await shot(`${theme}-frames`);
+    const [barTop, bar] = await js(win, `(() => { const c = document.getElementById('slider'), g = c.getContext('2d'), k = c.width / 5, at = (i, y) => [...g.getImageData(k * (i + .5) | 0, c.height * y | 0, 1, 1).data], css = getComputedStyle(document.getElementById('frames')).backgroundColor; return [at(0, .05)[3] + ' ' + at(4, .05)[3], [at(0, .9), at(2, .97), css]]; })()`);
+    const seenOn = (await js(win, `(() => { ${SEEN} return ink(document.querySelector('#count b')); })()`)).back, ratios = bar.slice(0, 2).map((colour) => contrast(colour.slice(0, 3), seenOn));
+    check(`a bar is as high as its frame is on show for long, and can be told from what it stands on (${ratios.map((one) => one.toFixed(1)).join(', ')})`, barTop === '0 255' && ratios.every((ratio) => ratio >= 3), `${barTop} ${JSON.stringify(bar)}`);
+    for (const one of ['b', 'small']) check(`the ${one === 'b' ? 'number' : 'time'} can be read`, (await readable(`#count ${one}`)) >= 4.5);
+    await press('.');
+    await sleep(200);
+    check('the full stop goes on', await stands(4));
+    await press(',');
+    await press(',');
+    await sleep(200);
+    check('the comma goes back', await stands(2));
+    for (let n = 0; n < 2; n++) await press(',');
+    await sleep(200);
+    check('and round', await stands(5));
+    const [barLeft, barY, barWide] = await js(win, `(() => { const r = document.getElementById('slider').getBoundingClientRect(); return [r.left, r.top + r.height / 2, r.width]; })()`), over = (frame) => [barLeft + barWide * (frame - .5) / 5, barY];
+    mouse('mouseMove', over(2));
+    mouse('mouseDown', over(2));
+    await sleep(200);
+    const pressed = await stands(2);
+    for (const frame of [3, 4]) { mouse('mouseMove', over(frame), true); await sleep(60); }
+    mouse('mouseUp', over(4));
+    await sleep(200);
+    check('a click on the bar goes to a frame, and a drag through them', pressed && (await stands(4)), await place2());
+    await press('F13');
+    check('a key pressed after it draws no focus ring', (await js(win, `document.querySelectorAll(':focus-visible').length`)) === 0);
+    mouse('mouseMove', over(1));
+    await sleep(150);
+    check('the pointer over it does nothing after that', await stands(4));
+
+    await press('3');
+    await js(win, `document.querySelectorAll('#strip .th')[0].click()`);
+    await filled();
+    await sleep(900);
+    const bits = async () => `${await middleOf()} ${await js(win, `[...document.querySelectorAll('#strip .th canvas')].map((c) => c.getContext('2d').getImageData(5, 5, 1, 1).data[0] ? 1 : 0).join('')`)}`;
+    const planesOf = (shade) => `${shade & 128 ? WHITE : BLACK} ${Array.from({ length: 8 }, (_, bit) => shade >> bit & 1).join('')}`;
+    await js(win, `document.querySelectorAll('#strip .th')[7].click()`);
+    await sleep(900);
+    check('a view shows the frame on show', (await bits()) === planesOf(SHADES[3]), await bits());
+    const room = await js(win, `['frames', 'strip', 'pill'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; })`);
+    check('the bar has its place between the tools and the strip', room[1][1] < room[0][0] && room[0][1] < room[2][0], JSON.stringify(room));
+    await shot(`${theme}-frames-bits`);
+    await press(',');
+    await press(',');
+    await sleep(500);
+    check('and stays on for the next, with its small views', (await place2()) === '2 / 5' && (await bits()) === planesOf(SHADES[1]) && (await text('#tools .on')) === 'Bit planes' && (await chosen()).endsWith('Bit 7'), `${await place2()} ${await bits()}`);
+    await press('1');
+    await sleep(900);
+
+    await js(win, `{ const place = document.querySelector('#count b'); window.passed = []; new MutationObserver(() => window.passed.push(parseInt(place.textContent, 10))).observe(place, { childList: true }); }`);
+    await press('Space');
+    await sleep(1600);
+    const passed = await js(win, 'window.passed');
+    check('Space plays it, round and round', passed.length > 6 && passed.every((frame, i) => frame === (i + 2) % 5 + 1) && (await js(win, `document.getElementById('play').title`)) === 'Pause (Space)', passed.join());
+    await press('Space');
+    const stopped = await place2();
+    await sleep(500);
+    check('and stops it again', (await place2()) === stopped && (await stands(Number(stopped[0]))), `${stopped} ${await place2()}`);
+    await js(win, `document.querySelector('#seg [data-view="details"]').click()`);
+    const said = await lines('#details');
+    check('Details says how many frames there are, and how long they are on show', said.Frames === '5' && said['Shown for'] === '0.1 s, 0.02 to 0.4 s' && said.Pages === undefined, JSON.stringify([said.Frames, said['Shown for']]));
+    const curves = () => js(win, `document.querySelector('.hist').toDataURL()`), first = await curves();
+    await press('.');
+    await sleep(300);
+    check('the histogram is that of the frame on show', (await curves()) !== first);
+
+    await press('Space');
+    await forensics.open([at('small.png')]);
+    await ready();
+    check('a picture with one frame has no bar', !(await seen('#frames')));
+    await js(win, `document.querySelector('.tab').click()`);
+    await sleep(300);
+    const back = await place2();
+    await sleep(500);
+    check('a tab that is shown again stands on the frame it was on', back.endsWith('/ 5') && (await place2()) === back && (await stands(Number(back[0]))), `${back} ${await place2()}`);
+    check('no error in the page', errors.length === 0, errors.join('\n'));
+  }
+  check('the log says how long the first frame and the playing took', ['first frame shown in \\d+ ms: 5', 'frames played in \\d+ ms: \\d+'].every((what) => logged.some((line) => new RegExp(what).test(line))), logged.join('\n'));
+  win.setSize(900, 600);
+  await press('3');
+  await sleep(900);
+  check('the smallest window holds the bar and the strip', await js(win, `(() => { const w = document.getElementById('well').getBoundingClientRect(), u = document.getElementById('under').getBoundingClientRect(), s = document.getElementById('strip').getBoundingClientRect(); return u.height > 150 && u.bottom <= s.top && ['pill', 'strip', 'frames'].every((id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.left >= w.left && r.right <= w.right; }); })()`));
+  await shot('dark-frames-small-window');
+  await press('1');
+  await js(win, `document.getElementById('slider').focus()`);
+  await press('Home');
+  await sleep(300);
+  const home = await stands(1);
+  await press('Right');
+  await sleep(200);
+  const right = await stands(2);
+  await press('End');
+  await sleep(200);
+  check('the bar has its keys when it has the focus', home && right && (await stands(5)) && (await js(win, `(() => { const s = document.getElementById('slider'); return [s.getAttribute('aria-label'), s.getAttribute('aria-valuenow'), s.getAttribute('aria-valuemax'), s.getAttribute('aria-valuetext')].join(); })()`)) === 'Frame,5,5,Frame 5 of 5, 0.4 s');
+  await js(win, `document.getElementById('play').focus()`);
+  await press('Space');
+  await sleep(300);
+  check('Space on the button plays once, not twice', (await js(win, `document.getElementById('play').title`)) === 'Pause (Space)');
+
+  console.log('frames of other files');
+  await start('light', ['five.png']);
+  await ready();
+  check('an animated PNG shows its frames, not the still picture before them', await until('the first frame', () => stands(1)), `${await place2()} ${await middleOf()}`);
+  await press('2');
+  await press('.');
+  await sleep(900);
+  check('and its exact values', (await place2()) === '2 / 5' && (await middleOf()) === greyOf(SHADES[1]) && (await text('#tools .on')) === 'Channels', `${await place2()} ${await middleOf()}`);
+  await start('light', ['five.webp']);
+  await ready();
+  const apart = await js(win, `(async () => {
+    const { pictures: [{ token }] } = await forensicsApi.state(), fetched = async (what, length) => { const bytes = await forensicsApi.piece(token, what, 0, length); await forensicsApi.done(token, what); return new Uint8Array(bytes); };
+    const reader = forensicsWorker.open('frame-reader.js', async () => { const bytes = await fetched('bytes', (await forensicsApi.file(token)).length); return [{ bytes: bytes.buffer, kind: 'webp' }, [bytes.buffer]]; }, () => {});
+    const found = [];
+    for (let frame = 0; frame < 5; frame++) {
+      const { data } = await reader.ask({ frame, exact: true }), { length } = await forensicsApi.pixels(token, true, frame), kept = await fetched('pixels', length);
+      found.push(kept.reduce((sum, value, i) => sum + (value !== data[i]), 0));
+    }
+    reader.end();
+    return found;
+  })()`);
+  check('the solid frames of a WebP are decoded to the values that libvips gives', apart.every((count, frame) => frame === 2 || count === 0), apart.join());
+  await press('2');
+  for (let i = 0; i < 2; i++) { await press('.'); await sleep(600); }
+  const red = await middleOf(), kept = await js(win, `forensicsApi.state().then(({ pictures: [{ token }] }) => forensicsApi.pixels(token, true, 2).then(async ({ length }) => { const middle = ${(160 * FW + 240) * 4}, bytes = new Uint8Array(await forensicsApi.piece(token, 'pixels', middle, middle + 4)); await forensicsApi.done(token, 'pixels'); return [...bytes]; }))`);
+  check('a nearly clear one is shown with the values in the file', (await place2()) === '3 / 5' && kept[3] === 3 && red === greyOf(kept[0]), `${await place2()} ${red} ${kept}`);
+  await start('light', ['cut.gif']);
+  await ready();
+  await press(',');
+  await sleep(600);
+  check('a frame that is cut off is said to be, and the one before stays', (await text('#how')) === "This frame can't be shown" && (await stands(1)), `${await text('#how')} ${await place2()}`);
+  await press('.');
+  await sleep(300);
+  check('the others can still be shown', await stands(2));
+  await start('light', ['five.gif']);
+  await ready();
+  fs.appendFileSync(at('five.gif'), 'more');
+  await press('.');
+  await until('the notice', () => notices.length > 0);
+  await sleep(300);
+  check('a file that changed since then is refused, and a notice says why', notices[0]?.detail === 'The picture has changed. Open it again.' && (await stands(1)), JSON.stringify(notices));
+  const lost = await js(win, `new Promise((give) => { const reader = window.forensicsWorker.open('frame-reader.js', () => Promise.reject(new Error('gone')), (told) => { reader.end(); failed = told; }); let failed; reader.ask({ frame: 0 }).then((answer) => give([answer, failed])); setTimeout(give, 3000); })`);
+  check('bytes that cannot be fetched leave nobody waiting', lost?.[0] === null && lost[1] === false, JSON.stringify(lost));
+  check('no error in the page', errors.length === 0, errors.join('\n'));
+
+  for (const theme of ['light', 'dark']) {
+    console.log(`${theme}: the pages of a TIFF`);
+    await start(theme, ['pages.tif']);
+    await ready();
+    const dimensions = async () => (await lines('#details')).Dimensions;
+    check('it stands on its first page, with nothing to play', (await place2()) === '1 / 2' && !(await seen('#play')) && (await text('#count small')) === '' && (await middleOf()) === greyOf(50) && (await dimensions()) === '480 × 320', `${await place2()} ${await middleOf()} ${await dimensions()}`);
+    await press('3');
+    await js(win, `document.querySelectorAll('#strip .th')[7].click()`);
+    await sleep(900);
+    const dark = await middleOf();
+    await press('Space');
+    await press('.');
+    await sleep(900);
+    check('the next is shown in its own size, in the same view', (await place2()) === '2 / 2' && dark === BLACK && (await drawn(150, 200, 300)) === WHITE && (await under()) === 1333 && (await zoom()) === 'Fit' && (await dimensions()) === '300 × 400' && (await lines('#details')).Pages === '2', `${await place2()} ${await drawn(150, 200, 300)} ${await under()} ${await dimensions()}`);
+    await shot(`${theme}-pages`);
+    await press('1');
+    await sleep(900);
+    check('and as itself', (await drawn(150, 200, 300)) === greyOf(180));
+    check('no error in the page', errors.length === 0, errors.join('\n'));
+  }
 
   for (const theme of ['light', 'dark']) {
     console.log(`${theme}: the small picture inside`);
