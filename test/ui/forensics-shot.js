@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Drives the real Forensic window: every state, the findings with the ribbon, the details and the strings with their search, saving what was
-// found, zoom, tabs and the keys, in light and dark. Saves screenshots.   npx electron test/ui/forensics-shot.js
+// found, the views with their strip and the lens, zoom, tabs and the keys, in light and dark. Saves screenshots.   npx electron test/ui/forensics-shot.js
 const { app, ipcMain, nativeTheme } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -42,6 +42,16 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   fs.writeFileSync(at('rows.jpg'), Buffer.concat([jpg, Buffer.from(`\0${Array.from({ length: ROWS }, (_, i) => `row ${String(i + 1).padStart(6, '0')}${i % 7 ? '' : ' that is long enough to need a second line in the panel'}`).join('\n')}`)]));
   fs.writeFileSync(at('liar.png'), jpg.subarray(0, 400));
   await sharp({ create: { width: 90, height: 60, channels: 4, background: { r: 200, g: 60, b: 90, alpha: .5 } } }).png().toFile(at('small.png'));
+  // Grey, with a square that only bit 0 of green knows about.
+  const VW = 1200, VH = 800, square = { left: 300, top: 200, right: 900, bottom: 600 };
+  const secret = Buffer.alloc(VW * VH * 4, 128);
+  for (let y = 0, i = 0; y < VH; y++) for (let x = 0; x < VW; x++, i += 4) {
+    if (x >= square.left && x < square.right && y >= square.top && y < square.bottom) secret[i + 1] |= 1;
+    secret[i + 3] = 255;
+  }
+  await sharp(secret, { raw: { width: VW, height: VH, channels: 4 } }).png().toFile(at('secret.png'));
+  // 85 is 01010101: every step from bit to bit turns the whole view from white to black or back.
+  await sharp({ create: { width: 4000, height: 3000, channels: 3, background: { r: 85, g: 85, b: 85 } } }).png().toFile(at('steps.png'));
   fs.writeFileSync(at('large.tif'), '');
   fs.truncateSync(at('large.tif'), 101 * 1048576);
 
@@ -266,7 +276,132 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await sleep(100);
   check('a drag moves the picture', (await place()) !== before);
 
+  // The colour of a point of the picture, given in its own pixels, as it is drawn now.
+  const drawn = (x, y, w) => js(win, `(() => { const d = devicePixelRatio, u = document.getElementById('under').getBoundingClientRect(), c = document.getElementById('canvas').getBoundingClientRect(), k = u.width / ${w}; return [...document.getElementById('canvas').getContext('2d').getImageData(Math.round((u.left - c.left + (${x} + .5) * k) * d), Math.round((u.top - c.top + (${y} + .5) * k) * d), 1, 1).data].slice(0, 3).join(); })()`);
+  const spot = (x, y, w) => js(win, `(() => { const u = document.getElementById('under').getBoundingClientRect(), k = u.width / ${w}; return [u.left + (${x} + .5) * k, u.top + (${y} + .5) * k]; })()`);
+  const inside = [600, 400, VW], outside = [150, 100, VW], WHITE = '255,255,255', BLACK = '0,0,0', GREY = '128,128,128', MARKED = '128,129,128';
+  const filled = () => until('the small views', () => logged.some((line) => /small views drawn/.test(line)));
+  const chosen = () => js(win, `[...document.querySelectorAll('#strip [aria-checked="true"]')].map((n) => n.title).join()`);
+  for (const theme of ['light', 'dark']) {
+    console.log(`${theme}: channels, bits and the lens`);
+    await start(theme, ['secret.png']);
+    await ready();
+    check('a picture starts as itself', (await text('#tools .on')) === 'Picture' && !(await seen('#strip')) && (await js(win, `document.getElementById('lens').disabled && document.getElementById('what').disabled`)) && (await drawn(...inside)) === MARKED, await drawn(...inside));
+    await press('2');
+    await filled();
+    await sleep(900);
+    check('Channels has a small view of each, the transparency too', (await js(win, `[...document.querySelectorAll('#strip .th')].map((n) => n.textContent).join()`)) === 'Red,Green,Blue,Alpha' && (await chosen()) === 'Red');
+    await shot(`${theme}-channels`);
+    await js(win, `document.querySelectorAll('#strip .th')[3].click()`);
+    await sleep(900);
+    check('the transparency of a solid picture is white', (await drawn(...inside)) === WHITE, await drawn(...inside));
+    await press('3');
+    await sleep(900);
+    const before = logged.length;
+    await js(win, `document.querySelectorAll('#strip .sw')[1].click()`);
+    await until('the small views', () => logged.slice(before).some((line) => /small views drawn in \d+ ms: 8/.test(line)));
+    await sleep(900);
+    check('bit 0 of green shows the square', (await chosen()) === 'Green,Bit 0' && (await drawn(...inside)) === WHITE && (await drawn(...outside)) === BLACK, `${await chosen()} ${await drawn(...inside)} ${await drawn(...outside)}`);
+    const small = await js(win, `[...document.querySelectorAll('#strip .th canvas')].map((c) => { const g = c.getContext('2d'), p = (x, y) => g.getImageData(c.width * x | 0, c.height * y | 0, 1, 1).data[0]; return p(.5, .5) + ' ' + p(.1, .1); }).join()`);
+    check('and so does its small view, but none of the others', small === '255 0,0 0,0 0,0 0,0 0,0 0,0 0,255 255', small);
+    for (const [what, selector] of Object.entries({ 'the chosen bit': '.th[aria-checked="true"]', 'another bit': '.th:not([aria-checked="true"])', 'the view that is on': '#tools .on .lbl' })) {
+      const ratio = await readable(selector);
+      check(`the name of ${what} can be read (${ratio.toFixed(1)})`, ratio >= 4.5);
+    }
+    await shot(`${theme}-bits`);
+    await press('Right');
+    await sleep(300);
+    check('the arrow keys go from bit to bit', (await chosen()) === 'Green,Bit 1' && (await drawn(...inside)) === BLACK);
+    await press('Left');
+    await press('Left');
+    await sleep(300);
+    check('and round', (await chosen()) === 'Green,Bit 7' && (await drawn(...inside)) === WHITE);
+    await press('Right');
+    await sleep(300);
+
+    const place = [square.left, 400, VW];
+    mouse('mouseMove', await spot(...place));
+    await press('L');
+    await sleep(300);
+    const lens = async () => [await drawn(square.left + 40, 400, VW), await drawn(square.left - 40, 400, VW), await drawn(...outside)].join(' ');
+    check('the lens shows the bit round the pointer, and the picture everywhere else', (await seen('#ring')) && (await lens()) === `${WHITE} ${BLACK} ${GREY}`, await lens());
+    await shot(`${theme}-lens`);
+    const [px, py] = await spot(...place), ring = () => js(win, `(() => { const r = document.getElementById('ring').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    const near = ([a, b], [c, d]) => Math.hypot(a - c, b - d) < 2;
+    await press('=');
+    await sleep(600);
+    const plus = [await ring(), await spot(...place)];
+    win.webContents.sendInputEvent({ type: 'mouseWheel', x: Math.round(px), y: Math.round(py), deltaY: 300, canScroll: true });
+    await sleep(400);
+    const wheel = [await ring(), await spot(...place)];
+    check('it stays on its spot while zooming, with the keys and with the wheel', [...plus, ...wheel].every((point) => near(point, [px, py])), JSON.stringify([[px, py], plus, wheel]));
+    check('and what it shows is as sharp there', (await drawn(square.left, 400, VW)) === WHITE && (await drawn(square.left - 1, 400, VW)) === BLACK, `${await drawn(square.left, 400, VW)} ${await drawn(square.left - 1, 400, VW)}`);
+    await press('0');
+    await press('L');
+    await sleep(600);
+    check('without it the view fills the picture again', !(await seen('#ring')) && (await drawn(...outside)) === BLACK);
+    await click('#what');
+    check('What am I looking at? says how to read the view, and its limit', /8 bits/.test(await text('#how')) && /JPG/.test(await text('#how')));
+    await sleep(300);
+    await shot(`${theme}-how`);
+    for (const line of ['h2', 'p', 'p + p']) check(`its ${line} can be read`, (await readable(`.how ${line}`)) >= 4.5);
+    await press('Escape');
+    check('Esc closes it', !(await seen('#how')));
+    await press('1');
+    await sleep(900);
+    check('Picture brings the picture back', !(await seen('#strip')) && (await drawn(...inside)) === MARKED && (await drawn(...outside)) === GREY);
+    check('no error in the page', errors.length === 0, errors.join('\n'));
+  }
+  check('the log says how long the views took', ['exact pixels decoded in \\d+ ms: 1200x800', 'first view drawn in \\d+ ms: 960000', 'small views drawn in \\d+ ms: 8'].every((what) => logged.some((line) => new RegExp(what).test(line))), logged.join('\n'));
+  await press('3');
+  await sleep(900);
+  await forensics.open([at('small.png')]);
+  await ready();
+  await js(win, `document.querySelector('.tab').click()`);
+  await sleep(300);
+  check('a tab that is shown again starts as the picture', (await text('#tools .on')) === 'Picture' && !(await seen('#strip')) && (await drawn(...inside)) === MARKED);
+  win.setSize(900, 600);
+  await press('3');
+  await sleep(900);
+  check('the smallest window holds the tools and the strip', await js(win, `(() => { const w = document.getElementById('well').getBoundingClientRect(); return ['pill', 'strip'].every((id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.left >= w.left && r.right <= w.right && document.getElementById(id).scrollWidth <= Math.ceil(r.width); }); })()`));
+  await shot('dark-bits-small-window');
+  await press('1');
+  await sleep(800);
+  await js(win, `document.querySelectorAll('.tab')[1].click()`);
+  await sleep(300);
+  fs.appendFileSync(at('small.png'), 'more');
+  notices.length = 0;
+  await press('2');
+  await until('the notice', () => notices.length > 0);
+  await sleep(300);
+  check('a file that changed since then gives no view, and a notice says why', notices[0]?.title === "Can't show this view" && notices[0].detail === 'The picture has changed. Open it again.' && (await text('#tools .on')) === 'Picture' && !(await seen('#strip')), JSON.stringify(notices));
+
+  await start('light', ['steps.png']);
+  await ready();
+  await js(win, `window.Drawer = window.Worker; window.Worker = class extends window.Drawer { constructor(file) { super(file); setTimeout(() => this.onmessage({ data: { failed: true } }), 100); } }; 0`);
+  await press('3');
+  await sleep(1000);
+  check('a view that cannot be drawn says so and leaves the picture', (await text('#how')) === "This view can't be shown" && (await text('#tools .on')) === 'Picture' && !(await seen('#strip')));
+  await js(win, `window.Worker = window.Drawer; 0`);
+  await press('3');
+  await filled();
+  await sleep(900);
+  const steps = await js(win, `(async () => {
+    const canvas = document.getElementById('canvas'), g = canvas.getContext('2d'), shade = () => g.getImageData(canvas.width / 2, canvas.height / 2 - 60, 1, 1).data[0], times = [];
+    for (let n = 0; n < 16; n++) {
+      const before = shade(), asked = performance.now();
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+      while (shade() === before && performance.now() - asked < 2000) await new Promise(requestAnimationFrame);
+      times.push(Math.round(performance.now() - asked));
+    }
+    return times.sort((a, b) => a - b);
+  })()`);
+  check('going from bit to bit of 12 megapixels is quick', steps[8] < 200, `${steps.join(' ')} ms`);
+  check('no error in the page', errors.length === 0, errors.join('\n'));
+
   console.log('tabs');
+  await start('light', ['plain.jpg']);
+  await ready();
   await forensics.open([at('liar.png')]);
   await ready();
   check('a second picture is a second tab, on show', (await js(win, `document.querySelectorAll('.tab').length`)) === 2 && (await text('.tab.on')) === 'liar.png');
