@@ -2,46 +2,63 @@
 // Finds what a picture file carries that no viewer shows: anything after the end of the picture, such as a ZIP or a second picture, and comments.
 // It reads only how the file is built. A message mixed into the pixels cannot be told from noise without the program that put it there. No Electron.
 const fs = require('fs');
+const { gifBlocks } = require('#shared/core/gif');
 
 const MAX_FILE = 512 * 1048576;
 const MAX_NAMES = 5, MAX_TEXT = 300;
 // Past these a ZIP is not counted to its end and a text is not read as one: a file made for it could hold Pomelo up.
 const MAX_COUNTED = 10000, MAX_READ = 1048576;
+// How many tags and places of pixels are read in a TIFF, whose lists can point at each other. One of 100 MB in rows of one pixel has fewer.
+const MAX_VALUES = 2000000;
 // A video behind more than this is taken for a phone's only when Samsung's list accounts for what comes before it.
 const MAX_LEAD = 4096;
 // Comments that programs sign every picture with.
 const SIGNATURES = /^(CREATOR: gd-jpeg|Lavc\d|LEAD Technologies|Created with (The )?GIMP|File written by Adobe|Optimized by|Compressed by|AppleMark|Intel\(R\) JPEG)/i;
 
+// The kind of a file, what it begins with, and what it has from its ninth byte on.
 const STARTS = [
   ['zip', 'PK\x03\x04'], ['zip', 'PK\x05\x06'], ['rar', 'Rar!\x1a\x07'], ['7z', '7z\xbc\xaf\x27\x1c'], ['pdf', '%PDF-'], ['jpg', '\xff\xd8\xff'], ['png', '\x89PNG\r\n'],
-  ['gif', 'GIF8'], ['program', 'MZ'], ['gzip', '\x1f\x8b\x08'],
+  ['gif', 'GIF8'], ['program', 'MZ'], ['gzip', '\x1f\x8b\x08'], ['wav', 'RIFF', 'WAVE'], ['webp', 'RIFF', 'WEBP'], ['mp3', 'ID3'], ['mp3', '\xff\xfb'], ['ogg', 'OggS'], ['flac', 'fLaC'],
+  ['bmp', 'BM'], ['tiff', 'II*\0'], ['tiff', 'MM\0*'], ['xz', '\xfd7zXZ\0'], ['bzip2', 'BZh'], ['sqlite', 'SQLite format 3\0'],
 ];
 // What a HEIC or AVIF is made of at its outer level, with what phones add (a moving photo's video, Samsung's own data).
 const BOXES = ['ftyp', 'meta', 'mdat', 'moov', 'moof', 'free', 'skip', 'wide', 'uuid', 'idat', 'mpvd', 'sefd'];
+// What the pictures that brighten a photo on an HDR screen are marked with, by Android and by Apple.
+const GAIN_MAP = ['hdrgm', 'hdrgainmap'];
 const starts = (data, at, text) => data.toString('latin1', at, at + text.length) === text;
 
-const clean = (data) => data.toString('utf8').replace(/\p{Cc}+/gu, ' ').trim().slice(0, MAX_TEXT);
+const clean = (data) => data.toString('utf8', 0, MAX_READ).replace(/\p{Cc}+/gu, ' ').trim().slice(0, MAX_TEXT);
 
-// How many pictures a JPG says it holds: phones put a gain map or a preview after the first one, and list them in an MPF block.
-function listedPictures(block) {
-  const little = starts(block, 4, 'II'), u16 = (at) => (little ? block.readUInt16LE(at) : block.readUInt16BE(at)), u32 = (at) => (little ? block.readUInt32LE(at) : block.readUInt32BE(at));
-  const directory = 4 + u32(8), count = u16(directory);
-  for (let i = 0; i < count; i++) if (u16(directory + 2 + i * 12) === 0xb001) return u32(directory + 2 + i * 12 + 8);
-  return 1;
+// Reads numbers in the byte order that a TIFF, or a block built like one, says it has.
+function numbers(data) {
+  const little = starts(data, 0, 'II');
+  return { u16: (at) => (little ? data.readUInt16LE(at) : data.readUInt16BE(at)), u32: (at) => (little ? data.readUInt32LE(at) : data.readUInt32BE(at)) };
 }
 
-// Each walker goes from one part of the file to the next and gives { end }: where the picture ends, with the comments on the way.
+// What each picture is that a JPG says it holds, the first one included, or null where it does not say: phones put a gain map or a preview after
+// the first one, and list them in an MPF block.
+function listedPictures(block) {
+  const { u16, u32 } = numbers(block), directory = u32(4), count = u16(directory), tags = new Map();
+  for (let i = 0; i < count; i++) tags.set(u16(directory + 2 + i * 12), u32(directory + 2 + i * 12 + 8));
+  const list = tags.get(0xb002) ?? block.length;
+  return Array.from({ length: Math.min(MAX_COUNTED, tags.get(0xb001) ?? 1) }, (_, i) => (list + (i + 1) * 16 <= block.length ? u32(list + i * 16) & 0xffffff : null));
+}
+const isPreview = (type) => type >> 16 === 1;
+
+// Each walker goes from one part of the file to the next and gives { end }: where the picture ends, with the comments on the way. A JPG gives its
+// width and height and what it says it holds as well, and a BMP the room before its pixels.
 function jpgEnd(data, from = 0) {
   const comments = [];
-  let pictures = 1;
+  let pictures = [], width = 0, height = 0;
   for (let at = from + 2; ;) {
     if (data[at] !== 0xff) return null;
     const marker = data[at + 1];
     if (marker === 0xff) { at++; continue; }
-    if (marker === 0xd9) return { end: at + 2, comments, pictures };
+    if (marker === 0xd9) return { end: at + 2, comments, pictures, width, height };
     const next = at + 2 + data.readUInt16BE(at + 2);
     if (marker === 0xfe) comments.push(clean(data.subarray(at + 4, next)));
-    if (marker === 0xe2 && starts(data, at + 4, 'MPF\0')) pictures = listedPictures(data.subarray(at + 4, next));
+    if (marker === 0xe2 && starts(data, at + 4, 'MPF\0')) pictures = listedPictures(data.subarray(at + 8, next));
+    if (marker >= 0xc0 && marker <= 0xc2) [height, width] = [data.readUInt16BE(at + 5), data.readUInt16BE(at + 7)];
     at = next;
     // After the start of a scan come its pixels, in which an ff is followed by 00 or a restart mark.
     if (marker === 0xda) do { at = data.indexOf(0xff, at); if (at < 0) return null; at++; } while (data[at] === 0 || (data[at] >= 0xd0 && data[at] <= 0xd7));
@@ -65,11 +82,57 @@ function boxesEnd(data) {
     at += whole;
   }
 }
+function gifEnd(data) {
+  const comments = [];
+  for (const { label, bytes, end } of gifBlocks(data)) {
+    if (end) return { end, comments };
+    if (label === 0xfe) comments.push(clean(bytes));
+  }
+  return null;
+}
+// The bytes that a value of each TIFF type takes, by its number. Places of the picture in the file, each with the tag that has the sizes. Tags
+// that point at another directory.
+const TYPES = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4], PLACES = [[273, 279], [324, 325], [513, 514]], DIRECTORIES = [330, 34665, 34853, 40965];
+// A TIFF has no last part. It ends where the furthest thing ends that its directories point at.
+function tiffEnd(data) {
+  const { u16, u32 } = numbers(data), waiting = [u32(4)], seen = new Set();
+  let end = 8, left = MAX_VALUES;
+  if (u16(2) !== 42) return null;
+  while (waiting.length) {
+    const at = waiting.pop();
+    if (!at || seen.has(at)) continue;
+    seen.add(at);
+    const count = u16(at), lists = new Map();
+    for (let entry = at + 2; entry < at + 2 + count * 12; entry += 12) {
+      const tag = u16(entry), type = u16(entry + 2), many = u32(entry + 4), size = (TYPES[type] ?? 0) * many, from = size > 4 ? u32(entry + 8) : entry + 8;
+      if (size > 4) end = Math.max(end, from + size);
+      const listed = DIRECTORIES.includes(tag) || PLACES.some((pair) => pair.includes(tag));
+      left -= listed ? many + 1 : 1;
+      if (left < 0) return null;
+      if (listed) lists.set(tag, Array.from({ length: many }, (_, i) => (type === 3 ? u16(from + i * 2) : u32(from + i * 4))));
+    }
+    for (const [places, sizes] of PLACES) for (const [i, from] of (lists.get(places) ?? []).entries()) {
+      const size = lists.get(sizes)?.[i];
+      if (size === undefined) return null;
+      end = Math.max(end, from + size);
+    }
+    for (const tag of DIRECTORIES) for (const next of lists.get(tag) ?? []) waiting.push(next);
+    end = Math.max(end, at + 6 + count * 12);
+    waiting.push(u32(at + 2 + count * 12));
+  }
+  return { end };
+}
+// Some programs leave the size in a BMP at 0.
+function bmpEnd(data) {
+  const end = data.readUInt32LE(2), pixels = data.readUInt32LE(10), head = data.readUInt32LE(14);
+  if (end <= pixels) return null;
+  const old = head === 12, bits = data.readUInt16LE(old ? 24 : 28), masks = head === 40 ? { 3: 12, 6: 16 }[data.readUInt32LE(30)] ?? 0 : 0;
+  const palette = bits <= 8 ? 2 ** bits : old ? 0 : data.readUInt32LE(46);
+  return { end, room: [14 + head + masks + palette * (old ? 3 : 4), pixels] };
+}
 const WALKERS = {
-  jpg: jpgEnd, png: pngEnd, heic: boxesEnd, avif: boxesEnd,
+  jpg: jpgEnd, png: pngEnd, heic: boxesEnd, avif: boxesEnd, gif: gifEnd, tiff: tiffEnd, bmp: bmpEnd,
   webp: (data) => ({ end: 8 + data.readUInt32LE(4) + (data.readUInt32LE(4) & 1) }),
-  // Some programs leave the size in a BMP at 0.
-  bmp: (data) => (data.readUInt32LE(2) > data.readUInt32LE(10) ? { end: data.readUInt32LE(2) } : null),
 };
 
 // The names in a ZIP, and whether a password is needed, from the list at its end. A zip that is cut off has none.
@@ -110,7 +173,7 @@ function videoAt(data, samsungs) {
 function describe(all) {
   const at = all.findIndex((byte) => byte !== 0);
   if (at < 0) return null;
-  const data = all.subarray(at), size = data.length, kind = STARTS.find(([, start]) => starts(data, 0, start))?.[0];
+  const data = all.subarray(at), size = data.length, kind = STARTS.find(([, start, inside = '']) => starts(data, 0, start) && starts(data, 8, inside))?.[0];
   if (kind === 'zip') { const { names, locked } = zipParts(data); return { kind, size, at, names: names.slice(0, MAX_NAMES), more: Math.max(0, names.length - MAX_NAMES), locked }; }
   if (kind) return { kind, size, at };
   const samsungs = isSamsungs(all), video = videoAt(all, samsungs);
@@ -123,7 +186,8 @@ function describe(all) {
   return { kind: 'data', size: all.length };
 }
 
-// The bytes of the file, with { end, comments } of the picture in it, or null for a format or a damaged file that cannot be followed.
+// The bytes of the file, with { end, comments, room, stored } of the picture in it, or null for a format or a damaged file that cannot be followed.
+// stored: the pictures that a JPG lists beside its own and that are neither a gain map nor a preview.
 async function follow(file, ext) {
   const walk = WALKERS[ext];
   if (!walk || (await fs.promises.stat(file)).size > MAX_FILE) return null;
@@ -131,33 +195,40 @@ async function follow(file, ext) {
   try {
     const picture = walk(data);
     if (!picture) return null;
-    let { end, comments = [], pictures = 1 } = picture;
-    for (; pictures > 1; pictures--) {
-      const next = data.indexOf('\xff\xd8\xff', end, 'latin1');
-      const known = next >= 0 && jpgEnd(data, next);
+    const { comments = [], pictures = [], room = [0, 0] } = picture, stored = [];
+    let { end } = picture;
+    for (const type of pictures.slice(1)) {
+      const at = data.indexOf('\xff\xd8\xff', end, 'latin1'), known = at >= 0 && jpgEnd(data, at);
       if (!known) break;
       end = known.end;
+      if (!isPreview(type) && !GAIN_MAP.some((name) => data.subarray(at, end).includes(name))) stored.push({ at, size: end - at, width: known.width, height: known.height });
     }
-    return end > data.length ? null : { data, end, comments };
+    return end > data.length ? null : { data, end, comments, room, stored };
   } catch (e) {
     if (e instanceof RangeError) return null;
     throw e;
   }
 }
 
-// Resolves { end, found }: where the picture ends and what is hidden in the file, or null when the file cannot be followed.
+// Resolves { end, found, before, stored }: where the picture ends, what is hidden in the file, what stands before the pixels of a BMP (as describe
+// gives it, with `from`: where its room begins) or null, and the other pictures that a JPG lists, as { at, size, width, height }. Resolves null
+// when the file cannot be followed.
 async function examine(file, ext) {
   const picture = await follow(file, ext);
   if (!picture) return null;
-  const after = picture.end < picture.data.length ? describe(picture.data.subarray(picture.end)) : null;
-  return { end: picture.end, found: [...(after ? [after] : []), ...picture.comments.filter((text) => text && !SIGNATURES.test(text)).map((text) => ({ kind: 'comment', text }))] };
+  const { data, end, comments, room: [from, to], stored } = picture, after = end < data.length ? describe(data.subarray(end)) : null, before = from < to ? describe(data.subarray(from, to)) : null;
+  return { end, found: [...(after ? [after] : []), ...comments.filter((text) => text && !SIGNATURES.test(text)).map((text) => ({ kind: 'comment', text }))], before: before && { ...before, from }, stored };
 }
 
-const find = async (file, ext) => (await examine(file, ext))?.found ?? [];
+// A TIFF can point at data in tags that only one program knows, so what seems to follow its picture can be a part of it. The editor offers to take
+// away what is found, and leaves a TIFF alone.
+const cuttable = (ext) => ext !== 'tiff';
+
+const find = async (file, ext) => (cuttable(ext) && (await examine(file, ext))?.found) || [];
 
 // Ends the file where its picture ends.
 async function cut(file, ext) {
-  const picture = await follow(file, ext);
+  const picture = cuttable(ext) ? await follow(file, ext) : null;
   if (picture && picture.end < picture.data.length) await fs.promises.truncate(file, picture.end);
 }
 
