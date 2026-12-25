@@ -41,6 +41,7 @@ class Page:
         self.maths = []                   # boxes of the built-up equations, which are pictures
         self.ticks = []                   # the boxes to tick that table cells hold
         self.homed = []                   # the grounds of form fields that a table cell or a box holds
+        self.over = []                    # the boxes that lie over a table
 
     # -- reading
     def read(self):
@@ -209,6 +210,8 @@ class Page:
                         continue
                 oy = round(s["origin"][1])
                 near = [e for k in (oy - 1, oy, oy + 1) for e in starts.get(k, ()) if s["bbox"][0] - 1 <= e[0] <= s["bbox"][2] + 1]
+                if near:
+                    s["drawn"] = max(e[1] for e in near)
                 box = near[0][3] if near else s["bbox"]
                 for e in near[1:]:
                     box = tuple(pymupdf.Rect(box) | e[3])
@@ -217,7 +220,7 @@ class Page:
                         s["hidden"] = True
                     else:
                         s["clip"] = True                                  # clip render modes are not in the text trace and paint nothing: the picture shows through the letters, so they stay in the picture
-                elif near and area(box) > 0 and any(sq > max(e[1] for e in near) and overlap(box, r) >= 0.9 * area(box)
+                elif near and area(box) > 0 and any(sq > s["drawn"] and overlap(box, r) >= 0.9 * area(box)
                                   for sq, r in covers.get((int((box[0] + box[2]) // 64), int((box[1] + box[3]) // 64)), ())):
                     s["hidden"] = True
                 elif not l.rot and not any(e[2] != 0 for e in near):          # outlined letters show whatever their fill is
@@ -352,11 +355,74 @@ class Page:
         self.upright = [l for l in self.upright if id(l) not in gone]
 
     # -- tables
+    def boxes_over_grids(self):
+        """The filled boxes, taller than the line of text they hold, that are drawn over a grid: a rule of it runs on under an edge of the box where no other rule meets
+        that edge, as one would at the edge of a cell."""
+        place = lambda s: s[1]
+        rules = {o: sorted((s for s in self.segments if s[0] == o), key=place) for o in "hv"}
+        between = lambda o, lo, hi: rules[o][bisect_left(rules[o], lo, key=place):bisect_right(rules[o], hi, key=place)]
+
+        def over_grid(r, drawn):
+            for o, cross, lo, hi, *ends in (("v", "h", r.x0, r.x1, r.y0, r.y1), ("h", "v", r.y0, r.y1, r.x0, r.x1)):
+                for _, at, a, b, _, _, d in between(o, lo + 3, hi - 3):
+                    under = [e for e in ends if a < e - 3 and e + 3 < b]
+                    if under and d["seqno"] < drawn:
+                        met = [pos for _, pos, c0, c1, _, _, by in between(cross, a - 2, b + 2) if by["seqno"] < drawn and c0 - 2 <= at <= c1 + 2]
+                        if len(met) >= 2 and any(all(abs(e - pos) > 3 for pos in met) for e in under):
+                            return True
+            return False
+        out = []
+        for d in self.drawings:
+            opacity = d.get("fill_opacity") if d.get("fill_opacity") is not None else 1
+            if "f" not in d["type"] or opacity < 0.85 or not over_grid(d["rect"], d["seqno"]):
+                continue
+            for r, fill, border, dashed in rect_shapes([d]):
+                box = Box(tuple(r), fill, border, dashed)
+                box.radius, box.drawn = self.radii.get(tuple(round(v) for v in r), 0.0), d["seqno"]
+                held = [l.size for l in self.upright if box.carries(l)]
+                if held and r.height > 1.9 * max(held):
+                    out.append(box)
+        return out
+
+    def box_under(self, it):
+        """The box over a table that a line or a picture stands on, or None."""
+        return next((b for b in reversed(self.over) if b.carries(it)), None)
+
+    def tables_under_boxes(self):
+        """The tables of the page. A box that lies over one, with all that is drawn on it, is set aside meanwhile: the finder would take its edges for edges of cells."""
+        self.over = self.boxes_over_grids()
+        if not self.over:
+            return self.tables()
+        drawings, segments, shapes, upright, used = self.drawings, self.segments, self.shapes, self.upright, self.used_segments
+        within = lambda r, b: r.x0 >= b.x0 - 1 and r.y0 >= b.y0 - 1 and r.x1 <= b.x1 + 1 and r.y1 <= b.y1 + 1
+        aside = {id(d["rect"]) for d in drawings if any(d["seqno"] >= b.drawn and within(d["rect"], b) for b in self.over)}
+        kept = [i for i, s in enumerate(segments) if id(s[6]["rect"]) not in aside]
+        self.drawings = [d for d in drawings if id(d["rect"]) not in aside]
+        self.segments, self.used_segments = [segments[i] for i in kept], set()
+        self.shapes = [sh for sh in shapes if id(sh[0]) not in aside]
+        self.upright = [l for l in upright if not self.box_under(l)]
+        self.tables()
+        self.upright += [l for l in upright if self.box_under(l)]
+        self.over = [b for b in self.over if any(overlap(b.bbox, t.bbox) > 0 for t in self.tbls)]
+        boxes, left = [b.bbox for b in self.over], {id(sh) for sh in self.shapes}
+        self.shapes = [sh for sh in shapes if id(sh) in left or id(sh[0]) in aside and tuple(sh[0]) not in boxes]
+        self.drawings, self.segments, self.used_segments = drawings, segments, used | {kept[i] for i in self.used_segments}
+
+    def uncover(self):
+        """The text that a box over a table hides goes back to the cells of the table, where it shows once the box is moved."""
+        cells = [c["bbox"] for t in self.tbls for c in t.cells]
+        covered = lambda l, b: overlap(l.bbox, b.bbox) >= 0.9 * area(l.bbox) and all(s.get("alpha", 255) and s.get("drawn", b.drawn) < b.drawn for s in l.spans if s["text"].strip())
+        under = [l for l in self.hidden_lines if any(covered(l, b) for b in self.over) and any(inside(l.bbox, c, 0) for c in cells)]
+        for s in [s for l in under for s in l.spans]:
+            s.pop("hidden", None)
+        self.hidden_lines = [l for l in self.hidden_lines if l not in under]
+        self.upright += attach_markers(merge_rows(under, self.shapes))
+
     def tables(self):
         self.tbls = []
         bars = bar_codes(self.drawings)
         paths = None
-        if bars or self.field_boxes or self.field_lines:               # it would take the bars and the tints, combs and boxes of fields for edges of cells
+        if bars or self.field_boxes or self.field_lines or self.over:  # it would take the bars and the tints, combs and boxes of fields for edges of cells
             paths = [dict(d, items=list(d["items"])) for d in self.drawings if id(d) not in bars]
         try:
             found = self.page.find_tables(paths=paths).tables if len(self.drawings) >= 4 else []
@@ -727,7 +793,7 @@ class Page:
                 gap = max(abs(a - c) for a, c in zip(outer.bbox, b.bbox))
                 outer.border = outer.border or (max(1.0, gap), outer.fill)
             outer.fill = inner_fill
-        self.box_items = out
+        self.box_items = out + self.over
         self.edge_bars()
 
     def edge_bars(self):

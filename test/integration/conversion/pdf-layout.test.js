@@ -2140,6 +2140,28 @@ if kind == "ledger":                                # tables with rules across t
         if p["after"]:
             page.insert_text((60, y + 30), p["after"], fontname="helv", fontsize=11)
     doc.save(sys.argv[1]); sys.exit()
+if kind == "noteover":                              # a ruled table with a box drawn over some of it; extra: {"at": its place, "fill", "border", "round", "bar", "dot", "words": its lines}
+    import json
+    p = json.loads(sys.argv[3])
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((60, 90), "Stock of the shops, counted in March and in June", fontname="helv", fontsize=11)
+    for x in (60, 220, 380, 540):
+        page.draw_line((x, 120), (x, 270), color=(0.6, 0.6, 0.6), width=0.7)
+    for y in range(120, 271, 30):
+        page.draw_line((60, y), (540, y), color=(0.6, 0.6, 0.6), width=0.7)
+    for r, row in enumerate([["Shop", "March", "June"], ["Harbour", "140", "151"], ["Station", "82", "79"], ["Market", "64", "70"], ["Airport", "33", "38"]]):
+        for c, word in enumerate(row):
+            page.insert_text((68 + 160 * c, 139 + 30 * r), word, fontname="hebo" if r == 0 else "helv", fontsize=10)
+    at = pymupdf.Rect(p["at"])
+    page.draw_rect(at, color=p.get("border"), fill=p["fill"], width=1, radius=p.get("round"))
+    if p.get("bar"):
+        page.draw_rect(pymupdf.Rect(at.x0, at.y0, at.x0 + 4, at.y1), color=None, fill=(0.8, 0.3, 0.1))
+    if p.get("dot"):
+        page.draw_circle((at.x1 - 14, at.y0 + 14), 7, color=None, fill=(0.8, 0.3, 0.1))
+    for n, line in enumerate(p["words"]):
+        page.insert_text((at.x0 + 12, at.y0 + p.get("down", 17) + 13 * n), line, fontname="helv", fontsize=10)
+    page.insert_text((60, 320), "The next count is in September.", fontname="helv", fontsize=11)
+    doc.save(sys.argv[1]); sys.exit()
 page = doc.new_page(width=595, height=842)
 if kind == "banner":
     page.draw_rect(pymupdf.Rect(40, 40, 555, 140), color=None, fill=(0.1, 0.2, 0.45))           # a coloured banner
@@ -4022,6 +4044,42 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
       const d = await ledger(what, [page]);
       const texts = page.rows.flat().flatMap((t) => t.split('\n'));
       expect(`${what}: not made a table, and no word is lost`, !d.tables.length && !missingFrom(d.text, texts).length, d.summary);
+    }
+  }
+
+  console.log('a box drawn over a table');
+  {
+    const cells = (row) => row.match(/<w:tc>.*?<\/w:tc>/gs).map((c) => c.replace(/<[^>]+>/g, '').trim()).join(' | ');
+    const over = async (name, how) => {
+      const [file] = await convert.convertFile(draw(`over-${name.replace(/\W+/g, '-')}`, 'noteover', JSON.stringify(how)), 'docx');
+      const d = await read(file);
+      const notes = [...d.xml.matchAll(/<wp:anchor (?:(?!<\/wp:anchor>).)*?<w:txbxContent>(.*?)<\/w:txbxContent>/gs)].map((m) => m[1]);
+      const tables = d.xml.replace(/<w:drawing>.*?<\/w:drawing>/gs, '').match(/<w:tbl>.*?<\/w:tbl>/gs) || [];
+      const rows = tables.map((t) => t.match(/<w:tr>.*?<\/w:tr>/gs).map(cells).join(' // ')).join(' ### ');
+      return { ...d, notes, rows, summary: `${rows} | notes: ${notes.map((n) => n.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).join(' ### ') || 'none'}` };
+    };
+    const all = 'Shop | March | June // Harbour | 140 | 151 // Station | 82 | 79 // Market | 64 | 70 // Airport | 33 | 38';
+    const words = ['Note. The figures of June were counted again after the move', 'and are the ones to use in the report of the year.'];
+    const tint = [0.91, 0.94, 0.95];
+    for (const [what, how] of [
+      ['a tinted note with round corners over the last rows', { at: [60, 195, 540, 262], fill: tint, round: 0.15, words }],
+      ['a white note with a border', { at: [60, 195, 540, 262], fill: [1, 1, 1], border: [0.3, 0.3, 0.3], words }],
+      ['a note with a bar along its left edge', { at: [60, 195, 540, 262], fill: tint, bar: true, words }],
+      ['a note with a drawing on it, over a part of two columns', { at: [150, 165, 345, 222], fill: tint, dot: true, words: ['Counted again in June', 'after the move'] }],
+    ]) {
+      const d = await over(what, how);
+      expect(`${what}: the table keeps its rows and columns, with the text under the note`, d.rows === all, d.summary);
+      expect(`${what}: its words are whole in one shape`, d.notes.length === 1 && !missingFrom(d.notes[0].replace(/<[^>]+>/g, ''), [how.words.join('')]).length, d.summary);
+      expect(`${what}: no floating drawing inside the shape, which Word cannot save as PDF`, d.notes.length === 1 && !d.notes[0].includes('<wp:anchor'), d.summary);
+      expect(`${what}: nothing is written twice`, [...how.words, 'Station', 'Market', 'Airport'].every((w) => squash(d.text).split(squash(w)).length === 2), d.text);
+    }
+    // [what, how it is drawn, the row its words are in]: grounds that belong to the table
+    for (const [what, how, row] of [
+      ['a ground that fills two whole rows', { at: [60, 180, 540, 240], fill: tint, words: ['Counted again in June', 'after the move'] }, 2],
+      ['a chip as high as its line of text', { at: [300, 153, 360, 167], fill: tint, down: 10, words: ['recount'] }, 1],
+    ]) {
+      const d = await over(what, how);
+      expect(`${what}: stays in the table`, !d.notes.length && !missingFrom(d.rows.split(' // ')[row] || '', how.words.slice(0, 1)).length, d.summary);
     }
   }
 
