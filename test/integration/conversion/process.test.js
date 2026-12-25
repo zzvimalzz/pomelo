@@ -2,7 +2,7 @@
 // The conversion process, started for real: requests and answers, printing (which it asks the main process for), cancelling, a
 // crash, and that the main process loads none of the conversion libraries.
 //   npx electron test/integration/conversion/process.test.js
-const { app, utilityProcess } = require('electron');
+const { app, BrowserWindow, utilityProcess } = require('electron');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
@@ -142,13 +142,37 @@ app.whenReady().then(async () => {
   expect('and leaves no file', !fs.existsSync(f('big.avif')));
   expect('and nothing is left running', !converter.busy());
 
+  console.log('a page that never finishes printing');
+  const { loadFile } = BrowserWindow.prototype;
+  BrowserWindow.prototype.loadFile = () => new Promise(() => {});
+  const windows = () => BrowserWindow.getAllWindows().length;
+  const until = async (done) => { for (let i = 0; i < 100 && !done(); i++) await sleep(50); return done(); };
+  const wait = global.setTimeout;
+  global.setTimeout = (fn, ms, ...rest) => wait(fn, ms >= 600000 ? 300 : ms, ...rest);
+  const slow = await within(5000, failure(conversion.htmlToPdf('<p>Slow</p>', f('slow.pdf'))));
+  global.setTimeout = wait;
+  expect('is stopped at the time limit, and its window goes', slow?.message === 'This file took too long and was stopped' && windows() === 0, `${slow?.message}, ${windows()} window(s)`);
+  const quit = new AbortController();
+  const unprinted = failure(converter.convertFile(page('cancelled.html', ''), 'pdf', { signal: quit.signal }));
+  expect('its window is there while it prints', await until(() => windows() === 1));
+  quit.abort();
+  expect('cancelling ends it', (await within(5000, unprinted))?.name === 'CancelledError' && windows() === 0 && !fs.existsSync(f('cancelled.pdf')), `${windows()} window(s)`);
+  const orphan = failure(converter.convertFile(f('cancelled.html'), 'pdf'));
+  await until(() => windows() === 1);
+  process.kill(forked.pid);
+  await orphan;
+  expect('and so does the end of the process that asked for it', await until(() => windows() === 0), `${windows()} window(s)`);
+  BrowserWindow.prototype.loadFile = loadFile;
+  for (const win of BrowserWindow.getAllWindows()) win.destroy();
+
   console.log('a process that dies');
+  const alreadyForked = forks;
   const dying = failure(converter.convertFile(f('big.bmp'), 'avif'));
   await sleep(100);
   process.kill(forked.pid);
   expect('fails what it was doing', (await dying)?.message === 'The conversion stopped unexpectedly. Try again');
   await converter.convertFile(f('orange.bmp'), 'jpg');
-  expect('and the next request starts another', forks === 2);
+  expect('and the next request starts another', forks === alreadyForked + 2);
 
   console.log('a process with nothing to do');
   const idler = createConverter({ fork: () => { forks++; return (forked = utilityProcess.fork(conversion.workerFile)); }, getEngines: () => engines, print: conversion.htmlToPdf, log: (...parts) => lines.push(parts.join(' ')), idleMs: 300 });

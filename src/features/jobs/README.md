@@ -8,7 +8,7 @@ Runs conversions in parallel and shows them in the toast in the bottom-right cor
 
 An info card can carry an `onClick`: the toast then shows it as a button (a pointer, a longer stay) and a click calls `Jobs.activate(id)`. The app uses it for "Update your Pomelo to v...", which opens Settings.
 
-`estimate.js` turns what an engine reports, or the time since the job started, into a progress fraction that never goes backwards, and into "about 40 s left". `Timings` learns how long each kind of conversion takes on this PC (`timings.json`, key `from>to`) and uses that for the estimate; until then `guessMs` gives a first guess.
+`estimate.js` turns what an engine reports, or the time since the job started, into a progress fraction that never goes backwards, and into "about 40 s left". `Timings` learns how long each kind of conversion takes on this PC (`timings.json`, key `from>to`) and uses that for the estimate; until then `guessMs` gives a first guess. When `timings.json` is there but cannot be read, it is left alone and nothing learned in that run is stored.
 
 The toast window (`toast.window.js`) is a transparent, always-on-top window that never takes focus. `Toast.update` opens it for the first card and closes it with the last one, so its page takes no memory in between; the debug log says how long the page took to load. It grows upward with the number of cards. `toast.ipc.js` has the messages from its page (`ui/`) and answers that page only. Clicking a finished card sends `toast:reveal` with the card's id, and `Toast` shows the file it last sent with that id; the page never names a path.
 

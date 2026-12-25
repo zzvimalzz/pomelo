@@ -88,13 +88,37 @@ const SHA = crypto.createHash('sha256').update(BODY).digest('hex');
   e = await rejects(go('/slow', { signal: ctl.signal, onProgress: () => ctl.abort() }));
   expect('it can be cancelled', e && e.name === 'AbortError', e?.message);
 
+  console.log('a disk that is full');
+  // From the third piece on, writing fails as on a full disk, while the download waits for the file to take more.
+  const open = fs.createWriteStream;
+  const fullAfter = (fail) => (...args) => {
+    const out = open(...args), write = out._write.bind(out);
+    let pieces = 0;
+    out._write = (chunk, encoding, done) => (++pieces <= 2 ? write(chunk, encoding, done) : fail(done));
+    out._writev = undefined;
+    return out;
+  };
+  const within = (promise) => Promise.race([promise, new Promise((resolve) => { setTimeout(resolve, 5000, { message: 'still waiting' }); })]);
+  fs.createWriteStream = fullAfter((done) => setTimeout(done, 20, Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' })));
+  e = await within(rejects(go('/ok')));
+  expect('ends the download with a reason', e?.message === 'There is not enough free space on the disk', e?.message);
+  expect('and nothing is kept (disk full)', !fs.existsSync(dir) || fs.readdirSync(dir).length === 0);
+  let unblock;
+  fs.createWriteStream = fullAfter((done) => { unblock = done; });
+  const waiting = new AbortController();
+  setTimeout(() => waiting.abort(), 300);
+  e = await within(rejects(go('/ok', { signal: waiting.signal })));
+  fs.createWriteStream = open;
+  unblock?.();
+  expect('a download that waits for the disk can be cancelled', e?.name === 'AbortError', e?.message);
+
   console.log('what is run');
   const cmd = installCommand('C:\\Temp\\pomelo-update\\Pomelo-Setup-x64.exe', 'C:\\Users\\a b\\AppData\\Local\\Programs\\Pomelo\\Pomelo.exe', 'C:\\Temp\\u.log', '0.2.0');
   expect('quiet but with the installer progress window, no restart, no optional tasks', /\/SILENT/.test(cmd) && !/VERYSILENT/.test(cmd) && /\/NORESTART/.test(cmd) && /\/TASKS= /.test(cmd) && /\/SUPPRESSMSGBOXES/.test(cmd));
   expect('waits for the installer, then starts Pomelo with its window, not hidden', cmd.indexOf('/wait') < cmd.indexOf('Pomelo.exe"') && /Pomelo\.exe" --updated=0\.2\.0$/.test(cmd) && !/--hidden/.test(cmd));
   expect('no console program in the chain: Windows opens a visible window for each', !/\b(ping|timeout|powershell|choice)\b/i.test(cmd), cmd);
-  const waiting = installCommand('a.exe', 'p.exe', null, '0.2.0', { waitPid: 4321 });
-  expect('the installer is told which process to wait for', waiting.includes('"a.exe" /SILENT') && waiting.includes('/WAITPID=4321 ') && !cmd.includes('/WAITPID'));
+  const awaited = installCommand('a.exe', 'p.exe', null, '0.2.0', { waitPid: 4321 });
+  expect('the installer is told which process to wait for', awaited.includes('"a.exe" /SILENT') && awaited.includes('/WAITPID=4321 ') && !cmd.includes('/WAITPID'));
   expect('a pid that is not a number is not passed on', !installCommand('a.exe', 'p.exe', null, '0.2.0', { waitPid: '1 & calc' }).includes('WAITPID'));
   expect('paths with spaces are quoted', cmd.includes('"C:\\Users\\a b\\AppData\\Local\\Programs\\Pomelo\\Pomelo.exe"'));
   expect('a strange version is not put on the command line', !/--updated=/.test(installCommand('a.exe', 'p.exe', null, '1.0 & calc')));

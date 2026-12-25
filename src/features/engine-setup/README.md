@@ -68,7 +68,7 @@ The script compares the masks of both models before it writes `SHA256SUMS.txt`, 
 | `fetch-zip.js` | Download an archive, check it, unpack it |
 | `installer.js` | `install`, `uninstall`, `installed`, `pending`, `current` |
 | `replace-folder.js` | Swap a pack's folder, and put the old copy back after a failed or cut-off install |
-| `manifest.js` | `manifest.json` |
+| `manifest.js` | `manifest.json`. Recording a pack fails when the file is there but cannot be read, so what it already lists is not lost |
 | `python-env.js`, `libreoffice.js` | The PDF engine and LibreOffice installs (those of Pandoc and background removal are in `installer.js`) |
 | `cli.js`, `engine-setup.ipc.js` | Command line and Settings messages |
 

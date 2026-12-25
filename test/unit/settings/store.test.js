@@ -22,4 +22,23 @@ for (const bad of [0, 6, 2.5, '4', null, 'high']) {
   const read = createStore(file).get();
   expect(`a hand-edited level of ${JSON.stringify(bad)} becomes the balanced one, the other level and the rest are kept`, read.compressImageLevel === 3 && read.compressAudioLevel === 3 && read.compressVideoLevel === 3 && read.compressPdfLevel === 2 && read.theme === 'dark');
 }
+
+// Runs fn while reading the settings fails, as it does when another program holds the file.
+function whileHeld(fn) {
+  const read = fs.readFileSync;
+  fs.readFileSync = (from, ...rest) => { if (from === file) throw Object.assign(new Error('held'), { code: 'EBUSY' }); return read(from, ...rest); };
+  try { return fn(); } finally { fs.readFileSync = read; }
+}
+const stored = JSON.stringify({ theme: 'dark', outputDir: 'C:\\Out', enabled: false });
+fs.writeFileSync(file, stored);
+const held = createStore(file);
+const during = whileHeld(() => { held.set({}); return held.set({ theme: 'light' }); });
+expect('a file that cannot be read is not written over, and a change made meanwhile counts', during.theme === 'light' && during.enabled === true && fs.readFileSync(file, 'utf8') === stored, fs.readFileSync(file, 'utf8'));
+expect('once it can be read again its settings are back, under that change', held.get().theme === 'light' && held.get().outputDir === 'C:\\Out' && held.get().enabled === false);
+held.set({ autoUpdate: true });
+const after = createStore(file).get();
+expect('and the next change writes all of them', after.theme === 'light' && after.outputDir === 'C:\\Out' && after.autoUpdate === true);
+fs.writeFileSync(file, stored.slice(0, 20));
+createStore(file).set({});
+expect('a damaged file gives way to the defaults, and a copy of it is kept', createStore(file).get().theme === 'system' && fs.readFileSync(`${file}.damaged`, 'utf8') === stored.slice(0, 20));
 finish();
