@@ -235,7 +235,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await click('.folds .tog');
   await sleep(350);
   const all = await lines('.folds');
-  check('the checks say what each one said', all['After the picture'] === 'Nothing' && all['Parts of the file'] === 'As expected' && all['Kind of file'] === 'Matches', JSON.stringify(all));
+  check('the checks say what each one said', all['After the picture'] === 'Nothing' && all['Parts of the file'] === 'Not for JPG' && all['Kind of file'] === 'Matches', JSON.stringify(all));
   await shot('light-nothing');
   const opened = logged.find((line) => line.startsWith('forensic window:'));
   check('the log says how long the window and each check took, and names no file', /page \d+ ms.*checked \d+ ms/.test(opened ?? '') && logged.some((line) => /layout of the file drawn in \d+ ms/.test(line)) && !logged.some((line) => /plain/.test(line)), logged.join('\n'));

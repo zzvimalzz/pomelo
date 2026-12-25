@@ -103,6 +103,8 @@ function png(rows, said, { extra = [], interlaced = 0, width = 40 } = {}) {
   scan.release(both);
   expect('what follows the picture comes out byte for byte', (await scan.extract(both, null)).equals(tail));
   expect('and the file is let go again', both.reading === null);
+  const late = put('late.jpg', Buffer.concat([jpg, Buffer.alloc(900), tail]));
+  expect('from where it begins, without the empty bytes before it', (await scan.extract(late, null)).equals(tail));
   const notes = [crypto.randomBytes(40), crypto.randomBytes(7)], noted = put('noted.png', png(8, 8, { extra: [part('noTe', notes[0]), part('maPs', Buffer.alloc(3)), part('noTe', notes[1])] }));
   await scan.carried(noted);
   expect('so does an unknown part, in all its pieces', (await scan.extract(noted, 'noTe')).equals(Buffer.concat(notes)));

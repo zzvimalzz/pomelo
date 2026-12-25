@@ -55,11 +55,10 @@
     const saved = dateOf(value(/^IFD0/, 'Modify Date') ?? value(/^XMP/, 'Modify Date')), when = saved && `${saved[1]}-${saved[2]}-${saved[3]}T${saved[4]}`;
     const later = !!when && !!fields.when && new Date(when) - new Date(fields.when) > LATER_MS;
     if (fields.when && (program || later)) out.push({ id: 'saved', level: 'worth', icon: 'pen', title: 'Saved again after it was taken', text: [program && cut(program), later && spoken(when)].filter(Boolean).join(', '), more: 'Cropping or brightening does this too.', find: program ? cut(program).replace('…', '') : 'Modify Date', part: 'details' });
-    const own = rows.filter((row) => row.own);
-    for (const row of own) {
+    for (const row of rows.filter(({ own, group }) => own || group === 'PNG')) {
       const words = decoded(row.value);
       if (words !== null) out.push({ id: `code-${row.group}-${row.name}`, level: 'worth', icon: 'type', title: 'Encoded text in a detail', text: `${row.name}: ${quoted(words)}`, more: 'Some programs store data like this.', find: row.name, part: 'details' });
-      else if (row.value.length > LONG && !WORDY.test(row.name)) out.push({ id: `long-${row.group}-${row.name}`, level: 'worth', icon: 'type', title: 'Unusually long text in a detail', text: `${row.name}, ${row.value.length.toLocaleString('en')} characters`, more: 'Some programs store data like this.', find: row.name, part: 'details' });
+      else if (row.own && row.value.length > LONG && !WORDY.test(row.name)) out.push({ id: `long-${row.group}-${row.name}`, level: 'worth', icon: 'type', title: 'Unusually long text in a detail', text: `${row.name}, ${row.value.length.toLocaleString('en')} characters`, more: 'Some programs store data like this.', find: row.name, part: 'details' });
     }
     const { place } = fields;
     if (place) out.push({ id: 'place', level: 'note', icon: 'pin', title: 'Says where it was taken', text: place.name || degrees(place), more: 'A place in a file can be changed.', find: place.name || 'GPS', part: 'details' });
@@ -85,7 +84,7 @@
     const kind = details?.kind ?? ext, blind = { off: `Not for ${nameOf(kind)}` }, damaged = () => (FOLLOWED.includes(kind) ? { text: 'Cut short' } : blind);
     const listed = () => ({ text: `${strings.more ? 'First ' : ''}${strings.list.length.toLocaleString('en')}` });
     const after = carried?.found?.find((one) => one.kind !== 'comment');
-    const built = () => (carried.rows ? { text: 'Hidden rows' } : carried.unknown.length ? { text: `${carried.unknown.length} unknown` } : { text: 'As expected' });
+    const built = () => (kind !== 'png' ? blind : carried.rows ? { text: 'Hidden rows' } : carried.unknown.length ? { text: `${carried.unknown.length} unknown` } : { text: 'As expected' });
     return [
       line('Bytes of the file', file?.failed ? file : layout, () => ({ text: 'Read' })),
       line('Details', details, () => ({ text: String(details.rows.length) })),

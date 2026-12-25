@@ -58,6 +58,7 @@ const titles = (one) => list(one).map(({ level, title }) => `${level}: ${title}`
   expect('a camera that writes its file a moment later is no finding', again([row('IFD0', 'Software', 'Ver.1.20'), row('IFD0', 'Modify Date', '2026:06:14 19:42:03')]) === undefined);
   const code = list(known({ details: details({ rows: [row('PNG', 'Comment', Buffer.from('meet at the old pier').toString('base64'))] }) }));
   expect('text written as base64 is read', code.length === 1 && code[0].title === 'Encoded text in a detail' && code[0].text === 'Comment: “meet at the old pier”', JSON.stringify(code));
+  expect('also in the text of a PNG that Info cannot change', titles(known({ details: details({ rows: [row('PNG', 'Warning', Buffer.from('meet at the old pier').toString('base64'), false)] }) })) === 'worth: Encoded text in a detail');
   expect('and so is hexadecimal', decoded(Buffer.from('meet at the old pier').toString('hex')) === 'meet at the old pier');
   expect('a hash, an id, a word, a number and a broken code are not', ['d41d8cd98f00b204e9800998ecf8427e', '0123456789012345', 'AbCdEfGhIjKlMnOpQrStUvWx', 'Photographers', 'aGVsbG8gd29ybGQgaGVsbG8===', 'aGVsbG8gd29ybGQgaG=', ''].every((value) => decoded(value) === null));
   expect('a long text is worth a look where none is expected', titles(known({ details: details({ rows: [row('ExifIFD', 'Lens Info', 'x '.repeat(900))] }) })) === 'worth: Unusually long text in a detail');
@@ -65,7 +66,9 @@ const titles = (one) => list(one).map(({ level, title }) => `${level}: ${title}`
 
   console.log('the list of checks');
   const say = (one) => checks({ file: { hashes: {} }, layout: { bars: [] }, strings: { list: Array(1234).fill('') }, ...one }).map(({ state, result }) => `${state} ${result}`.trim()).join(' | ');
-  expect('all of them for an ordinary picture', say(known()) === 'ok Read | ok 0 | ok Matches | ok Nothing | ok As expected | ok 1,234', say(known()));
+  const png = known({ ext: 'png', details: details({ kind: 'png' }) });
+  expect('all of them for an ordinary picture', say(png) === 'ok Read | ok 0 | ok Matches | ok Nothing | ok As expected | ok 1,234', say(png));
+  expect('only a PNG is looked through for unknown parts, and the others say so', say(known()) === 'ok Read | ok 0 | ok Matches | ok Nothing | off Not for JPG | ok 1,234', say(known()));
   expect('a list that was cut says so', say({ ...known(), strings: { list: ['a'], more: true } }).endsWith('ok First 1'));
   expect('a TIFF says what does not apply to it, not that nothing was found', say(known({ ext: 'tiff', details: details({ kind: 'tiff' }), carried: carried({ followed: false }) })) === 'ok Read | ok 0 | ok Matches | off Not for TIFF | off Not for TIFF | ok 1,234');
   expect('one that took too long is named, and the others are not affected', say(known({ carried: { failed: true, slow: true } })) === 'ok Read | ok 0 | ok Matches | bad Took too long | bad Took too long | ok 1,234');

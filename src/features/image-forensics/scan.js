@@ -68,10 +68,11 @@ function createScan({ readDetails, findHidden, log }) {
   // Resolves the bytes of an unknown part called `name`, or for null of what follows the picture. The file is read again, and refused with code
   // CHANGED when it is no longer the one that was examined.
   async function extract(picture, name) {
-    const { end } = await carried(picture), { data, hashes } = await read(picture);
+    const { end, found } = await carried(picture), { data, hashes } = await read(picture);
     release(picture);
     if (!data || hashes.sha256 !== picture.sha256) throw Object.assign(new Error('the file changed'), { code: 'CHANGED' });
-    return name === null ? data.subarray(end) : partBytes(data, name);
+    if (name !== null) return partBytes(data, name);
+    return data.subarray(end + (found.find(({ kind }) => kind !== 'comment').at ?? 0));
   }
 
   return { read, release, details, carried, extract };

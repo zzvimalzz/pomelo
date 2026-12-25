@@ -26,7 +26,7 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 **Strings** lists text of six characters or more, in ASCII and in UTF-16 of either byte order, in the order of the file. Base64 and hexadecimal that turn into readable text show it underneath, and the search and the chips look in that text too. The chips are **Links**, **Paths** (file names as well), **Encoded** and **Flags** (`name{...}`, the way capture-the-flag puzzles write their answers). The list can have half a million rows, so `createStrings` in `ui/panel.js` makes them in blocks of 50 and only near the part on show.
 
-**Save as…** on a finding saves what follows the picture, or an unknown part of a PNG. The page sends the token and the name of the part. `save` in `index.js` checks that this was found, asks where with a Save dialog, and `extract` in `scan.js` reads the file again and refuses it when its SHA-256 is no longer the one that was examined. The bytes are written as they are, with the mark that Windows gives a downloaded file (`Zone.Identifier`). The picture itself is refused as the place to save to. A program is offered with the ending `.bin`, so that a double click does not start it.
+**Save as…** on a finding saves what follows the picture, or an unknown part of a PNG. The page sends the token and the name of the part. `save` in `index.js` checks that this was found, asks where with a Save dialog, and `extract` in `scan.js` reads the file again and refuses it when its SHA-256 is no longer the one that was examined. What follows the picture is saved from where it begins (`at` in `hidden.js`): a Samsung phone puts labels before the video of a moving photo, and with them no player opens it. The bytes are written as they are, with the mark that Windows gives a downloaded file (`Zone.Identifier`). The picture itself is refused as the place to save to. A program is offered with the ending `.bin`, so that a double click does not start it.
 
 **The picture** (`ui/picture.js`) is drawn on a canvas as large as the well, not as large as the picture. A copy of at most 2560 pixels is used when the picture is shown smaller than it is. From 150% each pixel is a sharp square.
 
@@ -35,7 +35,7 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 A finding that turns up in ordinary pictures teaches people to ignore findings, so each rule was tried on 677 of them. 2.1% had a finding above a Note.
 
 - **Saved again after it was taken**: the file has the date it was taken, and was written more than a minute later or names an editor (`EDITORS`).
-- **Encoded text in a detail**: base64 or hexadecimal of at least 16 characters that turns into readable text.
+- **Encoded text in a detail**: base64 or hexadecimal of at least 16 characters that turns into readable text, also in the text of a PNG.
 - **Unusually long text in a detail**: over 1,000 characters, outside the details that are meant for long text (`WORDY`).
 - The video of a moving photo, a comment and a place are Notes.
 
@@ -71,6 +71,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - Strings finds letters of the Latin alphabet without accents. Text in other scripts is not listed.
 - The list of strings ends after 500,000 or 16 million letters and says so. Pictures stored as plain pixels, such as a large BMP, can reach that, and their pixels can look like flags by chance.
 - A file saved to a drive that is not NTFS, such as most USB sticks, does not get the mark of a downloaded file.
+- Unknown parts are looked for only in a PNG. For the others, **Parts of the file** says "Not for JPG".
 - Hidden rows of a PNG cannot be saved.
 - An animated picture is not shown, because `readImage` refuses it. Its details and hashes are.
 - The parts of a TIFF and a GIF are not followed, so **After the picture** says "Not for TIFF". A BMP that does not give its own size is not followed either.
