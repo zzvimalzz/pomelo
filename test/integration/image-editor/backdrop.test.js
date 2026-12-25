@@ -54,6 +54,37 @@ app.whenReady().then(async () => {
   })()`);
   expect('an image of the user\'s covers the page, the right way up', own[0].slice(0, 3).join() === '10,200,30' && own[1].slice(0, 3).join() === '200,10,30', JSON.stringify(own));
 
+  const moved = await page(`(() => {
+    const seen = (more) => { const o = drawn(photo, { fill: { kind: 'picture', value: 'own', ...more }, pad: 20, page: '1:1' }); return [at(o, 5, 5), at(o, o.width - 5, o.height - 5)].map((c) => c.slice(0, 3).join()); };
+    return [seen({ zoom: 100, at: [1, 0] }), seen({ zoom: 100, at: [-1, 0] }), seen({ zoom: 300, at: [0, 0] })];
+  })()`);
+  expect('it is moved with the pointer: to the right shows its left end', moved[0].join('|') === '10,200,30|10,200,30' && moved[1].join('|') === '200,10,30|200,10,30' && moved[2].join('|') === '10,200,30|200,10,30', JSON.stringify(moved));
+
+  console.log('a free page');
+  const cut = await page(`(() => {
+    const box = { width: 250, height: 380, x: -50, y: 40 }, look = B.freed({ ...B.NONE, fill: colour('#12a0f3') }, 400, 300, box), o = drawn(photo, look); let wrong = 0;
+    for (let y = 0; y < o.height; y++) for (let x = 0; x < o.width; x++) { const px = x + 50, py = y - 40, inside = py >= 0 && py < 300, want = inside ? at({ width: 400, rgba: photo.pixels }, px, py) : [18, 160, 243, 255]; if (at(o, x, y).join() !== want.join()) wrong++; }
+    return { size: [o.width, o.height], wrong };
+  })()`);
+  expect('it cuts the picture off at one side and gives it room at another, pixel for pixel', cut.size.join() === '250,380' && cut.wrong === 0, JSON.stringify(cut));
+  const past = await page(`(() => {
+    const picture = { ...white }, canvas = new OffscreenCanvas(500, 400), r = window.editorRender.create(canvas), look = edit(B.freed(B.NONE, 400, 300, { width: 200, height: 300, x: -100, y: 0 }));
+    picture.texture = r.upload(picture, []);
+    r.draw(picture, { edit: look, zoom: 1, x: 50, y: 50, flip: true });
+    const got = { width: 500, rgba: r.read(500, 400) }; r.release();
+    return [[60, 200], [149, 200], [150, 200], [349, 200], [350, 200], [440, 200]].map(([x, y]) => at(got, x, y)[3]);
+  })()`);
+  expect('on the screen nothing is seen of what it cuts off', past.join() === '0,0,255,255,0,0', past.join());
+  const ended = await page(`(() => {
+    const places = window.editorGeometry.places(M.neutral().geometry, 400, 300), red = { kind: 'rect', size: 4, dash: 'solid', colour: '#ff0000', fill: '#ff0000', strength: 100, corner: 'sharp', flip: false };
+    const marks = [window.editorShaping.boxed(red, [0, 0], [400, 300], places)], o = drawn(white, B.freed(B.NONE, 400, 300, { width: 300, height: 340, x: -60, y: 20 }), { marks });
+    const canvas = document.createElement('canvas');
+    window.editorMarks.show(canvas, [500, 400], marks, places, { x: 50, y: 50, w: 400, h: 300, zoom: 1 }, 0, null, { x: 150, y: 40, w: 200, h: 200 });
+    const lit = canvas.getContext('2d').getImageData(0, 0, 500, 400).data;
+    return { file: [[0, 10], [299, 19], [0, 30], [299, 310], [0, 320], [299, 330]].map(([x, y]) => at(o, x, y).join()), screen: [[140, 100], [160, 100], [340, 230], [340, 250], [360, 100]].map(([x, y]) => at({ width: 500, rgba: lit }, x, y)[3]) };
+  })()`);
+  expect('a mark ends where the page does, in the file and on the screen', ended.file.map((c) => (c === '255,0,0,255' ? 'red' : c)).join('|') === '0,0,0,0|0,0,0,0|red|red|0,0,0,0|0,0,0,0' && ended.screen.join() === '0,255,255,0,0', JSON.stringify(ended));
+
   console.log('the corners and the light on the edge');
   const corners = await page(`(() => {
     // The share of a pixel inside the outline, from 8 by 8 points of it, against the alpha the shader gives it.

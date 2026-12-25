@@ -14,7 +14,7 @@
 
   // side: the part the right panel has while no tool hides it, 'inner' (Edit), one of PARTS or null.
   // back: the tab of the Background panel, by the id of its view.
-  let side = 'inner', layers = false, shapes = false, back = 'cutview';
+  let side = 'inner', layers = false, shapes = false, back = 'backview';
   let tool = null, off = false, leaveTool = null, placed = () => {};
   const slides = {
     left: window.pomeloSidePanel.create(left, { button: layersButton, closer: $('layersclose'), shut: () => { toggleLayers(); layersButton.focus({ preventScroll: true }); } }),
@@ -70,7 +70,7 @@
   }
   const backTabs = $('backtabs');
   function showBack(next) {
-    $('backviews').dataset.turn = next === 'cutview' ? 'prev' : 'next';
+    $('backviews').dataset.turn = next === 'backview' ? 'prev' : 'next';
     back = next;
     for (const button of backTabs.children) {
       button.setAttribute('aria-checked', String(button.dataset.view === back));
@@ -114,7 +114,7 @@
     shapesOpen: () => rightPart() === 'shapes',
     cutOutOpen: () => rightPart() === 'background' && back === 'cutview',
     backdropOpen: () => rightPart() === 'background' && back === 'backview',
-    showBackdrop() { showBack('backview'); backTabs.children[1].focus({ preventScroll: true }); },
+    showBackdrop() { showBack('backview'); backTabs.children[0].focus({ preventScroll: true }); },
     textOpen: () => rightPart() === 'text',
     infoOpen: () => rightPart() === 'info',
     setShapes(on) { shapes = on; place(); },

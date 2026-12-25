@@ -21,6 +21,8 @@
   const MARKUP_ROOM = [16, 104];
   // In a well narrower than this the options of a text take a second row, as high as this.
   const NARROW = 840, ROW = 38;
+  // More kept free under a page whose sides can be dragged, for the pill not to cover the lower one.
+  const PAGE_ROOM = 40;
   const GLIDE_MS = 450;
   const EDGE = 40;
   const MAX_ZOOM = 8;
@@ -41,10 +43,12 @@
   let cropK = 0;
   let roomK = 0;
   let rowK = 0, narrow = false;
+  let pageK = 0, pageRoom = false, stopPageRoom = () => {};
   let stopCropGlide = () => {}, stopRoomGlide = () => {}, stopRowGlide = () => {}, stopSettling = () => {};
   let brushing = false;
   let seen = 0, stopSeeing = () => {};
   let held = null;
+  let heldPage = null, fromPage = null, stopPageGlide = () => {};
   let settling = null;
   let cropShown = null;
   let placed = null;
@@ -60,8 +64,8 @@
   // The canvas pixels taken from the well's height for the pills, and how far that moves the middle of the picture up.
   const extraRow = () => ROW * ease(rowK);
   const below = () => MARKUP_ROOM[1] + extraRow();
-  const taken = () => (MARKUP_ROOM[0] + below()) * ease(roomK) * dpr();
-  const lift = () => (below() - MARKUP_ROOM[0]) / 2 * ease(roomK) * dpr();
+  const taken = () => ((MARKUP_ROOM[0] + below()) * ease(roomK) + PAGE_ROOM * ease(pageK)) * dpr();
+  const lift = () => ((below() - MARKUP_ROOM[0]) * ease(roomK) + PAGE_ROOM * ease(pageK)) / 2 * dpr();
   const fitZoom = (tab) => { const { width, height } = sheetOf(tab); return Math.max(0.01, Math.min(1, (canvas.width - 2 * AIR * dpr()) / width, (canvas.height - 2 * AIR * dpr() - taken()) / height)); };
   const zoomOf = (tab) => (tab.view.fit ? fitZoom(tab) : tab.view.zoom);
   // The crop view fills its room with the frame, enlarging a small one.
@@ -98,11 +102,11 @@
   }
 
   // In the crop view the frame is not rounded to whole pixels, so neither is what the marks are placed by.
-  function showMarks(tab, frame, veil) {
+  function showMarks(tab, frame, veil, page) {
     const places = geometryOf.places(geometry(tab), tab.width, tab.height, veil ? cutSize(tab) : undefined);
     const ends = veil ? [[0, 0], [tab.width, 0], [tab.width, tab.height], [0, tab.height]].map(places.toShown) : outlineOf(shownEdit(tab), ...sizeOf(tab));
     const outline = ends && ends.map(([x, y]) => [frame.x + x * frame.zoom, frame.y + y * frame.zoom]);
-    window.editorMarks.show(marks, [canvas.width, canvas.height], shownEdit(tab).marks, places, frame, veil, outline);
+    window.editorMarks.show(marks, [canvas.width, canvas.height], shownEdit(tab).marks, places, frame, veil, outline, page);
   }
 
   // The frame's place in the turned picture, in picture pixels: its middle and half its size.
@@ -171,6 +175,57 @@
     glideToFrame(cropShown);
   }
 
+  // The zoom, and the place of the picture's top left corner on the canvas, outside the crop view.
+  function seatOf(tab) {
+    const zoom = zoomOf(tab), sheet = sheetOf(tab), left = (canvas.width - Math.round(sheet.width * zoom)) / 2 + tab.view.panX, top = (canvas.height - Math.round(sheet.height * zoom)) / 2 - lift() + tab.view.panY;
+    const seat = { zoom, x: Math.round(left + sheet.x * zoom), y: Math.round(top + sheet.y * zoom) };
+    if (heldPage) return heldPage = keptIn(tab, heldPage, sheet);
+    return fromPage ? mixed(fromPage.seat, seat, ease(fromPage.t), sheet) : seat;
+  }
+  // While an edge of the page is held the view stays, so the edge follows the pointer. At Fit it gives way as far as it must to keep a growing page in sight, and does
+  // not come back until the edge is let go.
+  function keptIn(tab, seat, sheet) {
+    if (!tab.view.fit) return seat;
+    const zoom = Math.min(seat.zoom, fitZoom(tab)), air = AIR * dpr();
+    const along = (at, middle, before, side, room) => clamp(middle + (at - middle) * zoom / seat.zoom - before * zoom, air, Math.max(air, room - air - side * zoom)) + before * zoom;
+    return { zoom, x: along(seat.x, canvas.width / 2, sheet.x, sheet.width, canvas.width), y: along(seat.y, canvas.height / 2 - lift(), sheet.y, sheet.height, canvas.height - taken()) };
+  }
+  function mixed(a, b, t, sheet) {
+    const middle = [canvas.width / 2, canvas.height / 2], centred = ({ zoom, x, y }) => ({ zoom, cx: (middle[0] - x) / zoom, cy: (middle[1] - y) / zoom });
+    const { zoom, cx, cy } = geometryOf.mix(centred(a), centred(b), t, sheet.width / 2 - sheet.x, sheet.height / 2 - sheet.y);
+    return { zoom, x: middle[0] - cx * zoom, y: middle[1] - cy * zoom };
+  }
+
+  // Returns where an edge of the page is kept in the well, as { low, high } for each axis in CSS pixels.
+  function holdPage() {
+    stopPageGlide();
+    heldPage = seatOf(shown);
+    fromPage = null;
+    return [well.clientWidth, well.clientHeight - taken() / dpr()].map((side) => ({ low: AIR, high: side - AIR }));
+  }
+
+  function setPageRoom(on) {
+    if (on === pageRoom) return;
+    pageRoom = on;
+    stopPageRoom();
+    stopPageRoom = glide(pageK, on ? 1 : 0, (k) => { pageK = k; });
+  }
+
+  // Lets the view go to where it would be with the page as it is now. A zoomed one stays where it is.
+  function releasePage() {
+    if (!heldPage) return;
+    const seat = heldPage, v = shown?.view;
+    heldPage = null;
+    if (!v) return;
+    if (!v.fit) {
+      const now = seatOf(shown);
+      v.panX += seat.x - now.x;
+      v.panY += seat.y - now.y;
+    }
+    fromPage = { seat, t: 0 };
+    stopPageGlide = glide(0, 1, (t) => { fromPage = t < 1 ? { seat, t } : null; });
+  }
+
   function draw() {
     frame = 0;
     const tab = shown;
@@ -178,13 +233,11 @@
     let layout;
     if (cropping || cropK > 0) layout = drawCrop(tab);
     else {
-      const zoom = zoomOf(tab);
-      well.classList.toggle('pan', clampPan(tab, zoom));
-      const [w, h] = sizeOf(tab).map((side) => Math.round(side * zoom)), sheet = sheetOf(tab), edit = shownEdit(tab);
-      const x = Math.round((canvas.width - Math.round(sheet.width * zoom)) / 2 + tab.view.panX + sheet.x * zoom), y = Math.round((canvas.height - Math.round(sheet.height * zoom)) / 2 - lift() + tab.view.panY + sheet.y * zoom);
+      if (!heldPage) well.classList.toggle('pan', clampPan(tab, zoomOf(tab)));
+      const { zoom, x, y } = seatOf(tab), [w, h] = sizeOf(tab).map((side) => Math.round(side * zoom)), sheet = sheetOf(tab), edit = shownEdit(tab);
       renderer.draw(tab, { edit, zoom, x, y, seen });
       place(tab, edit, x, y, zoom);
-      showMarks(tab, { x, y, w, h, zoom }, 0);
+      showMarks(tab, { x, y, w, h, zoom }, 0, { x: x - sheet.x * zoom, y: y - sheet.y * zoom, w: sheet.width * zoom, h: sheet.height * zoom });
       const k = zoom / dpr();
       layout = { on: false, comparing, x: x / dpr(), y: y / dpr(), zoom: k, sheet: { x: x / dpr() - sheet.x * k, y: y / dpr() - sheet.y * k, w: sheet.width * k, h: sheet.height * k } };
     }
@@ -223,7 +276,8 @@
     shown = tab;
     comparing = false;
     stopGlide();
-    held = null;
+    stopPageGlide();
+    held = heldPage = fromPage = null;
     if (tab && cropping) Object.assign(tab.view, { fit: true, panX: 0, panY: 0 });
     if (tab && !tab.texture && !tab.gpu) {
       if (renderer && !lost && renderer.fits(tab.width, tab.height)) tab.texture = renderer.upload(tab, tab.edit.redact);
@@ -357,7 +411,7 @@
   });
 
   well.addEventListener('pointerdown', (e) => {
-    if (!well.classList.contains('pan') || tool || brushing || e.button !== 0 || e.target.closest('.pill, .zmenu, .veil, .lines span, .tag, .selbar, .mover')) return;
+    if (!well.classList.contains('pan') || tool || brushing || e.button !== 0 || e.target.closest('.pill, .zmenu, .veil, .lines span, .tag, .selbar, .mover, .h')) return;
     cancelAnimationFrame(tween);
     well.setPointerCapture(e.pointerId);
     well.classList.add('panning');
@@ -454,5 +508,5 @@
   const sample = (edit, size) => (renderer && !lost && shown?.texture ? renderer.sample(shown, edit, size) : null);
   const warm = async () => { if (renderer && !lost) await renderer.warm(); };
 
-  window.editorView = { show, dispose, change, crossfade, sample, warm, setCompare, setTool, setBrushing, showRemoved, holdView, releaseView, cropFloor, extraRow, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, pointAt, showPoint, onDraw: (listener) => drawn.push(listener) };
+  window.editorView = { show, dispose, change, crossfade, sample, warm, setCompare, setTool, setBrushing, showRemoved, holdView, releaseView, holdPage, releasePage, setPageRoom, cropFloor, extraRow, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, pointAt, showPoint, onDraw: (listener) => drawn.push(listener) };
 })();

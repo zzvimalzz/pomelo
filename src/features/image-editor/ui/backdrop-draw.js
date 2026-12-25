@@ -2,7 +2,7 @@
 // Draws what is behind and round a picture: the part of the picture shader that does it, and the small blurred copies it reads. They are made with the picture shader
 // itself, so they hold nothing of what is under a redaction. A classic script that adds window.editorBackdropDraw.
 (() => {
-  const { NONE, GRADIENTS, laid, cornerOf, shadows } = window.editorBackdropModel;
+  const { NONE, GRADIENTS, laid, cornerOf, shadows, coverOf } = window.editorBackdropModel;
   // Pictures the user added as backgrounds, by the id a fill names. They last as long as the window.
   const pictures = new Map();
   // A blurred copy is made at the size where its blur has this sigma, in pixels: enough that enlarging it shows no steps, and no more work than that. MOST: its longest side.
@@ -20,7 +20,7 @@
   // of the light on the edge. uCast: of each shadow, how far it is moved, its sigma and its strength. uMapped: 1 when the outline is not a rounded rectangle, so the
   // shadows are read from uCastMap, with uCastPlace the margin round the picture and the scale of each. uCastTone: the colours of the picture, blurred, for a tinted
   // shadow, and uTint how much of them it takes. Of the fill that goes and the one that comes: uFill (0 none, 1 colours, 2 a texture), uFillColour, uFillSpot (where the
-  // glow is), uFillCover (how the texture covers the page), uFillLevel (its mipmap and its saturation). uShare: how far the second has replaced the first. All
+  // glow is, or the middle of what is seen of the texture), uFillCover (how much of the texture the page shows), uFillLevel (its mipmap and its saturation). uShare: how far the second has replaced the first. All
   // lengths are pixels of the picture.
   const glsl = `
 uniform vec4 uSheet;
@@ -44,7 +44,7 @@ uniform float uShare;
 vec4 fillAt(int i, sampler2D map, vec2 at) {
   if (uFill[i] == 0) return vec4(0.0);
   if (uFill[i] == 2) {
-    vec4 c = textureLod(map, (at - 0.5) * uFillCover[i] + 0.5, uFillLevel[i].x);
+    vec4 c = textureLod(map, (at - 0.5) * uFillCover[i] + uFillSpot[i], uFillLevel[i].x);
     c.rgb += 1.0 - c.a;
     return vec4(clamp(mix(vec3(dot(c.rgb, LUMA)), c.rgb, uFillLevel[i].y), 0.0, 1.0), 1.0);
   }
@@ -90,7 +90,7 @@ float shadeAt(int i, sampler2D map, vec2 p) {
 // The pixel c of the picture, or of the room round it, with its corners cut off and the shadows and the fill under it. p: the point, from the picture's top left corner.
 vec4 onPage(vec4 c, vec2 p, bool kept) {
   vec2 at = (p + uSheet.xy) / uSheet.zw;
-  if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) return c;
+  if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) return kept ? vec4(0.0) : c;
   if (kept && (uRim.x > 0.0 || uRim.w > 0.0)) {
     float far = outside(p), down = p.y / uOut.y;
     float light = uRim.w * (down < 0.35 ? mix(0.95, 0.4, down / 0.35) : mix(0.4, 0.25, (down - 0.35) / 0.65));
@@ -211,10 +211,10 @@ vec4 onPage(vec4 c, vec2 p, bool kept) {
       gl.uniform1iv(uniform.uFill, fills.map((fill) => KINDS[fill?.kind] ?? 0));
       const shades = fills.map((fill) => (fill?.kind === 'gradient' ? GRADIENTS[fill.value] : fill?.kind === 'colour' ? [fill.value, fill.value, fill.value, 0, 0] : ['#000000', '#000000', '#000000', 0, 0]));
       gl.uniform3fv(uniform.uFillColour, shades.flatMap(([from, to, glow]) => [from, to, glow].flatMap(rgb)));
-      gl.uniform2fv(uniform.uFillSpot, shades.flatMap(([, , , x, y]) => [x, y]));
-      const covers = textures.map((texture) => { const [across, down] = texture?.size ?? [1, 1], k = Math.max(sheet.width / across, sheet.height / down); return { k, cover: [sheet.width / across / k, sheet.height / down / k] }; });
-      gl.uniform2fv(uniform.uFillCover, covers.flatMap(({ cover }) => cover));
-      gl.uniform2fv(uniform.uFillLevel, fills.flatMap((fill, i) => [fill?.kind === 'picture' ? Math.max(0, -Math.log2(covers[i].k * zoom)) : 0, SOFT[fill?.kind]?.[1] ?? 1]));
+      const covers = textures.map((texture, i) => coverOf(fills[i] ?? {}, sheet, texture?.size ?? [1, 1]));
+      gl.uniform2fv(uniform.uFillSpot, shades.flatMap(([, , , x, y], i) => (textures[i] ? covers[i].middle : [x, y])));
+      gl.uniform2fv(uniform.uFillCover, covers.flatMap(({ share }) => share));
+      gl.uniform2fv(uniform.uFillLevel, fills.flatMap((fill, i) => [fill?.kind === 'picture' ? Math.max(0, -Math.log2(covers[i].scale * zoom)) : 0, SOFT[fill?.kind]?.[1] ?? 1]));
     }
 
     // Lets go of the added pictures that the edit on the screen does not use: they are as large as photos.

@@ -25,6 +25,7 @@ const TOOK = {
   'text read': (ms, lines, codes) => `text read in ${ms} ms: ${lines} lines, ${codes} codes`,
   'backdrop image added': (ms, width, height) => `backdrop image added in ${ms} ms: ${width}x${height}`,
   'backdrop tiles drawn': (ms, count) => `backdrop tiles drawn in ${ms} ms: ${count}`,
+  'page resized': (ms, slowest) => `page dragged for ${ms} ms, longest frame ${slowest} ms`,
   'background removed': (ms, width, height) => `background removed in ${ms} ms: ${width}x${height}`,
 };
 

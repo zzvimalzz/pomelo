@@ -56,15 +56,15 @@
           <div class="strength off" id="strength" inert></div>
         </div>
       </div><div class="inner" id="shapes" role="group" aria-label="Shapes" hidden></div><div class="inner" id="background" role="group" aria-label="Background" hidden>
-        <div class="sidehead"><div class="seg3" id="backtabs" role="radiogroup" aria-label="Background"><button type="button" role="radio" aria-checked="true" data-view="cutview">Cut out</button><button type="button" role="radio" aria-checked="false" data-view="backview">Backdrop</button></div><button class="sm" id="backgroundclose" type="button"></button></div>
-        <div class="views" id="backviews"><div class="view" id="cutview">
+        <div class="sidehead"><div class="seg3" id="backtabs" role="radiogroup" aria-label="Background"><button type="button" role="radio" aria-checked="true" data-view="backview">Backdrop</button><button type="button" role="radio" aria-checked="false" data-view="cutview">Cut out</button></div><button class="sm" id="backgroundclose" type="button"></button></div>
+        <div class="views" id="backviews"><div class="view" id="backview"></div><div class="view" id="cutview" hidden>
           <div id="cutstart"><p class="cutnote" id="cutnote" role="status"></p><button class="btn primary wide" id="cutremove" type="button"></button></div>
           <div class="waiting" id="cutbusy" role="status" hidden><i class="spin"></i>Finding the subject…<button class="btn" id="cutstop" type="button">Cancel</button></div>
           <div id="cuttouch" hidden>
             <h3 class="grouphead">Touch up</h3>
             <div class="seg3" id="cutbrush" role="radiogroup" aria-label="Brush"><button type="button" role="radio" aria-checked="true">Erase</button><button type="button" role="radio" aria-checked="false" data-keep="1">Keep</button></div>
           </div>
-        </div><div class="view" id="backview" hidden></div></div>
+        </div></div>
       </div><div class="inner" id="text" role="group" aria-label="Text" hidden>
         <div class="sidehead"><h3>Text</h3><button class="sm" id="textclose" type="button"></button></div>
         <div class="scrolly" id="textview"></div>
@@ -124,6 +124,7 @@
   <script src="cut-out.js"></script>
   <script src="strip.js"></script>
   <script src="backdrop-place.js"></script>
+  <script src="backdrop-image.js"></script>
   <script src="backdrop.js"></script>
   <script src="grading.js"></script>
   <script src="curve-editor.js"></script>

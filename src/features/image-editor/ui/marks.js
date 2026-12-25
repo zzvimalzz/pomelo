@@ -258,8 +258,9 @@
     if (!marks.length) return;
     const boxes = marks.map((mark) => bounds(mark, places));
     const side = (n, pick, low, high) => Math.min(high, Math.max(low, pick(...boxes.map((box) => box[n]))));
-    const left = Math.floor(side(0, Math.min, 0, area.w)), top = Math.floor(side(1, Math.min, 0, area.h));
-    const right = Math.ceil(side(2, Math.max, 0, area.w)), bottom = Math.ceil(side(3, Math.max, 0, area.h));
+    const from = [Math.max(0, -area.x), Math.max(0, -area.y)], to = [Math.min(area.w, width - area.x), Math.min(area.h, height - area.y)];
+    const left = Math.floor(side(0, Math.min, from[0], to[0])), top = Math.floor(side(1, Math.min, from[1], to[1]));
+    const right = Math.ceil(side(2, Math.max, from[0], to[0])), bottom = Math.ceil(side(3, Math.max, from[1], to[1]));
     const canvas = new OffscreenCanvas(TILE + 2 * EDGE, TILE + 2 * EDGE), ctx = canvas.getContext('2d', { willReadFrequently: true });
     for (let y = top; y < bottom; y += TILE) for (let x = left; x < right; x += TILE) {
       const w = Math.min(TILE, right - x), h = Math.min(TILE, bottom - y);
@@ -287,8 +288,8 @@
 
   // Shows the marks on a canvas laid over the picture's own. In the crop view (`veil` above 0) those outside the frame are darkened with the
   // picture there. frame: the shown picture on the canvas, { x, y, w, h, zoom }. outline: the points on it that the marks end at, those of the whole
-  // source in the crop view, or null for the frame.
-  function show(canvas, size, marks, places, frame, veil, outline) {
+  // source in the crop view, or null for the frame. page: the part of the canvas that the marks end at too, or null.
+  function show(canvas, size, marks, places, frame, veil, outline, page) {
     if (!marks.length) { canvas.width = canvas.height = 0; return; }
     if (canvas.width !== size[0] || canvas.height !== size[1]) [canvas.width, canvas.height] = size;
     const ctx = canvas.getContext('2d'), { x, y, w, h } = frame;
@@ -298,6 +299,11 @@
     if (outline) follow(ctx, outline);
     else ctx.rect(x, y, w, h);
     ctx.clip();
+    if (page) {
+      ctx.beginPath();
+      ctx.rect(page.x, page.y, page.w, page.h);
+      ctx.clip();
+    }
     paint(ctx, marks, places, frame);
     if (veil) {
       const around = new Path2D();

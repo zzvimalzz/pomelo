@@ -3,13 +3,18 @@
 // that follow from them. Lengths are measured against the short side of the picture, so a small and a large one get the same look. Nothing here touches the page.
 // A classic script that adds window.editorBackdropModel.
 (() => {
+  const { resizeFrame } = window.editorGeometry;
   // The longest side of a page: that of the largest picture the editor opens (limits.js).
   const MAX_SIDE = 16384;
   // Each control is [lowest, highest, neutral]. Direction is where the shadow falls, in degrees clockwise from the top.
   const RANGES = { pad: [0, 40, 0], corners: [0, 100, 0], lift: [0, 100, 0], edge: [0, 100, 0], softness: [0, 100, 50], distance: [0, 100, 50], strength: [0, 100, 50], direction: [0, 359, 180] };
-  // fill: { kind } with the kind 'colour' or 'gradient' and its value, 'blur', 'glow', or 'picture' and the id of one the user added. at: where the picture is on
-  // its page, from -1 (against the left or the top) to 1. tinted: whether the shadow takes the colour of the picture.
-  const NONE = { fill: null, ...Object.fromEntries(Object.entries(RANGES).map(([key, range]) => [key, range[2]])), tinted: false, page: 'original', at: [0, 0] };
+  // The share of a side of the picture that a free page always shows, and how many times the longer side of the picture its own sides can be pulled to.
+  const SEEN = 0.1, FREE_MOST = 2;
+  // fill: { kind } with the kind 'colour' or 'gradient' and its value, 'blur', 'glow', or 'picture' and the id of one the user added as its value, its zoom in
+  // hundredths of what covers the page and at, which part of it is seen. at: where the picture is on its page, from -1 (against the left or the top) to 1. free: the
+  // room on the left, top, right and bottom of a free page besides the padding, as shares of the short side; less than 0 cuts the picture off. tinted: whether the
+  // shadow takes the colour of the picture.
+  const NONE = { fill: null, ...Object.fromEntries(Object.entries(RANGES).map(([key, range]) => [key, range[2]])), tinted: false, page: 'original', at: [0, 0], free: [0, 0, 0, 0] };
   // From the top left corner to the bottom right one, with a glow of a third colour at a point of the page.
   const GRADIENTS = {
     studio: ['#fbfbfd', '#c9ced8', '#ffffff', 0.5, 0.25], sand: ['#f6ebdc', '#d8bfa0', '#ffffff', 0.25, 0.2], sky: ['#e3ecff', '#f7dcea', '#ffffff', 0.5, 0.1],
@@ -19,7 +24,7 @@
   };
   const COLOURS = [['White', '#ffffff'], ['Light grey', '#f2f2f5'], ['Black', '#17171a'], ['Pink', '#ffd6de'], ['Peach', '#ffe9c7'], ['Green', '#d7f0dd'], ['Blue', '#d6e6ff'], ['Pomelo', '#e84d6f']];
   // Width over height; the original has the shape of the picture and its padding.
-  const PAGES = { original: 0, '1:1': 1, '4:5': 4 / 5, '16:9': 16 / 9, '9:16': 9 / 16 };
+  const PAGES = { original: 0, free: 0, '1:1': 1, '4:5': 4 / 5, '16:9': 16 / 9, '9:16': 9 / 16 };
   const gradient = (value) => ({ kind: 'gradient', value });
   const colour = (value) => ({ kind: 'colour', value });
   const STYLES = [
@@ -33,27 +38,75 @@
   ];
 
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
+  const tidy = (v) => Math.round(v * 1e5) / 1e5;
   const isNone = (backdrop) => same(backdrop, NONE);
   // A style sets every control but the shape of the page and the place of the picture on it.
-  const styled = (backdrop, { set }) => ({ ...NONE, ...set, page: backdrop.page, at: backdrop.at });
+  const styled = (backdrop, { set }) => ({ ...NONE, ...set, page: backdrop.page, at: backdrop.at, free: backdrop.free });
   const styleOf = (backdrop) => STYLES.find((style) => same(styled(backdrop, style), backdrop)) ?? null;
 
   // A look may come from the settings file, so what is missing or makes no sense is neutral. A picture the user added is not kept: it lasts as long as the window.
   function clean(raw) {
     const { kind, value } = raw?.fill ?? {};
     const known = kind === 'blur' || kind === 'glow' ? { kind } : (kind === 'colour' && /^#[0-9a-f]{6}$/i.test(value)) || (kind === 'gradient' && Object.hasOwn(GRADIENTS, value)) ? { kind, value } : null;
-    const numbers = Object.entries(RANGES).map(([key, [low, high, neutral]]) => [key, Number.isFinite(raw?.[key]) ? Math.min(Math.max(raw[key], low), high) : neutral]);
-    return { ...NONE, fill: known, ...Object.fromEntries(numbers), tinted: raw?.tinted === true, page: Object.hasOwn(PAGES, raw?.page ?? '') ? raw.page : 'original' };
+    const numbers = Object.entries(RANGES).map(([key, [low, high, neutral]]) => [key, Number.isFinite(raw?.[key]) ? clamp(raw[key], low, high) : neutral]);
+    const free = raw?.page === 'free' && Array.isArray(raw.free) && raw.free.length === 4 && raw.free.every(Number.isFinite);
+    const page = Object.hasOwn(PAGES, raw?.page ?? '') && (free || raw.page !== 'free') ? raw.page : 'original';
+    return { ...NONE, fill: known, ...Object.fromEntries(numbers), tinted: raw?.tinted === true, page, ...(free && { free: [...raw.free] }) };
   }
 
   // The page of a picture of w by h pixels, with the picture's top left corner on it. `page` may also be a width over height.
-  function pageOf({ pad, page, at }, w, h) {
-    const long = Math.max(w, h), room = Math.min(Math.round(pad / 100 * Math.min(w, h)), Math.floor((MAX_SIDE - long) / 2));
+  const roomOf = (pad, w, h) => Math.min(Math.round(pad / 100 * Math.min(w, h)), Math.floor((MAX_SIDE - Math.max(w, h)) / 2));
+  const leastOf = (side) => Math.max(1, Math.round(side * SEEN));
+  function pageOf({ pad, page, at, free }, w, h) {
+    const room = roomOf(pad, w, h);
+    if (page === 'free') {
+      const sides = (side, before, after) => {
+        const least = leastOf(side), [a, b] = [before, after].map((share) => Math.round(share * Math.min(w, h)) + room), first = clamp(a, least - side, MAX_SIDE - least);
+        return [first, first + side + clamp(b, least - side - Math.min(first, 0), MAX_SIDE - side - first)];
+      };
+      const [x, width] = sides(w, free[0], free[2]), [y, height] = sides(h, free[1], free[3]);
+      return { width, height, x, y };
+    }
     let width = w + 2 * room, height = h + 2 * room;
     const shape = PAGES[page] ?? page;
     if (shape && width / height < shape) width = Math.max(width, Math.min(MAX_SIDE, Math.round(height * shape)));
     else if (shape) height = Math.max(height, Math.min(MAX_SIDE, Math.round(width / shape)));
     return { width, height, x: Math.round((width - w) / 2 * (1 + at[0])), y: Math.round((height - h) / 2 * (1 + at[1])) };
+  }
+
+  // The backdrop with a free page of that size and that place of the picture on it.
+  function freed(backdrop, w, h, { width, height, x, y }) {
+    const room = roomOf(backdrop.pad, w, h);
+    return { ...backdrop, page: 'free', at: [0, 0], free: [x, y, width - w - x, height - h - y].map((side) => tidy((side - room) / Math.min(w, h))) };
+  }
+
+  // The backdrop with the picture's top left corner at a point of its page. Only on a free page can the picture go over the edge.
+  function movedTo(backdrop, w, h, x, y) {
+    const { width, height } = pageOf(backdrop, w, h);
+    if (backdrop.page === 'free') return freed(backdrop, w, h, { width, height, x: clamp(x, leastOf(w) - w, width - leastOf(w)), y: clamp(y, leastOf(h) - h, height - leastOf(h)) });
+    return { ...backdrop, at: [[x, width - w], [y, height - h]].map(([v, room]) => (room > 0 ? tidy(clamp(2 * v / room - 1, -1, 1)) : 0)) };
+  }
+
+  // The backdrop with a side or a corner of its free page (handle, as 'n' or 'se') pulled by dx, dy pixels of the picture from where the page was as `from`. ratio:
+  // the width over the height it keeps, or null.
+  function pulled(backdrop, w, h, from, handle, dx, dy, ratio) {
+    const box = [-from.x, -from.y, from.width - from.x, from.height - from.y], most = Math.min(MAX_SIDE, FREE_MOST * Math.max(w, h)), area = [Math.max(most, from.width), Math.max(most, from.height)];
+    // The page is resized in an area as large as it can become, which begins at the side that stays.
+    const start = ['we', 'ns'].map(([low, high], i) => (handle.includes(high) ? box[i] : handle.includes(low) ? box[i + 2] - area[i] : (box[i] + box[i + 2] - area[i]) / 2));
+    const made = resizeFrame({ x: (box[0] - start[0]) / area[0], y: (box[1] - start[1]) / area[1], w: from.width / area[0], h: from.height / area[1] }, handle, dx, dy, ratio, ...area);
+    let [x0, y0] = [start[0] + made.x * area[0], start[1] + made.y * area[1]], [x1, y1] = [x0 + made.w * area[0], y0 + made.h * area[1]];
+    if (handle.includes('w')) x0 = Math.min(x0, Math.min(x1, w) - leastOf(w));
+    if (handle.includes('e')) x1 = Math.max(x1, Math.max(x0, 0) + leastOf(w));
+    if (handle.includes('n')) y0 = Math.min(y0, Math.min(y1, h) - leastOf(h));
+    if (handle.includes('s')) y1 = Math.max(y1, Math.max(y0, 0) + leastOf(h));
+    return freed(backdrop, w, h, { x: -x0, y: -y0, width: x1 - x0, height: y1 - y0 });
+  }
+
+  // How a fill of that size, in pixels, covers a page: its scale, the share of its width and height that is seen, and the middle of what is seen.
+  function coverOf({ zoom = 100, at = [0, 0] }, { width, height }, [across, down]) {
+    const scale = Math.max(width / across, height / down) * zoom / 100, share = [width / across / scale, height / down / scale];
+    return { scale, share, middle: share.map((part, i) => 0.5 - at[i] * (1 - part) / 2) };
   }
 
   // A backdrop laid out for a picture of w by h pixels: the page (sheet), the controls, and the fills with how far the first has given way to the second (share).
@@ -97,11 +150,13 @@
       .map(([sigma, away, alpha]) => ({ sigma: sigma * side, x: Math.sin(turn) * away * side, y: -Math.cos(turn) * away * side, alpha: Math.min(0.95, alpha * much) }));
   }
 
-  // Whether parts of the result are clear: the picture has a page, corners or a removed background, and nothing is put behind it.
-  function seeThrough({ backdrop, cutout }, w, h) {
-    const { width, height } = pageOf(backdrop, w, h);
-    return !backdrop.fill && (!!cutout || backdrop.corners > 0 || width > w || height > h);
+  // Whether the page is seen past an edge of the picture.
+  function hasRoom(backdrop, w, h) {
+    const { width, height, x, y } = pageOf(backdrop, w, h);
+    return x > 0 || y > 0 || width - x > w || height - y > h;
   }
+  // Whether parts of the result are clear: the picture has a page, corners or a removed background, and nothing is put behind it.
+  const seeThrough = ({ backdrop, cutout }, w, h) => !backdrop.fill && (!!cutout || backdrop.corners > 0 || hasRoom(backdrop, w, h));
 
-  window.editorBackdropModel = { RANGES, NONE, GRADIENTS, COLOURS, PAGES, STYLES, isNone, styled, styleOf, clean, pageOf, laid, cornerOf, outlineOf, shadows, seeThrough };
+  window.editorBackdropModel = { RANGES, NONE, GRADIENTS, COLOURS, PAGES, STYLES, isNone, styled, styleOf, clean, pageOf, freed, movedTo, pulled, coverOf, hasRoom, laid, cornerOf, outlineOf, shadows, seeThrough };
 })();
