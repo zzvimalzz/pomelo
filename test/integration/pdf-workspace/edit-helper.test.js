@@ -134,11 +134,14 @@ d.update_object(both, "<</T(both)/FT/Tx/V(SHAREDMARK)/Kids[%s 0 R %s 0 R]>>" % (
 for kid in names[:2]:
     d.xref_set_key(int(kid), "Parent", "%d 0 R" % both)
 d.xref_set_key(cat, "AcroForm/Fields", "[%d 0 R %s 0 R %s 0 R]" % (both, names[2], names[3]))
-root, part, *tags = [d.get_new_xref() for _ in range(6)]
-d.update_object(root, "<</Type/StructTreeRoot/K %d 0 R/ParentTree<</Nums[%s]>>>>" % (part, " ".join("%d[%d 0 R]" % (i, t) for i, t in enumerate(tags))))
+root, part, *tags = [d.get_new_xref() for _ in range(10)]
+tags, loose = tags[:4], tags[4:]
+d.update_object(root, "<</Type/StructTreeRoot/K %d 0 R/ParentTree<</Nums[%s]>>>>" % (part, " ".join("%d[%d 0 R %d 0 R]" % (i, *t) for i, t in enumerate(zip(tags, loose)))))
 d.update_object(part, "<</Type/StructElem/S/Document/P %d 0 R/K[%s]>>" % (root, " ".join("%d 0 R" % t for t in tags)))
 for i, t in enumerate(tags):
     d.update_object(t, "<</Type/StructElem/S/Figure/P %d 0 R/Alt(ALTMARK%d)/K<</Type/MCR/Pg %d 0 R/MCID 0>>>>" % (part, i + 1, d[i].xref))
+    d.update_object(loose[i], "<</S/Artifact/Alt(ALTMARK%d)/Pg %d 0 R/K 1>>" % (i + 1, d[i].xref))
+    d.xref_set_key(d[i].xref, "StructParents", str(i))
 d.xref_set_key(cat, "StructTreeRoot", "%d 0 R" % root)
 d.xref_set_key(cat, "Names", "<</Dests<</Names[(two)[%d 0 R/Fit]]>>>>" % d[1].xref)
 d.xref_set_key(cat, "OpenAction", "[%d 0 R/Fit]" % d[1].xref)
@@ -166,6 +169,16 @@ print(json.dumps({"marks": {k: "".join(map(str, sorted(v))) for k, v in sorted(f
   expect('and goes with its last box', same(lastOnly.marks, every('4')) && !lastOnly.shared && same(lastOnly.toc, [[1, 'TITLEMARK4', 1]]) && lastOnly.fields.length === 1, JSON.stringify(lastOnly));
   const alone = await less('tagged-extract', { op: 'pages.extract', pages: [3] });
   expect('an extracted page brings nothing of the others', alone.marks.TEXTMARK === '3' && alone.marks.ALTMARK === '3' && !Object.values(alone.marks).some((v) => /[124]/.test(v)) && !alone.shared, JSON.stringify(alone));
+
+  const repeated = childProcess.spawnSync(py, ['-c', String.raw`import sys
+sys.path.insert(0, sys.argv[2])
+import pdf_ops
+for _ in range(1000):
+    d = pdf_ops.open_doc(sys.argv[1], None)
+    pdf_ops.pages.extract(d, [3])
+    d.tobytes(garbage=1)
+    d.close()`, tagged, path.dirname(scriptPath('pdf_edit.py'))], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+  expect('a page can be extracted from a tagged file 1,000 times without a crash', repeated.status === 0, `${repeated.status} ${repeated.stderr}`);
 
   console.log('what a save leaves behind');
   const mine = at('mine.pdf');
@@ -294,6 +307,9 @@ print(json.dumps({"marks": {k: "".join(map(str, sorted(v))) for k, v in sorted(f
   expect('extracted pages are a new file with those pages, in their order in the document', order(taken) === '25' && look(taken).texts.length === 2 && /^\{"saved": "full"\}$/m.test(extractedSaid), JSON.stringify(look(taken).texts));
   expect('the document the pages came from is as it was', fs.readFileSync(six).equals(sixBytes));
   expect('the new file reopens without repair', look(taken).repaired === false);
+  const allTaken = at('extracted-all.pdf');
+  await tool(six, allTaken, list(extract([1, 2, 3, 4, 5, 6])));
+  expect('every page can be extracted', order(allTaken) === order(six), order(allTaken));
   const takenLocked = at('extracted-locked.pdf');
   await tool(locked, takenLocked, list(extract([3])), { password: PASSWORD });
   expect('pages taken from a protected file are protected in the same way', look(takenLocked).locked === true && look(takenLocked, PASSWORD).texts.length === 1 && /PAGEMARK3/.test(look(takenLocked, PASSWORD).texts[0]) && look(takenLocked, PASSWORD).encryption === look(locked, PASSWORD).encryption);

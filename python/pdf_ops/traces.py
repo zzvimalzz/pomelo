@@ -95,6 +95,13 @@ def drop_tags(doc, pages):
         cut(mupdf.pdf_dict_gets(root if holder is None else found[holder][1], "K"), gone)
     for xref in gone:
         doc.update_object(xref, "null")
+    lists = entry(doc, doc.pdf_catalog(), "StructTreeRoot/ParentTree")
+    for page in pages:
+        kind, number = doc.xref_get_key(page, "StructParents")
+        if kind == "int":
+            tags = mupdf.pdf_lookup_number(lists, int(number))          # some tags hang on this list of the page only
+            for i in reversed(range(mupdf.pdf_array_len(tags))):
+                mupdf.pdf_array_delete(tags, i)
 
 
 def take_out(doc, gone, remove):

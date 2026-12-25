@@ -109,4 +109,13 @@ def insert(doc, before, sources, secrets):
 def extract(doc, pages):
     """Keeps only these pages, in their order. The caller saves the result as a new file."""
     kept = sorted(pick(doc, pages))
-    traces.take_out(doc, sorted(set(range(doc.page_count)) - set(kept)), lambda: doc.select(kept))
+
+    def select():
+        # MuPDF crashes now and then on the tags while it picks the pages, so it does not get to see them. take_out has cleaned them.
+        catalog = doc.pdf_catalog()
+        tags = doc.xref_get_key(catalog, "StructTreeRoot")[1]
+        doc.xref_set_key(catalog, "StructTreeRoot", "null")
+        doc.select(kept)
+        doc.xref_set_key(catalog, "StructTreeRoot", tags)
+
+    traces.take_out(doc, sorted(set(range(doc.page_count)) - set(kept)), select)
