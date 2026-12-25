@@ -5,9 +5,9 @@ const { dialog } = require('electron');
 const { createAppWindow } = require('#shared/electron/windows');
 
 // asset(name): path of a file shipped in assets/. solid: draw an opaque window. saved: the stored place of the window. onBounds(bounds): called
-// whenever the user moved or resized it.
-const create = ({ asset, solid, saved, onBounds }) => createAppWindow({
-  asset, solid, saved, onBounds, partition: 'pomelo-forensics', name: 'forensic',
+// whenever the user moved or resized it. onGone(): called when the page has crashed, just before the window goes.
+const create = ({ asset, solid, saved, onBounds, onGone }) => createAppWindow({
+  asset, solid, saved, onBounds, onGone, partition: 'pomelo-forensics', name: 'forensic',
   preload: path.join(__dirname, 'ui', 'preload.js'), page: path.join(__dirname, 'ui', 'forensics.html'),
 });
 

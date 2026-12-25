@@ -13,7 +13,7 @@
   const savedNote = document.getElementById('docsaved');
   const saveButton = document.getElementById('savebtn');
   const { choose, askSigned, chooseFormat, isOpen } = window.workspaceDialogs;
-  const SIGNED_NOTE = 'This document is signed. Pomelo adds your changes after the signed part and does not check signatures.';
+  const SIGNED_NOTE = 'This document is signed. Pomelo adds your changes after the signed part, so what you replace or delete can still be found in the file. It does not check signatures.';
   const REPAIRED_NOTE = 'Pomelo repaired this PDF. Save it to keep the repaired version.';
   const REPAIR_FAILED_NOTE = 'Pomelo could not repair this PDF.';
   const noteArea = window.pomeloUi.el('div', 'docnotes');

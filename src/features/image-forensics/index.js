@@ -49,6 +49,7 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     win = require('./forensics.window').create({
       asset, solid, saved: getSettings().forensicsView?.window,
       onBounds: (bounds) => setSettings({ forensicsView: { window: bounds } }),
+      onGone: () => notify({ title: 'Forensic closed unexpectedly', detail: 'Open the picture again to go on.' }),
     });
     win.on('closed', () => { win = null; pictures.clear(); });
   }

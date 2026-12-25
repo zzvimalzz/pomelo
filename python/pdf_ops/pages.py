@@ -5,6 +5,8 @@ import os
 
 import pymupdf
 
+from . import traces
+
 MAX_SOURCES = 50
 PICTURE_PT = 842
 
@@ -30,7 +32,10 @@ def delete(doc, pages):
     gone = pick(doc, pages)
     if len(gone) == doc.page_count:
         raise ValueError("a PDF needs at least one page")
-    doc.delete_pages(gone)
+    bookmarks = doc.get_toc(simple=False)
+    traces.drop_fields(doc, [widget.xref for i in gone for widget in doc[i].widgets()])
+    traces.take_out(doc, gone, lambda: doc.delete_pages(gone))
+    traces.drop_bookmarks(doc, bookmarks, set(gone))
 
 
 def repair(doc):
@@ -103,4 +108,5 @@ def insert(doc, before, sources, secrets):
 
 def extract(doc, pages):
     """Keeps only these pages, in their order. The caller saves the result as a new file."""
-    doc.select(sorted(pick(doc, pages)))
+    kept = sorted(pick(doc, pages))
+    traces.take_out(doc, sorted(set(range(doc.page_count)) - set(kept)), lambda: doc.select(kept))

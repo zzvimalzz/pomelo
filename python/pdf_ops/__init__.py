@@ -6,6 +6,7 @@ A password never comes in an argument, the environment or a file, and every reas
 """
 import inspect
 import json
+import mmap
 import sys
 
 import pymupdf
@@ -67,8 +68,14 @@ def fail(exc, secrets):
     sys.exit(1)
 
 
-def open_doc(path, password):
-    doc = pymupdf.open(path)
+def open_doc(path, password, mapped=False):
+    """mapped: for a document that is written whole to another file. MuPDF reads a file 4 KB at a time, and copies one that is mapped into
+    memory in about 60 % of the time. Such a document cannot be saved in place."""
+    if mapped:
+        with open(path, "rb") as f:
+            doc = pymupdf.open(stream=memoryview(mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)))
+    else:
+        doc = pymupdf.open(path)
     if doc.needs_pass and not (password and doc.authenticate(password)):
         doc.close()
         raise ValueError("this PDF is password-protected")

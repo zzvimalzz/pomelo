@@ -87,6 +87,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     win = require('./editor.window').create({
       asset, solid, saved: getSettings().imageView?.window,
       onBounds: (bounds) => setSettings({ imageView: { ...getSettings().imageView, window: bounds } }),
+      onGone: () => notify({ title: 'The picture editor closed unexpectedly', detail: images.anyDirty() ? 'Changes that were not saved are lost.' : 'Open the picture again to go on.' }),
     });
     // The page asks about each picture with changes before it lets the window go.
     win.on('close', (e) => {
