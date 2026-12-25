@@ -80,6 +80,9 @@ def open_upright(src):
         copy = lambda: pymupdf.open("pdf", blob)
         doc = copy()
     copies = doc, copy(), copy()
+    if doc.is_form_pdf:
+        for d in copies[1:]:
+            d.bake(annots=False)                                       # redaction leaves the text of a form field where it is
     if tags_only_sort(doc):
         # MuPDF looks up the tag of every piece of text each time it goes through a page, over a second for a long list of references; only struct_tags needs them
         doc.tagged = copy()
@@ -515,6 +518,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
                 sys.stderr.write("page %d: figure inside a table at %s\n" % (pno + 1, tuple(round(v) for v in f)))
     if P.kind == "design" and not (safe or scan):
         return (*design_page(P, out, meter, lists, pno, n_pages, turn), [("", "")], None)
+    P.place_marks()
     if notes and not scan:
         P.apply_notes(notes, lists, out.part)
     logos = []
@@ -733,7 +737,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
     B.page_x0, B.page_x1 = x0, x1
     B.slack = max(0.0, min(10.0, P.w - x1 - 0.5))
     # Word puts a frame on the sheet where its paragraph falls, so frames written after a flow that fills the sheet land on the next one
-    lead = (B.frames(framed) if framed else "") + "".join(B.frames([l]) for l in spilled) + (B.frames(P.field_lines) if P.field_lines else "")
+    lead = (B.frames(framed) if framed else "") + "".join(B.frames([l]) for l in spilled)
     xml, cursor = B.emit(flow, x0, x1, None)
     if notes and not scan and "<w:cols" in xml:
         del lists.notes[first_note:]                                   # Word lays a footnote out badly under columns: the page is written again with its notes as text
@@ -757,8 +761,9 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
     floats += "".join(B.turned_text_box(l) for l in P.rotated)
     for o, pos, a, b, width, color, dash in free:
         floats += B.shape_xml(*((a, pos, b - a, 0) if o == "h" else (pos, a, 0, b - a)), "line", None, (width, color, dash))
-    for r, _, border, _ in P.field_boxes:
-        floats += B.shape_xml(r.x0, r.y0, r.width, r.height, "rect", None, (border[0], border[1], None))
+    for box, fill, border in P.field_boxes:
+        if (box, fill, border) not in P.homed:
+            floats += B.shape_xml(box[0], box[1], box[2] - box[0], box[3] - box[1], "rect", fill, border and (*border, None))
     for shape in reversed(B.on_sheet):                                 # a box is written after what stands in it
         floats += B.shape_xml(*shape)
     # the pictures are anchored in the page's first paragraph: when the text runs a line over, the closing paragraph moves

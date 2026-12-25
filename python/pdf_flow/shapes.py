@@ -264,11 +264,35 @@ def rect_shapes(drawings, faint=None):
     return shapes
 
 
-def field_borders(page):
-    """The outlines of the form fields that draw one (a text area, a list box): the border lives in the field's appearance, which the page's drawings may not hold. Check boxes and radio buttons are characters, see `field_marks`."""
+def field_grounds(fields):
+    """(box, fill or None, border (width, hex) or None) of the form fields for text and choices that have a colour or an outline of their own. Check boxes and radio buttons are characters, see `field_marks`."""
     out = []
-    for w in [] if page.rotation else page.widgets() or []:
-        if w.field_type_string not in ("CheckBox", "RadioButton", "Button") and w.border_color and w.rect.width >= 14 and w.rect.height >= 8:
-            fill = w.fill_color and not is_white(w.fill_color, 0.012) and rgb_hex(w.fill_color) or None
-            out.append((pymupdf.Rect(w.rect), fill, (w.border_width or 1.0, rgb_hex(w.border_color)), False))
+    for w in fields:
+        fill = rgb_hex(w.fill_color) if w.fill_color and not is_white(w.fill_color, 0.012) else None
+        border = (w.border_width or 1.0, rgb_hex(w.border_color)) if w.border_color else None
+        if w.field_type_string in ("Text", "ComboBox", "ListBox") and (fill or border) and w.rect.width >= 14 and w.rect.height >= 8:
+            x0, y0, x1, y1 = w.rect
+            n = w.text_maxlen if border and w.field_flags & pymupdf.PDF_TX_FIELD_IS_COMB and 0 < w.text_maxlen <= 60 else 1        # a comb: a box for each letter
+            out += [((x0 + (x1 - x0) * i / n, y0, x0 + (x1 - x0) * (i + 1) / n, y1), fill, border) for i in range(n)]
+    return out
+
+
+def bar_codes(drawings):
+    """The bars of the bar codes among the drawings, by id: twenty or more upright bars of one height, each within 6 pt of the next."""
+    rows = {}
+    for d in drawings:
+        r = d["rect"]
+        if "f" in d["type"] and r.width <= 6 and r.height >= 8:
+            rows.setdefault((round(r.y0), round(r.y1)), []).append(d)
+    out = set()
+    for bars in rows.values():
+        bars.sort(key=lambda d: d["rect"].x0)
+        run = []
+        for d in bars + [None]:
+            if d and (not run or d["rect"].x0 - run[-1]["rect"].x1 <= 6):
+                run.append(d)
+                continue
+            if len(run) >= 20:
+                out.update(map(id, run))
+            run = [d]
     return out

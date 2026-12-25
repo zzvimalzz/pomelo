@@ -15,10 +15,10 @@ from pdf_spans import dedupe, hexcolor
 
 from .bidi import reading_order
 from .common import HI_DPI, area, cluster, esc, inside, is_white, nearest, overlap, rgb_hex, tw
-from .ledger import ledgers
-from .lines import attach_markers, base_rows, cut_at_cells, cut_at_rects, even_sizes, field_marks, hangs, is_bold, is_italic, merge_rows, read_lines, split_leader, split_marker
+from .ledger import boxed_amounts, ledgers
+from .lines import attach_markers, base_rows, cut_at_cells, cut_at_rects, even_sizes, field_marks, hangs, is_bold, is_italic, join_pieces, merge_rows, read_lines, split_leader, split_marker
 from .maths import inline_run
-from .shapes import Box, Tbl, bent, corner_radius, field_borders, piece_areas, polygon_area, rect_shapes, segments_of
+from .shapes import Box, Tbl, bar_codes, bent, corner_radius, field_grounds, piece_areas, polygon_area, rect_shapes, segments_of
 
 SHAPED = re.compile(r"[\ufb50-\ufdff\ufe70-\ufeff]+")
 NOTE_MARK = re.compile(r"\d{1,2}|[*\u2020\u2021\u00a7\u00b6]|[a-z]|[ivx]{2,4}")
@@ -40,6 +40,7 @@ class Page:
         self.fig_ink = {}
         self.maths = []                   # boxes of the built-up equations, which are pictures
         self.ticks = []                   # the boxes to tick that table cells hold
+        self.homed = []                   # the grounds of form fields that a table cell or a box holds
 
     # -- reading
     def read(self):
@@ -50,11 +51,15 @@ class Page:
             self.drawings = page.get_drawings()
         except Exception:
             self.drawings = []
+        fields = [] if page.rotation else list(page.widgets() or [])
+        self.field_boxes = field_grounds(fields)
+        self.field_lines = field_marks(fields)
+        drawn = self.drawings
+        if self.field_boxes or self.field_lines:
+            self.drawings = self.without_fields(fields)
         self.segments = segments_of(self.drawings)
         faint = []
         self.shapes = rect_shapes(self.drawings, faint)
-        self.field_boxes = field_borders(page)
-        self.field_lines = field_marks(page)
         for i, (o, pos, a, b, *_) in enumerate(self.segments):          # the border of a check box that is a character already
             mid = ((a + b) / 2, pos) if o == "h" else (pos, (a + b) / 2)
             if any(inside((*mid, *mid), f.bbox, 1.5) for f in self.field_lines):
@@ -67,7 +72,7 @@ class Page:
         if self.layer:
             even_sizes(lines)
         if not scan:
-            self.hide(lines)
+            self.hide(lines, drawn)
             lines = [l for l in lines if any(s["text"].strip() for s in l.spans)]
         self.hidden_lines = [l for l in lines if not any(s["text"].strip() and not s.get("hidden") for s in l.spans)]
         gone = {id(l) for l in self.hidden_lines}
@@ -80,7 +85,35 @@ class Page:
                 split_marker(l, self.body)
             split_leader(l)
         self.stroke_leaders()
+        for m in self.field_lines:
+            beside = [l for l in self.upright if l.y0 <= (m.y0 + m.y1) / 2 <= l.y1]
+            if beside:                                                 # on the baseline of the text it belongs to, or it would take a line of its own
+                near = min(beside, key=lambda l: max(l.x0 - m.x1, m.x0 - l.x1))
+                m.y0, m.y1, m.base, m.size = near.y0, near.y1, near.base, min(m.size, near.size)
+                m.spans[0]["size"] = m.size
         self.links = links
+
+    def without_fields(self, fields):
+        """The drawings of the page without the grounds, outlines, combs and boxes that `field_boxes` and `field_lines` stand for. MuPDF draws the fields after all else."""
+        bare = pymupdf.open()
+        bare.insert_pdf(self.doc, from_page=self.pno, to_page=self.pno, widgets=False)
+        n = len(bare[0].get_drawings())
+        bare.close()
+        within = lambda a, b, slack: b[0] - slack <= a[0] and b[1] - slack <= a[1] and a[2] <= b[2] + slack and a[3] <= b[3] + slack
+        whole = [tuple(w.rect) for w in fields if w.field_type_string in ("Text", "ComboBox", "CheckBox", "RadioButton")]
+        own = [(tuple(d["rect"]), d) for d in self.drawings[:n]]
+        # fields in a cell drawn round them: the boxes for the letters printed there are not cells, as they are where they share the rules of the form
+        cells = [r for r, d in own if d.get("color")]
+        set_in = [f for f in whole if any(within(f, c, -2) and c[3] - c[1] <= 4 * (f[3] - f[1]) for c in cells)]
+        out = []
+        for r, d in own:
+            boxes = [it[1] for it in d["items"] if it[0] == "re"]
+            if d.get("color") and len(boxes) == len(d["items"]) and any(within(r, f, 1) and boxes[0].width < 0.5 * (f[2] - f[0]) for f in set_in):
+                self.field_boxes += [(tuple(b), None, (d.get("width") or 1.0, rgb_hex(d["color"]))) for b in boxes]
+            else:
+                out.append(d)
+        ground = lambda r: any(max(abs(a - b) for a, b in zip(r, box)) <= 1 + (border[0] if border else 0) for box, _, border in self.field_boxes)
+        return out + [d for d in self.drawings[n:] if not (ground(d["rect"]) or any(inside(d["rect"], f) for f in whole))]
 
     def stroke_leaders(self):
         """A dotted or dashed stroke on the baseline that runs from one piece of a row to the next (a menu line and its price) is the leader of the tab between them."""
@@ -143,7 +176,7 @@ class Page:
         bare.close()
         return starts
 
-    def hide(self, lines):
+    def hide(self, lines, drawings):
         """Marks `hidden` on the spans the PDF does not show, which Word then keeps as hidden text: drawn in the invisible render mode, under an opaque rectangle drawn
         after them, or in the colour of the flat ground under them."""
         page_starts = self.page_span_starts()
@@ -157,7 +190,7 @@ class Page:
                 o = t["chars"][0][2]
                 starts.setdefault(round(o[1]), []).append((o[0], t["seqno"], t["type"], t["bbox"]))
         covers = {}
-        for d in self.drawings:
+        for d in drawings:
             f, r = d.get("fill"), d["rect"]
             opacity = d.get("fill_opacity") if d.get("fill_opacity") is not None else 1
             if f and "f" in d["type"] and opacity >= 0.85 and "seqno" in d and r.width * r.height >= 16 and ({it[0] for it in d["items"]} <= {"re", "qu"} or corner_radius(d["items"])):
@@ -321,8 +354,12 @@ class Page:
     # -- tables
     def tables(self):
         self.tbls = []
+        bars = bar_codes(self.drawings)
+        paths = None
+        if bars or self.field_boxes or self.field_lines:               # it would take the bars and the tints, combs and boxes of fields for edges of cells
+            paths = [dict(d, items=list(d["items"])) for d in self.drawings if id(d) not in bars]
         try:
-            found = self.page.find_tables().tables if len(self.drawings) >= 4 else []
+            found = self.page.find_tables(paths=paths).tables if len(self.drawings) >= 4 else []
         except Exception:
             found = []
         shaded = self.shaded_cells() if found else []
@@ -381,7 +418,7 @@ class Page:
             self.tbls.append(Tbl(bbox, xs, ys, cells_ok))
         self.tagged_tables()
         self.ledgers = ledgers(self)
-        self.tbls += self.ledgers
+        self.tbls += self.ledgers + boxed_amounts(self)
         # nested or overlapping finds: keep the larger
         keep = []
         for t in sorted(self.tbls, key=lambda t: -area(t.bbox)):
@@ -420,9 +457,10 @@ class Page:
                         self.used_segments.update(i for i, _ in along)
             self.shapes = [sh for sh in self.shapes if not (overlap(tuple(sh[0]), t.bbox) >= 0.6 * area(tuple(sh[0])))]
         self.tick_boxes()
+        self.fields_in_cells()
 
     def tick_boxes(self):
-        """A small empty rectangle in a table cell, a box to tick, goes to the cell's `ticks` to be a shape that moves with the cell's text. As part of the picture behind
+        """A small empty rectangle in a table cell, a box to tick, goes to the cell's `behind` to be a shape that moves with the cell's text. As part of the picture behind
         the table it stays on the sheet, and Word setting the table a few points lower puts its edge through the words."""
         across = [(pos, a, b, i) for i, (o, pos, a, b, *_) in enumerate(self.segments) if o == "h" and b - a >= 6]
         upright = sorted((pos, a, b, i) for i, (o, pos, a, b, *_) in enumerate(self.segments) if o == "v" and 6 <= b - a <= 24)
@@ -436,13 +474,40 @@ class Page:
                 box = (x0, y0, x1, y1)
                 cell = next((c for t in self.tbls for c in t.cells if inside(box, c["bbox"], 1.5) and (x0 - c["bbox"][0] > 2.5 or c["bbox"][2] - x1 > 2.5)), None)
                 hollow = (x0 + 2, y0 + 2, x1 - 2, y1 - 2)
-                if (cell is None or not all(ends) or any(overlap(l.bbox, hollow) > 0 for l in self.upright) or any(overlap(box, b) >= 0.8 * area(box) for b, *_ in self.ticks)
+                if (cell is None or not all(ends) or any(overlap(l.bbox, hollow) > 0 for l in self.upright + self.field_lines) or any(overlap(box, b) >= 0.8 * area(box) for b in self.ticks)
                         or min(self.work_all.get_pixmap(dpi=144, clip=pymupdf.Rect(hollow), alpha=False).samples) < 238):
                     continue
                 width, color = self.segments[left][4:6]
-                self.ticks.append((box, width, color))
-                cell.setdefault("ticks", []).append((box, width, color))
+                self.ticks.append(box)
+                cell.setdefault("behind", []).append((box, None, (width, color)))
                 self.used_segments.update([left, right] + [i for side in ends for i in side if self.segments[i][3] - self.segments[i][2] <= x1 - x0 + 3])
+
+    def fields_in_cells(self):
+        """The grounds of the form fields in table cells go to their cells: left on the sheet, they part from the text when Word sets a row taller."""
+        cells = [c for t in self.tbls for c in t.cells]
+        home = lambda b: next((c for c in cells if inside(b, c["bbox"], 0)), None)
+        for field in self.field_boxes:
+            box, fill, border = field
+            cell = home(box)
+            if cell:
+                self.homed.append(field)
+                if fill and not border and overlap(box, cell["bbox"]) >= 0.8 * area(cell["bbox"]):
+                    cell["fill"] = fill
+                else:
+                    cell.setdefault("behind", []).append(field)
+
+    def place_marks(self):
+        """Puts the check marks among the text; on a design page they are in its picture. A mark and the words right after it, or right before it when none follow, become one line."""
+        self.upright += self.field_lines
+        frames = [b.bbox for b in self.box_items] + [c["bbox"] for t in self.tbls for c in t.cells]
+        for m in self.field_lines:
+            row = [l for l in self.upright if abs(l.base - m.base) <= 0.3 * m.size and l not in self.field_lines and not l.leader
+                   and all(inside(m.bbox, b, 0) == inside(l.bbox, b, 0) for b in frames)]
+            after = [l for l in row if 0 < l.x0 - m.x1 <= 3.2 * l.size]
+            before = [l for l in row if 0 < m.x0 - l.x1 <= 3.2 * l.size]
+            if after or before:
+                pair = (m, min(after, key=lambda l: l.x0)) if after else (max(before, key=lambda l: l.x1), m)
+                self.upright = [l for l in self.upright if l not in pair] + [join_pieces(*pair)]
 
     def shaded_cells(self):
         """The ruled cells that Word shaded: a fill the size of the cell, a second one of the same colour inside it behind each line of text, a rule at a side of the outer one and
@@ -644,6 +709,11 @@ class Page:
             if n or holds_image:
                 cands.append(Box(rr, fill, border, dashed))
                 cands[-1].radius = self.radii.get(tuple(round(v) for v in rr), 0.0)
+        for field in self.field_boxes:
+            held = [l for l in self.upright if inside(l.bbox, field[0])]
+            if field not in self.homed and held and min(field[0][2] - field[0][0], field[0][3] - field[0][1]) > 1.9 * held[0].size:        # one line of text runs on in its row, on the ground of its field
+                self.homed.append(field)
+                cands.append(Box(*field))
         # a box drawn with its shadow, accent or outline (a few points apart) is one box: the innermost colour fills it, the
         # outermost colour shows as its border
         out = []
@@ -805,6 +875,11 @@ class Page:
                             if abs(s[j] - colors[0]) < 10 and abs(s[j + 1] - colors[1]) < 10 and abs(s[j + 2] - colors[2]) < 10 or any(blended(s[j:j + 3], colors, e) for e in edges):
                                 mask[row + x] = 0
 
+        def outline(b, thick):
+            x0, y0, x1, y1 = b
+            for edge in ((x0, y0, x1, y0 + thick), (x0, y1 - thick, x1, y1), (x0, y0, x0 + thick, y1), (x1 - thick, y0, x1, y1)):
+                blank(edge, 1.5)
+
         for t in self.tbls:
             fills = {c["fill"] for c in t.cells if c["fill"]}
             rgbs = lambda f: tuple(int(f[i:i + 2], 16) for i in (0, 2, 4))
@@ -816,15 +891,16 @@ class Page:
                 col = tuple(int(bx.fill[i:i + 2], 16) for i in (0, 2, 4))
                 blank(bx.bbox, 0.5, colors=col, edges=[(255, 255, 255)])
             if bx.border:
-                bw = bx.border[0] + 1.5
-                blank((bx.x0, bx.y0, bx.x1, bx.y0 + bw), 1.5)
-                blank((bx.x0, bx.y1 - bw, bx.x1, bx.y1), 1.5)
-                blank((bx.x0, bx.y0, bx.x0 + bw, bx.y1), 1.5)
-                blank((bx.x1 - bw, bx.y0, bx.x1, bx.y1), 1.5)
+                outline(bx.bbox, bx.border[0] + 1.5)
         for r, fill, border, dashed in self.highlight_shapes:
             blank(tuple(r), 1.0)
-        for r in self.bar_rects + self.maths + [box for box, *_ in self.ticks]:
+        for r in self.bar_rects + self.maths + self.ticks:
             blank(r, 1.0)
+        for box, fill, border in self.field_boxes:
+            if fill:
+                blank(box, 1.0)
+            else:
+                outline(box, border[0] + 1.5)
         for (r, info) in self.imgs:
             blank(r, 1.0)
         for b in self.rot_boxes:
@@ -901,7 +977,7 @@ class Page:
         found = []
         for f in kept:
             fw, fh = f[2] - f[0], f[3] - f[1]
-            if any(overlap(tuple(f[:4]), l.bbox) >= 0.5 * area(l.bbox) for l in self.field_lines):
+            if any(overlap(tuple(f[:4]), l.bbox) >= 0.5 * min(area(l.bbox), area(f)) for l in self.field_lines):
                 continue                                              # a check box or a radio button is written as a character
             mate = None
             if fw <= 1.4 * self.body and fh <= 1.4 * self.body:

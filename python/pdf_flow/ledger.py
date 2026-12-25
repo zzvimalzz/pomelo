@@ -235,3 +235,39 @@ def table(x0, x1, rules, rows, amounts, n):
             cells.append(dict(c0=k, c1=end, r0=r, r1=r + 1, bbox=bbox, raw=bbox, items=[], fill=None, borders={}, pitch=pitch))
             k = end
     return Tbl((xs[0], ys[0], xs[-1], ys[-1]), xs, ys, cells)
+
+
+def boxed_amounts(P):
+    """The lines of a form that each end in a box for an amount, three or more boxes that touch in one column, as tables with a row for each box."""
+    columns, out = {}, []
+    for r, _, border, _ in sorted(P.shapes, key=lambda s: s[0].y0):
+        if border and r.height <= 3 * P.body:
+            columns.setdefault((round(r.x0), round(r.x1)), []).append(r)
+    for boxes in columns.values():
+        runs = [[boxes[0]]]
+        for r in boxes[1:]:
+            if abs(r.y0 - runs[-1][-1].y1) <= 1:
+                runs[-1].append(r)
+            elif r.y0 > runs[-1][-1].y1:
+                runs.append([r])
+        out += [t for run in runs if len(run) >= 3 for t in [boxed_lines(P, run)] if t]
+    return out
+
+
+def boxed_lines(P, boxes):
+    x0, x1 = boxes[0].x0, boxes[0].x1
+    beside = [[l for l in P.upright if r.y0 < (l.y0 + l.y1) / 2 < r.y1 and not x0 - 1 <= l.x0 <= x1] for r in boxes]
+    if any(len(base_rows(row)) != 1 or max(l.x1 for l in row) > x0 + 1 for row in beside):
+        return None                                                    # boxes with no line of their own, or with text after them
+    columns = []
+    for a, b in sorted((l.left, l.x1) for row in beside for l in row):
+        if columns and a - columns[-1][1] < 0.5 * P.body:
+            columns[-1][1] = max(columns[-1][1], b)
+        else:
+            columns.append([a, b])
+    if sum(abs(row[0].left - columns[0][0]) <= 2 for row in beside) < 0.8 * len(beside):
+        return None
+    xs = [columns[0][0] - 1] + [(a[1] + b[0]) / 2 for a, b in zip(columns, columns[1:])] + [x0, x1]
+    ys = [r.y0 for r in boxes] + [boxes[-1].y1]
+    cells = [dict(c0=k, c1=k + 1, r0=r, r1=r + 1, bbox=box, raw=box, items=[], fill=None, borders={}) for r in range(len(boxes)) for k in range(len(xs) - 1) for box in [(xs[k], ys[r], xs[k + 1], ys[r + 1])]]
+    return Tbl((xs[0], ys[0], x1, ys[-1]), xs, ys, cells)
