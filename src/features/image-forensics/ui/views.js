@@ -47,8 +47,8 @@
   }
 
   // The elements: tools, strip, lens, what (the button for the words) and how (the words). pic: picture.js. load(): the exact pixels of the
-  // picture on show. took(what, ms, count): for the log.
-  function create({ tools, strip, lens, what, how, pic, load, took }) {
+  // picture on show. opening(): a view is about to be laid over it. took(what, ms, count): for the log.
+  function create({ tools, strip, lens, what, how, pic, load, opening, took }) {
     let picture = null, planes = null, at = START, next = null, drawing = false, filled = '', opened = 0;
 
     const button = (cls, name, run) => {
@@ -94,12 +94,13 @@
         pic.look(null, smooth);
         return;
       }
+      opening();
       if (!planes) {
         opened = performance.now();
         planes = openPlanes(load, picture.factor, (told) => {
           end();
           show({ view: 'picture' });
-          if (!told) sayHow(el('p', '', "This view can't be shown"));
+          if (!told) say("This view can't be shown");
         });
       }
       next = { look: at, smooth };
@@ -169,6 +170,7 @@
       how.replaceChildren(...words);
       how.hidden = false;
     }
+    const say = (text) => sayHow(el('p', '', text));
     function toggleHow() {
       if (!how.hidden) { closeHow(); return; }
       const { name, about, limit } = VIEWS.find(({ id }) => id === at.view);
@@ -215,7 +217,7 @@
     what.innerHTML = icon('help');
     what.onclick = toggleHow;
 
-    return { open, press, closeHow, sharpen: async (look, area) => (planes ? planes.ask({ ...look, area }) : null) };
+    return { open, press, closeHow, say, close: () => { if (at.view !== 'picture') show({ view: 'picture' }, false); }, sharpen: async (look, area) => (planes ? planes.ask({ ...look, area }) : null) };
   }
 
   window.forensicsViews = { create };

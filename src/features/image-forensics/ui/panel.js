@@ -13,9 +13,10 @@
   const SAVED_MS = 1200;
   const dark = matchMedia('(prefers-color-scheme: dark)');
 
-  // findings, details, strings: the elements it fills. turn(name): bring that one of them on show.
-  function create({ findings, details, strings, turn }) {
-    let tab = null, cards = new Map(), chosen = null, listed = null, drawn = '', aim = '';
+  // findings, details, strings: the elements it fills. turn(name): bring that one of them on show. reveal(): resolves when the picture is shown
+  // with what its file leaves out, or as it was again, by turns.
+  function create({ findings, details, strings, turn, reveal }) {
+    let tab = null, cards = new Map(), chosen = null, listed = null, drawn = '', aim = '', revealer = null;
     const wave = el('canvas'), words = el('div'), ribbon = el('div', 'ribbon'), stack = el('div'), quiet = el('div', 'quiet'), folds = el('div', 'folds');
     const search = seek('Search details', () => { aim = ''; paintDetails(); }), body = el('div', 'scrolly'), texts = window.forensicsStringList.create(strings);
     const hist = el('canvas', 'hist'), histogram = window.pomeloHistogram.create(hist), verdict = el('b');
@@ -54,13 +55,31 @@
       paintRibbon();
     }
 
-    function saver({ name, label }) {
+    function saver({ id, label }) {
       const { token } = tab, made = button('btn soft', '', label, async () => {
-        if (!(await api.save(token, name))) return;
+        if (!(await api.save(token, id))) return;
         made.textContent = 'Saved';
         setTimeout(() => { made.textContent = label; }, SAVED_MS);
       });
       return made;
+    }
+    function showing() {
+      revealer = button('btn soft', '', 'Show', async (e) => {
+        const { currentTarget: made } = e;
+        made.disabled = true;
+        await reveal();
+        made.disabled = false;
+      });
+      return revealer;
+    }
+    function pairOf([shown, inside]) {
+      const pair = el('div', 'pair');
+      for (const [canvas, words] of [[shown, 'On show'], [inside, 'Inside']]) {
+        const one = el('figure');
+        one.append(canvas, el('figcaption', '', words));
+        pair.append(one);
+      }
+      return pair;
     }
     function cardOf(finding) {
       const card = el('article', `finding ${finding.level}`), mark = el('i'), text = el('span'), more = el('div', 'more'), inner = el('div');
@@ -70,8 +89,10 @@
       if (finding.text) text.append(el('div', 'ds', finding.text));
       head.append(mark, text);
       head.setAttribute('aria-expanded', 'false');
+      if (finding.pair) inner.append(pairOf(finding.pair));
       if (finding.more) inner.append(el('p', '', finding.more));
       const acts = el('nav');
+      if (finding.whole) acts.append(showing());
       acts.append(...(finding.saves ?? []).map(saver));
       if (finding.find) acts.append(button('btn soft', '', 'Show in Details', () => look(finding.find)));
       if (acts.firstChild) inner.append(acts);
@@ -195,11 +216,12 @@
       if (to !== tab) { tab = to; cards = new Map(); chosen = null; aim = ''; search.reset(); stack.replaceChildren(); findings.scrollTop = 0; body.scrollTop = 0; }
       if (!tab) return;
       texts.paint(tab);
-      const known = [tab.token, tab.file, tab.details, tab.carried, tab.layout, tab.picture, tab.done].map((one) => (typeof one === 'string' ? one : !!one)).join();
+      if (revealer) revealer.textContent = tab.whole ? 'Hide' : 'Show';
+      const known = [tab.token, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.picture, tab.done].map((one) => (typeof one === 'string' ? one : !!one)).join();
       // Drawing the same again would fold and scroll back what the user opened.
       if (known === drawn) return;
       drawn = known;
-      histogram.show(tab.picture?.sample ?? null);
+      histogram.show(tab.picture?.sample?.data ?? null);
       paintCards();
       paintRibbon();
       paintChecks();

@@ -16,9 +16,9 @@ const MAX_TABS = 10;
 const MAX_EDGE = 16384;
 const MAX_COPIED = 8 * 1048576;
 const OPENING_STEPS = ['page', 'scripts', 'file read', 'picture', 'findings', 'checked'];
-const TOOK = { layout: 'layout of the file drawn', strings: 'strings read', view: 'first view drawn', strip: 'small views drawn', 'tab moved': 'tab dragged' };
+const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', 'tab moved': 'tab dragged' };
 // What a saved file is called when the name of its kind is not the ending Windows knows. A program gets one that does not start it.
-const ENDINGS = { gzip: 'gz', program: 'bin', data: 'bin', text: 'txt', video: 'mp4' };
+const ENDINGS = { gzip: 'gz', bzip2: 'bz2', sqlite: 'db', tiff: 'tif', program: 'bin', data: 'bin', text: 'txt', video: 'mp4' };
 const CHANGED = 'The picture has changed. Open it again.';
 // What Windows puts beside a file from the internet, so that it asks before it is opened.
 const DOWNLOADED = '[ZoneTransfer]\r\nZoneId=3\r\n';
@@ -100,9 +100,13 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     return picture;
   }
 
+  // Resolves { length, hashes }. The page asks again when it shows what the picture leaves out, and is told when the file is no longer the same.
   async function file(token) {
-    const picture = examined(token), { data, hashes, failed } = await scan.read(picture);
-    if (failed) return { failed };
+    const picture = examined(token), known = !!picture.sha256, { data, hashes, failed } = await scan.read(picture);
+    if (failed) {
+      if (known) { scan.release(picture); notify({ title: "Can't show this", detail: CHANGED }); }
+      return { failed };
+    }
     picture.bytes = data;
     return { length: data.length, hashes };
   }
@@ -134,18 +138,17 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     if (what === 'bytes') scan.release(picture);
   }
 
-  // Saves an unknown part called `name`, or for null what follows the picture, where the user says. Resolves whether it was saved.
-  async function save(token, name) {
-    const picture = examined(token), { found = [], unknown = [] } = await scan.carried(picture), after = found.find(({ kind }) => kind !== 'comment');
-    if (name === null ? !after : !unknown.some((part) => part.name === name)) throw new Error('nothing to save');
-    const ending = name === null ? ENDINGS[after.kind] ?? after.kind : 'bin';
-    const target = await (chooseTarget ?? ((file) => require('./forensics.window').chooseTarget(win, file)))(path.join(path.dirname(picture.file), `${path.parse(picture.name).name} (${name ?? 'hidden'}).${ending}`));
+  // Saves something that was found, by its id in scan.offers, where the user says. Resolves whether it was saved.
+  async function save(token, id) {
+    const picture = examined(token), offer = (await scan.offers(picture)).get(id);
+    if (!offer) throw new Error('nothing to save');
+    const target = await (chooseTarget ?? ((file) => require('./forensics.window').chooseTarget(win, file)))(path.join(path.dirname(picture.file), `${path.parse(picture.name).name} (${offer.label}).${ENDINGS[offer.kind] ?? offer.kind}`));
     if (!target) return false;
     const started = Date.now();
     try {
       const there = await fileIdentity(target).catch(() => null);
       if (there && sameFile(there, await fileIdentity(picture.file))) throw Object.assign(new Error('the picture itself'), { code: 'SAME' });
-      const bytes = await scan.extract(picture, name);
+      const bytes = await scan.extract(picture, offer);
       await fs.promises.writeFile(target, bytes);
       // A USB stick with FAT cannot hold the mark.
       await fs.promises.writeFile(`${target}:Zone.Identifier`, DOWNLOADED).catch((e) => log('forensic: saved without the downloaded-file mark:', e.code));
