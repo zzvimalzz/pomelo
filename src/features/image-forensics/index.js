@@ -16,7 +16,7 @@ const MAX_TABS = 10;
 const MAX_EDGE = 16384;
 const MAX_COPIED = 8 * 1048576;
 const OPENING_STEPS = ['page', 'scripts', 'file read', 'picture', 'findings', 'checked'];
-const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', 'tab moved': 'tab dragged' };
+const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', 'tab moved': 'tab dragged', frame: 'first frame shown', played: 'frames played' };
 // What a saved file is called when the name of its kind is not the ending Windows knows. A program gets one that does not start it.
 const ENDINGS = { gzip: 'gz', bzip2: 'bz2', sqlite: 'db', tiff: 'tif', program: 'bin', data: 'bin', text: 'txt', video: 'mp4' };
 const CHANGED = 'The picture has changed. Open it again.';
@@ -24,8 +24,8 @@ const CHANGED = 'The picture has changed. Open it again.';
 const DOWNLOADED = '[ZoneTransfer]\r\nZoneId=3\r\n';
 
 // asset(name): path of a file shipped in assets/. getSettings(), setSettings(patch): the stored settings. notify({ title, detail }): the notice in
-// the corner of the screen. log(...). readImage(file, { maxEdge, exact }): decode a picture to upright RGBA, in sRGB or with the values as they
-// are in the file. extOf(file): the format a file name stands for. readDetails, findHidden: see scan.js. copyText(text): put it on the
+// the corner of the screen. log(...). readImage(file, { maxEdge, exact, page }): decode a picture, or one page or frame of it, to upright RGBA, in
+// sRGB or with the values as they are in the file. extOf(file): the format a file name stands for. readDetails, findHidden: see scan.js. copyText(text): put it on the
 // clipboard. solid: draw an opaque window; by default only before Windows 11. choosePictures(): the files to examine; by default the Open
 // dialog on the window. chooseTarget(file): where to save something, or null; by default the Save dialog, which starts at `file`.
 function createForensics({ asset, getSettings, setSettings, notify, log, readImage, extOf, readDetails, findHidden, copyText, solid, choosePictures, chooseTarget }) {
@@ -112,21 +112,23 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     return { length: data.length, hashes };
   }
 
-  // Resolves { length, width, height, alpha } of the decoded picture, or { failed: true } for one that cannot be shown. exact: the values as they
-  // are in the file, for the views, which are laid over the picture on show and so have to be of the same file.
-  async function pixels(token, exact) {
-    const picture = examined(token), started = Date.now();
+  // Resolves { length, width, height, alpha, pages } of the decoded picture, or { failed: true } for one that cannot be shown. exact: the values
+  // as they are in the file, for the views. page: which one of several, from 0. After the first time it has to be the same file, because the page
+  // puts it with what it has.
+  async function pixels(token, exact, page) {
+    if (!Number.isInteger(page) || page < 0) throw new Error('unknown page');
+    const picture = examined(token), started = Date.now(), again = !!picture.identity;
     try {
       const identity = await fileIdentity(picture.file);
-      if (exact && !sameFile(identity, picture.identity)) throw Object.assign(new Error('the file changed'), { code: 'CHANGED' });
-      const { data, width, height, hasAlpha } = await readImage(picture.file, { maxEdge: MAX_EDGE, exact });
+      if (again && !sameFile(identity, picture.identity)) throw Object.assign(new Error('the file changed'), { code: 'CHANGED' });
+      const { data, width, height, hasAlpha, pages } = await readImage(picture.file, { maxEdge: MAX_EDGE, exact, page });
       log(`forensic: ${exact ? 'exact pixels' : 'picture'} decoded in ${took(started)}: ${width}x${height}`);
       picture.identity = identity;
       picture.pixels = data;
-      return { length: data.length, width, height, alpha: hasAlpha };
+      return { length: data.length, width, height, alpha: hasAlpha, pages };
     } catch (e) {
       log(`forensic: picture not decoded after ${took(started)}:`, e.code || e.name);
-      if (exact) notify({ title: "Can't show this view", detail: e.code === 'CHANGED' ? CHANGED : 'The file could not be read.' });
+      if (again) notify({ title: exact ? "Can't show this view" : "Can't show this page", detail: e.code === 'CHANGED' ? CHANGED : 'The file could not be read.' });
       return { failed: true };
     }
   }

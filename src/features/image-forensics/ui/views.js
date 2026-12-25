@@ -3,7 +3,7 @@
 // tools, the strip of small views over them, and the words that explain a view. planes.js draws. A classic script that adds window.forensicsViews.
 (() => {
   const { el, icon } = window.pomeloUi;
-  const { free } = window.forensicsPicture;
+  const { free, factorOf } = window.forensicsPicture;
   const VIEWS = [
     { id: 'picture', glyph: 'image', name: 'Picture' },
     { id: 'channels', glyph: 'channels', name: 'Channels', about: 'One colour of the picture at a time. Bright means a lot of it.', limit: 'Look for something that shows in one colour only.' },
@@ -14,42 +14,10 @@
   // A small view has room for this many pixels, twice what it is drawn at.
   const THUMB = [176, 118];
 
-  // The worker with the exact pixels of one picture. load(): resolves { data, width, height }, or null when they cannot be read,
-  // which the main process tells the user. failed(told): there will be no view.
-  function openPlanes(load, factor, failed) {
-    const worker = new Worker('planes.js'), waiting = new Map();
-    let asked = 0, ended = false;
-    // Resolves a bitmap, or null once the worker has ended.
-    const ask = (what) => new Promise((give) => {
-      const id = ++asked;
-      waiting.set(id, give);
-      ready.then(() => worker.postMessage({ ...what, id }));
-    });
-    function end() {
-      ended = true;
-      worker.terminate();
-      for (const give of waiting.values()) give(null);
-      waiting.clear();
-    }
-    const ready = load().then((found) => {
-      if (ended) return;
-      if (found) worker.postMessage({ pixels: found.data.buffer, width: found.width, height: found.height, factor }, [found.data.buffer]);
-      else failed(true);
-    });
-    worker.onerror = () => failed(false);
-    worker.onmessage = ({ data }) => {
-      const { id, bitmap } = data;
-      if (data.failed) { failed(false); return; }
-      waiting.get(id)(bitmap);
-      waiting.delete(id);
-    };
-    return { ask, end };
-  }
-
-  // The elements: tools, strip, lens, what (the button for the words) and how (the words). pic: picture.js. load(): the exact pixels of the
-  // picture on show. opening(): a view is about to be laid over it. took(what, ms, count): for the log.
+  // The elements: tools, strip, lens, what (the button for the words) and how (the words). pic: picture.js. load(): resolves the exact pixels of
+  // the picture on show as { data, width, height }, or null. opening(): a view is about to be laid over it. took(what, ms, count): for the log.
   function create({ tools, strip, lens, what, how, pic, load, opening, took }) {
-    let picture = null, planes = null, at = START, next = null, drawing = false, filled = '', opened = 0;
+    let picture = null, planes = null, at = START, next = null, drawing = false, filled = '', fills = 0, opened = 0;
 
     const button = (cls, name, run) => {
       const made = el('button', cls);
@@ -97,7 +65,7 @@
       opening();
       if (!planes) {
         opened = performance.now();
-        planes = openPlanes(load, picture.factor, (told) => {
+        planes = window.forensicsWorker.open('planes.js', pixels, (told) => {
           end();
           show({ view: 'picture' });
           if (!told) say("This view can't be shown");
@@ -106,6 +74,22 @@
       next = { look: at, smooth };
       draw();
       fill();
+    }
+
+    async function pixels() {
+      const found = await load();
+      return found && [{ pixels: found.data.buffer, width: found.width, height: found.height, factor: factorOf(found.width, found.height) }, [found.data.buffer]];
+    }
+
+    // Another frame or page of the picture is on show. The view that is on stays on and is drawn again. Resolves when its pixels are there.
+    function renew(shown) {
+      picture = shown;
+      if (at.view === 'picture') { end(); return; }
+      const ready = planes.renew();
+      next = { look: at, smooth: false };
+      draw();
+      fill(true);
+      return ready;
     }
 
     function end() {
@@ -124,16 +108,29 @@
       lens.disabled = what.hidden = plain;
       strip.hidden = plain;
       strip.setAttribute('aria-label', words.name);
-      pic.reserve(!plain);
+      pic.reserve('strip', !plain);
       for (const one of strip.querySelectorAll('button')) one.setAttribute('aria-checked', String(Object.entries(one.look).every(([key, value]) => at[key] === value)));
     }
 
-    // The strip is made again for another view or channel. Its small views come one by one.
-    async function fill() {
-      const bits = at.view === 'bits', key = bits ? `bits ${at.channel}` : at.view;
-      if (key === filled) return;
+    // The strip is made again for another view or channel, and only drawn again for another frame. Its small views come one by one.
+    async function fill(again) {
+      const { width, height, alpha } = picture, key = [at.view, at.view === 'bits' && at.channel, width, height, alpha].join(), made = key !== filled, started = performance.now();
+      if (!made && !again) return;
+      if (made) makeStrip();
       filled = key;
-      const channels = CHANNELS.slice(0, picture.alpha ? 4 : 3), started = performance.now(), k = Math.min(1, THUMB[0] / picture.width, THUMB[1] / picture.height);
+      const look = at, mine = ++fills, views = strip.querySelectorAll('.th');
+      for (const one of views) {
+        const bitmap = await planes?.ask({ ...look, ...one.look, thumb: { width: one.firstChild.width, height: one.firstChild.height } });
+        if (!bitmap) return;
+        if (mine === fills) one.firstChild.getContext('2d').drawImage(bitmap, 0, 0);
+        bitmap.close();
+        if (mine !== fills) return;
+      }
+      if (made) took('strip', performance.now() - started, views.length);
+    }
+
+    function makeStrip() {
+      const bits = at.view === 'bits', channels = CHANNELS.slice(0, picture.alpha ? 4 : 3), k = Math.min(1, THUMB[0] / picture.width, THUMB[1] / picture.height);
       const thumb = { width: Math.max(1, Math.round(picture.width * k)), height: Math.max(1, Math.round(picture.height * k)) };
       const choice = (cls, name, look) => Object.assign(button(cls, name, () => show(look)), { look });
       const small = (cls, name, label, look) => {
@@ -151,15 +148,6 @@
         strip.prepend(dots);
       }
       paint();
-      const look = at;
-      for (const one of views) {
-        const bitmap = await planes?.ask({ ...look, ...one.look, thumb });
-        if (!bitmap) return;
-        one.firstChild.getContext('2d').drawImage(bitmap, 0, 0);
-        bitmap.close();
-        if (key !== filled) return;
-      }
-      took('strip', performance.now() - started, views.length);
     }
 
     function closeHow() {
@@ -217,7 +205,7 @@
     what.innerHTML = icon('help');
     what.onclick = toggleHow;
 
-    return { open, press, closeHow, say, close: () => { if (at.view !== 'picture') show({ view: 'picture' }, false); }, sharpen: async (look, area) => (planes ? planes.ask({ ...look, area }) : null) };
+    return { open, renew, press, closeHow, say, close: () => { if (at.view !== 'picture') show({ view: 'picture' }, false); }, sharpen: async (look, area) => (planes ? planes.ask({ ...look, area }) : null) };
   }
 
   window.forensicsViews = { create };

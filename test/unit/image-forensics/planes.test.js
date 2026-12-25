@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The exact pixels of a picture, whatever its colours are stored as, and the worker that draws one channel or one bit of them.
+// The exact pixels of a picture, whatever its colours are stored as, also of one of its pages or frames, and the worker that draws one channel or one bit of them.
 //   node test/unit/image-forensics/planes.test.js
 const fs = require('fs');
 const path = require('path');
@@ -10,6 +10,7 @@ const { readImage } = require('../../../src/features/conversion');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 const { dir } = require('../../support/tmp');
+const { pagedTiff } = require('../../support/paged-tiff');
 
 const root = dir('forensics-planes');
 const planesCode = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'features', 'image-forensics', 'ui', 'planes.js'), 'utf8');
@@ -46,7 +47,7 @@ function open(pixels, width, height, factor, bitmapOf = async (image) => image) 
   return async (what) => {
     await self.onmessage({ data: { id: 1, ...what } });
     if (answer.failed) return answer;
-    const { bitmap: { data, width: w, height: h } } = answer;
+    const { answer: { data, width: w, height: h } } = answer;
     return { width: w, height: h, at: (x, y) => data[(y * w + x) * 4], grey: data.every((v, i) => (i % 4 === 3 ? v === 255 : v === data[i - i % 4])) };
   };
 }
@@ -68,6 +69,16 @@ function open(pixels, width, height, factor, bitmapOf = async (image) => image) 
   const wide = png('wide.png', W, 2, colours, [part('iCCP', Buffer.concat([Buffer.from('p3\0\0'), zlib.deflateSync(icc)]))]);
   expect('a wide-gamut profile is left out of it', same((await exact(wide)).data, wanted));
   expect('while the picture on show is converted by it', !same((await readImage(wide, { maxEdge: 16384 })).data, wanted));
+  const paged = path.join(root, 'paged.tif'), second = mixed(30 * 50 * 3);
+  fs.writeFileSync(paged, pagedTiff([{ width: W, height: H, data: Buffer.from(colours) }, { width: 30, height: 50, data: Buffer.from(second) }]));
+  const pages = await Promise.all([0, 1].map((page) => readImage(paged, { maxEdge: 16384, exact: true, page })));
+  expect('each page of a TIFF, in its own size', same(pages[0].data, wanted) && same(pages[1].data, rgba(1500, (i, c) => (c === 3 ? 255 : second[i * 3 + c]))) && pages.map((one) => `${one.width}x${one.height}/${one.pages}`).join() === '40x24/2,30x50/2', JSON.stringify(pages.map(({ width, height, pages: many }) => [width, height, many])));
+  const frames = mixed(N * 4 * 3).map((v, i) => v ^ Math.floor(i / (N * 4)) * 85), moving = path.join(root, 'moving.webp');
+  await sharp(Buffer.from(frames), { raw: { width: W, height: H * 3, channels: 4, pageHeight: H } }).webp({ lossless: true, exact: true, delay: [100, 100, 100] }).toFile(moving);
+  const last = await readImage(moving, { maxEdge: 16384, exact: true, page: 2 }), visible = (data) => data.map((v, i) => (data[i | 3] ? v : 0));
+  expect('a frame of a WebP, also where it is partly clear', same(visible(last.data), visible(frames.subarray(N * 8))) && last.pages === 3);
+  expect('without a page both are refused, as the picture editor needs', (await Promise.all([paged, moving].map((file) => readImage(file, { maxEdge: 16384 }).catch((e) => e.code)))).join() === 'ANIMATED,ANIMATED');
+  expect('and a page that is not there is an error', (await readImage(paged, { maxEdge: 16384, page: 2 }).catch(() => null)) === null);
   const bmp = path.join(root, 'plain.bmp');
   const stored = Buffer.alloc(54 + N * 3);
   stored.write('BM');

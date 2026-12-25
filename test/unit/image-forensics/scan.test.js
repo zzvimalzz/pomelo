@@ -119,6 +119,18 @@ function png(rows, said, { extra = [], interlaced = 0, width = 40 } = {}) {
   const whale = gif({ last: [0, 0, 4, 9] });
   expect('a GIF that is cut off gives what stands before that', (await partsIn(whale.subarray(0, -4), 'gif')).rows === 5 && (await Promise.all([0, 3, 12, 20, 30].map((n) => partsIn(whale.subarray(0, n), 'gif')))).every(({ rows }) => rows === 0));
 
+  console.log('for how long the frames are shown');
+  const timed = (...times) => { const still = gif(), from = still.indexOf(Buffer.from([0x2c, 0, 0])); return Buffer.concat([still.subarray(0, from), ...times.map((time) => Buffer.concat([time === null ? Buffer.alloc(0) : Buffer.from([0x21, 0xf9, 4, 0, time & 255, time >> 8, 0, 0]), frame(0, 0, 4, 4)])), Buffer.from(';')]); };
+  const timesIn = async (data, kind) => (await partsIn(data, kind)).times.join();
+  expect('those of a GIF', (await timesIn(timed(10, 2, 300), 'gif')) === '100,20,3000', await timesIn(timed(10, 2, 300), 'gif'));
+  expect('a frame that says nothing does not get the time of the one before', (await timesIn(timed(10, null, 5), 'gif')) === '100,0,50');
+  expect('those before the place where a GIF is cut off', (await timesIn(timed(10, 2, 300).subarray(0, -28), 'gif')) === '100,20', await timesIn(timed(10, 2, 300).subarray(0, -28), 'gif'));
+  const moving = await sharp(Buffer.from(Uint8Array.from({ length: 8 * 24 * 3 }, (_, i) => Math.floor(i / 192) * 90)), { raw: { width: 8, height: 24, channels: 3, pageHeight: 8 } }).webp({ delay: [100, 33, 2000] }).toBuffer();
+  expect('those of a WebP', (await timesIn(moving, 'webp')) === '100,33,2000', await timesIn(moving, 'webp'));
+  const control = (top, bottom) => { const data = Buffer.alloc(26); data.writeUInt16BE(top, 20); data.writeUInt16BE(bottom, 22); return part('fcTL', data); };
+  expect('and those of a PNG, whose parts of a second can be left out', (await timesIn(png(8, 8, { extra: [control(1, 10), control(1, 4), control(7, 0), part('fcTL', Buffer.alloc(5))] }), 'png')) === '100,250,70');
+  expect('a still picture has none', (await timesIn(png(8, 8), 'png')) === '' && (await timesIn(webp, 'webp')) === '' && (await scan.carried(plain)).times.length === 0);
+
   console.log('taking something out');
   const offered = async (picture, id) => scan.extract(picture, (await scan.offers(picture)).get(id));
   const tail = Buffer.concat([Buffer.from('PK\x03\x04'), crypto.randomBytes(5000)]), both = put('both.jpg', Buffer.concat([jpg, tail]));

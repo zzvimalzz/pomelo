@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // How a PNG, a WebP and a GIF are built: the parts that no standard knows, and pixels that are stored but that the file leaves out of its size,
-// so that no viewer shows them. The file is hostile input. No Electron.
+// so that no viewer shows them, and for how long each frame is shown. The file is hostile input. No Electron.
 const { Readable } = require('stream');
 const zlib = require('zlib');
 const { gifBlocks } = require('#shared/core/gif');
@@ -89,27 +89,38 @@ async function pngRows(data) {
   return row > 1 ? Math.max(0, Math.floor((await unpackedSize(pixels, shown + MAX_EXTRA) - shown) / row)) : 0;
 }
 
-// The frame of a GIF that reaches furthest past the picture, as { frame, rows, columns }, counted from 1, or null. The first is left out: a
-// viewer makes the picture as large as that one.
-function gifOverhang(data) {
-  let frame = 0, most = null;
-  for (const { left, top, width, height } of blocksOf(data)) {
+// The time of each frame of a GIF, and the frame that reaches furthest past the picture, as { times, frame, rows, columns }, counted from 1. The
+// first is left out of that: a viewer makes the picture as large as that one.
+function gifFrames(data) {
+  const times = [];
+  let time = 0, most = null;
+  for (const { label, bytes, left, top, width, height } of blocksOf(data)) {
+    if (label === 0xf9 && bytes.length > 2) time = bytes.readUInt16LE(1) * 10;
     if (width === undefined) continue;
-    frame++;
+    const frame = times.push(time);
+    time = 0;
     const rows = Math.max(0, top + height - data.readUInt16LE(8)), columns = Math.max(0, left + width - data.readUInt16LE(6));
     if (frame > 1 && rows + columns > (most ? most.rows + most.columns : 0)) most = { frame, rows, columns };
   }
-  return most;
+  return { times, ...most };
 }
+// What a part of a PNG or a WebP says about the time of a frame.
+const TIMES = {
+  png: { name: 'fcTL', size: 26, time: (data) => 1000 * data.readUInt16BE(20) / (data.readUInt16BE(22) || 100) },
+  webp: { name: 'ANMF', size: 16, time: (data) => data.readUIntLE(12, 3) },
+};
 
-// Resolves { unknown, rows, frame, columns }: the parts that no standard knows, as { name, size }, and how much picture is left out: rows of a
-// PNG, or rows and columns of one frame of a GIF. Of any other kind of file it knows nothing.
+// Resolves { unknown, times, rows, frame, columns }: the parts that no standard knows, as { name, size }, for how many ms each frame of an animated
+// picture is shown, and how much picture is left out: rows of a PNG, or rows and columns of one frame of a GIF. Of any other kind of file it
+// knows nothing.
 async function partsIn(data, kind) {
-  const unknown = new Map();
-  for (const { name, data: { length } } of partsOf(data, kind)) {
+  const unknown = new Map(), times = [], frame = TIMES[kind];
+  for (const { name, data: part } of partsOf(data, kind)) {
+    const { length } = part;
+    if (name === frame?.name && length >= frame.size) times.push(frame.time(part));
     if (!KNOWN[kind].test(name) && (unknown.has(name) || unknown.size < MAX_NAMES)) unknown.set(name, (unknown.get(name) ?? 0) + length);
   }
-  return { unknown: [...unknown].map(([name, size]) => ({ name, size })), rows: kind === 'png' ? await pngRows(data) : 0, ...(kind === 'gif' ? gifOverhang(data) : null) };
+  return { unknown: [...unknown].map(([name, size]) => ({ name, size })), times, rows: kind === 'png' ? await pngRows(data) : 0, ...(kind === 'gif' ? gifFrames(data) : null) };
 }
 
 module.exports = { partsIn, partBytes };
