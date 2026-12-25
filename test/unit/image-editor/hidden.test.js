@@ -52,7 +52,23 @@ const noise = (width, height) => sharp(Buffer.from(Uint8Array.from({ length: wid
   expect('bytes that are nothing known', JSON.stringify(await after(Buffer.from([1, 200, 3, 255]))) === '{"kind":"data","size":4}');
   expect('empty bytes at the end are padding', await after(Buffer.alloc(500)) === undefined);
   expect('a ZIP that is cut off is still a ZIP', (await after(zip(['x']).subarray(0, 40))).kind === 'zip');
-  expect('the video of a moving photo', (await after(Buffer.concat([Buffer.alloc(4), Buffer.from('ftypmp42'), Buffer.alloc(40, 7)]))).kind === 'video');
+  const secret = (size) => Buffer.from(Uint8Array.from({ length: size }, (_, i) => (i * 7919 + (i >> 3) * 104729 + 131) % 251)), box = (name, body) => { const head = Buffer.alloc(8); head.writeUInt32BE(body.length + 8); head.write(name, 4); return Buffer.concat([head, body]); };
+  const video = Buffer.concat([box('ftyp', Buffer.from('mp42\0\0\0\0isom')), box('mdat', secret(9000))]);
+  // Samsung's block: the parts, then a list of how far back each begins and how long it is.
+  const samsung = (...parts) => {
+    const list = Buffer.alloc(12 + parts.length * 12 + 8), whole = Buffer.concat(parts);
+    list.write('SEFH'); list.writeUInt32LE(107, 4); list.writeUInt32LE(parts.length, 8); list.writeUInt32LE(list.length - 8, list.length - 8); list.write('SEFT', list.length - 4);
+    parts.reduce((back, part, i) => { list.writeUInt32LE(back, 16 + i * 12); list.writeUInt32LE(part.length, 20 + i * 12); return back - part.length; }, whole.length);
+    return Buffer.concat([whole, list]);
+  };
+  const told = async (extra) => { const { kind, size, at } = (await after(extra)) ?? {}; return [kind, size, at].join(' '); };
+  expect('the video of a moving photo', (await told(video)) === `video ${video.length} 0`, await told(video));
+  const labelled = samsung(secret(6000), Buffer.concat([Buffer.from('MotionPhoto_Data'), video]));
+  expect('on a Samsung phone too, with where it begins behind the labels', (await told(labelled)) === `video ${labelled.length - 6016} 6016`, await told(labelled));
+  expect("Samsung's own labels alone are nothing hidden", (await after(samsung(secret(35), secret(19)))) === undefined);
+  expect('bytes that only end like them are', (await told(Buffer.concat([secret(500), Buffer.from('SEFT')]))) === 'data 504 ' && (await told(Buffer.concat([secret(500), samsung(secret(35))]))).startsWith('data'));
+  expect('and so are bytes with the word a video begins with', (await told(Buffer.concat([secret(90), Buffer.from('ftyp'), secret(90)]))) === 'data 184 ' && (await told(Buffer.concat([secret(9000), video]))).startsWith('data'));
+  expect('a ZIP behind empty bytes is a ZIP, with where it begins', (await told(Buffer.concat([Buffer.alloc(6000), zip(['x'])]))) === `zip ${zip(['x']).length} 6000`, await told(Buffer.concat([Buffer.alloc(6000), zip(['x'])])));
 
   const segment = (marker, body) => { const head = Buffer.from([0xff, marker, 0, 0]); head.writeUInt16BE(body.length + 2, 2); return Buffer.concat([plain.jpg.subarray(0, 2), head, body, plain.jpg.subarray(2)]); };
   expect('a comment in a JPG', JSON.stringify(await look('d.jpg', segment(0xfe, Buffer.from('the key is blue')))) === '[{"kind":"comment","text":"the key is blue"}]');

@@ -26,10 +26,10 @@
       </main>
       <aside class="panel" id="panel"><div class="inner" hidden>
         <div class="sidehead">
-          <div class="seg3" id="seg" role="radiogroup" aria-label="Panel"><button type="button" role="radio" aria-checked="true" data-view="findings">Findings</button><button type="button" role="radio" aria-checked="false" data-view="details">Details</button></div>
+          <div class="seg3" id="seg" role="radiogroup" aria-label="Panel"><button type="button" role="radio" aria-checked="true" data-view="findings">Findings</button><button type="button" role="radio" aria-checked="false" data-view="details">Details</button><button type="button" role="radio" aria-checked="false" data-view="strings">Strings</button></div>
           <div class="scanline" id="busy" hidden></div>
         </div>
-        <div class="views" id="views"><div class="box" id="findings"></div><div class="box" id="details" hidden></div></div>
+        <div class="views" id="views"><div class="box" id="findings"></div><div class="box" id="details" hidden></div><div class="box" id="strings" hidden></div></div>
       </div></aside>
     </div>
   </div>
@@ -39,6 +39,7 @@
   <script src="../../../ui-shared/side-panel.js"></script>
   <script src="../../../ui-shared/section.js"></script>
   <script src="../../../ui-shared/histogram.js"></script>
+  <script src="strings.js"></script>
   <script src="findings.js"></script>
   <script src="picture.js"></script>
   <script src="panel.js"></script>

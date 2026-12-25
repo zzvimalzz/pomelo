@@ -4,7 +4,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const { took } = require('#shared/node/log');
-const { pngParts } = require('./png-parts');
+const { pngParts, partBytes } = require('./png-parts');
 
 const MAX_FILE = 100 * 1048576;
 const HASHES = ['md5', 'sha1', 'sha256'];
@@ -39,7 +39,11 @@ function createScan({ readDetails, findHidden, log }) {
   }
 
   // The bytes are kept until release(), for the page and for carried().
-  const read = (picture) => (picture.reading ??= check('file read', () => readFile(picture.file, picture.size), () => `${picture.size} bytes`));
+  const read = (picture) => (picture.reading ??= check('file read', async () => {
+    const found = await readFile(picture.file, picture.size);
+    picture.sha256 ??= found.hashes.sha256;
+    return found;
+  }, () => `${picture.size} bytes`));
   const release = (picture) => { picture.reading = null; };
 
   // Resolves what the image editor's readDetails gives, with `kind`: what the file is, whatever it is called.
@@ -51,7 +55,8 @@ function createScan({ readDetails, findHidden, log }) {
 
   // Resolves { followed, end, found, unknown, rows }: whether the way the file is built could be followed to the picture's end, where
   // that is, what is hidden in the file, and png-parts.js.
-  async function carried(picture) {
+  const carried = (picture) => (picture.carried ??= follow(picture));
+  async function follow(picture) {
     const file = read(picture), kind = (await details(picture)).kind ?? picture.ext;
     return check('contents followed', async () => {
       const { data } = await file;
@@ -60,7 +65,17 @@ function createScan({ readDetails, findHidden, log }) {
     }, ({ found, unknown }) => `${found.length} hidden, ${unknown.length} unknown parts`);
   }
 
-  return { read, release, details, carried };
+  // Resolves the bytes of an unknown part called `name`, or for null of what follows the picture. The file is read again, and refused with code
+  // CHANGED when it is no longer the one that was examined.
+  async function extract(picture, name) {
+    const { end, found } = await carried(picture), { data, hashes } = await read(picture);
+    release(picture);
+    if (!data || hashes.sha256 !== picture.sha256) throw Object.assign(new Error('the file changed'), { code: 'CHANGED' });
+    if (name !== null) return partBytes(data, name);
+    return data.subarray(end + (found.find(({ kind }) => kind !== 'comment').at ?? 0));
+  }
+
+  return { read, release, details, carried, extract };
 }
 
 module.exports = { MAX_FILE, createScan };

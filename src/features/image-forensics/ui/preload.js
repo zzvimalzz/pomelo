@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('forensicsApi', {
   pixels: (token) => ipcRenderer.invoke('forensics:pixels', token),
   piece: (token, what, begin, end) => ipcRenderer.invoke('forensics:piece', token, what, begin, end),
   done: (token, what) => ipcRenderer.invoke('forensics:done', token, what),
+  save: (token, name) => ipcRenderer.invoke('forensics:save', token, name),
   close: (token) => ipcRenderer.invoke('forensics:close', token),
   openDialog: () => ipcRenderer.invoke('forensics:open'),
   copy: (text) => ipcRenderer.invoke('forensics:copy', text),

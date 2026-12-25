@@ -7,6 +7,8 @@ const MAX_FILE = 512 * 1048576;
 const MAX_NAMES = 5, MAX_TEXT = 300;
 // Past these a ZIP is not counted to its end and a text is not read as one: a file made for it could hold Pomelo up.
 const MAX_COUNTED = 10000, MAX_READ = 1048576;
+// A video behind more than this is taken for a phone's only when Samsung's list accounts for what comes before it.
+const MAX_LEAD = 4096;
 // Comments that programs sign every picture with.
 const SIGNATURES = /^(CREATOR: gd-jpeg|Lavc\d|LEAD Technologies|Created with (The )?GIMP|File written by Adobe|Optimized by|Compressed by|AppleMark|Intel\(R\) JPEG)/i;
 
@@ -85,20 +87,40 @@ function zipParts(data) {
   return { names, locked };
 }
 
-// { kind, size } of what follows the picture, with the names in a ZIP or the words of a text, or null when it is nothing.
-function describe(data) {
-  if (data.every((byte) => byte === 0)) return null;
-  const size = data.length, kind = STARTS.find(([, start]) => starts(data, 0, start))?.[0];
-  if (kind === 'zip') { const { names, locked } = zipParts(data); return { kind, size, names: names.slice(0, MAX_NAMES), more: Math.max(0, names.length - MAX_NAMES), locked }; }
-  if (kind) return { kind, size };
-  // A phone's moving photo: the video, after a few bytes of the maker's own.
-  if (data.includes('ftyp', 0, 'latin1')) return { kind: 'video', size };
-  if (data.subarray(-4).equals(Buffer.from('SEFT'))) return null;
+// Samsung ends a photo with a list of the parts it put after it. Whether that list accounts for every byte.
+function isSamsungs(data) {
+  if (data.length < 20 || !starts(data, data.length - 4, 'SEFT')) return false;
+  const end = data.length - 8, list = end - data.readUInt32LE(end);
+  if (list < 0 || !starts(data, list, 'SEFH')) return false;
+  let listed = 0;
+  for (let at = list + 12; at + 12 <= end; at += 12) listed += data.readUInt32LE(at + 8);
+  return listed === list;
+}
+
+// Where the video of a moving photo begins, or -1. The word alone is not enough: any bytes can hold it, so another part of a video has to follow.
+function videoAt(data, samsungs) {
+  const at = data.indexOf('ftyp', 0, 'latin1') - 4;
+  if (at < 0 || (at > MAX_LEAD && !samsungs)) return -1;
+  const next = at + data.readUInt32BE(at);
+  return BOXES.includes(data.toString('latin1', next + 4, next + 8)) ? at : -1;
+}
+
+// { kind, size, at } of what follows the picture, with the names in a ZIP or the words of a text, or null when it is nothing. at: how many
+// bytes come before it, which are empty or a phone's own. Unknown data has none.
+function describe(all) {
+  const at = all.findIndex((byte) => byte !== 0);
+  if (at < 0) return null;
+  const data = all.subarray(at), size = data.length, kind = STARTS.find(([, start]) => starts(data, 0, start))?.[0];
+  if (kind === 'zip') { const { names, locked } = zipParts(data); return { kind, size, at, names: names.slice(0, MAX_NAMES), more: Math.max(0, names.length - MAX_NAMES), locked }; }
+  if (kind) return { kind, size, at };
+  const samsungs = isSamsungs(all), video = videoAt(all, samsungs);
+  if (video >= 0) return { kind: 'video', size: all.length - video, at: video };
+  if (samsungs) return null;
   if (size <= MAX_READ) try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(data);
-    if (!/[^\P{Cc}\r\n\t]/u.test(text)) return text.trim() ? { kind: 'text', size, text: clean(data) } : null;
+    if (!/[^\P{Cc}\r\n\t]/u.test(text)) return text.trim() ? { kind: 'text', size, at, text: clean(data) } : null;
   } catch { /* not text */ }
-  return { kind: 'data', size };
+  return { kind: 'data', size: all.length };
 }
 
 // The bytes of the file, with { end, comments } of the picture in it, or null for a format or a damaged file that cannot be followed.

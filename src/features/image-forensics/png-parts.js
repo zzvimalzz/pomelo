@@ -31,19 +31,29 @@ async function unpackedSize(parts, enough) {
   return size;
 }
 
-// Resolves { unknown, rows }: the unknown parts as { name, size }, and how many rows are left out. The rows of an interlaced picture are
-// not stored one after the other and are not counted. Throws code SLOW when counting takes too long or there are too many parts.
-async function pngParts(data) {
-  const unknown = new Map(), pixels = [];
+// Each part as { name, at, size }, with `at` where its data starts. Throws code SLOW when there are too many.
+function* partsOf(data) {
   let count = 0;
   for (let at = 8; at + 12 <= data.length;) {
     if (++count > MAX_PARTS) throw Object.assign(new Error('too many parts'), { code: 'SLOW' });
     const size = data.readUInt32BE(at), name = data.toString('latin1', at + 4, at + 8);
-    if (!/^[A-Za-z]{4}$/.test(name) || at + 12 + size > data.length) break;
-    if (name === 'IDAT') pixels.push(data.subarray(at + 8, at + 8 + size));
-    if (!KNOWN.has(name) && (unknown.has(name) || unknown.size < MAX_NAMES)) unknown.set(name, (unknown.get(name) ?? 0) + size);
-    if (name === 'IEND') break;
+    if (!/^[A-Za-z]{4}$/.test(name) || at + 12 + size > data.length) return;
+    yield { name, at: at + 8, size };
+    if (name === 'IEND') return;
     at += 12 + size;
+  }
+}
+
+// What the parts called `name` hold, one after the other.
+const partBytes = (data, name) => Buffer.concat([...partsOf(data)].filter((part) => part.name === name).map(({ at, size }) => data.subarray(at, at + size)));
+
+// Resolves { unknown, rows }: the unknown parts as { name, size }, and how many rows are left out. The rows of an interlaced picture are
+// not stored one after the other and are not counted. Throws code SLOW when counting takes too long.
+async function pngParts(data) {
+  const unknown = new Map(), pixels = [];
+  for (const { name, at, size } of partsOf(data)) {
+    if (name === 'IDAT') pixels.push(data.subarray(at, at + size));
+    if (!KNOWN.has(name) && (unknown.has(name) || unknown.size < MAX_NAMES)) unknown.set(name, (unknown.get(name) ?? 0) + size);
   }
   let rows = 0;
   if (pixels.length && data.toString('latin1', 12, 16) === 'IHDR' && data[28] === 0) {
@@ -53,4 +63,4 @@ async function pngParts(data) {
   return { unknown: [...unknown].map(([name, size]) => ({ name, size })), rows };
 }
 
-module.exports = { pngParts };
+module.exports = { pngParts, partBytes };
