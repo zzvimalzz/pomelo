@@ -22,14 +22,6 @@
 .gpu b { font-size: 15px; font-weight: 700; }
 .gpu span { color: var(--muted); max-width: 300px; }
 
-.pill { position: absolute; left: 50%; bottom: 14px; z-index: 4; display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 5px; border-radius: 12px; background: var(--dock);
-  border: 1px solid var(--bar-line); box-shadow: inset 0 1px 0 var(--bar-hi), 0 1px 2px rgba(0, 0, 0, .08), 0 10px 28px rgba(0, 0, 0, .16); backdrop-filter: blur(20px);
-  transform: translateX(-50%); transition: opacity .18s, transform .18s var(--out); }
-.pill.away { opacity: 0; transform: translate(-50%, 8px); pointer-events: none; }
-.pill .sep { width: 1px; height: 20px; margin: 0 5px; background: var(--line); }
-.pill .ib:hover, .zv:hover { background: var(--tab-hover); }
-.zv { min-width: 54px; height: 30px; padding: 0 8px; border: 0; border-radius: 8px; background: none; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--txt); cursor: pointer; }
-.zv[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 
 .zmenu { position: absolute; left: 50%; bottom: 62px; z-index: 5; min-width: 200px; padding: 6px; border-radius: 13px; background: #fff; border: 1px solid var(--bar-line);
   box-shadow: inset 0 1px 0 var(--bar-hi), 0 1px 2px rgba(0, 0, 0, .08), 0 12px 32px rgba(0, 0, 0, .16); transform: translateX(-50%); transform-origin: 50% 100%; animation: zmenu-in .24s var(--out); }
@@ -84,12 +76,9 @@ body.busy, body.busy * { cursor: progress; }
 :is(#layers, #panel).off { opacity: .45; pointer-events: none; }
 #panel .inner { flex: none; padding: 2px 8px 8px; }
 #inner .sidehead { padding: 0 1px 0 8px; }
-.views { position: relative; flex: 1; min-height: 0; margin-top: 6px; }
 .view { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 8px 20px; scrollbar-width: thin; scrollbar-color: transparent transparent; transition: scrollbar-color .35s; }
 .view:hover { scrollbar-color: var(--thumb) transparent; }
 .views[data-turn] .view:not([hidden]) { animation: turn-in .3s var(--out); }
-.views[data-turn="prev"] { --turn: -14px; }
-@keyframes turn-in { from { opacity: 0; transform: translateX(var(--turn, 14px)); } }
 
 body.full .titlerow { position: absolute; z-index: 8; inset: 0 0 auto 0; background: var(--bar); backdrop-filter: blur(30px); border-bottom: 1px solid var(--bar-line); transform: translateY(-100%); transition: transform .24s var(--out); }
 body.full.reveal-top .titlerow, body.full:has(#mmenu:not([hidden])) .titlerow { transform: none; }
@@ -191,23 +180,13 @@ body.full .well { margin-top: 8px; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .peek { position: absolute; z-index: 2; border-radius: 4px; pointer-events: none; box-shadow: 0 0 0 2px var(--accent), 0 0 0 3.5px rgba(255, 255, 255, .85); }
 
-.hist { display: block; width: 288px; height: 72px; margin: 4px 0 6px; border-radius: 10px; background: var(--field); box-shadow: inset 0 0 0 1px var(--field-line); }
-.sec + .sec { border-top: 1px solid var(--line); }
-.sechead { display: flex; align-items: center; gap: 4px; height: 36px; }
-.sechead button { border: 0; background: none; color: var(--txt); font: inherit; cursor: pointer; }
-.sechead .tog { flex: 1; display: flex; align-items: center; gap: 6px; height: 100%; padding: 0; font-size: 13px; font-weight: 700; text-align: left; }
-.chev { width: 14px; height: 14px; color: var(--faint); transition: transform .28s var(--out); }
-.sec.open .chev { transform: rotate(90deg); }
 .sechead .rs { width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border-radius: 7px; color: var(--faint); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s, background .15s; }
 .sechead .rs .i { width: 14px; height: 14px; }
 .sechead .rs:hover { background: var(--hover); color: var(--txt); }
 .sec.changed .rs { opacity: 1; visibility: visible; }
-.sechead :is(.tog, .rs):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.secbody { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s var(--out); }
-.sec.open .secbody, .strength.open .secbody { grid-template-rows: 1fr; }
-.secbody > div { overflow: hidden; min-height: 0; opacity: 0; transition: opacity .2s; }
-.sec.open .secbody > div, .strength.open .secbody > div { opacity: 1; transition: opacity .28s .06s; }
-.secin { padding: 0 0 12px; }
+.sechead .rs:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.strength.open .secbody { grid-template-rows: 1fr; }
+.strength.open .secbody > div { opacity: 1; transition: opacity .28s .06s; }
 
 .srow[hidden] { display: none; }
 .srow { display: grid; grid-template-columns: 1fr auto; align-items: center; height: 40px; padding-top: 2px; user-select: none; }
@@ -292,8 +271,6 @@ body.full .well { margin-top: 8px; }
 .undonote button { height: 26px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--accent-ink); font: inherit; cursor: pointer; }
 .undonote button:hover { background: var(--hover); }
 .lookshot { display: block; width: 204px; height: 153px; margin: 0 auto 14px; border-radius: 10px; background: var(--well); }
-.tfield { width: 100%; height: 36px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--field-line); border-radius: 10px; background: var(--field); color: var(--txt); font: inherit; font-weight: 600; outline: none; }
-.tfield:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .look:hover, .look.on { color: var(--txt); }
 .look.on { font-weight: 700; }
 .shot { position: relative; width: 136px; height: 102px; border-radius: 10px; background: var(--well); transition: box-shadow .15s, transform .2s var(--out); }
@@ -333,5 +310,5 @@ body.full .well { margin-top: 8px; }
 @media (prefers-reduced-motion: reduce) {
   .sweep { display: none; }
   #textview { scroll-behavior: auto; }
-  .lines span, .bones i, .entry, .para p span, .codering, .tag, .shot, .shot canvas, .tick, .tune, .strength, .strength.open .secbody > div, .well, #panel, .pill, .zmenu, .stage.first, .mmenu, #layers, .layers.moving .layer:not(.held, .base), .views[data-turn] .view:not([hidden]), .nameline small, .sechead .rs, body.full .titlerow, .chev, .curve circle, .curvechips .chip, .gw, :is(.bands, .dots) .sw, .secbody, .secbody > div, .sec.open .secbody > div, .track .knob { animation: none; transition: none; }
+  .lines span, .bones i, .entry, .para p span, .codering, .tag, .shot, .shot canvas, .tick, .tune, .strength, .strength.open .secbody > div, .well, #panel, .zmenu, .stage.first, .mmenu, #layers, .layers.moving .layer:not(.held, .base), .views[data-turn] .view:not([hidden]), .nameline small, .sechead .rs, body.full .titlerow, .curve circle, .curvechips .chip, .gw, :is(.bands, .dots) .sw, .track .knob { animation: none; transition: none; }
 }

@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The checks that read a file: its hashes, what it is whatever its name says, what follows the picture and how a PNG is built.
+//   node test/unit/image-forensics/scan.test.js
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+const sharp = require('sharp');
+const { createScan } = require('../../../src/features/image-forensics/scan');
+const { pngParts } = require('../../../src/features/image-forensics/png-parts');
+const { describe } = require('../../../src/features/image-editor/details');
+const { examine } = require('../../../src/features/image-editor/hidden');
+const { extOf } = require('../../../src/features/conversion/catalog/formats');
+const { PIECE, pieceOf } = require('../../../src/shared/core/pieces');
+const { expect } = require('../../support/expect');
+const finish = require('../../support/finish');
+const { dir } = require('../../support/tmp');
+
+const root = dir('forensics-scan');
+const logged = [];
+const scan = createScan({ readDetails: describe, findHidden: examine, log: (...parts) => logged.push(parts.join(' ')) });
+const put = (name, data) => { const file = path.join(root, name); fs.writeFileSync(file, data); return { file, ext: extOf(name), size: data.length }; };
+
+function part(name, data) {
+  const body = Buffer.concat([Buffer.from(name), data]), size = Buffer.alloc(4), sum = Buffer.alloc(4);
+  size.writeUInt32BE(data.length);
+  sum.writeUInt32BE(zlib.crc32(body));
+  return Buffer.concat([size, body, sum]);
+}
+// A grey PNG that holds `rows` rows of pixels while its header says `said`.
+function png(rows, said, { extra = [], interlaced = 0, width = 40 } = {}) {
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(said, 4);
+  head.set([8, 0, 0, 0, interlaced], 8);
+  const pixels = Buffer.alloc(rows * (width + 1), 90);
+  for (let row = 0; row < rows; row++) pixels[row * (width + 1)] = 0;
+  return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), part('IHDR', head), ...extra, part('IDAT', zlib.deflateSync(pixels)), part('IEND', Buffer.alloc(0))]);
+}
+
+(async () => {
+  const jpg = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#a06040' } }).jpeg({ quality: 80 }).toBuffer();
+
+  console.log('the bytes');
+  const plain = put('plain.jpg', jpg), read = await scan.read(plain);
+  expect('the file is read whole', read.data.equals(jpg));
+  expect('with its MD5, SHA-1 and SHA-256', ['md5', 'sha1', 'sha256'].every((name) => read.hashes[name] === crypto.createHash(name).update(jpg).digest('hex')), JSON.stringify(read.hashes));
+  expect('it is read once, until it is let go', scan.read(plain) === scan.read(plain));
+  const before = scan.read(plain);
+  scan.release(plain);
+  expect('and read again after that', scan.read(plain) !== before);
+  const gone = await scan.read({ file: path.join(root, 'gone.jpg'), ext: 'jpg', size: 10 });
+  expect('a file that is no longer there is a check that failed', gone.failed === true && gone.slow === false);
+  const grown = put('grown.jpg', jpg);
+  fs.appendFileSync(grown.file, 'more');
+  expect('so is one that grew since it was opened', (await scan.read(grown)).failed === true);
+  const nothing = put('empty.png', Buffer.alloc(0));
+  expect('an empty file is read as no bytes', (await scan.read(nothing)).data.length === 0);
+
+  console.log('what the file is');
+  const told = await scan.details(plain);
+  expect('a JPG is known as one', told.kind === 'jpg');
+  expect('with the quality and the program its tables point to', ['80', /Independent JPEG Group/].every((wanted, i) => { const { value } = told.rows.find((row) => row.name === ['JPEG Quality Estimate', 'JPEG Digest'][i]); return typeof wanted === 'string' ? value === wanted : wanted.test(value); }));
+  expect('the name does not decide', (await scan.details(put('liar.png', jpg))).kind === 'jpg');
+  const tiff = await sharp(jpg).tiff().toBuffer();
+  expect('spellings of a format are one format', (await scan.details(put('scan.tif', tiff))).kind === 'tiff');
+
+  console.log('what it carries');
+  const clean = await scan.carried(plain);
+  expect('an ordinary picture is followed to its end, with nothing after it', clean.followed && clean.end === jpg.length && clean.found.length === 0 && clean.unknown.length === 0 && clean.rows === 0, JSON.stringify(clean));
+  const zip = await scan.carried(put('zip.jpg', Buffer.concat([jpg, Buffer.from('PK\x03\x04 rest of it')])));
+  expect('a ZIP behind it is found, with where the picture ends', zip.end === jpg.length && zip.found[0]?.kind === 'zip', JSON.stringify(zip));
+  const hiddenInLiar = await scan.carried(put('liar-zip.png', Buffer.concat([jpg, Buffer.from('PK\x03\x04 rest of it')])));
+  expect('also when the name says another format', hiddenInLiar.found[0]?.kind === 'zip', JSON.stringify(hiddenInLiar));
+  const short = await scan.carried(put('short.jpg', jpg.subarray(0, jpg.length - 40)));
+  expect('one that is cut short is not followed', short.followed === false && short.end === null);
+  expect('nor is a format whose parts are not read', (await scan.carried(put('b.tif', tiff))).followed === false);
+  expect('an empty file ends in an answer', (await scan.carried(nothing)).followed === false);
+
+  console.log('how a PNG is built');
+  const whole = await scan.carried(put('whole.png', png(30, 30)));
+  expect('one with as many rows as it says has none left over', whole.rows === 0 && whole.followed, JSON.stringify(whole));
+  expect('rows the header leaves out are counted', (await scan.carried(put('rows.png', png(30, 20)))).rows === 10);
+  expect('one with fewer rows than it says has none left over', (await pngParts(png(10, 20))).rows === 0);
+  expect('an interlaced picture is not counted', (await pngParts(png(30, 20, { interlaced: 1 }))).rows === 0);
+  const odd = await pngParts(png(8, 8, { extra: [part('noTe', Buffer.alloc(12)), part('noTe', Buffer.alloc(30)), part('tEXt', Buffer.from('Title\0Hello'))] }));
+  expect('a part that no standard knows is named, with the bytes of all of them', JSON.stringify(odd.unknown) === '[{"name":"noTe","size":42}]', JSON.stringify(odd));
+  const many = await pngParts(png(8, 8, { extra: Array.from({ length: 60 }, (_, i) => part(`q${String.fromCharCode(97 + (i % 26))}Q${i < 26 ? 'a' : i < 52 ? 'b' : 'c'}`, Buffer.alloc(1))) }));
+  expect('a file full of made-up parts does not fill the list', many.unknown.length === 20, many.unknown.length);
+  const broken = png(30, 30);
+  broken.writeUInt32BE(0xfffffff0, 8);
+  expect('a part that claims to be larger than the file ends the walk', (await pngParts(broken)).unknown.length === 0);
+  const crumbs = Buffer.concat([png(8, 8).subarray(0, -12), Buffer.concat(Array(1000000).fill(part('IDAT', Buffer.alloc(1)))), part('IEND', Buffer.alloc(0))]), tinyStart = Date.now();
+  const refused = await pngParts(crumbs).then(() => false, (e) => e.code === 'SLOW');
+  expect('a file of a million tiny parts is given up on at once', refused && Date.now() - tinyStart < 500, `${Date.now() - tinyStart} ms`);
+  const started = Date.now(), bomb = await pngParts(png(120000, 1, { width: 1000 }));
+  expect('compressed zeros stop being counted far past the picture', bomb.rows > 60000 && bomb.rows < 70000 && Date.now() - started < 5000, `${bomb.rows} rows in ${Date.now() - started} ms`);
+
+  console.log('pieces, and the log');
+  const data = Buffer.from([1, 2, 3, 4]), piece = pieceOf(data, 1, 3);
+  expect('a piece is a copy of its own size', piece.join() === '2,3' && piece.buffer.byteLength === 2);
+  expect('a range outside the data, or larger than a piece, is refused', [[-1, 2], [0, 0], [3, 2], [0, 5], [.5, 2], ['0', 2], [0, PIECE + 1]].every(([a, z]) => { try { pieceOf(data, a, z); return false; } catch { return true; } }));
+  expect('and so is a piece of nothing', (() => { try { pieceOf(null, 0, 1); return false; } catch { return true; } })());
+  expect('every check logs how long it took', ['file read', 'details read', 'contents followed'].every((name) => logged.some((line) => new RegExp(`${name} in \\d+ ms`).test(line))));
+  expect('and no line names a file', !logged.some((line) => /plain|liar|\.jpg|\.png/.test(line)));
+  finish();
+})();

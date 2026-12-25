@@ -22,6 +22,7 @@ const engineSetup = require('../features/engine-setup');
 const { registerUninstallIpc } = require('../features/uninstall');
 const { createWorkspace } = require('../features/pdf-workspace');
 const { createEditor } = require('../features/image-editor');
+const { createForensics } = require('../features/image-forensics');
 const { createTray } = require('./tray');
 const { createDropFlow } = require('./drop-flow');
 const { createConverter } = require('./converter');
@@ -82,6 +83,11 @@ const editor = createEditor({
   readPicture: conversion.readPicture, findSubject: conversion.findSubject, openExternal: (url) => shell.openExternal(url), copyText: (text) => clipboard.writeText(text), installEngine: (key, onNote) => setup.run(key, onNote),
 });
 const showImages = (paths) => editor.open(paths).catch((e) => log('image window failed:', e.message));
+const forensics = createForensics({
+  asset, getSettings: () => settings.get(), setSettings: (patch) => settings.set(patch), notify: (message) => jobs?.addInfo(message), log,
+  readImage: converter.readImage, extOf: conversion.extOf, readDetails: editor.readDetails, findHidden: editor.findHidden, copyText: (text) => clipboard.writeText(text),
+});
+const examine = (paths) => forensics.open(paths).catch((e) => log('forensic window failed:', e.message));
 const installer = engineSetup.createInstaller({ redetect: () => conversion.detectEngines() });
 let tray, wheel, jobs, trigger, helper, setup;
 
@@ -142,7 +148,7 @@ app.whenReady().then(async () => {
   helper.start();
   timed('input helper');
 
-  flow = createDropFlow({ conversion: { ...conversion, probeLocked: converter.probeLocked, checkPassword: converter.checkPassword }, getWheel: () => wheel, getJobs: () => jobs, openPdfs: showPdf, openImages: showImages, canEdit: editor.editable, keysSupported: () => helper.keysSupported, log });
+  flow = createDropFlow({ conversion: { ...conversion, probeLocked: converter.probeLocked, checkPassword: converter.checkPassword }, getWheel: () => wheel, getJobs: () => jobs, openPdfs: showPdf, openImages: showImages, canEdit: editor.editable, examine, canExamine: (file) => settings.get().forensics === true && forensics.examines(file), keysSupported: () => helper.keysSupported, log });
   wheel = new WheelWindow({ onDrop: flow.onDrop, onUnlock: flow.onUnlock, onUnlockEnd: flow.onUnlockEnd, onExpire: flow.onExpire, icon: asset('icon.png') });
   wheel.create();
   const LEVEL_KEY = { image: 'compressImageLevel', audio: 'compressAudioLevel', video: 'compressVideoLevel' };
@@ -174,6 +180,7 @@ app.whenReady().then(async () => {
   workspace.registerIpc();
   workspace.sweepSessions();
   editor.registerIpc();
+  forensics.registerIpc();
   setup = engineSetup.registerEngineSetupIpc({ installer, getEngines: conversion.getEngines, sendToSettings, allowed: fromSettings, log });
   let justUpdated = updates.updatedStart(process.argv, app.getVersion());      // Settings says so the first time it opens, not every time
   registerSettingsIpc({
@@ -231,4 +238,4 @@ app.whenReady().then(async () => {
   }
 });
 
-app.on('will-quit', () => { stopAll(helper, converter); workspace.closeAll(); editor.closeAll(); });
+app.on('will-quit', () => { stopAll(helper, converter); workspace.closeAll(); editor.closeAll(); forensics.closeAll(); });

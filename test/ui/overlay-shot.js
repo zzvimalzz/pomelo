@@ -218,6 +218,12 @@ app.whenReady().then(async () => {
     await page(`window.dispatchEvent(new DragEvent('dragleave'))`);
     check(`${theme}: a drag that moves on inside the page keeps Compress lit, one that leaves the window puts it out (before, it stayed lit)`, stays === 1 && (await page(`document.querySelectorAll('.seg.hot').length`)) === 0 && (await look()).name === 'report.pdf', (await look()).name);
 
+    win.webContents.send('wheel:open', { info: { name: 'harbour.jpg', ext: 'jpg', group: 'image', count: 1 }, targets: [{ id: 'edit', label: 'Edit', icon: 'pencil' }, { id: 'forensic', label: 'Forensic', icon: 'fingerprint' }, TOOLS[1]], wheel: 'open', switchable: true });
+    await sleep(900);
+    const thirds = await page(`[...document.querySelectorAll('.seg')].map((s) => s.querySelector('.label').textContent + ':' + s.querySelectorAll('.ticon path').length).join()`);
+    check(`${theme}: three tools stand on the wheel, Forensic with its fingerprint`, thirds.includes('Forensic:9') && thirds.split(',').length === 3, thirds);
+    await shot(`wheel-forensic-${theme}.png`);
+
     win.webContents.send('wheel:open', { info: docxInfo, targets: docx, pick: true });
     await sleep(700);
     await mouse('mousemove', 330, 205);

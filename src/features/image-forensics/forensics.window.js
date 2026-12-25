@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The Forensic window: the shared app window with the feature's page and preload, and its Open dialog.
+const path = require('path');
+const { dialog } = require('electron');
+const { createAppWindow } = require('#shared/electron/windows');
+
+// asset(name): path of a file shipped in assets/. solid: draw an opaque window. saved: the stored place of the window. onBounds(bounds): called
+// whenever the user moved or resized it.
+const create = ({ asset, solid, saved, onBounds }) => createAppWindow({
+  asset, solid, saved, onBounds, partition: 'pomelo-forensics', name: 'forensic',
+  preload: path.join(__dirname, 'ui', 'preload.js'), page: path.join(__dirname, 'ui', 'forensics.html'),
+});
+
+async function choosePictures(parent) {
+  const picked = await dialog.showOpenDialog(parent, {
+    title: 'Examine a picture', properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Pictures', extensions: ['jpg', 'jpeg', 'png', 'webp', 'avif', 'tiff', 'tif', 'bmp', 'heic', 'heif', 'gif'] }],
+  });
+  return picked.canceled ? [] : picked.filePaths;
+}
+
+module.exports = { create, choosePictures };

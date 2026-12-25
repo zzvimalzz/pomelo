@@ -4,7 +4,7 @@ Helpers that more than one part of the app needs, split by what they may depend 
 
 | Folder | May use | Files |
 |---|---|---|
-| `core/` | nothing | `text.js`: `middleEllipsis`, `capitalize`, `escapeHtml`; `bounds.js`: `startBounds`, `MIN`; `links.js`: `linkTarget` |
+| `core/` | nothing | `text.js`: `middleEllipsis`, `capitalize`, `escapeHtml`; `bounds.js`: `startBounds`, `MIN`; `links.js`: `linkTarget`; `pieces.js`: `PIECE`, `pieceOf` |
 | `node/` | Node built-ins and `core/` | `paths.js`, `which.js`, `fs.js`, `process.js`, `download.js` |
 | `electron/` | Electron | `windows.js`, `user-data.js` |
 
@@ -22,6 +22,7 @@ Helpers that more than one part of the app needs, split by what they may depend 
 | `core/bounds.js` | `startBounds(saved, workAreas)` says where an app window opens: the place it was saved in the last 24 hours if at least 100 px of its title row is still on a screen, otherwise 1200 x 800 in the middle of the main screen; `MIN` is the smallest size, 900 x 600 |
 | `core/links.js` | `linkTarget(url)`: the web or mail address a link in a file may open, as the URL parser reads it, or `null` |
 | `electron/windows.js` | `createAppWindow({ asset, solid, saved, onBounds, partition, preload, page })` makes a resizable window whose title row is part of the page (acrylic on Windows 11 or opaque with `solid`, caption buttons that follow the theme, a session that blocks the network and refuses every permission, saved place reported after a 400 ms pause) and loads `page`; `lockNavigation(win)` (a page never navigates away or opens a window) and `createFloatingWindow` for the wheel and the toast |
+| `core/pieces.js` | `pieceOf(data, begin, end)`: a copy of part of a large buffer for a page that asks for it, at most `PIECE` (16 MiB) at a time |
 | `core/text.js` | Text helpers |
 
 ## Contracts

@@ -13,6 +13,7 @@ const file = path.join(root, 'settings.json');
 
 const first = createStore(file).get();
 expect('a missing file gives the balanced level for images, documents, audio and video', first.compressImageLevel === 3 && first.compressPdfLevel === 3 && first.compressAudioLevel === 3 && first.compressVideoLevel === 3);
+expect('Forensic is off until it is switched on', first.forensics === false);
 createStore(file).set({ compressImageLevel: 1, compressPdfLevel: 5, compressAudioLevel: 4, compressVideoLevel: 2 });
 const saved = createStore(file).get();
 expect('a level that was set is read back from the file, each on its own', saved.compressImageLevel === 1 && saved.compressPdfLevel === 5 && saved.compressAudioLevel === 4 && saved.compressVideoLevel === 2);

@@ -63,6 +63,11 @@ require(path.join(features, 'image-editor', 'editor.ipc')).registerEditorIpc({
   reader: { read: (...args) => imaged.push(['read-text', ...args]), copy: (text) => imaged.push(['copy-text', text]), open: (url) => imaged.push(['open-link', url]) }, cutter: { find: (...args) => imaged.push(['cut-out', ...args]), stop: (token) => imaged.push(['stop-cut-out', token]) }, installFor: () => imaged.push(['cut-out', 'token', new Uint8Array(4)], ['stop-cut-out', 'token'], ['install-engine']),
   setView: (patch) => imaged.push(['view', patch]), setFullScreen: (on) => imaged.push(['full-screen', on]), closeWindow: () => imaged.push(['close-window']), timings: (times) => imaged.push(['timings', times]), isEditor:(sender) => sender === 'the editor page',
 });
+const examined = [];
+const examine = (name) => (...args) => { examined.push([name, ...args]); };
+require(path.join(features, 'image-forensics', 'forensics.ipc')).registerForensicsIpc({
+  ...Object.fromEntries(['state', 'file', 'details', 'carried', 'pixels', 'piece', 'done', 'close', 'openDropped', 'openDialog', 'copy', 'timings', 'took'].map((name) => [name, examine(name)])), isForensics: (sender) => sender === 'the forensic page',
+});
 require(path.join(features, 'engine-setup', 'engine-setup.ipc')).registerEngineSetupIpc({ installer: {}, getEngines: noop, allowed: fromSettings, ...quiet });
 require(path.join(features, 'updates', 'updates.ipc')).registerUpdatesIpc({ current: '0.0.0', autoCheck: {}, onChecked: noop, isPackaged: false, execPath: '', downloader: {}, stopForUpdate: noop, exit: noop, allowed: fromSettings, ...quiet });
 require(path.join(features, 'uninstall', 'uninstall.ipc')).registerUninstallIpc({ installer: {}, getWindow: noop, setLoginItem: noop, isPackaged: false, execPath: '', quit: noop, allowed: fromSettings, log: noop });
@@ -78,6 +83,10 @@ handlers['settings:set'](settingsPage, null);
 expect('a page can set only its own settings, and only to values they can hold', JSON.stringify(stored.slice(2)) === '[{"autoUpdate":true},{}]', JSON.stringify(stored.slice(2)));
 for (const level of [4, 0, 6, 2.5, '3', null]) handlers['settings:set'](settingsPage, { compressImageLevel: level, compressPdfLevel: level, compressAudioLevel: level, compressVideoLevel: level });
 expect('the Compress level is kept only as a whole number from 1 to 5', JSON.stringify(stored.slice(4)) === '[{"compressImageLevel":4,"compressPdfLevel":4,"compressAudioLevel":4,"compressVideoLevel":4},{},{},{},{},{}]', JSON.stringify(stored.slice(4)));
+
+handlers['settings:set'](settingsPage, { forensics: true, forensicsView: { window: null } });
+handlers['settings:set'](settingsPage, { forensics: 'yes' });
+expect('Forensic can be switched on, and only on or off', JSON.stringify(stored.slice(10)) === '[{"forensics":true},{}]', JSON.stringify(stored.slice(10)));
 
 // Only the workspace window's own page may ask for a document's bytes.
 const refused = (call) => { try { call(); return false; } catch { return true; } };
@@ -121,6 +130,12 @@ for (const [channel, ...args] of editorCalls) handlers[`imged:${channel}`]({ sen
 handlers['imged:full-screen']({ sender: 'the editor page' }, 'yes');
 expect('the editor page can, and full screen is only ever on or off', JSON.stringify(imaged.map((c) => c[0])) === '["pixels","pixels-done","close","drop","add-images","show","read-text","copy-text","open-link","cut-out","stop-cut-out","install-engine","view","full-screen","close-window","timings","full-screen"]' && imaged.at(-1)[1] === false && imaged[0][1] === 'token', JSON.stringify(imaged));
 
+// Only the Forensic window's own page may ask for the checks and the bytes of a picture.
+const forensicCalls = [['state'], ['file', 'token'], ['details', 'token'], ['carried', 'token'], ['pixels', 'token'], ['piece', 'token', 'bytes', 0, 4], ['done', 'token', 'bytes'], ['close', 'token'], ['drop', ['C:/a.png']], ['open'], ['copy', 'Hello'], ['timings', { page: 1 }], ['took', 'layout', 5, 100]];
+expect('another page cannot ask the Forensic window for anything', forensicCalls.every(([channel, ...args]) => refused(() => handlers[`forensics:${channel}`]({ sender: 'another page' }, ...args))) && examined.length === 0);
+for (const [channel, ...args] of forensicCalls) handlers[`forensics:${channel}`]({ sender: 'the forensic page' }, ...args);
+expect('its own page can', JSON.stringify(examined.map((c) => c[0])) === '["state","file","details","carried","pixels","piece","done","close","openDropped","openDialog","copy","timings","took"]' && examined[5].length === 5, JSON.stringify(examined));
+
 // Only the wheel page may send a password, and only in the one shape the card uses.
 const unlockBad = [['another page', { token: 't', password: 'p', all: false }], ['the wheel page', null], ['the wheel page', { token: 1, password: 'p', all: false }], ['the wheel page', { token: 't', password: 5, all: false }], ['the wheel page', { token: 't', password: 'p', all: 'yes' }]];
 expect('the password channel refuses another page and anything but a token, a string and a flag', unlockBad.every(([sender, request]) => refused(() => handlers['wheel:unlock']({ sender }, request))) && unlockRequests.length === 0);
@@ -142,7 +157,7 @@ handlers['wheel:card']({ sender: 'the wheel page' }, null);
 // Settings, the updater and the toast answer their own windows only, so a PDF or any other page cannot reach them.
 const before = stored.length;
 expect('another page is refused the settings, an engine install, the uninstaller and the updater', ['settings:get', 'settings:set', 'engines:install', 'app:uninstall', 'updates:check', 'updates:install']
-  .every((c) => refused(() => handlers[c]({ sender: 'another page' }, { theme: 'dark' }))) && stored.length === before);
+  .every((c) => refused(() => handlers[c]({ sender: 'another page' }, { theme: 'dark', forensics: true }))) && stored.length === before);
 handlers['toast:reveal']({ sender: 'another page' }, 'job1');
 handlers['toast:reveal']({ sender: 'the toast page' }, 'job2');
 expect('the toast reveals a card by its id, and only when the toast page asks', JSON.stringify(revealed) === '["job2"]', JSON.stringify(revealed));

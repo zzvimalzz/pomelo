@@ -89,7 +89,7 @@
       if (rgba) {
         const bins = new Array(256).fill(0);
         for (let i = 0; i < rgba.length; i += 4) if (rgba[i + 3] >= 128) bins[Math.round(0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2])]++;
-        const smooth = window.editorHistogram.smoothed(bins), top = Math.max(...smooth.slice(2, 254)) || 1;
+        const smooth = window.pomeloHistogram.smoothed(bins), top = Math.max(...smooth.slice(2, 254)) || 1;
         backdrop = `M0 ${H} ${smooth.map((v, i) => `L${(i / 255 * W).toFixed(1)} ${(H - Math.sqrt(Math.min(1, v / top)) * (H - 20)).toFixed(1)}`).join(' ')} L${W} ${H}Z`;
       }
       paint();

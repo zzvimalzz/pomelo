@@ -2,6 +2,10 @@
 // Helpers the windows' pages share. A classic script: it adds window.pomeloUi.
 
 window.pomeloUi = {
+  fileSize: (n) => (n < 1000 ? `${n} B` : n < 1e6 ? `${Math.round(n / 1000)} KB` : `${(n / 1e6).toFixed(1)} MB`),
+  degrees: ({ lat, lon }) => `${Math.abs(lat).toFixed(4)}° ${lat < 0 ? 'S' : 'N'}, ${Math.abs(lon).toFixed(4)}° ${lon < 0 ? 'W' : 'E'}`,
+  // The heading for the details that ExifTool puts in `group`.
+  detailGroup: (group) => [[/^(IFD|ExifIFD|SubIFD|InteropIFD)/, 'EXIF'], [/^XMP/, 'XMP'], [/^ICC/, 'Colour profile'], [/^IPTC/, 'IPTC']].find(([is]) => is.test(group))?.[1] ?? group,
   // A new element with an optional class and text.
   el(tag, cls, text) {
     const n = document.createElement(tag);

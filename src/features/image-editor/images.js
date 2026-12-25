@@ -6,8 +6,9 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { PIECE, pieceOf } = require('#shared/core/pieces');
 const { fileIdentity } = require('#shared/node/fs');
-const { MAX_EDGE, PIECE, WRITABLE } = require('./limits');
+const { MAX_EDGE, WRITABLE } = require('./limits');
 const { holds } = require('./metadata');
 
 const keyOf = (file) => path.resolve(file).toLowerCase();
@@ -44,14 +45,7 @@ function createImages({ readImage, extOf }) {
     return info(image);
   }
 
-  // A copy of the bytes from begin to end. A view of the big buffer would make Electron send the whole buffer with every piece.
-  function pixels(token, begin, end) {
-    const { data } = get(token);
-    if (!data || !Number.isInteger(begin) || !Number.isInteger(end) || begin < 0 || end <= begin || end > data.length || end - begin > PIECE) throw new Error('bad range');
-    const piece = new Uint8Array(end - begin);
-    piece.set(data.subarray(begin, end));
-    return piece;
-  }
+  const pixels = (token, begin, end) => pieceOf(get(token).data, begin, end);
 
   // The page sends the picture it rendered for Save in pieces too, in order. A message of hundreds of megabytes crashed the page.
   function receive(token, total, begin, piece) {

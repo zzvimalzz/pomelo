@@ -6,14 +6,19 @@ const { read } = require('./metadata');
 const { find } = require('./hidden');
 const { near, search } = require('./places');
 
+// Resolves what metadata.read gives, with a name on a place that has none.
+async function describe(file, more) {
+  const found = await read(file, more), { place } = found.fields;
+  if (place && !place.name) place.name = near(place.lat, place.lon);
+  return found;
+}
+
 function createDetails({ images, log }) {
-  // Resolves what metadata.read gives, with a name on a place that has none and { hidden } (hidden.js), or { failed: true }.
+  // Resolves what describe gives with { hidden } (hidden.js), or { failed: true }.
   async function details(token) {
     const { file, ext } = images.get(token), started = Date.now();
     try {
-      const [found, hidden] = await Promise.all([read(file), find(file, ext)]);
-      const { place } = found.fields;
-      if (place && !place.name) place.name = near(place.lat, place.lon);
+      const [found, hidden] = await Promise.all([describe(file), find(file, ext)]);
       log(`details read in ${took(started)}: ${found.rows.length} values, ${hidden.length} hidden`);
       return { ...found, hidden };
     } catch (e) {
@@ -25,4 +30,4 @@ function createDetails({ images, log }) {
   return { read: details, places: search };
 }
 
-module.exports = { createDetails };
+module.exports = { createDetails, describe };

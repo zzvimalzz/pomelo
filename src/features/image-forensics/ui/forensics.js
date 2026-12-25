@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The Forensic page: one tab for each picture. A picture is examined when its tab is first shown. Its checks run side by side, and each fills
+// in its part of the panel when it is done.
+(async () => {
+  performance.mark('scripts');
+  if (new URLSearchParams(location.search).has('solid')) document.documentElement.classList.add('solid');
+  const { el, icon, times } = window.pomeloUi;
+  const { shrunk } = window.forensicsPicture;
+  const api = window.forensicsApi;
+  const $ = (id) => document.getElementById(id);
+  const LAYOUT_MS = 10000;
+  // The longest side of the copy the histogram counts.
+  const SAMPLE = 512;
+  const CHECKS = ['file', 'details', 'carried', 'layout', 'picture'];
+  const tabs = [];
+  let active = null, reported = false, piece = 0;
+
+  const strip = window.pomeloTabs.create($('tabs'));
+  const picture = window.forensicsPicture.create({ well: $('well'), canvas: $('canvas'), frames: [$('under'), $('sweep')], zoomed: (text) => { $('zoomval').textContent = text; } });
+  const side = window.pomeloSidePanel.create($('panel'), { button: $('panelbtn'), shut: () => side.set(false) });
+  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), turn });
+
+  function turn(name) {
+    const views = $('views');
+    for (const one of $('seg').children) one.setAttribute('aria-checked', String(one.dataset.view === name));
+    if (!$(name).hidden) return;
+    delete views.dataset.turn;
+    views.getBoundingClientRect();
+    views.dataset.turn = name === 'findings' ? 'prev' : 'next';
+    for (const box of views.children) box.hidden = box.id !== name;
+  }
+
+  function middle(glyph, title, act) {
+    const box = $('mid'), mark = el('span');
+    mark.innerHTML = icon(glyph);
+    box.classList.toggle('plain', !act);
+    box.replaceChildren(mark, el('h1', '', title));
+    if (act) {
+      const go = el('button', 'btn primary', act);
+      go.type = 'button';
+      go.onclick = () => api.openDialog();
+      box.append(go);
+    }
+    box.hidden = false;
+  }
+
+  function paint() {
+    const t = active, lone = !t || t.tooLarge, shown = !lone && !!t.picture && !t.picture.failed;
+    strip.render(tabs, t?.token);
+    $('name').hidden = tabs.length !== 1;
+    $('name').textContent = $('name').title = t?.name ?? '';
+    $('panelbtn').hidden = lone;
+    $('pill').hidden = $('under').hidden = $('canvas').hidden = !shown;
+    $('under').classList.toggle('clear', shown && t.picture.alpha);
+    $('sweep').hidden = !shown || t.done;
+    $('busy').hidden = lone || t.done;
+    $('mid').hidden = shown || (!lone && !t.picture);
+    if (!t) middle('fingerprint', 'Drop a picture', 'Open…');
+    else if (t.tooLarge) middle('image', 'Over 100 MB, too large to examine');
+    else if (t.picture?.failed) middle('image', "This picture can't be shown");
+    if (lone) return;
+    $('busy').style.setProperty('--done', `${CHECKS.filter((name) => t[name]).length * 100 / CHECKS.length}%`);
+    panel.paint(t);
+  }
+
+  function select(t) {
+    const before = active;
+    active = t;
+    paint();
+    if (before !== t || !t) {
+      picture.show(t?.picture?.full ? t.picture : null);
+      side.still(() => side.set(!!t && !t.tooLarge));
+      turn('findings');
+    }
+    if (t && !t.tooLarge && !t.started) { t.started = true; examine(t); }
+  }
+
+  function free(picture) {
+    if (picture?.small !== picture?.full) picture.small.close();
+    picture?.full?.close();
+  }
+
+  async function take(t, what, length) {
+    const bytes = new Uint8Array(length);
+    for (let at = 0; at < length; at += piece) bytes.set(await api.piece(t.token, what, at, Math.min(at + piece, length)), at);
+    await api.done(t.token, what);
+    return bytes;
+  }
+
+  async function decode(t) {
+    const found = await api.pixels(t.token);
+    if (found.failed) return found;
+    const pixels = await take(t, 'pixels', found.length);
+    const full = await createImageBitmap(new ImageData(new Uint8ClampedArray(pixels.buffer), found.width, found.height)), small = await shrunk(full);
+    const k = Math.min(1, SAMPLE / Math.max(full.width, full.height)), w = Math.max(1, Math.round(full.width * k)), h = Math.max(1, Math.round(full.height * k));
+    const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(small, 0, 0, w, h);
+    return { width: found.width, height: found.height, alpha: found.alpha, full, small, sample: ctx.getImageData(0, 0, w, h).data };
+  }
+
+  // A worker of its own for each file, so one that takes too long can be stopped.
+  function layoutOf(bytes, end, kind) {
+    const started = performance.now(), { length } = bytes, worker = new Worker('layout.js');
+    return new Promise((resolve) => {
+      const late = setTimeout(() => resolve({ failed: true, slow: true }), LAYOUT_MS);
+      worker.onmessage = ({ data }) => { clearTimeout(late); api.took('layout', performance.now() - started, length); resolve(data); };
+      worker.onerror = () => { clearTimeout(late); resolve({ failed: true }); };
+      worker.postMessage({ bytes: bytes.buffer, end, kind }, [bytes.buffer]);
+    }).finally(() => worker.terminate());
+  }
+
+  async function examine(t) {
+    const check = async (name, run) => {
+      const found = await run().catch(() => ({ failed: true }));
+      if (!tabs.includes(t)) { if (name === 'picture') free(found); return found; }
+      t[name] = found;
+      if (t === active) {
+        if (name === 'picture' && found.full) picture.show(found);
+        paint();
+      }
+      return found;
+    };
+    const bytes = api.file(t.token).then(async (found) => (found.failed ? found : { ...found, bytes: await take(t, 'bytes', found.length) })).catch(() => ({ failed: true }));
+    await Promise.all([
+      check('file', async () => { const { hashes, failed } = await bytes; performance.mark('file read'); return { hashes, failed }; }),
+      check('details', () => api.details(t.token)),
+      check('picture', async () => { const found = await decode(t); performance.mark('picture'); return found; }),
+      check('carried', () => api.carried(t.token)).then(async (carried) => {
+        performance.mark('findings');
+        const { bytes: all } = await bytes;
+        if (tabs.includes(t)) await check('layout', async () => (all ? layoutOf(all, carried.end ?? null, t.details?.kind ?? t.ext) : { failed: true }));
+      }),
+    ]);
+    if (!tabs.includes(t)) return;
+    t.done = true;
+    if (t === active) paint();
+    performance.mark('checked');
+    if (!reported) { reported = true; api.timings(times()); }
+  }
+
+  function add(infos) {
+    for (const info of infos) if (!tabs.some((t) => t.token === info.token)) tabs.push({ ...info });
+    const last = infos.at(-1);
+    if (last) select(tabs.find((t) => t.token === last.token));
+  }
+
+  function close(token) {
+    const at = tabs.findIndex((t) => t.token === token);
+    if (at < 0) return;
+    const [gone] = tabs.splice(at, 1);
+    api.close(token);
+    if (gone === active) select(tabs[at] ?? tabs[at - 1] ?? null);
+    else paint();
+    free(gone.picture);
+  }
+
+  function wire(id, glyph, text, run) {
+    const made = $(id);
+    if (glyph) made.innerHTML = icon(glyph);
+    made.title = text;
+    made.setAttribute('aria-label', text);
+    made.onclick = run;
+  }
+  wire('zoomout', 'minus', 'Zoom out (-)', picture.further);
+  wire('zoomin', 'plus', 'Zoom in (+)', picture.closer);
+  wire('zoomval', '', 'Fit or 100% (0)', picture.toggle);
+  wire('panelbtn', 'panel', 'Panel', () => side.set(!side.isOpen()));
+  for (const one of $('seg').children) one.onclick = () => turn(one.dataset.view);
+  strip.bind({ select: (token) => select(tabs.find((t) => t.token === token)), close });
+
+  // After a click any key, such as the shortcut for a screenshot, would draw the focus ring round the button. Tab still goes on from there.
+  document.addEventListener('click', (e) => { if (e.detail) e.target.closest('button')?.blur(); });
+  document.addEventListener('keydown', (e) => {
+    const key = e.key.toLowerCase();
+    if (e.altKey || e.metaKey) return;
+    if (e.ctrlKey && key === 'w') { if (active) close(active.token); }
+    else if (e.ctrlKey && key === 'o') api.openDialog();
+    else if (e.ctrlKey || e.target.matches('input') || !active?.picture?.full) return;
+    else if (key === '0') picture.fit();
+    else if (key === '+' || key === '=') picture.closer();
+    else if (key === '-') picture.further();
+    else return;
+    e.preventDefault();
+  });
+
+  api.onOpened(add);
+  const state = await api.state();
+  piece = state.piece;
+  if (state.pictures.length) add(state.pictures);
+  else select(null);
+})();

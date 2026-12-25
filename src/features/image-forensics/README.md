@@ -1,0 +1,67 @@
+# Forensic
+
+A window that examines pictures, one tab for each. It says what a file holds besides its picture, whether its name fits what it is, and what its details give away. It only reads: no file is changed, nothing found in one is opened, and nothing is sent over the network or kept after the window closes. It is off until the user switches on **Forensic** in **Settings > Customise**. Then Shift on a picture shows it between Edit and Compress.
+
+## How it works
+
+1. `src/app/drop-flow.js` offers the tool when the setting `forensics` is on and `examines(file)` holds for every dragged file. A drop calls `open(paths)`. A drop after the setting was switched off does nothing. An open window stays until it is closed.
+2. `open(paths)` in `index.js` is served one call at a time. It looks only at the size of each file, gives it a random 32-byte token and shows the window at once. At most ten pictures are open. The page is told the name, the format and the size, never the path.
+3. A tab is examined when it is first shown (`examine` in `ui/forensics.js`). The checks run side by side, and each fills in its part of the panel when it is done. One that fails or takes too long is named under **Checks**, which then opens by itself. A file over 100 MB (`MAX_FILE`) is not read at all.
+
+| Check | Where | What it gives |
+|---|---|---|
+| Bytes | `readFile` in `scan.js` | The file in one pass, with its MD5, SHA-1 and SHA-256 |
+| Details | `readDetails`, the image editor's, handed in by `src/app/main.js` | Every tag that ExifTool reads, what the file is whatever it is called, and the quality and program that the tables of a JPG point to |
+| Contents | `findHidden`, the image editor's, and `png-parts.js` | Where the picture ends, what follows it, comments, parts of a PNG that no standard knows, and rows of pixels the header leaves out |
+| Layout | `ui/layout.js`, a worker | The ribbon and the quantization tables |
+| Picture | `readImage`, the conversion feature's, in its own process | The pixels, upright and in sRGB |
+
+4. The bytes and the pixels go to the page in pieces of 16 MiB (`pieceOf` in `src/shared/core/pieces.js`), and the main process lets go of its copy when the page has them.
+5. `ui/findings.js` turns the answers into words. A finding is **Found**, **Worth a look** or **Note**, and says what is in the file, never what that proves. `list` gives the findings and `checks` what each check said. "Nothing found" is shown only when every check finished.
+
+**The ribbon** is the whole file in 96 bars, from its first byte to its last. The height is the entropy of the bytes under the bar. The colour says whether they are details, the picture, or something after it. Each part gets at least six bars, so a few bytes after a large picture can still be seen. Choosing a finding dims the other parts.
+
+**Show in Details** marks the lines a finding is about and scrolls to the first. All the others stay on show. Only the search leaves lines out, and its cross or `Esc` brings them back.
+
+**The picture** (`ui/picture.js`) is drawn on a canvas as large as the well, not as large as the picture. A copy of at most 2560 pixels is used when the picture is shown smaller than it is. From 150% each pixel is a sharp square.
+
+## When something is worth a look
+
+A finding that turns up in ordinary pictures teaches people to ignore findings, so each rule was tried on 677 of them. 2.1% had a finding above a Note.
+
+- **Saved again after it was taken**: the file has the date it was taken, and was written more than a minute later or names an editor (`EDITORS`).
+- **Encoded text in a detail**: base64 or hexadecimal of at least 16 characters that turns into readable text.
+- **Unusually long text in a detail**: over 1,000 characters, outside the details that are meant for long text (`WORDY`).
+- The video of a moving photo, a comment and a place are Notes.
+
+## Files
+
+| File | Role |
+|---|---|
+| `index.js` | The open pictures, their tokens, the window, and what the page may ask |
+| `scan.js` | The checks that need the file. Each logs how long it took. No Electron |
+| `png-parts.js` | Unknown parts and hidden rows of a PNG. No Electron |
+| `forensics.window.js`, `forensics.ipc.js` | The window with its Open dialog; the channels `forensics:*`, which refuse any other page |
+| `ui/forensics.js` | The tabs, the checks of a tab, the keys |
+| `ui/findings.js` | The words. No DOM, so it runs under plain Node in tests |
+| `ui/layout.js` | The worker that reads the bytes |
+| `ui/panel.js`, `ui/picture.js` | The panel with Findings and Details; the picture with its zoom |
+
+## Contracts
+
+- Settings: `forensics` (a boolean, off by default) and `forensicsView.window` (where the window was last).
+- Keys: `0` fits the picture, `+` and `-` zoom, `Ctrl+O` opens, `Ctrl+W` closes the tab.
+- The debug log gets times, sizes and counts. It never gets a file name or text from a file.
+- Text from a file goes into the page only as `textContent`.
+
+## Testing
+
+- `node test/run.js --only=forensics-scan,forensics-findings` takes about 10 s. `forensics-scan` needs `native/bin/exiftool`.
+- `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about 20 s.
+
+## Known limits
+
+- A message mixed into the pixels is not noticed.
+- An animated picture is not shown, because `readImage` refuses it. Its details and hashes are.
+- The parts of a TIFF and a GIF are not followed, so **After the picture** says "Not for TIFF". A BMP that does not give its own size is not followed either.
+- The rows of an interlaced PNG are not counted.
