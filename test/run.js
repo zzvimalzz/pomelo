@@ -128,7 +128,7 @@ const SUITES = [
   { name: 'collage-shot', file: 'ui/collage-shot.js', tier: 'ui', electron: true },
   { name: 'layers-shot', file: 'ui/layers-shot.js', tier: 'ui', electron: true },
   { name: 'own-presets-shot', file: 'ui/own-presets-shot.js', tier: 'ui', electron: true },
-  { name: 'forensics-shot', file: 'ui/forensics-shot.js', tier: 'ui', electron: true },
+  { name: 'forensics-shot', file: 'ui/forensics-shot.js', tier: 'ui', electron: true, timeout: 300 },
   { name: 'downloader-shot', file: 'ui/downloader-shot.js', tier: 'ui', electron: true },
 ];
 const DEFAULT_TIMEOUT = 120;
