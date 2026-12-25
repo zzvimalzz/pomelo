@@ -700,7 +700,9 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
     if os.environ.get("POMELO_DEBUG") and not (scan or turn):
         light_text_check(P, text_lines, containers, elements, owner)
     for b in P.over:
-        max(tbls, key=lambda t: overlap(t.bbox, b.bbox)).over.append(b)
+        t = max(tbls, key=lambda t: overlap(t.bbox, b.bbox))
+        day = next((c for c in t.cells if b.bar and inside((b.x0, b.y0, b.x0, b.y0), c["bbox"], 0)), None)
+        (t.over if day is None else day.setdefault("over", [])).append(b)
     # a box inside a box goes inside; a box inside a table cell goes in the cell
     for b in sorted([b for b in boxes if b not in P.over] + tbls, key=lambda b: area(b.bbox)):
         placed = False
