@@ -4,8 +4,18 @@ const path = require('path');
 const { escapeHtml: esc } = require('#shared/core/text');
 const { mimeOf } = require('./mime');
 
-const attr = (tag, name) => { const m = new RegExp(`${name}\\s*=\\s*["']([^"']*)["']`, 'i').exec(tag); return m ? m[1] : null; };
+const attr = (tag, name) => new RegExp(`${name}\\s*=\\s*(["'])(.*?)\\1`, 'is').exec(tag)?.[2] ?? null;
 const bodyOf = (html) => { const m = /<body[^>]*>([\s\S]*)<\/body>/i.exec(html); return m ? m[1] : html; };
+
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+// The most digits a number may have here keep it below the last Unicode character.
+const unescapeXml = (s) => s.replace(/&(?:#(\d{1,6})|#x([\da-fA-F]{1,5})|(amp|lt|gt|quot|apos));/g, (_, decimal, hex, name) => (name ? ENTITIES[name] : String.fromCodePoint(decimal ?? parseInt(hex, 16))));
+
+// The name in the ZIP of the file that a link points to. A % that starts no valid escape is part of the name.
+function linked(folder, link) {
+  const name = unescapeXml(link).split('#')[0].replace(/(?:%[\da-f]{2})+/gi, (escaped) => { try { return decodeURIComponent(escaped); } catch { return escaped; } });
+  return path.posix.join(folder, name);
+}
 
 // ---- read ---------------------------------------------------------------------------------------
 // -> { title, body }: the book's chapters in reading order as one HTML body, images inlined as data: URIs.
@@ -13,11 +23,9 @@ async function read(file) {
   const zip = await require('jszip').loadAsync(require('fs').readFileSync(file));
   const container = await zip.file('META-INF/container.xml')?.async('string');
   if (!container) throw new Error('Not a valid EPUB (no container.xml)');
-  const opfPath = attr(/<rootfile\b[^>]*>/i.exec(container)?.[0] || '', 'full-path');
+  const opfPath = unescapeXml(attr(/<rootfile\b[^>]*>/i.exec(container)?.[0] || '', 'full-path') ?? '');
   const opf = await zip.file(opfPath)?.async('string');
   if (!opf) throw new Error('Not a valid EPUB (package document missing)');
-  const baseDir = path.posix.dirname(opfPath);
-  const resolve = (href) => path.posix.normalize(path.posix.join(baseDir === '.' ? '' : baseDir, decodeURI(href.split('#')[0])));
 
   const manifest = {};
   for (const m of opf.matchAll(/<item\b[^>]*>/gi)) manifest[attr(m[0], 'id')] = { href: attr(m[0], 'href'), type: attr(m[0], 'media-type') };
@@ -27,19 +35,20 @@ async function read(file) {
   let body = '';
   for (const item of spine) {
     if (!/x?html/.test(item.type || '')) continue;
-    const chapterPath = resolve(item.href);
-    let html = await zip.file(chapterPath)?.async('string');
-    if (!html) continue;
-    html = bodyOf(html);
+    const chapterPath = linked(path.posix.dirname(opfPath), item.href ?? '');
+    const chapter = zip.file(chapterPath);
+    if (!chapter) throw new Error('This EPUB is damaged: a chapter is missing from it');
+    let html = bodyOf(await chapter.async('string'));
     const chapterDir = path.posix.dirname(chapterPath);
     const imgs = [...html.matchAll(/<img\b[^>]*>/gi)];
     for (const img of imgs) {
       const src = attr(img[0], 'src');
       if (!src || /^(data:|https?:)/i.test(src)) continue;
-      const entry = zip.file(path.posix.normalize(path.posix.join(chapterDir, decodeURI(src))));
+      const entry = zip.file(linked(chapterDir, src));
       if (!entry) continue;
-      const ext = path.posix.extname(src).slice(1).toLowerCase();
-      html = html.replace(img[0], img[0].replace(src, `data:${mimeOf(ext) || 'image/png'};base64,${await entry.async('base64')}`));
+      const ext = path.posix.extname(entry.name).slice(1).toLowerCase();
+      const data = `data:${mimeOf(ext) || 'image/png'};base64,${await entry.async('base64')}`;
+      html = html.replace(img[0], () => img[0].replace(src, data));
     }
     body += html + '\n';
   }

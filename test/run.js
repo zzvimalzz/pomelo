@@ -32,6 +32,8 @@ const SUITES = [
   { name: 'registry', file: 'unit/conversion/registry.test.js', tier: 'unit' },
   { name: 'to-xlsx', file: 'unit/conversion/to-xlsx.test.js', tier: 'unit' },
   { name: 'spreadsheets', file: 'unit/conversion/spreadsheets.test.js', tier: 'unit' },
+  { name: 'images', file: 'unit/conversion/images.test.js', tier: 'unit' },
+  { name: 'documents', file: 'unit/conversion/documents.test.js', tier: 'unit' },
   { name: 'tray', file: 'unit/app/tray.test.js', tier: 'unit' },
   { name: 'drop-flow', file: 'unit/app/drop-flow.test.js', tier: 'unit' },
   { name: 'trigger', file: 'unit/gesture/trigger.test.js', tier: 'unit' },

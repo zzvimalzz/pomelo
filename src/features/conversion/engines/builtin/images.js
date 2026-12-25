@@ -6,9 +6,9 @@ const zlib = require('zlib');
 const { promisify } = require('util');
 const { uniquePath } = require('../../engine-kit/outputs');
 const { extsInGroup, extOf } = require('../../catalog/formats');
-const { sharpFrom, pictureMetadata } = require('../../lib/image-input');
+const { sharpFrom, tiffPages, pictureMetadata } = require('../../lib/image-input');
 const { tagCarrier, cleanXmp } = require('../../lib/picture-tags');
-const { currentContext } = require('../../engine-kit/context');
+const { currentContext, CancelledError } = require('../../engine-kit/context');
 const { pick } = require('../../catalog/compress-levels');
 const { optimisePng } = require('../../lib/oxipng');
 const { withTempDir } = require('#shared/node/fs');
@@ -79,9 +79,8 @@ function embedsAsIs({ format, space, orientation, icc }) {
   return format === 'jpeg' && (space === 'srgb' || space === 'b-w') && (orientation ?? 1) === 1 && (!icc || icc.toString('latin1').replace(/\0/g, '').includes('sRGB'));
 }
 
-async function imageToPdf(img, out, src) {
-  const { PDFDocument, PDFName, pushGraphicsState, concatTransformationMatrix, drawObject, popGraphicsState } = require('pdf-lib');
-  const doc = await PDFDocument.create();
+async function addPage(doc, img, src) {
+  const { PDFName, pushGraphicsState, concatTransformationMatrix, drawObject, popGraphicsState } = require('pdf-lib');
   const meta = await img.metadata();
   // The copy matters: pdf-lib reads a Buffer's whole backing store, and a file read into Node's shared pool does not start at 0.
   const { ref, width, height } = src && embedsAsIs(meta) ? await doc.embedJpg(new Uint8Array(fs.readFileSync(src))) : await embedPixels(doc, img);
@@ -89,6 +88,22 @@ async function imageToPdf(img, out, src) {
   const page = doc.addPage([width * k, height * k]);
   page.node.setXObject(PDFName.of('Picture'), ref);
   page.pushOperators(pushGraphicsState(), concatTransformationMatrix(page.getWidth(), 0, 0, page.getHeight(), 0, 0), drawObject('Picture'), popGraphicsState());
+}
+
+async function imageToPdf(img, out, src) {
+  const doc = await require('pdf-lib').PDFDocument.create();
+  await addPage(doc, img, src);
+  fs.writeFileSync(out, await doc.save());
+}
+
+async function tiffToPdf(src, out, onProgress) {
+  const doc = await require('pdf-lib').PDFDocument.create();
+  const pages = await tiffPages(src);
+  for (const [i, page] of pages.entries()) {
+    onProgress?.(i / pages.length);
+    if (currentContext()?.signal?.aborted) throw new CancelledError();
+    await addPage(doc, sharpFrom(src, 'tiff', { page }).autoOrient());
+  }
   fs.writeFileSync(out, await doc.save());
 }
 
@@ -206,11 +221,13 @@ async function shrinkInDocument(data, from, { level, shown, engines }) {
   return out.length < data.length ? out : null;
 }
 
-async function run({ src, from, to, dir, base }) {
+async function run({ src, from, to, dir, base, onProgress }) {
   if (to === 'compress') return compress({ src, from, dir, base });
+  const out = uniquePath(dir, base, to);
+  if (from === 'tiff' && to === 'pdf') { await tiffToPdf(src, out, onProgress); return [out]; }
   const moving = (from === 'gif' || from === 'webp') && (to === 'gif' || to === 'webp');   // keep every frame; other targets take the first
   const img = await sharpInput(src, from, { animated: moving });
-  const out = uniquePath(dir, base, to);
+  if (!moving || !((await img.metadata()).pages > 1)) img.autoOrient();   // sharp holds the frames as one tall strip and cannot turn them
   await encode(img, to, out, { src });
   return [out];
 }

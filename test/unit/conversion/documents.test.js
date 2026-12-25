@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Documents through the built-in converter, without Pandoc: an EPUB keeps every chapter whatever its files are called, and Markdown holds only what the page shows.
+const fs = require('fs');
+const path = require('path');
+const JSZip = require('jszip');
+const documents = require('../../../src/features/conversion/engines/builtin/documents');
+const { expect } = require('../../support/expect');
+const finish = require('../../support/finish');
+const tmp = require('../../support/tmp');
+
+const dir = tmp.dir('documents');
+const f = (name) => path.join(dir, name);
+const convert = async (name, to) => fs.readFileSync((await documents.run({ src: f(name), from: path.extname(name).slice(1), to, dir, base: `out-${path.parse(name).name}` }))[0], 'utf8');
+const reason = (promise) => promise.then(() => '', (e) => e.message);
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+// chapters: [name in the ZIP, link in the package document, quote round the link]; a name of null leaves the file out.
+async function book(name, chapters, { folder = 'OEBPS', body = (i) => `<p>Chapter ${i}</p>`, files = {} } = {}) {
+  const zip = new JSZip();
+  zip.file('META-INF/container.xml', `<container><rootfiles><rootfile full-path="${folder.replace('&', '&amp;')}/content.opf"/></rootfiles></container>`);
+  const items = chapters.map(([, link, quote = '"'], i) => `<item id="c${i + 1}" ${link === undefined ? '' : `href=${quote}${link}${quote}`} media-type="application/xhtml+xml"/>`);
+  zip.file(`${folder}/content.opf`, `<package><metadata><dc:title>Book</dc:title></metadata><manifest>${items.join('')}</manifest><spine>${chapters.map((_, i) => `<itemref idref="c${i + 1}"/>`).join('')}</spine></package>`);
+  chapters.forEach(([file], i) => { if (file) zip.file(`${folder}/${file}`, `<html><head><title>t</title></head><body>${body(i + 1)}</body></html>`); });
+  for (const [file, data] of Object.entries(files)) zip.file(`${folder}/${file}`, data);
+  fs.writeFileSync(f(name), await zip.generateAsync({ type: 'nodebuffer' }));
+}
+
+(async () => {
+  console.log('chapters of an EPUB');
+  const chapters = [
+    ['plain.xhtml', 'plain.xhtml'], ['salt & pepper.xhtml', 'salt%20&amp;%20pepper.xhtml'], ["it's.xhtml", "it's.xhtml"], ["that's.xhtml", 'that&#39;s.xhtml', "'"],
+    ['part #1.xhtml', 'part%20%231.xhtml'], ['what?.xhtml', 'what%3F.xhtml'], ['a, b; c.xhtml', 'a%2C%20b%3B%20c.xhtml'], ['é.xhtml', '%C3%A9.xhtml'], ['ü.xhtml', '&#xFC;.xhtml'],
+    ['100%.xhtml', '100%.xhtml'], ['50%25.xhtml', '50%2525.xhtml'], ['text/deep.xhtml', './text/../text/deep.xhtml#start'],
+  ];
+  await book('names.epub', chapters);
+  const text = await convert('names.epub', 'txt');
+  const lost = chapters.filter((_, i) => !new RegExp(`Chapter ${i + 1}\\b`).test(text)).map(([name]) => name);
+  expect(`all ${chapters.length} are there, whatever their files are called`, !lost.length, `lost: ${lost.join(' | ')}`);
+  await book('folder.epub', [['one.xhtml', 'one.xhtml']], { folder: 'Q & A' });
+  expect('so is one in a folder with an &', /Chapter 1/.test(await convert('folder.epub', 'txt')));
+  await book('empty.epub', [['one.xhtml', 'one.xhtml'], ['blank.xhtml', 'blank.xhtml']], { body: (i) => (i === 1 ? '<p>Words</p>' : '') });
+  expect('a chapter with nothing in it is no error', /Words/.test(await convert('empty.epub', 'txt')));
+
+  const DAMAGED = 'This EPUB is damaged: a chapter is missing from it';
+  for (const [what, second] of [['is not in the file', [null, 'gone.xhtml']], ['has no link', ['two.xhtml', undefined]], ['has a link with a number that is no character', ['two.xhtml', '&#x110000;&#9999999;.xhtml']]]) {
+    await book('damaged.epub', [['one.xhtml', 'one.xhtml'], second]);
+    const why = await reason(convert('damaged.epub', 'txt'));
+    expect(`a chapter that ${what} is an error, not a shorter book`, why === DAMAGED, why || 'converted');
+  }
+
+  console.log('pictures of an EPUB');
+  const links = { '100%.png': '100%.png', 'a $& b.png': 'a%20$&amp;%20b.png', "it's.png": "it's.png" };
+  await book('pictures.epub', [['one.xhtml', 'one.xhtml']], { body: () => Object.values(links).map((link) => `<img src="${link}" alt="x"/>`).join(''), files: Object.fromEntries(Object.keys(links).map((name) => [name, PIXEL])) });
+  const html = await convert('pictures.epub', 'html');
+  const shown = html.split(`src="data:image/png;base64,${PIXEL.toString('base64')}"`).length - 1;
+  expect('a picture is found whatever its file is called', shown === Object.keys(links).length, `${shown} of ${Object.keys(links).length}`);
+
+  console.log('to Markdown');
+  fs.writeFileSync(f('page.html'), '<!doctype html><html><head><title>Tab title</title><style>p { color: red }</style><script>let hidden = 1;</script></head><body><h1>Heading</h1><p>Shown<script>let inside = 2;</script></p></body></html>');
+  const page = await convert('page.html', 'md');
+  expect('HTML leaves out the title, the styles and the scripts', page === '# Heading\n\nShown\n', JSON.stringify(page));
+  const { Document, Packer, Paragraph } = require('docx');
+  fs.writeFileSync(f('letter.docx'), await Packer.toBuffer(new Document({ sections: [{ children: [new Paragraph('Dear reader')] }] })));
+  const letter = await convert('letter.docx', 'md');
+  expect('so does Word', letter === 'Dear reader\n', JSON.stringify(letter));
+
+  finish();
+})();

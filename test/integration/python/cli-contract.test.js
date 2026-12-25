@@ -129,6 +129,14 @@ else {
   spawnSync(heicPython, ['-c', `from PIL import Image\nImage.new("RGB", (32, 24), (255, 140, 30)).save(r"${png}")`], { windowsHide: true });
   let r = run(heicPython, 'image_to_heic.py', [png, out('pic.heic')]);
   expect('an image becomes a HEIC file: exit 0 and OK', r.code === 0 && /^OK$/m.test(r.out) && fs.existsSync(out('pic.heic')), `${r.code} ${lastLine(r)}`);
+  const deep = ['deep.png', 'deep.tiff', 'motorola.tiff'].map((name) => path.join(dir, name));
+  const draw = `import sys\nfrom PIL import Image\nim = Image.new("I;16", (64, 48), 7864)\nim.save(sys.argv[1])\nim.save(sys.argv[2])\nImage.frombytes("I;16B", (64, 48), (7864).to_bytes(2, "big") * 64 * 48).save(sys.argv[3])`;
+  spawnSync(heicPython, ['-c', draw, ...deep], { windowsHide: true });
+  for (const picture of deep) {
+    r = run(heicPython, 'image_to_heic.py', [picture, out('deep.heic')]);
+    const seen = spawnSync(heicPython, ['-c', 'import sys, pillow_heif\nfrom PIL import Image\npillow_heif.register_heif_opener()\nprint(*Image.open(sys.argv[1]).getpixel((30, 20)))', out('deep.heic')], { windowsHide: true, encoding: 'utf8' }).stdout.trim();
+    expect(`${path.basename(picture)}: a grey of 16 bits stays as dark as it is`, r.code === 0 && seen.split(' ').length === 3 && seen.split(' ').every((v) => Math.abs(v - 30) <= 3), `${r.code} ${seen}`);
+  }
   r = run(heicPython, 'image_to_heic.py', [path.join(dir, 'nope.png'), out('nope.heic')]);
   expect('a missing image fails with exit 1 and "HEIC encode failed"', r.code === 1 && /^HEIC encode failed/.test(lastLine(r)), `${r.code} ${lastLine(r)}`);
 }

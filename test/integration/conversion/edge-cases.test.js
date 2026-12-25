@@ -79,13 +79,13 @@ app.whenReady().then(async () => {
       'first-frame.gif': rgb().gif(),
       'alpha.webp': rgba().webp({ quality: 95 }),
     };
-    const colourAt = async (data, info, x) => { const i = (Math.floor(info.height / 2) * info.width + Math.floor(info.width * x)) * info.channels; return [data[i], data[i + 1], data[i + 2]]; };
+    const colourAt = async (data, info, x) => { const i = (Math.floor(info.height / 4) * info.width + Math.floor(info.width * x)) * info.channels; return [data[i], data[i + 1], data[i + 2]]; };
     for (const [name, make] of Object.entries(pictures)) {
       try {
         await make.toFile(f(name));
         const [out] = await within(60000, convert.convertFile(f(name), 'pdf'));
         const shown = await sharp((await pagesOf(out, 72))[0]).raw().toBuffer({ resolveWithObject: true });
-        const stored = await sharp(f(name)).flatten({ background: '#ffffff' }).toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
+        const stored = await sharp(f(name)).autoOrient().flatten({ background: '#ffffff' }).toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
         const off = [];
         for (const x of [0.25, 0.75]) {
           const a = await colourAt(shown.data, shown.info, x);
