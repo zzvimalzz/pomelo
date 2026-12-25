@@ -275,7 +275,8 @@ def read_lines(page, clip=None, hidden_ok=False):
                 if not any(s["text"].strip() for s in spans):
                     continue
             size = max(s["size"] for s in spans if s["text"].strip())
-            line = Line([dict(s) for s in spans], ln["bbox"], spans[0]["origin"][1], size, rot)
+            base = next(s["origin"][1] for s in spans if s["text"].strip())          # not the raised blank a note mark leaves before the words
+            line = Line([dict(s) for s in spans], ln["bbox"], base, size, rot)
             line.block, line.block_x1 = bi, block["bbox"][2]
             line.seq = len(out)
             line.dir = (dx, dy)

@@ -2192,6 +2192,15 @@ if kind == "ruled":                                 # a ruled table; extra: {"ro
         page.draw_circle(p["dot"], 5, color=None, fill=(0.8, 0.3, 0.1))
     page.insert_text((60, 420), "The next visit is in September.", fontname="helv", fontsize=11)
     doc.save(sys.argv[1]); sys.exit()
+if kind == "loose":                                 # text and lines anywhere; extra: {"width", "text": [x, baseline, size, words], "lines": [x0, y0, x1, y1]}
+    import json
+    p = json.loads(sys.argv[3])
+    page = doc.new_page(width=p.get("width", 595), height=842)
+    for x0, y0, x1, y1 in p.get("lines", []):
+        page.draw_line((x0, y0), (x1, y1), color=(0, 0, 0), width=1)
+    for x, y, size, words in p["text"]:
+        page.insert_text((x, y), words, fontname="helv", fontsize=size)
+    doc.save(sys.argv[1]); sys.exit()
 if kind == "planner":                               # three weeks of a calendar; extra: {"events": [first column, last column, week, line in the day, words, "|" between those of each day], "rules": the grid is lines, not cells, "clip": events end with their first day}
     import json
     p = json.loads(sys.argv[3])
@@ -4203,6 +4212,50 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     }
     const puzzle = await ruled('a crossword', { at: [60, 90, 120, 150, 180, 210, 240, 270], rows: ['1  2   ', '   3  4', ' 5     ', '    6  ', '7      ', '  8  9 ', '       '].map((r) => [...r].map((c) => c.trim())) });
     expect('a crossword: its squares are not a table', !puzzle.tables.length, JSON.stringify(puzzle.tables));
+  }
+
+  console.log('what stands in Word takes no more room than in the PDF');
+  {
+    const loose = async (name, how) => read((await convert.convertFile(draw(`loose-${name}`, 'loose', JSON.stringify(how)), 'docx'))[0]);
+    const number = (xml, of) => Number((new RegExp(`w:${of}="(-?\\d+)"`).exec(xml) || [])[1] || 0);
+    const lead = [[60, 90, 10, 'The office reads every form twice before the panel meets on Monday.'], [60, 104, 10, 'It then writes to the applicant within a week of that day, by post.']];
+
+    let d = await loose('figures', {
+      lines: [[60, 152, 540, 152]],
+      text: [...lead, ...['2%', '1%', '0%', '3%'].map((t, i) => [60 + 130 * i, 190, 40, t]), ...['INDEX', 'SOURCES', 'PRINTS', 'STUDENTS'].map((t, i) => [60 + 130 * i, 210, 9, t])],
+    });
+    expect('large figures side by side under a rule that touches them: one line', parasOf(d.xml).includes('2%1%0%3%') && parasOf(d.xml).includes('INDEXSOURCESPRINTSSTUDENTS'), parasOf(d.xml).join(' | '));
+
+    const charges = [['28 Nov to 27 Dec', '0400123456', 'Test charge with a pro rata'], ['28 Nov to 27 Dec', '0400123456', 'Test charge'], ['29 Nov to 30 Dec', '0400123456', 'Another one']];
+    d = await loose('charges', { text: [...lead, [60, 150, 15, 'Other charges and credits of the month of May'], ...charges.flatMap((row, r) => row.map((t, c) => [[60, 148, 250][c], 161 + 10.5 * r, 10, t])), [60, 222.5, 10, 'What follows the list.']] });
+    const paras = d.xml.match(/<w:p[ >].*?<\/w:p>/gs);
+    const at = (words) => paras.findIndex((p) => textOf(p).includes(words));
+    expect('a list set so tightly that its lines touch: each entry is one line', charges.every((row) => parasOf(d.xml).includes(row.join(''))), parasOf(d.xml).join(' | '));
+    const tall = paras.slice(at('Other charges'), at('What follows') + 1).reduce((sum, p, i) => sum + (i && number(p, 'before')) + number(p, 'line'), 0) / 20;
+    expect('and the gap under it gives back what its lines take beyond the PDF', Math.abs(tall - 91.5) < 2, `${tall} pt from the heading to the line under the list, not 91.5`);
+
+    const columns = [['The office opened in May and', 'was moved to the harbour in', 'June, where it still stands.'], ['Visitors come on Mondays to', 'hand in forms and to ask for', 'help with the longer ones.']];
+    d = await loose('columns', { text: [...lead, [60, 150, 15, 'What the harbour office does for the people of the town'], ...columns.flatMap((lines, c) => lines.map((t, r) => [60 + 160 * c, 161 + 10.5 * r, 10, t]))] });
+    expect('columns of text set just as tightly: one is read to its end before the next', columns.flat().every((t, i, all) => d.text.includes(t) && (!i || d.text.indexOf(t) > d.text.indexOf(all[i - 1]))), parasOf(d.xml).join(' | '));
+
+    d = await loose('mark', { text: [...lead, [60, 150, 11, 'A form that is late (by a week or more),'], [249.5, 144, 7, ' '], [251.5, 150, 11, 'is read by the panel in the month'], [60, 163.4, 11, 'after it came in, and the applicant hears of it by post within a week of that day.']] });
+    expect('a line that goes on after the raised blank of a note mark is one line', !d.xml.includes('<w:tbl>') && parasOf(d.xml).some((p) => p.includes('(by a week or more), is read by the panel in the month')), parasOf(d.xml).join(' | '));
+
+    const ports = [['Port', 'Name'], ['21', 'FTP'], ['22', 'SSH'], ['23', 'Telnet'], ['25', 'SMTP'], ['53', 'DNS'], ['80', 'HTTP'], ['1099', 'RMI']];
+    const grid = (xs, y, high) => [...ports, 0].map((_, r) => [xs[0], y + high * r, xs.at(-1), y + high * r]).concat(xs.map((x) => [x, y, x, y + high * ports.length]));
+    d = await loose('ports', { lines: grid([60, 150, 300], 140, 12), text: [...ports.flatMap((row, r) => row.map((t, c) => [[66, 156][c], 150 + 12 * r, 10, t])), [60, 300, 10, 'What follows the ports.']] });
+    const high = (d.xml.match(/<w:tr>.*?<\/w:tr>/gs) || []).map((row) => Math.max(number(row, 'trHeight w:val'), number(row, 'line')));
+    const down = (high.reduce((sum, h) => sum + h, 0) + number(paraWith(d.xml, 'What follows'), 'before')) / 20;
+    expect('a table whose rows Word sets taller: the gap under it is smaller by as much', high.length === 8 && Math.abs(down - 149.2) < 2, `${down} pt from the top of the table to the line under it, not 149.2`);
+
+    d = await loose('codes', { lines: grid([72, 107, 200], 140, 18), text: [...lead, ...ports.flatMap((row, r) => row.map((t, c) => [[77.5, 112][c], 153 + 18 * r, 11, t]))] });
+    expect('a number as wide as its cell may use the padding of the cell, so Word does not break it', number(paraWith(d.xml, '1099'), 'right') < 0, paraWith(d.xml, '1099'));
+
+    d = await loose('title', { width: 960, text: [...['Reading the traffic of a network with', 'protocols, ports and the flags that tell', 'an analyst what happened'].map((t, i) => [80, 120 + 44 * i, 40, t]), [80, 300, 14, 'A short course in four parts']] });
+    const title = paraWith(d.xml, 'Reading the traffic');
+    const [, wide, right, left] = /<w:pgSz w:w="(\d+)".*?<w:pgMar [^>]*w:right="(\d+)"[^>]*w:left="(\d+)"/s.exec(d.xml).map(Number);
+    const room = (wide - left - right - number(title, 'left') - number(title, 'right')) / 20;
+    expect('a heading that sets the width of the page: its lines have room to spare', room > 660, `${room} pt for a line of 653.7`);
   }
 
   console.log('light text has something darker under it in every PDF drawn above');

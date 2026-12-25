@@ -2,6 +2,7 @@
 """Laying out a region of a page as Word content: columns, bands, paragraphs, tables and pictures."""
 
 import io
+import itertools
 import math
 import os
 import re
@@ -27,6 +28,11 @@ WRAP_SQUARE = '<wp:wrapSquare wrapText="bothSides"/>'
 BREAK = '<w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr>'
 
 
+def late(cursor, top):
+    """How far below its place in the PDF Word sets what should start at `top`: what stands above it reached further down. The next gap takes it back."""
+    return 0.0 if cursor is None else max(0.0, cursor - top)
+
+
 class Builder:
     """Writes one page's body XML."""
 
@@ -41,6 +47,7 @@ class Builder:
         self.placed = False               # text boxes at fixed places: a line ends where the PDF's does, unless the paragraph is justified
         self.depth = 0
         self.nested = False               # what is written now stands right in a table cell, not in a Word column or a text box
+        self.pad = 0.0                    # the padding of the table cell being written, in points
         self.titled = False
         self.columns_ok = False           # running text in columns may be written as Word columns (the page is flowed, not placed or turned)
         self.cap = None                   # the height of the shortest row of the placed table being written: the font's own line height may be taller than the PDF's rows
@@ -54,14 +61,14 @@ class Builder:
         """A row stays whole on a sheet unless it is tall: Word clips a row that cannot split and is taller than what is left of the sheet."""
         return "<w:cantSplit/>" if height < 0.5 * self.P.h else ""
 
-    def in_cell(self, items, x0, x1, cursor, nested=True):
-        outer, self.nested = self.nested, nested
+    def in_cell(self, items, x0, x1, cursor, nested=True, pad=0.0):
+        outer, self.nested, self.pad = (self.nested, self.pad), nested, pad
         self.depth += 1
         try:
             return self.emit(items, x0, x1, cursor)
         finally:
             self.depth -= 1
-            self.nested = outer
+            self.nested, self.pad = outer
 
     def v_cut(self, items, g=None):
         g = g or max(9.0, 0.85 * self.P.body)
@@ -103,16 +110,18 @@ class Builder:
         alone = [all(len({home[id(i)] for i in its}) == 1 for _, _, its in bands if any(home[id(i)] == k for i in its)) for k in range(len(cols))]
         return any(alone)
 
-    def h_bands(self, items):
-        items = sorted(items, key=lambda i: (i.y0, i.x0))
+    def h_bands(self, items, tight=False):
+        """`tight`: what reaches only into the top or bottom quarter of a line, where its letters leave room, is of another band: the next of tightly set lines, a rule under them."""
+        edge = lambda i: 0.25 * (i.y1 - i.y0) if tight and i.kind == "line" else 0.0
+        spans = sorted(((i.y0 + edge(i), i.x0, i.y1 - edge(i), i) for i in items), key=lambda s: s[:2])
         bands = []
-        for it in items:
-            touches = bands and it.kind == "box" and all(i.kind == "img" for i in bands[-1][2]) and bands[-1][1] - it.y0 < 0.03 * (it.y1 - it.y0)      # a row of boxes that only touches the connectors above it is a band of its own
-            if bands and it.y0 < bands[-1][1] - 0.5 and not touches:
-                bands[-1][1] = max(bands[-1][1], it.y1)
+        for y0, _, y1, it in spans:
+            touches = bands and it.kind == "box" and all(i.kind == "img" for i in bands[-1][2]) and bands[-1][1] - y0 < 0.03 * (y1 - y0)      # a row of boxes that only touches the connectors above it is a band of its own
+            if bands and y0 < bands[-1][1] - 0.5 and not touches:
+                bands[-1][1] = max(bands[-1][1], y1)
                 bands[-1][2].append(it)
             else:
-                bands.append([it.y0, it.y1, [it]])
+                bands.append([y0, y1, [it]])
         return bands
 
     def column_runs(self, bands, x0, x1):
@@ -331,6 +340,7 @@ class Builder:
         xs1 = [l.x1 for l in lines]
         cxs = [(l.x0 + l.x1) / 2 for l in lines]
         jc = "left"
+        spare = self.pad or self.room(x1)             # what a line that fills the width may take beyond it, for Word wraps it on any rounding
         tol = 2.2
         marker = first.marker
         ref = lines[1].x0 if n >= 2 else lines[0].x0
@@ -368,6 +378,8 @@ class Builder:
             room = right_edge - a_.x1
             natural = (jc == "both" or a_.wrapped or ((right_edge - ref) >= 0.8 * w and room < width_next + 0.25 * b_.size)) and not b_.text.startswith("  ")      # wrapped text never starts with blanks: an indented line of code is the author's own
             breaks.append(not natural)
+            if natural:
+                spare = min(spare, max(0.0, right_edge + 0.5 * (width_next - room) - x1))        # not so much that the next word fits on the line too
         if self.placed and jc != "both":
             breaks = [True] * len(breaks)
         reflow = n >= 2 and not all(breaks)
@@ -383,12 +395,16 @@ class Builder:
         else:
             ind_left = ((marker[3] if marker else ref) if n == 1 else ref) - L
             if reflow or jc == "both":
-                ind_right = max(0.0, x1 - right_edge - (2.5 + 0.01 * (right_edge - ref)) if jc != "both" else x1 - right_edge)
+                ind_right = max(-spare, x1 - right_edge - (2.5 + 0.01 * (right_edge - ref))) if jc != "both" else max(0.0, x1 - right_edge)
+            elif right_edge > x1 - 1.5:
+                ind_right = -self.pad
         if right_to is not None and n == 1:
             ind_right = max(0.0, x1 - right_to)
         if jc != "center" or self.depth or self.placed:       # a centred paragraph in the flow may reach past the margins by its slack on both sides, which keeps its centre
             ind_left = max(0.0, ind_left)
-            ind_right = max(0.0, ind_right)
+            ind_right = max(-spare, ind_right)
+        if jc == "right" and min(xs0) < x0 + 1.5:
+            ind_left = -self.pad
         jc_word = jc
         if rtl:
             jc_word = {"left": "right", "right": "left"}.get(jc, jc)          # in a right-to-left paragraph Word's left is the start of the line, which is the right
@@ -835,7 +851,7 @@ class Builder:
         stops = ""
         body = ""
         for i, l in enumerate(lines):
-            if i:
+            if i and l.x0 > lines[i - 1].x1 + 0.05 * l.size:           # pieces that touch are one word, cut at the edge of a table's column
                 leader = f' w:leader="{l.lead_in}"' if l.lead_in else ""
                 if l.x1 >= x1 - max(3.0, 0.6 * l.size) and not l.leader and (l.x0 > first.x1 + 0.8 * l.size or NUMBERED.fullmatch(l.text.strip())):
                     stops += f'<w:tab w:val="right"{leader} w:pos="{tw(l.x1 - x0)}"/>'
@@ -846,7 +862,8 @@ class Builder:
                 stops += f'<w:tab w:val="right" w:leader="{l.leader[0]}" w:pos="{tw(min(l.leader[1], x1) - x0)}"/>'
             body += runs_xml(P, reading_order(l.spans, False), False, self.doc.part, self.meter)
         rule, line = self.line_rule(lines, pitch, size)
-        ppr = (f'<w:pPr><w:tabs>{stops}</w:tabs><w:spacing w:before="{tw(before)}" w:after="0" w:line="{line}" w:lineRule="{rule}"/>'
+        tabs = f"<w:tabs>{stops}</w:tabs>" if stops else ""
+        ppr = (f'<w:pPr>{tabs}<w:spacing w:before="{tw(before)}" w:after="0" w:line="{line}" w:lineRule="{rule}"/>'
                f'<w:ind w:left="{tw(first.x0 - x0)}"/></w:pPr>')
         return f"<w:p>{ppr}{body}</w:p>", T, T + pitch
 
@@ -1083,10 +1100,10 @@ class Builder:
                 return xml, cursor
         return self.leaf(items, x0, x1, cursor)
 
-    def across(self, items):
+    def across(self, items, tight=False):
         """True when the PDF wrote these columns across, a label and then its value, and not down one column and then down the next: Word reads a column of a table down before it goes on to the next."""
         cols = self.v_cut(items)
-        if not cols or any(i.kind != "line" for i in items) or len(self.h_bands(items)) < 2:
+        if not cols or any(i.kind != "line" for i in items) or len(self.h_bands(items, tight)) < 2:
             return False
         home = {id(i): k for k, c in enumerate(cols) for i in c[2]}
         written = sorted(items, key=lambda l: l.seq)
@@ -1110,7 +1127,7 @@ class Builder:
             ls = [c[2][0] for c in cells]
             if max(l.base for l in ls) - min(l.base for l in ls) <= 0.3 * min(l.size for l in ls):
                 xml, T, B = self.tabbed_para(ls, x0, x1, cursor)
-                return xml, B
+                return xml, B + late(cursor, T)
         top = min(i.y0 for c in cells for i in c[2])
         bottom = max(i.y1 for c in cells for i in c[2])
         edges = [x0]
@@ -1126,9 +1143,11 @@ class Builder:
                     c["items"] = [i for its in cells for i in its[2] if inside(i.bbox, c["bbox"], 0)]
                 return self.table(t, x0, x1, cursor)
         tcs = ""
+        ends = [bottom]
         for k, (cx0, cx1, its) in enumerate(cells):
             lo, hi = edges[k], edges[k + 1]
-            inner, _ = self.in_cell(its, lo, hi, top)
+            inner, end = self.in_cell(its, lo, hi, top)
+            ends.append(end)
             if not inner:
                 inner = self.spacer(1)
             if not inner.rstrip().endswith("</w:p>"):
@@ -1144,7 +1163,7 @@ class Builder:
                 f'<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>'
                 f'<w:tblGrid>{grid}</w:tblGrid><w:tr><w:trPr><w:trHeight w:val="{tw(self.above_foot(bottom) - top)}" w:hRule="atLeast"/></w:trPr>{tcs}</w:tr></w:tbl>')
         xml += self.spacer(1)
-        return xml, bottom + 1
+        return xml, max(ends) + 1 + late(cursor, top)
 
     def leaf(self, items, x0, x1, cursor):
         xml = ""
@@ -1153,6 +1172,20 @@ class Builder:
             beside = [l for l in items if l.kind == "line" and l.y1 > it.y0 + 2 and l.y0 < it.y1 - 2]
             if it.kind == "img" and not it.floating and (len(beside) >= 2 or beside and it.y1 - it.y0 >= 2 * (beside[0].y1 - beside[0].y0)):      # a logo with its name beside it, taller than two lines, is placed
                 it.floating = True
+        bands = self.h_bands([i for i in items if not (i.kind == "img" and i.floating)], tight=True)
+        cuts = [self.v_cut(its, -0.5) for _, _, its in bands]         # less room than columns have: tiles that touch, a label close to its value
+        if any(cuts):
+            self.P.floaters += [i for i in items if i.kind == "img" and i.floating]
+            for cut, group in itertools.groupby(zip(cuts, bands), key=lambda pair: bool(pair[0])):
+                rows, group = zip(*group)
+                its = [i for band in group for i in band[2]]
+                whole = cut and self.v_cut(its)
+                if whole and not self.across(its, tight=True):
+                    rows = [whole]
+                for cols in rows if cut else [None]:
+                    part, cursor = self.row(cols, x0, x1, cursor) if cols else self.leaf(its, x0, x1, cursor)
+                    xml += part
+            return xml, cursor
         blocks = []
         run = []
         for it in items:
@@ -1185,18 +1218,18 @@ class Builder:
                 xml += (f'<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="{max(2, int(round(bw * 8)))}" w:space="0" w:color="{blk.color}"/></w:pBdr>'
                         f'<w:spacing w:before="{tw(before)}" w:after="0" w:line="20" w:lineRule="exact"/>'
                         f'<w:ind w:left="{left}" w:right="{right}"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>')
-                cursor = cy + bw / 2
+                cursor = cy + bw / 2 + late(cursor, cy - bw / 2 - 1.0)
             elif blk.kind == "para":
                 part, T, B = self.para_xml(blk, x0, x1, cursor)
                 xml += part
-                cursor = B
+                cursor = B + late(cursor, T)
             elif blk.kind == "img":
                 if blk.floating:
                     self.P.floaters.append(blk)
                     continue
                 part, T, B = self.image_para(blk, x0, x1, cursor)
                 xml += part
-                cursor = B
+                cursor = B + late(cursor, T)
             elif blk.kind == "tbl":
                 part, cursor = self.table(blk, x0, x1, cursor)
                 xml += part
@@ -1222,7 +1255,7 @@ class Builder:
         before = 0.0 if cursor is None else max(0.0, bx.y0 - cursor)
         if cursor is None and self.first_top is None:
             self.first_top = bx.y0
-        inner, _ = self.in_cell(bx.children, bx.x0, bx.x1, bx.y0)
+        inner, end = self.in_cell(bx.children, bx.x0, bx.x1, bx.y0)
         if not inner or not inner.rstrip().endswith("</w:p>"):
             inner += self.spacer(1)
         sides = {s: bx.border for s in ("top", "left", "bottom", "right")} if bx.border else {}
@@ -1240,7 +1273,7 @@ class Builder:
                 f'<w:tblGrid><w:gridCol w:w="{tw(bx.x1 - bx.x0)}"/></w:tblGrid><w:tr><w:trPr>{self.keep(height)}<w:trHeight w:val="{tw(height)}" w:hRule="atLeast"/></w:trPr>'
                 f'<w:tc><w:tcPr><w:tcW w:w="{tw(bx.x1 - bx.x0)}" w:type="dxa"/>{self.border_xml(sides, bx.dashed)}{shd}</w:tcPr>{inner}</w:tc></w:tr></w:tbl>')
         xml += self.spacer(1)
-        return xml, bx.y1 + 1
+        return xml, max(end, bx.y1) + 1 + late(cursor, bx.y0)
 
     def box_shape(self, bx, fill, flow, text=""):
         """A box as a shape anchored to a paragraph; `flow` is where that one's column and top are on the sheet."""
@@ -1291,6 +1324,7 @@ class Builder:
                 if c["borders"].get(side) and 0 <= k <= nrow:
                     edge[k] = max(edge[k], max(2, round(c["borders"][side][0] * 8)) / 8)
         rows = ""
+        grown = [0.0] * nrow
         for r in range(nrow):
             tcs = ""
             k = 0
@@ -1313,7 +1347,8 @@ class Builder:
                 if r == c["r0"]:
                     cx0, cy0, cx1, cy1 = c["bbox"]
                     self.cap = min(b - a for a, b in zip(ys, ys[1:])) if placed else c.get("pitch")
-                    inner, _ = self.in_cell(c["items"], cx0 + pad / 20, cx1 - pad / 20, cy0)
+                    inner, end = self.in_cell(c["items"], cx0 + pad / 20, cx1 - pad / 20, cy0, pad=pad / 20)
+                    grown[c["r1"] - 1] = max(grown[c["r1"] - 1], end - cy1)
                     if not inner:
                         inner = self.blank_code(c) if "pen" in c else self.blank(cy1 - cy0)
                     elif not inner.rstrip().endswith("</w:p>"):
@@ -1348,4 +1383,4 @@ class Builder:
                 f'w:noHBand="{int(not stripes)}" w:noVBand="1"/></w:tblPr>'
                 f'<w:tblGrid>{tgrid}</w:tblGrid>{rows}</w:tbl>')
         xml += self.spacer(1)
-        return xml, t.y1 + 1
+        return xml, t.y1 + 1 + sum(grown) + late(cursor, t.y0)

@@ -55,6 +55,8 @@ A bank statement repeats its masthead above the table on every page. `masthead.p
 
 In every other case the pages stay as they are, and when two tables met at the break the debug log says `table not joined` with the reason.
 
+`builder.py` keeps count of how far down the sheet Word will be, not the PDF: a paragraph, row, box or table that Word sets taller than the PDF did (`late`, `grown`) makes the next gap smaller by as much, or a full page would run over onto a sheet of its own. Lines that stand side by side with too little room between them for columns are still one line with tabs, or one row (`leaf`).
+
 Gaps are written as Word would keep them (`even_spacing` in `structure.py`): the point-high paragraph that holds the gap above or below a table becomes the space after the paragraph above or the space before the paragraph below, the gaps before paragraphs that differ only by rounding (a quarter point) become the most common of them, and the most common gap of all is the Body Text style that the paragraphs with that gap take.
 
 ## How a helper runs
