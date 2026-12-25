@@ -6,7 +6,8 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync, spawnSync } = require('child_process');
+const { execFileSync, spawn, spawnSync } = require('child_process');
+const { once } = require('events');
 const JSZip = require('jszip');
 const convert = require('../../../src/features/conversion');
 const log = require('../../../src/shared/node/log');
@@ -1991,11 +1992,22 @@ if kind == "undertable":                            # a ruled grid and, half a p
     doc.save(sys.argv[1]); sys.exit()
 if kind == "parts":                                 # tables that run over page breaks, their rows numbered through; extra: a list of pages, each what differs from \`usual\`
     import json
-    usual = {"size": [595, 842], "left": 60, "cols": [120, 220, 130], "head": ["Date", "Description", "Amount"], "dark": True, "gap": 0, "rows": 29, "high": 24, "shade": False, "before": "", "after": "", "foot": "", "note": "", "then": []}
+    usual = {"size": [595, 842], "left": 60, "cols": [120, 220, 130], "head": ["Date", "Description", "Amount"], "dark": True, "gap": 0, "rows": 29, "high": 24, "shade": False, "before": "", "after": "", "foot": "", "note": "", "then": [], "y": 60, "mast": [], "art": [], "photo": [], "news": 0}
     done = 0
     for more in json.loads(sys.argv[3]):
-        sheet, y = dict(usual, **more), 60
-        page = doc.new_page(width=sheet["size"][0], height=sheet["size"][1])
+        sheet = dict(usual, **more)
+        page, y = doc.new_page(width=sheet["size"][0], height=sheet["size"][1]), sheet["y"]
+        for x, base, words in sheet["mast"]:
+            page.insert_text((x, base), words, fontname="helv", fontsize=9)
+        for box in sheet["art"]:
+            page.draw_rect(pymupdf.Rect(box), color=None, fill=(0.8, 0.3, 0.1))
+        for c in range(2 if sheet["news"] else 0):          # two columns of text above the table, from this height on
+            words = " ".join("The office in quarter %d answers letters within a week of the day they come in." % (c * 5 + q) for q in range(5))
+            page.insert_textbox(pymupdf.Rect(60 + c * 250, sheet["news"], 285 + c * 250, sheet["news"] + 150), words, fontname="helv", fontsize=10)
+        if sheet["photo"]:
+            pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 60, 24), False)
+            pix.set_rect(pix.irect, (200, 80, 30))
+            page.insert_image(pymupdf.Rect(sheet["photo"]), pixmap=pix)
         for p in [sheet] + [dict(usual, **part) for part in sheet["then"]]:
             edges = [p["left"] + sum(p["cols"][:c]) for c in range(len(p["cols"]) + 1)]
             if p["before"]:
@@ -3752,11 +3764,15 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     const convertParts = async (name, pages) => {
       const pdf = draw(`parts-${name.replace(/\W+/g, '-')}`, 'parts', JSON.stringify(pages)), file = path.join(dir, 'parts.docx');
       const r = spawnSync(engines.pdf, ['-W', 'ignore', scriptPath('pdf_to_docx.py'), pdf, file], { encoding: 'utf8', env: { ...process.env, POMELO_DEBUG: '1' }, windowsHide: true });
-      const { xml, text } = await read(file);
+      const { xml, text, rels, zip } = await read(file);
       const tables = xml.match(/<w:tbl>.*?<\/w:tbl>/gs).filter((t) => t.includes('<w:tblStyle')).map((t) => t.match(/<w:tr>.*?<\/w:tr>/gs));
       const margins = [...xml.matchAll(/<w:pgMar [^>]*w:bottom="(\d+)"/g)].map((m) => m[1] / 20);
       const said = (String(r.stderr).match(/pages .*table.*/g) || []).join('; ');
-      return { xml, text, tables, margins, said, summary: `${tables.map((rows) => `${rows.length} rows, ${headers(rows)} headers`).join(' | ')} | margins ${margins.join(' ')} | ${said}` };
+      const above = {};                                                       // the header of each kind that the last section names
+      for (const [, kind, id] of xml.slice(xml.lastIndexOf('<w:sectPr')).matchAll(/<w:headerReference w:type="(\w+)" r:id="(\w+)"/g)) {
+        above[kind] = await zip.file(`word/${new RegExp(`Id="${id}"[^>]*Target="([^"]+)"|Target="([^"]+)"[^>]*Id="${id}"`).exec(rels).slice(1).find(Boolean)}`).async('string');
+      }
+      return { xml, text, tables, margins, said, above, summary: `${tables.map((rows) => `${rows.length} rows, ${headers(rows)} headers`).join(' | ')} | margins ${margins.join(' ')} | ${said}` };
     };
     const headers = (rows) => rows.filter((r) => r.includes('<w:tblHeader/>')).length;
     const entries = (rows) => rows.map((r) => (/>entry (\d+)</.exec(r) || [])[1]).filter(Boolean).join();
@@ -3807,6 +3823,41 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
       const t = await convertParts(what, pages);
       expect(`${what}: two tables on pages of their own, and the log says why`, t.tables.length === 2 && t.margins.length === 2 && t.said === `pages 1 and 2: table not joined, ${why}`, t.summary);
     }
+
+    const words = (xml = '') => xml.replace(/<w:instrText[^>]*> (\w+) <\/w:instrText>.*?w:fldCharType="end"\/>/gs, '<w:t>{$1}</w:t>').replace(/<\/w:p>|<w:tab\/>/g, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    const bank = (line, more = {}) => ({ y: 170, rows: 24, mast: [[60, 100, 'Harbour Bank'], [400, 100, 'Account 1234 5678'], [400, 116, line]], art: [[60, 130, 535, 134]], ...more });
+    const occursOnce = (xml, text) => xml.split(text).length === 2;
+
+    const letter = await convertParts('a masthead on every page', [bank('Page 1 of 3'), bank('Page 2 of 3'), bank('Page 3 of 3', { rows: 5, after: 'Checked by the office' })]);
+    expect('a masthead on every page: one table in one section, every row once and in order', letter.tables.length === 1 && letter.margins.length === 1 && entries(letter.tables[0]) === numbers(1, 53) && headers(letter.tables[0]) === 1, letter.summary);
+    expect('a masthead on every page: Word repeats it as the header of the later pages, with their numbers', /Harbour Bank/.test(words(letter.above.default)) && /Account 1234 5678/.test(words(letter.above.default)) && /Page \{PAGE\} of \{NUMPAGES\}/.test(words(letter.above.default)), words(letter.above.default));
+    expect('a masthead on every page: the first page keeps its own, and the text has it once', letter.xml.includes('<w:titlePg/>') && !/Harbour/.test(words(letter.above.first)) && occursOnce(letter.xml, 'Harbour Bank'), words(letter.above.first));
+    expect('a masthead on every page: its band is in the header once', letter.above.default.split('<w:drawing>').length === 2, letter.summary);
+
+    const sheetOf = (no, more) => bank('Kept for seven years', { mast: [...bank('').mast.slice(0, 2), [450, 40, `Sheet ${no}`]], ...more });
+    const offset = await convertParts('numbers from 41', [sheetOf(41), sheetOf(42, { rows: 5 }), { ...bare, rows: 0, before: 'Contents' }]);
+    const starts = [...offset.xml.matchAll(/<w:pgNumType w:start="(\d+)"\/>/g)].map((m) => m[1]).join();
+    expect('page numbers that start at 41: they count on from there, and the pages after the table count as before', offset.tables.length === 1 && offset.margins.length === 2 && starts === '41,3', `${starts} | ${offset.summary}`);
+
+    const later = await convertParts('a heading that says it goes on', [{ before: 'Payments of the year', rows: 28 }, { before: 'Payments of the year (continued)', rows: 5 }]);
+    expect('a heading that says it goes on: one table, and the heading is the header of the later page', later.tables.length === 1 && entries(later.tables[0]) === numbers(1, 33) && words(later.above.default) === 'Payments of the year (continued)', `${words(later.above.default)} | ${later.summary}`);
+
+    const early = await convertParts('an advert under the table', [bank('Page 1 of 3', { rows: 14, photo: [60, 580, 535, 770] }), bank('Page 2 of 3'), bank('Page 3 of 3', { rows: 5 })]);
+    const broken = early.tables[0].findIndex((r) => r.includes('<w:pageBreakBefore/>'));
+    expect('an advert under the table: Word is told to break the table there', early.tables.length === 1 && entries(early.tables[0]) === numbers(1, 43) && broken === 15 && occursOnce(early.xml, '<w:pageBreakBefore/>'), `${broken} | ${early.summary}`);
+    expect('an advert under the table: it stays on the page of the rows above it', early.xml.split('<w:pageBreakBefore/>').map((part) => part.split('<wp:anchor ').length - 1).join() === '1,0' && !early.above.default.includes('<wp:anchor '), early.summary);
+
+    const news = await convertParts('columns of text above the table', [bank('Page 1 of 3', { y: 330, news: 150, rows: 9, photo: [60, 610, 535, 770] }), bank('Page 2 of 3'), bank('Page 3 of 3', { rows: 5 })]);
+    const kinds = [...news.xml.matchAll(/<w:sectPr.*?<\/w:sectPr>/gs)].map(([sect]) => `${/<w:type w:val="(\w+)"/.exec(sect)[1]}${sect.includes('<w:titlePg/>') ? ' with a first header' : ''}`);
+    expect('columns of text above the table: the table goes on over the pages in the section that follows them', news.tables.length === 1 && entries(news.tables[0]) === numbers(1, 38)
+      && kinds[0] === 'nextPage with a first header' && kinds.length > 1 && kinds.slice(1).every((kind) => kind === 'continuous'), `${kinds.join(', ')} | ${news.summary}`);
+
+    const mark = await convertParts('a mark in the margin', [bank('Page 1 of 2'), bank('Page 2 of 2', { rows: 5, art: [...bank().art, [20, 300, 40, 304]] })]);
+    expect('a drawing that only the later page has: it goes with the rows of that page, not into the header', mark.tables.length === 1 && mark.tables[0].slice(25).join('').includes('<wp:anchor ') && !mark.above.default.includes('<wp:anchor '), mark.summary);
+
+    const apart = await convertParts('another heading', [bank('Page 1 of 2'), bank('Page 2 of 2', { rows: 5, before: 'Payments of the next year' })]);
+    expect('a masthead with a new heading under it: the tables stay two', apart.tables.length === 2 && apart.margins.length === 2 && !apart.xml.includes('<w:titlePg/>'), apart.summary);
+
     const six = await convertParts('six', ['Rent', 'Food', 'Travel', 'Books', 'Repairs', 'Gifts'].map((before) => ({ before, rows: 27 })));
     expect('six tables under headings of their own stay six', six.tables.length === 6 && six.margins.length === 6 && !six.said, six.summary);
   }
@@ -3847,6 +3898,10 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     const two = await ledger('two pages', [{ y: 60, rows: month(1, 57) }, { y: 60, rows: month(58, 8) }]);
     expect('a list over two pages: one table with every entry once and in order', two.tables.length === 1 && two.tables[0].slice(1).map((r) => r.split(' | ')[0]).join() === month(1, 65).map((r) => r[0]).join(), two.summary.slice(0, 300));
 
+    const wide = month(1, 57).map((r, i) => (i === 20 ? [r[0], 'Payment to the harbour office for the mooring', ...r.slice(2)] : r));
+    const uneven = await ledger('columns between other texts', [{ y: 60, rows: wide }, { y: 60, rows: month(58, 8) }]);
+    expect('a list whose text reaches further on one page: still one table', uneven.tables.length === 1 && uneven.tables[0].length === 66, uneven.summary.slice(0, 300));
+
     const drawn = await ledger('labels at points', [{ labels: 18 }]);
     expect('labels set at points of the page: they stay where they are, and the list above them is a table', drawn.tables.length === 1 && drawn.tables[0].map((r) => r.trim()).join(' // ') === all.split(' // ').map((r) => r.trim()).join(' // ')
       && (drawn.xml.match(/<wp:anchor |<w:framePr /g) || []).length >= 18, `${(drawn.xml.match(/<wp:anchor |<w:framePr /g) || []).length} placed | ${drawn.summary}`);
@@ -3865,12 +3920,18 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
 
   console.log('light text has something darker under it in every PDF drawn above');
   const bare = [], lost = [];
-  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.pdf') && fs.statSync(path.join(dir, n)).size < 150000)) {
-    const r = spawnSync(engines.pdf, ['-W', 'ignore', path.join(__dirname, '..', '..', '..', 'python', 'pdf_to_docx.py'), path.join(dir, f), path.join(dir, 'ground.docx')],
-      { encoding: 'utf8', env: { ...process.env, POMELO_DEBUG: '1' }, windowsHide: true });
-    bare.push(...(String(r.stderr).match(/light text with no ground under it: .*/g) || []).map((m) => `${f}: ${m}`));
-    lost.push(...(String(r.stderr).match(/\d+ lines never written: .*/g) || []).map((m) => `${f}: ${m}`));
-  }
+  const drawn = fs.readdirSync(dir).filter((n) => n.endsWith('.pdf') && fs.statSync(path.join(dir, n)).size < 150000);
+  await Promise.all(['a', 'b', 'c', 'd'].map(async (writer) => {              // four at a time, or this is half of the suite's time
+    for (let f = drawn.shift(); f; f = drawn.shift()) {
+      const child = spawn(engines.pdf, ['-W', 'ignore', path.join(__dirname, '..', '..', '..', 'python', 'pdf_to_docx.py'), path.join(dir, f), path.join(dir, `ground-${writer}.docx`)],
+        { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, POMELO_DEBUG: '1' }, windowsHide: true });
+      let said = '';
+      child.stderr.setEncoding('utf8').on('data', (text) => { said += text; });
+      await once(child, 'close');
+      bare.push(...(said.match(/light text with no ground under it: .*/g) || []).map((m) => `${f}: ${m}`));
+      lost.push(...(said.match(/\d+ lines never written: .*/g) || []).map((m) => `${f}: ${m}`));
+    }
+  }));
   expect('no light run is written on bare paper', !bare.length, bare.join(' | '));
   expect('every line that was read is written', !lost.length, lost.join(' | '));
 
