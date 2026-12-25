@@ -367,11 +367,16 @@
     if (leaving || isOpen()) return;
     leaving = true;
     let go = true;
-    for (const tab of tabs.filter(changed)) {
-      activate(tab);
-      if (!(go = await settle(tab))) break;
+    try {
+      for (const tab of tabs.filter(changed)) {
+        await activate(tab);
+        // A tab whose markup could not be written stays on show, and a card has said why.
+        go = tab === active && await settle(tab);
+        if (!go) break;
+      }
+    } finally {
+      leaving = false;
     }
-    leaving = false;
     if (go) window.workspaceApi.closeWindow();
   });
 

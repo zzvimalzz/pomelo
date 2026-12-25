@@ -189,6 +189,7 @@
     const list = entries(target.pdf);
     if (!list.length && !filling(target.pdf) && !extra.length) return true;
     const { token, size } = target.doc;
+    const refuse = (why) => window.workspaceDialogs.choose("Can't save this markup", why, [{ label: 'OK', value: true, primary: true }]);
     let result;
     if (await window.workspaceApi.engine()) {
       try {
@@ -197,7 +198,7 @@
         if (!ops.length) { filled.delete(target.pdf); if (target === tab) count(); return true; }
         result = await window.workspaceChanges.apply(token, ops);
       } catch (e) {
-        await window.workspaceDialogs.choose("Can't save this markup", e.message, [{ label: 'OK', value: true, primary: true }]);
+        await refuse(e.message);
         return false;
       }
       if (result?.stop === 'no-engine') await window.workspaceDialogs.engineCard();
@@ -211,7 +212,11 @@
         if (!(await window.workspaceDialogs.askSigned('changed'))) return false;
         target.warned = true;
       }
-      result = await window.workspaceApi.putRevision(token, await target.pdf.saveDocument());
+      try {
+        result = await window.workspaceApi.putRevision(token, await target.pdf.saveDocument());
+      } catch {
+        await refuse('The new version could not be written.');
+      }
     }
     return !!result?.info;
   }

@@ -68,6 +68,12 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     if (changed.length) setView(Object.fromEntries(changed));
   }
 
+  // Why a file could not be read, for the corner of the screen.
+  function cannotOpen(e) {
+    log('cannot open PDF:', e.code || e.message);
+    return { title: "Can't open this file", detail: REASONS[e.code] || 'The file could not be read.' };
+  }
+
   const focus = () => { if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
 
   // Opens each PDF as a tab, in the open window or in a new one, and brings the window to the front. Calls are served one at a time,
@@ -92,8 +98,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
         shown.push(doc);
         setSettings({ pdfRecent: addRecent(getSettings().pdfRecent, path.resolve(file)) });
       } catch (e) {
-        log('cannot open PDF:', e.code || e.message);
-        refusal ??= { title: "Can't open this file", detail: REASONS[e.code] || 'The file could not be read.' };
+        refusal ??= cannotOpen(e);
       }
     }
     if (refusal) notify(refusal);
@@ -164,6 +169,16 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     return { stop: 'failed' };
   }
 
+  const save = (pending) => revised(pending.catch((e) => {
+    if (e.name === 'CancelledError') return { stop: 'cancelled' };
+    log('PDF save failed:', e.code || e.name);
+    notify({ title: "Can't save", detail: 'The file could not be written.' });
+    return { stop: 'failed' };
+  }), false);
+
+  // A file that cannot be read again leaves the document as it was.
+  const reload = (token) => revised(documents.reload(token).catch((e) => { notify(cannotOpen(e)); return { stop: 'failed' }; }), true);
+
   // What the PDF engine knows about the document, or { stop } with 'no-engine', 'damaged' or 'failed'. A helper that failed is only logged: the panel
   // simply shows less.
   async function properties(token) {
@@ -184,10 +199,10 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     const target = await require('./workspace.window').chooseSavePath(win, suggested);
     if (!target) return { stop: 'cancelled' };
     const same = path.resolve(target).toLowerCase() === path.resolve(file).toLowerCase();
-    const result = await revised(same ? documents.save(token) : documents.saveCopy(token, target), false);
+    const result = await save(same ? documents.save(token) : documents.saveCopy(token, target));
     if (!openCopy || same || !result?.info) return result;
     const open = documents.find(target);
-    if (open) await revised(documents.reload(open.token), true);
+    if (open) await reload(open.token);
     await add([target]);
     return { ...result, copied: !!documents.find(target), copyToken: documents.find(target)?.token };
   }
@@ -293,7 +308,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     state: () => ({ documents: documents.list(), dock: dock(), view: cleanView(getSettings().pdfView), saveLimit: NO_ENGINE_SAVE_LIMIT }),
     closeDocument,
     openDropped,
-    putRevision: (token, bytes) => revised(documents.putRevision(token, bytes), true),
+    putRevision: (token, bytes) => revised(documents.putRevision(token, bytes).catch(applyFailed), true),
     apply: (token, ops, accept) => revised(documents.apply(token, ops, accept).catch((e) => applyFailed(e, ops)), true),
     properties,
     chooseSources,
@@ -309,11 +324,11 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     installEngine: installFor,
     undo: (token) => revised(documents.undo(token), true),
     redo: (token) => revised(documents.redo(token), true),
-    save: (token) => revised(documents.save(token), false),
+    save: (token) => save(documents.save(token)),
     saveAs,
     convertTargets,
     convert: convertDocument,
-    reload: (token) => revised(documents.reload(token), true),
+    reload,
     closeWindow: () => { leaving = true; win?.close(); },
     setUnsaved: (on) => { unsaved = on === true; },
     setFocus: (on) => win?.setFullScreen(on),

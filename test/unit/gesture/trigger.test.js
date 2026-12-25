@@ -4,6 +4,7 @@
 //   node test/unit/gesture/trigger.test.js
 const { EventEmitter } = require('events');
 const { Trigger, KEY_WHEELS } = require('../../../src/features/gesture/trigger');
+const log = require('../../../src/shared/node/log');
 const { InputHelper } = require('../../../src/features/gesture/input-helper');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
@@ -112,6 +113,16 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
   trigger.setEnabled(false);
   await drag(); await send('kd', 'shift');
   expect('no key shows a wheel', seen() === '');
+
+  console.log('the debug log');
+  trigger.setEnabled(true);
+  const lines = [];
+  log.forwardTo((line) => lines.push(line));
+  for (let i = 0; i < 3; i++) { await send('md', '500', '500'); await send('mm', '502', '501'); await send('mu'); }
+  expect('clicks are not written to it', lines.length === 0, lines.join(' | '));
+  await drag(); await send('mu');
+  log.forwardTo(null);
+  expect('a drag is, from its start to its end', /^drag started/.test(lines[0]) && lines.at(-1) === 'mouse up, state=dragging', lines.join(' | '));
 
   finish();
 })().catch((e) => { console.error(e); finish(2); });

@@ -4,6 +4,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { pipeline } = require('stream/promises');
 
 // Where GitHub serves release files from: github.com and the storage hosts it sends downloads on to.
 function githubUrl(url) {
@@ -40,13 +41,14 @@ async function download({ url, sha256, size = 0, dir, name, allowed, onProgress,
     // Opened only now and waited for: a file still being opened when a failure deletes the folder raises an error nobody listens to.
     out = fs.createWriteStream(part);
     await new Promise((resolve, reject) => out.once('open', resolve).once('error', reject));
-    for await (const chunk of res.body) {
-      hash.update(chunk);
-      received += chunk.length;
-      if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
-      onProgress?.({ received, total, fraction: total ? Math.min(1, received / total) : 0 });
-    }
-    await new Promise((resolve, reject) => { out.end((e) => (e ? reject(e) : resolve())); });
+    await pipeline(async function* () {
+      for await (const chunk of res.body) {
+        hash.update(chunk);
+        received += chunk.length;
+        yield chunk;
+        onProgress?.({ received, total, fraction: total ? Math.min(1, received / total) : 0 });
+      }
+    }, out, { signal });
     if (size && received !== size) throw new Error('The download is incomplete. Check your internet connection and try again');
     if (hash.digest('hex').toLowerCase() !== sha256.toLowerCase()) throw new Error('The download does not match its checksum, so it was not installed');
     fs.renameSync(part, final);
@@ -55,6 +57,7 @@ async function download({ url, sha256, size = 0, dir, name, allowed, onProgress,
     out?.destroy();
     fs.rmSync(dir, { recursive: true, force: true });
     if (e.name === 'AbortError' || signal?.aborted) { const c = new Error('Cancelled'); c.name = 'AbortError'; throw c; }
+    if (e.code === 'ENOSPC') throw new Error('There is not enough free space on the disk', { cause: e });
     throw e;
   }
 }

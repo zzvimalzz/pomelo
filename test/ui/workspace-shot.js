@@ -2788,6 +2788,90 @@ app.whenReady().then(async () => {
     await closeAndWait(second);
   }
 
+  console.log('a save that fails, and closing with several documents');
+  {
+    const card = (win) => js(win, `document.querySelector('.veil h3')?.textContent ?? ''`);
+    const answer = (win, text) => js(win, `[...document.querySelectorAll('.veil .row button')].find((b) => b.textContent === ${JSON.stringify(text)}).click()`);
+    const asked = (win, title) => until(title, async () => (await card(win)) === title, 5000);
+    const typed = (win, text) => js(win, `(() => { const f = document.querySelector('.textWidgetAnnotation input[name="name"]'); f.value = ${JSON.stringify(text)}; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    const edit = async (win, file) => {
+      const token = (await js(win, `workspaceApi.state()`)).documents.find((d) => d.name === path.basename(file)).token;
+      const bytes = Buffer.concat([fs.readFileSync(file), Buffer.from('\n% edited\n%%EOF\n')]).toString('base64');
+      await js(win, `workspaceApi.putRevision(${JSON.stringify(token)}, Uint8Array.from(atob(${JSON.stringify(bytes)}), (c) => c.charCodeAt(0)))`);
+    };
+    const { writeFile, copyFile } = fs.promises;
+    const refuse = () => Promise.reject(Object.assign(new Error("EIO: i/o error, open 'C:\\\\Users\\\\me\\\\x.pdf'"), { code: 'EIO' }));
+    notices.length = 0;
+
+    const form = await makeFormPdf('Form-refused.pdf');
+    const before = fs.readFileSync(form);
+    const win = await openAndWait(fresh({ hasPdfEngine: () => false }), form);
+    await until('the form', () => js(win, `!!document.querySelector('.textWidgetAnnotation input[name="name"]')`));
+    await typed(win, 'Mina');
+    await until('the Save button', () => js(win, `!document.getElementById('savebtn').hidden`));
+    fs.promises.writeFile = (to, ...rest) => (/revision-/.test(String(to)) ? refuse() : writeFile(to, ...rest));
+    win.close();
+    await asked(win, 'Save changes to Form-refused.pdf?');
+    await answer(win, 'Save');
+    await until('the notice', () => notices.length > 0, 5000);
+    check('without the PDF engine, a version that cannot be written says so in the corner, with no path in it', JSON.stringify(notices) === JSON.stringify([{ title: "Can't make this change", detail: 'The new version could not be written.' }]), JSON.stringify(notices));
+    fs.promises.writeFile = writeFile;
+    notices.length = 0;
+    win.close();
+    check('the window stays with its changes, and closing it asks again', await asked(win, 'Save changes to Form-refused.pdf?') && fs.readFileSync(form).equals(before));
+    await answer(win, 'Save');
+    await asked(win, 'Replace the original?');
+    fs.promises.copyFile = (from, to, ...rest) => (/\.tmp$/.test(String(to)) ? refuse() : copyFile(from, to, ...rest));
+    await answer(win, 'Replace');
+    await until('the notice', () => notices.length > 0, 5000);
+    fs.promises.copyFile = copyFile;
+    check('a file that cannot be written says so too, and is as it was', JSON.stringify(notices) === JSON.stringify([{ title: "Can't save", detail: 'The file could not be written.' }]) && fs.readFileSync(form).equals(before), JSON.stringify(notices));
+    win.close();
+    check('and closing asks once more', await asked(win, 'Save changes to Form-refused.pdf?'));
+    await answer(win, "Don't save");
+    await until('the window gone', () => win.isDestroyed());
+
+    const gone = await makePdf('Gone.pdf', 1);
+    const second = await openAndWait(fresh(), gone);
+    await edit(second, gone);
+    await until('the Save button', () => js(second, `!document.getElementById('savebtn').hidden`));
+    fs.rmSync(gone);
+    notices.length = 0;
+    await press(second, 's', ['control']);
+    await asked(second, 'Replace the original?');
+    await answer(second, 'Replace');
+    await asked(second, 'Gone.pdf was changed by another program.');
+    await answer(second, 'Reload');
+    await until('the notice', () => notices.length > 0, 5000);
+    check('Reload of a file that is gone says so and keeps the document with its changes', JSON.stringify(notices) === JSON.stringify([{ title: "Can't open this file", detail: 'The file is no longer there.' }]) && await js(second, `!document.getElementById('savebtn').hidden && document.querySelectorAll('.page canvas').length > 0`), JSON.stringify(notices));
+    await closeAndWait(second);
+    await answer(second, "Don't save");
+    await until('the window gone', () => second.isDestroyed());
+
+    const first = await makePdf('Closing-first.pdf', 1);
+    const last = await makeFormPdf('Closing-form.pdf');
+    const workspace = fresh({ hasPdfEngine: () => false });
+    const third = await openAndWait(workspace, first);
+    await edit(third, first);
+    await workspace.open([last]);
+    await until('the form', () => js(third, `!!document.querySelector('.textWidgetAnnotation input[name="name"]')`));
+    await typed(third, 'Mina');
+    await until('two documents with changes', () => js(third, `document.querySelectorAll('#tabs .tab').length === 2 && !document.getElementById('savebtn').hidden`));
+    // Writing what was typed takes a moment here, in which the question must wait.
+    fs.promises.writeFile = async (to, ...rest) => { if (/revision-/.test(String(to))) await sleep(1000); return writeFile(to, ...rest); };
+    third.close();
+    await asked(third, 'Save changes to Closing-first.pdf?');
+    check('closing with changes in several documents shows each one before it asks about it', third.getTitle() === 'Closing-first.pdf - Pomelo', third.getTitle());
+    fs.promises.writeFile = writeFile;
+    await answer(third, "Don't save");
+    await asked(third, 'Save changes to Closing-form.pdf?');
+    check('and the next one too', third.getTitle() === 'Closing-form.pdf - Pomelo', third.getTitle());
+    await answer(third, "Don't save");
+    await until('the window gone', () => third.isDestroyed());
+    check('and then closes', third.isDestroyed());
+    if (!third.isDestroyed()) third.destroy();
+  }
+
   console.log('flattening annotations');
   {
     const realSave = dialog.showSaveDialog;

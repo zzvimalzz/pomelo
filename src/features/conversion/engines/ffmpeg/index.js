@@ -74,6 +74,10 @@ const probeDuration = async (bin, src) => {
   return m ? seconds(m[1], m[2], m[3]) : 0;
 };
 
+// A stalled FFmpeg goes on reporting the same place, so the limit runs from the last time the place changed. Sound work stands still too, for
+// minutes: while the palette of a long 4K clip is made, and while the index of a large MP4 is moved to its start.
+const STALLED_MS = 30 * 60 * 1000;
+
 function encode(bin, src, options, out, onProgress, input = []) {
   const args = ['-hide_banner', '-nostdin', '-y', ...LOCAL_ONLY, ...input, '-i', src, ...options, '-map_metadata', '0', '-progress', 'pipe:1', '-nostats', out];
   return new Promise((resolve, reject) => {
@@ -82,6 +86,11 @@ function encode(bin, src, options, out, onProgress, input = []) {
     let duration = 0;
     let tail = [];
     let lastReport = 0;
+    let place;
+    let stalled = false;
+    let timer;
+    const moved = () => { clearTimeout(timer); timer = setTimeout(() => { stalled = true; child.kill(); }, STALLED_MS); };
+    moved();
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', (d) => {
       const m = /Duration:\s*(\d+):(\d+):([\d.]+)/.exec(d);
@@ -91,6 +100,7 @@ function encode(bin, src, options, out, onProgress, input = []) {
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (d) => {
       const m = /out_time_(?:us|ms)=(\d+)/.exec(d);
+      if (m && m[1] !== place) { place = m[1]; moved(); }
       if (!m || !duration || !onProgress) return;
       const now = Date.now();
       if (now - lastReport < 250) return;
@@ -99,10 +109,12 @@ function encode(bin, src, options, out, onProgress, input = []) {
     });
     child.on('error', reject);
     child.on('close', (code) => {
+      clearTimeout(timer);
       stopListening();
       if (currentContext()?.signal?.aborted) { fs.rmSync(out, { force: true }); return reject(new CancelledError()); }
       if (code === 0 && fs.existsSync(out)) return resolve([out]);
       fs.rmSync(out, { force: true });
+      if (stalled) return reject(new Error('This file took too long and was stopped'));
       reject(new Error(tail.filter((l) => !/^(frame|size|time|bitrate|speed|progress)=/.test(l)).pop() || `ffmpeg exited with code ${code}`));
     });
   });

@@ -5,8 +5,7 @@
 // toast shows exactly that. For the rest (LibreOffice and friends, which give no progress at all) the figure is an
 // estimate that moves with time, based on how long conversions of that kind have taken on this PC before, so the ring
 // is never just spinning and a slow job is visibly slow.
-const fs = require('fs');
-const path = require('path');
+const { readJson, writeWhole } = require('#shared/node/fs');
 const MB = 1048576;
 
 // Rough first guesses (milliseconds), used until Pomelo has timed a conversion of that kind itself.
@@ -25,7 +24,8 @@ class Timings {
   constructor(file) {
     this.file = file;
     this.data = {};
-    try { this.data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* none yet */ }
+    if (!file) return;
+    try { this.data = readJson(file); } catch { this.file = null; }        // kept as it is: what this run learns is not stored
   }
 
   // kinds: the extension sets guessMs needs, for a pair with nothing learned yet.
@@ -40,7 +40,7 @@ class Timings {
     const per = ms / (1 + size / MB);
     this.data[key] = this.data[key] ? this.data[key] * 0.6 + per * 0.4 : per;
     if (!this.file) return;
-    try { fs.mkdirSync(path.dirname(this.file), { recursive: true }); fs.writeFileSync(this.file, JSON.stringify(this.data)); } catch { /* best effort */ }
+    try { writeWhole(this.file, JSON.stringify(this.data)); } catch { /* best effort */ }
   }
 }
 

@@ -34,6 +34,18 @@ const fails = async (promise) => { try { await promise; return false; } catch { 
   expect('a span of exactly 4 MiB is served', (await docs.read(doc.token, 0, MAX_SPAN)).length === MAX_SPAN);
   expect('the bytes served are counted', docs.served() === 16 + 500 + 1 + MAX_SPAN, String(docs.served()));
 
+  console.log('reading a file again');
+  const rewritten = path.join(root, 'Again.pdf');
+  fs.writeFileSync(rewritten, 'as it was opened');
+  const reread = await docs.open(rewritten);
+  fs.renameSync(rewritten, `${rewritten}.away`);
+  expect('a file that is not there any more is refused with its reason', await docs.reload(reread.token).then(() => '', (e) => e.code) === 'ENOENT');
+  expect('and the document still reads as it was', (await docs.read(reread.token, 0, 16).catch((e) => e.message)).toString() === 'as it was opened');
+  fs.writeFileSync(rewritten, 'written by another program');
+  const newer = await docs.reload(reread.token);
+  expect('once it is back it is read again', newer.info.size === 26 && (await docs.read(reread.token, 0, 26)).toString() === 'written by another program');
+  await docs.close(reread.token);
+
   console.log('refusals');
   const before = docs.served();
   const bad = {
