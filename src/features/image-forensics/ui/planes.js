@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A worker that has the exact pixels of a picture and draws one channel of them, or one bit of a channel, in black and white. First it gets
-// { pixels, width, height, factor }, then { id, view, channel, bit } for each drawing, which it answers with { id, bitmap }, or with
+// { pixels, width, height, factor }, then { id, view, channel, bit } for each drawing, which it answers with { id, answer }, a bitmap, or with
 // { failed: true } when there is no memory for it. The whole picture is drawn `factor` times smaller, or with `thumb` { width, height } in that
 // size. An `area` { x, y, w, h, factor } asks for a part of it.
 (() => {
@@ -63,13 +63,14 @@
     if (data.pixels) {
       ({ width } = data);
       pixels = new Uint8Array(data.pixels);
+      kept = [];
       whole = { x: 0, y: 0, w: width, h: data.height, factor: data.factor };
       return;
     }
     const { id, thumb } = data;
     try {
       const bitmap = await createImageBitmap(draw(data), thumb ? { resizeWidth: thumb.width, resizeHeight: thumb.height, resizeQuality: 'medium' } : {});
-      self.postMessage({ id, bitmap }, [bitmap]);
+      self.postMessage({ id, answer: bitmap }, [bitmap]);
     } catch { self.postMessage({ failed: true }); }
   };
 })();

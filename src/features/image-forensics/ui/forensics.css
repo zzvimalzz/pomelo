@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The Forensic window's own rules: the picture in its well, its tools and views, the ribbon and the findings, the details and the strings. The shared window rules are in ui-shared/window.css. */
-:root { --amber: #8a5a00; --amber-soft: rgba(214, 145, 0, .16); --chosen: #a82243; --wave: #a9a5ad; --wave-text: #4b86d8; --good: #1a7f47; --check-a: rgba(255, 255, 255, .55); --check-b: rgba(0, 0, 0, .06); }
-@media (prefers-color-scheme: dark) { :root { --amber: #ffc83d; --amber-soft: rgba(255, 200, 61, .16); --chosen: #ff94ad; --wave: #77757e; --wave-text: #6ea4f2; --good: #6fdc99; --check-a: rgba(255, 255, 255, .04); --check-b: rgba(255, 255, 255, .08); } }
+:root { --amber: #8a5a00; --amber-soft: rgba(214, 145, 0, .16); --chosen: #a82243; --wave: #a9a5ad; --bars: #858189; --wave-text: #4b86d8; --good: #1a7f47; --check-a: rgba(255, 255, 255, .55); --check-b: rgba(0, 0, 0, .06); }
+@media (prefers-color-scheme: dark) { :root { --amber: #ffc83d; --amber-soft: rgba(255, 200, 61, .16); --chosen: #ff94ad; --wave: #77757e; --bars: #85838c; --wave-text: #6ea4f2; --good: #6fdc99; --check-a: rgba(255, 255, 255, .04); --check-b: rgba(255, 255, 255, .08); } }
 .name { min-width: 0; padding: 3px 0; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .titlerow .ib:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--accent-soft); color: var(--chosen); }
 
@@ -23,6 +23,16 @@
 .pill.plain :is(.tools, #lens, .sep) { display: none; }
 .tools { display: flex; gap: 2px; }
 .tools .tool.on { color: var(--chosen); }
+#frames { flex-wrap: nowrap; bottom: 70px; gap: 10px; height: 46px; padding: 0 14px 0 6px; border-radius: 15px; }
+#frames .ib { width: 34px; height: 34px; border-radius: 10px; }
+#frames .ib[hidden] { display: none; }
+#frames:has(#play[hidden]) { padding-left: 14px; }
+#slider { display: block; height: 26px; border-radius: 4px; cursor: pointer; touch-action: none; }
+#slider:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+#count { display: grid; min-width: 52px; font-variant-numeric: tabular-nums; line-height: 15px; white-space: nowrap; }
+#count b { font-size: 12.5px; font-weight: 700; }
+#count small { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+#frames:not([hidden]) ~ #strip { bottom: 124px; }
 #strip { bottom: 70px; flex-wrap: nowrap; gap: 6px; padding: 9px 10px 7px; border-radius: 16px; }
 .th { display: grid; justify-items: center; gap: 5px; padding: 0; border: 0; background: none; color: var(--muted); font: 600 11.5px/14px var(--font); cursor: pointer; }
 .th canvas { width: 58px; height: 39px; border-radius: 8px; background: var(--off); object-fit: contain; box-shadow: 0 0 0 1px var(--line); transition: box-shadow .18s, scale .2s var(--out); }
