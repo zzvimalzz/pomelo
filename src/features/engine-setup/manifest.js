@@ -3,18 +3,19 @@
 //   { "winget": [{ "id": "...", "name": "..." }], "pyenv": true, "soffice": true, "packs": { "<pack id>": "<SHA-256>" } }
 // The first three keys are fixed: the installer's uninstaller and older versions of Pomelo read them. packs holds the
 // checksum of the zip each private copy came from, written only once that copy is in place.
-const fs = require('fs');
 const path = require('path');
+const { readJson, writeWhole } = require('#shared/node/fs');
 
 const EMPTY = () => ({ winget: [], pyenv: false, soffice: false });
 
 function createManifest(root) {
   const file = path.join(root, 'manifest.json');
 
-  const read = () => { try { return { ...EMPTY(), ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch { return EMPTY(); } };
-  const write = (m) => { fs.mkdirSync(root, { recursive: true }); fs.writeFileSync(file, JSON.stringify(m, null, 2)); };
+  const stored = () => ({ ...EMPTY(), ...readJson(file) });
+  const read = () => { try { return stored(); } catch { return EMPTY(); } };
+  const write = (m) => writeWhole(file, JSON.stringify(m, null, 2));
   const record = (id, sha256, flag) => {
-    const m = read();
+    const m = stored();
     if (flag) m[flag] = true;
     write({ ...m, packs: { ...m.packs, [id]: sha256 } });
   };

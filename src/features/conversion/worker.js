@@ -60,9 +60,10 @@ function printed(number, error) {
 }
 
 log.forwardTo((line) => port.postMessage({ log: line }));
-printWith((html, out, options) => new Promise((resolve, reject) => {
+printWith((html, out, options, signal) => new Promise((resolve, reject) => {
   const print = ++prints;
   printing.set(print, { resolve, reject });
+  signal?.addEventListener('abort', () => port.postMessage({ stopPrint: print }), { once: true });
   port.postMessage({ print, html, out, options });
 }));
 // A library's forgotten promise would otherwise end the process, and every conversion in it.

@@ -63,6 +63,23 @@ function readText(file) {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); }
 }
 
+// What a JSON file holds, or {} when there is none yet. A damaged one gives {} too, and a copy of it is kept as <name>.damaged. Throws when
+// the file is there but cannot be read, so that it is not taken for empty and written over.
+function readJson(file) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return {}; throw e; }
+  try { return JSON.parse(text) ?? {}; } catch { fs.copyFileSync(file, `${file}.damaged`); return {}; }
+}
+
+// Writes a small file so that a crash or a power cut leaves the old text or the new one, never part of it. Without the flush Windows can
+// put the new name on the disk before the text.
+function writeWhole(file, text) {
+  const temp = `${file}.tmp`;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(temp, text, { flush: true });
+  fs.renameSync(temp, file);
+}
+
 function dirBytes(dir) {
   let total = 0;
   try {
@@ -191,4 +208,4 @@ async function replaceFile(src, target, expected, { complete = PDF_END, prepare 
   }
 }
 
-module.exports = { sleep, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, dirBytes, removeDirReliably, renameReliably, fileIdentity, sameFile, keepDownloadMark, replaceFile };
+module.exports = { sleep, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, readJson, writeWhole, dirBytes, removeDirReliably, renameReliably, fileIdentity, sameFile, keepDownloadMark, replaceFile };

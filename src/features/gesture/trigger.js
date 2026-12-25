@@ -27,7 +27,6 @@ class Trigger extends EventEmitter {
 
   onInput([type, a, b]) {
     if (type === 'md') {
-      log('mouse down');
       this.state = 'pressed';
       this.origin = { x: +a, y: +b };
       this.files = null;
@@ -59,7 +58,7 @@ class Trigger extends EventEmitter {
         else this.state = 'dragging';                  // not an Explorer drag; stay quiet
       });
     } else if (type === 'mu') {
-      log('mouse up, state=' + this.state);
+      if (['dragging', 'wheel'].includes(this.state)) log('mouse up, state=' + this.state);      // a line for each click would push out the rest
       const wasWheel = this.state === 'wheel';
       this.reset();
       if (wasWheel) this.emit('release');             // the drop event (if any) is delivered by the overlay window

@@ -2,9 +2,9 @@
 // The signatures a person keeps on this PC, in one file of the user-data folder: each has a name that no other has and a picture (a PNG
 // as base64), and one is the default. For a typed signature the text and the handwriting are kept so it can be edited. No Electron in here.
 const crypto = require('crypto');
-const fs = require('fs');
 
 const { isPng } = require('./ops');
+const { readJson, writeWhole } = require('#shared/node/fs');
 
 const MAX_SAVED = 10;
 const MAX_LENGTH = 600000;
@@ -43,20 +43,18 @@ function problemWith(name, signatures, except) {
 function createSignatures(file) {
   // A file from an earlier version, or one edited by hand, may hold a name that is empty or used twice: the later one gets a new name.
   const read = () => {
-    try {
-      const { signatures, default: chosen } = JSON.parse(fs.readFileSync(file, 'utf8'));
-      const list = Array.isArray(signatures) ? signatures.map(clean).filter(Boolean).slice(0, MAX_SAVED) : [];
-      const named = [];
-      const unnamed = [];
-      for (const s of list) (s.name && !taken(named, s.name, s.id) ? named : unnamed).push(s);
-      for (const s of unnamed) { s.name = nextName(named); named.push(s); }
-      return { signatures: list, default: list.some((s) => s.id === chosen) ? chosen : list[0]?.id ?? null };
-    } catch {
-      return { signatures: [], default: null };
-    }
+    let stored;
+    try { stored = readJson(file); } catch { throw new Error('Your saved signatures cannot be read right now. Try again'); }
+    const { signatures, default: chosen } = stored;
+    const list = Array.isArray(signatures) ? signatures.map(clean).filter(Boolean).slice(0, MAX_SAVED) : [];
+    const named = [];
+    const unnamed = [];
+    for (const s of list) (s.name && !taken(named, s.name, s.id) ? named : unnamed).push(s);
+    for (const s of unnamed) { s.name = nextName(named); named.push(s); }
+    return { signatures: list, default: list.some((s) => s.id === chosen) ? chosen : list[0]?.id ?? null };
   };
   const write = (state) => {
-    fs.writeFileSync(file, JSON.stringify(state));
+    writeWhole(file, JSON.stringify(state));
     return state;
   };
 

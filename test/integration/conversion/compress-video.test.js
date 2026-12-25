@@ -4,9 +4,11 @@
 // alpha plane are written again as they were.
 //   node test/integration/conversion/compress-video.test.js
 const fs = require('fs');
+const net = require('net');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const convert = require('../../../src/features/conversion');
+const ffmpeg = require('../../../src/features/conversion/engines/ffmpeg');
 const { videoPlan } = require('../../../src/features/conversion/engines/ffmpeg/compress');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
@@ -201,6 +203,28 @@ const reasonOf = (promise) => promise.then(() => null, (e) => e.message);
   console.log('what is offered');
   for (const ext of ['mp4', 'mov', 'm4v', 'mkv', 'webm']) expect(`${ext} can be compressed`, convert.canConvert(ext, 'compress'));
   for (const ext of ['avi', 'wmv', 'flv', 'mpg']) expect(`${ext} cannot`, !convert.canConvert(ext, 'compress'));
+
+  console.log('a video that stops arriving');
+  {
+    // FFmpeg reads from a pipe that gives it a piece now and then, and after 5 s nothing more. The limit of half an hour is 4 s here.
+    const mpg = fs.readFileSync(make('pipe.mpg', [...clip(20), '-c:v', 'mpeg2video', '-b:v', '4M', '-c:a', 'mp2']));
+    const pipe = `\\\\.\\pipe\\pomelo-stall-${process.pid}`;
+    let given = 0;
+    const server = net.createServer((to) => {
+      to.on('error', () => {});
+      const give = () => { to.write(mpg.subarray(given * 1000000, (given + 1) * 1000000)); if (++given < 11) setTimeout(give, 500); };
+      give();
+    });
+    await new Promise((resolve) => { server.listen(pipe, resolve); });
+    const wait = global.setTimeout;
+    global.setTimeout = (fn, ms, ...rest) => wait(fn, ms >= 600000 ? 4000 : ms, ...rest);
+    const started = Date.now();
+    const reason = await Promise.race([reasonOf(ffmpeg.run({ src: pipe, from: 'mpg', to: 'mp4', dir, base: 'stalled', engines })), new Promise((resolve) => { wait(resolve, 20000, 'still running'); })]);
+    global.setTimeout = wait;
+    server.close();
+    expect('ends with a reason once nothing has moved for the limit, not before', reason === 'This file took too long and was stopped' && Date.now() - started > 6000, `${reason}, ${Date.now() - started} ms`);
+    expect('and no partial file is left', !fs.existsSync(f('stalled.mp4')));
+  }
 
   console.log('cancel stops FFmpeg and leaves no file');
   const big = make('big.mp4', [...clip(40, '1920x1080'), '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '12', '-pix_fmt', 'yuv420p', '-c:a', 'aac']);

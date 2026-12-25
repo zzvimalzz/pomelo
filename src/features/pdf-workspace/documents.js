@@ -81,21 +81,20 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
   const find = (file) => { const doc = [...byToken.values()].find((d) => d.key === keyOf(file)); return doc ? info(doc) : null; };
   const list = () => [...byToken.values()].map(info);
 
-  async function load(doc) {
-    const handle = await fs.promises.open(doc.file, 'r');
+  // What a document holds of its file as that is on the disk now.
+  async function load(file) {
+    const handle = await fs.promises.open(file, 'r');
     try {
       const stat = await handle.stat();
       if (!stat.isFile()) throw Object.assign(new Error('not a file'), { code: 'ENOTFILE' });
-      doc.identity = await fileIdentity(doc.file);
-      const plain = await lengthWithoutMargin(doc.file);
-      doc.originalSize = plain ?? stat.size;
-      doc.margin = plain !== null;
-      doc.revisions = createRevisions({ file: doc.file, handle, size: doc.originalSize, owned: false, refs: 0 });
-      doc.session = null;
-      doc.count = 0;
-      doc.agreed = new Set();
+      const identity = await fileIdentity(file);
+      const plain = await lengthWithoutMargin(file);
+      const originalSize = plain ?? stat.size;
+      const revisions = createRevisions({ file, handle, size: originalSize, owned: false, refs: 0 });
+      const loaded = { file, identity, originalSize, margin: plain !== null, revisions, session: null, count: 0, agreed: new Set() };
       // A file with a margin is copied without it straight away, so no helper reads the margin as part of the document.
-      if (doc.margin && (await snapshot(doc))) throw new Error('the file changed while it was opened');
+      if (loaded.margin && (await snapshot(loaded))) throw new Error('the file changed while it was opened');
+      return loaded;
     } catch (e) {
       await handle.close();
       throw e;
@@ -103,17 +102,17 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
   }
 
   async function open(file) {
-    const doc = { token: crypto.randomBytes(32).toString('hex'), name: path.basename(file), file, served: 0, key: keyOf(file), turn: Promise.resolve(), stop: new AbortController() };
-    await load(doc);
+    const doc = { token: crypto.randomBytes(32).toString('hex'), name: path.basename(file), served: 0, key: keyOf(file), turn: Promise.resolve(), stop: new AbortController(), ...(await load(file)) };
     byToken.set(doc.token, doc);
     return info(doc);
   }
 
   async function read(token, begin, end) {
     const doc = get(token);
-    const rev = doc.revisions.current();
+    const { revisions } = doc;           // a reload gives the document others while this reads
+    const rev = revisions.current();
     if (!Number.isInteger(begin) || !Number.isInteger(end) || begin < 0 || end <= begin || end > rev.size || end - begin > MAX_SPAN) throw new Error('bad range');
-    doc.revisions.acquire(rev);
+    revisions.acquire(rev);
     try {
       const buffer = Buffer.allocUnsafe(end - begin);
       const { bytesRead } = await rev.handle.read(buffer, 0, buffer.length, begin);
@@ -121,7 +120,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
       doc.served += bytesRead;
       return buffer;
     } finally {
-      doc.revisions.release(rev);
+      revisions.release(rev);
     }
   }
 
@@ -425,8 +424,9 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
   function reload(token) {
     const doc = get(token);
     return serial(doc, async () => {
-      await end(doc);
-      await load(doc);
+      const { revisions, session } = doc;
+      Object.assign(doc, await load(doc.file));
+      await end({ revisions, session });
       return { info: info(doc) };
     });
   }

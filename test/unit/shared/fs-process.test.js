@@ -4,7 +4,7 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { sleep, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, dirBytes, removeDirReliably, fileIdentity, keepDownloadMark, replaceFile } = require('../../../src/shared/node/fs');
+const { sleep, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, readJson, writeWhole, dirBytes, removeDirReliably, fileIdentity, keepDownloadMark, replaceFile } = require('../../../src/shared/node/fs');
 const { runCapture, runStatus, lastMeaningfulLine, parsePercent, anyRunning, killAll } = require('../../../src/shared/node/process');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
@@ -82,6 +82,27 @@ const rejection = async (p) => { try { await p; return null; } catch (e) { retur
     expect('other work goes on while a folder is deleted, so the app does not freeze', ran);
   }
 
+  console.log('small files that must not be lost');
+  {
+    const file = path.join(tmp.dir('fsp'), 'new', 'kept.json');
+    expect('a JSON file that is not there yet holds nothing', JSON.stringify(readJson(file)) === '{}');
+    writeWhole(file, '{"a":1}');
+    expect('a file is written with the folder it goes in, and read back', readJson(file).a === 1 && fs.readdirSync(path.dirname(file)).join() === 'kept.json');
+    const write = fs.writeFileSync;
+    fs.writeFileSync = (to, text, ...rest) => { write(to, text.slice(0, 3), ...rest); throw new Error('the power went'); };
+    let failed = '';
+    try { writeWhole(file, '{"a":2}'); } catch (e) { failed = e.message; }
+    fs.writeFileSync = write;
+    expect('a write that is cut off leaves the file as it was', failed === 'the power went' && fs.readFileSync(file, 'utf8') === '{"a":1}', fs.readFileSync(file, 'utf8'));
+    writeWhole(file, '{"a":3}');
+    expect('and the next one goes through', readJson(file).a === 3 && fs.readdirSync(path.dirname(file)).join() === 'kept.json');
+    fs.writeFileSync(file, '{"a":');
+    expect('a damaged file holds nothing, and a copy of it is kept', JSON.stringify(readJson(file)) === '{}' && fs.readFileSync(`${file}.damaged`, 'utf8') === '{"a":');
+    let unread = '';
+    try { readJson(path.dirname(file)); } catch (e) { unread = e.code; }
+    expect('what is there but cannot be read is not taken for empty', unread === 'EISDIR', unread);
+  }
+
   console.log('reading program output');
   {
     expect('lastMeaningfulLine takes the last line with words', lastMeaningfulLine('Starting up\n  42%\nValueError: bad page\n---\n') === 'ValueError: bad page');
@@ -111,6 +132,26 @@ const rejection = async (p) => { try { await p; return null; } catch (e) { retur
     const aborted = await pending;
     expect('aborting kills the program and rejects, within a second or two', !!aborted && Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
     expect('a signal that is already aborted rejects without starting anything', !!(await rejection(runCapture(...node("console.log('x')", { signal: AbortSignal.abort() })))));
+
+    // cmd.exe as the program, because what Node starts ends with it anyway. It starts a Node that writes down its own number and waits.
+    const childFile = path.join(tmp.dir('fsp'), 'pid');
+    const script = path.join(path.dirname(childFile), 'child.js');
+    fs.writeFileSync(script, `require('fs').writeFileSync(${JSON.stringify(childFile)}, String(process.pid)); setTimeout(() => {}, 30000);`);
+    const parent = ['cmd.exe', ['/d', '/c', process.execPath, script, '>NUL', '2>&1'], { timeout: 2000 }];
+    const childLives = async () => {
+      const pid = Number(fs.readFileSync(childFile, 'utf8'));
+      const alive = () => { try { return process.kill(pid, 0); } catch { return false; } };
+      for (let i = 0; i < 30 && alive(); i++) await sleep(100);
+      const left = alive();
+      if (left) process.kill(pid);
+      return left;
+    };
+    const late = await rejection(runCapture(...parent));
+    expect('a program past its time limit is stopped, with no exit code of its own', !!late && late.exitCode === null, String(late?.exitCode));
+    expect('and so is the program it started', !(await childLives()));
+    const since = Date.now();
+    await runStatus(...parent);
+    expect('runStatus stops both too, and answers then', Date.now() - since < 10000 && !(await childLives()), `${Date.now() - since} ms`);
 
     const ok = await runStatus(...node("console.log('fine')"));
     expect('runStatus gives the exit code and the output', ok.code === 0 && ok.out.trim() === 'fine');
