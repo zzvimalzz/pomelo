@@ -238,4 +238,4 @@ app.whenReady().then(async () => {
   }
 });
 
-app.on('will-quit', () => { stopAll(helper, converter); workspace.closeAll(); editor.closeAll(); forensics.closeAll(); });
+app.on('will-quit', () => { stopAll(helper, converter); workspace.closeAll(); workspace.dropSessions(); editor.closeAll(); forensics.closeAll(); });

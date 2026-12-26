@@ -9,6 +9,7 @@ const path = require('path');
 const { pipeline } = require('stream/promises');
 const { fileIdentity, sameFile, replaceFile, makeTempDir, sweepTempDirs, removeDirReliably, withTempFile } = require('#shared/node/fs');
 const { took } = require('#shared/node/log');
+const { isRunning } = require('#shared/node/process');
 const { passwordBuffer } = require('#shared/node/secrets');
 const { check, arrange, OPS } = require('./ops');
 const { createRevisions } = require('./revisions');
@@ -474,6 +475,8 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
   return { open, find, list, read, unlock, password, fileOf, putRevision, apply, addSource, unlockSource, extract, split, facts, details, rename, undo, redo, save, saveCopy, reload, close, closeAll, served };
 }
 
-const sweepSessions = () => sweepTempDirs(SESSION_TAG, 24 * 3600 * 1000);
+// Windows gives the number of a process that ended to a new one, so an old folder goes too.
+const sweepSessions = () => sweepTempDirs(SESSION_TAG, (pid, age) => !isRunning(pid) || age > 24 * 3600 * 1000);
+const dropSessions = () => sweepTempDirs(SESSION_TAG, (pid) => pid === process.pid);
 
-module.exports = { createDocuments, sweepSessions, MAX_SPAN, NO_ENGINE_SAVE_LIMIT };
+module.exports = { createDocuments, sweepSessions, dropSessions, MAX_SPAN, NO_ENGINE_SAVE_LIMIT };
