@@ -1,70 +1,88 @@
 name: Release
 
-# Push a tag like v0.2.0 (it must match "version" in package.json). The workflow tests the code, builds both installers from
-# that tag (Pomelo-Setup-x64.exe with the engines, Pomelo-Update-x64.exe for the in-app updater), installs, updates and
-# uninstalls the first for real, and attaches them, with their SHA-256, to a DRAFT release. The draft is published only when
-# every step before it passed, and after each published file's checksum is checked against the build: only a published
-# release becomes what the website's download button and Pomelo's "Check for updates" point at.
+# Push a tag like v0.2.0 (it must match "version" in package.json) on a commit of main that passed the CI workflow. One job builds
+# both installers and tries the first for real; the other, which alone may write, publishes the files the first one made.
 on:
   push:
     tags: ['v*']
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  contents: read
 
 jobs:
-  installer:
+  build:
     name: Build the installers
     runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: The tag matches package.json
         shell: bash
         run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
-      - run: npm ci
-      - run: npm run check
-      - run: npm test
+      - name: The commit is on main and passed every test
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" --jq .status)
+          echo "main is $main compared with this commit"
+          test "$main" = identical || test "$main" = ahead
+          passed=$(gh run list --workflow ci.yml --event push --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+          echo "full CI runs that passed on it: $passed"
+          test "$passed" -gt 0
+      - name: No critical vulnerability is known in what ships
+        run: npm audit --omit=dev --audit-level=critical
+      - uses: ./.github/actions/setup
+        with:
+          inno-setup: true
       - run: npm run package
       # Code signing goes here once a certificate (or SignPath) is set up: sign dist/Pomelo-win32-x64/Pomelo.exe and
       # resources/app.asar.unpacked/native/bin/pomelo-input.exe before the next steps, then the installer after them.
-      - name: Install Inno Setup
-        run: choco install innosetup --no-progress -y
       - run: npm run build:installer
       - name: Install, update and uninstall the real installer
         shell: pwsh
         run: ./tools/installer-e2e.ps1
-      - name: SHA-256 checksums
-        shell: pwsh
-        run: |
-          'Pomelo-Setup-x64.exe', 'Pomelo-Update-x64.exe' | ForEach-Object {
-            "$((Get-FileHash "dist/installer/$_" -Algorithm SHA256).Hash.ToLower())  $_"
-          } | Set-Content dist/installer/SHA256SUMS.txt
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          subject-path: |
+          name: installers
+          path: |
             dist/installer/Pomelo-Setup-x64.exe
             dist/installer/Pomelo-Update-x64.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    name: Publish the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: build
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installers
+      - name: SHA-256 checksums
+        run: sha256sum Pomelo-Setup-x64.exe Pomelo-Update-x64.exe | tee SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: Pomelo-*-x64.exe
       - name: Draft release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$GITHUB_REF_NAME" dist/installer/Pomelo-Setup-x64.exe dist/installer/Pomelo-Update-x64.exe dist/installer/SHA256SUMS.txt --draft --generate-notes --title "Pomelo $GITHUB_REF_NAME"
+        run: gh release create "$GITHUB_REF_NAME" Pomelo-Setup-x64.exe Pomelo-Update-x64.exe SHA256SUMS.txt --draft --generate-notes --title "Pomelo $GITHUB_REF_NAME"
       - name: Publish the release once the uploaded files are the ones that were built
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          for name in Pomelo-Setup-x64.exe Pomelo-Update-x64.exe; do
-            want=$(grep " $name" dist/installer/SHA256SUMS.txt | cut -d' ' -f1)
+          while read -r want name; do
             got=$(gh release view "$GITHUB_REF_NAME" --json assets --jq ".assets[] | select(.name==\"$name\") | .digest" | sed 's/^sha256://')
             echo "$name built $want"; echo "$name uploaded $got"
-            test -n "$got"
             test "$want" = "$got"
-          done
+          done < SHA256SUMS.txt
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
