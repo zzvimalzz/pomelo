@@ -1115,6 +1115,9 @@ class Page:
                 edge = any(min(abs((f[1] + f[3]) / 2 - o[1]), abs((f[1] + f[3]) / 2 - o[3])) <= 6 and f[0] < o[2] and f[2] > o[0] for o in outlines)
             if min(fw, fh) <= (3 / scale + 0.01 if edge else 4.2) and max(fw, fh) >= 10:
                 continue                                              # a hairline: a rule or a border, already carried over; the half point border of a box that straddles pixels marks three
+            across = [s for s in self.segments if s[0] == "h" and f[1] <= s[1] <= f[3] and s[2] <= f[0] + 3 and s[3] >= f[2] - 3]
+            if fh <= 10 and len(across) >= 2 and f[5] <= 0.85 * fw * fh:
+                continue
             if f[5] <= 4.5 * 2 * (fw + fh) and any(all(abs(f[i] - o[i]) <= 4.5 for i in range(4)) for o in outlines):
                 continue                                              # the soft edge of a box that is a cell here: a ring no thicker than the 4.5 pt the box may be off by, not shapes inside it
             kept.append(f)

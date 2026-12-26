@@ -4373,6 +4373,30 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     const ninth = paraWith(d.xml, '\\(9\\)');
     expect('the number of an equation is no list number of the column beside it', /a ?= ?b/.test(seen(ninth)), seen(ninth) || seen(d.xml));
 
+    const rows = [0, 1, 2, 3, 4].map((i) => 252 + 16.5 * i);
+    const scores = (from) => ({
+      lines: [[54, 248.5, 294, 248.5], ...rows.flatMap((y) => [[54, y + 13.2, 294, y + 13.2], [116, y, 116, y + 11]])],
+      text: [...rows.flatMap((y, i) => [`${i + 1}.0`, '95.37', '94.91', '96.06', '95.14'].map((t, k) => [[70, 122, 156, 189, 263][k], y + 9, 10, t])),
+        ...Array.from({ length: 12 }, (_, i) => [310, from + 12 * i, 10, 'The office reads every form that comes in here.'])],
+    });
+    d = await loose('scores', scores(230));
+    const across = [...d.xml.matchAll(/<wp:positionV relativeFrom="page"><wp:posOffset>(\d+)<\/wp:posOffset><\/wp:positionV><wp:extent cx="(\d+)" cy="0"/g)].filter((m) => m[2] / 12700 > 200).map((m) => m[1] / 12700);
+    expect('the lines of a table whose words stand at fixed places are fixed as well', d.xml.includes('<w:framePr') && !/<w:(pBdr|tcBorders)>/.test(d.xml) && rows.every((y) => across.some((at) => Math.abs(at - y - 13.2) <= 1)), across.map(Math.round).join());
+
+    d = await loose('scores-first', scores(400));
+    expect('with no text above them that could move them they stay in the text', d.xml.includes('<w:framePr') && d.xml.includes('<w:pBdr>'));
+
+    d = await loose('double', { lines: [[60, 204, 540, 204], [60, 208.8, 540, 208.8]], text: [...lead, [60, 198, 16, 'Culture'], [60, 230, 10, 'The town reads the forms that come in from the villages around it.']] });
+    expect('a double rule under a heading is lines in the text and no picture', !d.xml.includes('<pic:pic') && (d.xml.match(/<w:pBdr>/g) || []).length === 2, `${(d.xml.match(/<pic:pic/g) || []).length} pictures, ${(d.xml.match(/<w:pBdr>/g) || []).length} lines`);
+
+    d = await loose('months', {
+      lines: [[100, 240, 100, 340], [100, 340, 280, 340], [100, 320, 160, 290], [160, 290, 220, 310], [220, 310, 280, 250], [100, 352, 280, 352], [100, 366, 280, 366], ...[100, 160, 220, 280].map((x) => [x, 352, x, 366])],
+      text: [...['40', '30', '20', '10'].map((t, i) => [82, 244 + 24 * i, 9, t]), ...['May', 'June', 'July'].map((t, i) => [110 + 60 * i, 362, 9, t]), [150, 270, 9, 'Forms'],
+        ...Array.from({ length: 14 }, (_, i) => [310, 210 + 12 * i, 10, 'The office reads every form that comes in here.'])],
+    });
+    const upright = [...d.xml.matchAll(/<wp:positionV relativeFrom="page"><wp:posOffset>(\d+)<\/wp:posOffset><\/wp:positionV><wp:extent cx="0" cy="(\d+)"/g)].filter((m) => Math.abs(m[1] / 12700 - 352) <= 1 && Math.abs(m[2] / 12700 - 14) <= 1);
+    expect('so are the lines of the small grid under a chart', d.xml.includes('<w:framePr') && upright.length >= 4, `${upright.length} upright lines`);
+
     d = await loose('product', about([[60, 110, 10, 'We read the rate as the product of'], [60, 124, 10, '\u00b7', 'letters'], [68, 124, 10, 'and the length of the queue at each step.']]));
     expect('the dot of a product at the start of a line is not a bullet', !d.xml.includes('<w:numPr>') && seen(d.xml).includes('\u00b7'), seen(paraWith(d.xml, 'length of the queue')));
 

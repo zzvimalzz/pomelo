@@ -44,7 +44,7 @@ class Builder:
         self.page_x1 = None
         self.slack = 0.0
         self.turn = 0
-        self.on_sheet = []                # shapes of a turned page, as arguments of shape_xml: they stand on the sheet, not in the page's text box
+        self.on_sheet = []                # shapes that stand on the sheet and not in the text, as arguments of shape_xml
         self.placed = False               # text boxes at fixed places: a line ends where the PDF's does, unless the paragraph is justified
         self.depth = 0
         self.nested = False               # what is written now stands right in a table cell, not in a Word column or a text box
@@ -1206,7 +1206,9 @@ class Builder:
         for bi, blk in enumerate(blocks):
             if blk.kind != "rule":
                 last_rule = (None, 0.0, 0)
-            if blk.kind == "rule":
+            if blk.kind == "rule" and blk.fixed:
+                self.on_sheet.append((blk.x0, (blk.y0 + blk.y1) / 2, blk.x1 - blk.x0, 0, "line", None, (blk.width, blk.color, None)))
+            elif blk.kind == "rule":
                 cy = (blk.y0 + blk.y1) / 2
                 bw = max(0.5, blk.width)
                 left, right = tw(max(0.0, blk.x0 - x0)), tw(max(0.0, x1 - blk.x1) + self.room(x1))
