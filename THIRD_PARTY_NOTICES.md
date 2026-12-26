@@ -113,7 +113,7 @@ The Windows installer carries this archive too, and Pomelo's Install button down
 | --- | --- | --- |
 | [BiRefNet_lite](https://github.com/ZhengPeng7/BiRefNet) | MIT | optional, in the Windows installer: finding the subject of a picture, to remove its background |
 
-## npm packages (144)
+## npm packages (135)
 
 Everything installed by `npm install --omit=dev`, including transitive dependencies. The full licence text of each package is in its folder under `node_modules` and must travel with any redistributed copy.
 
@@ -136,7 +136,6 @@ Everything installed by `npm install --omit=dev`, including transitive dependenc
 | [@oozcitak/util@8.3.4](https://github.com/oozcitak/util) | MIT |
 | [@pdf-lib/standard-fonts@1.0.0](https://github.com/Hopding/standard-fonts) | MIT |
 | [@pdf-lib/upng@1.0.1](https://github.com/Hopding/upng) | MIT |
-| [@selderee/plugin-htmlparser2@0.12.0](https://github.com/mxxii/selderee) | MIT |
 | [@types/node@22.20.5](https://github.com/DefinitelyTyped/DefinitelyTyped) | MIT |
 | [@types/node@26.6.6](https://github.com/DefinitelyTyped/DefinitelyTyped) | MIT |
 | [@xmldom/xmldom@0.8.15](https://github.com/xmldom/xmldom) | MIT |
@@ -149,11 +148,9 @@ Everything installed by `npm install --omit=dev`, including transitive dependenc
 | [camelize@1.0.1](https://github.com/ljharb/camelize) | MIT |
 | [color-name@1.1.4](https://github.com/colorjs/color-name) | MIT |
 | [core-util-is@1.0.3](https://github.com/isaacs/core-util-is) | MIT |
-| [deepmerge-ts@8.0.2](https://github.com/RebeccaStevens/deepmerge-ts) | BSD-3-Clause |
 | [detect-libc@2.1.2](https://github.com/lovell/detect-libc) | Apache-2.0 |
 | [dingbat-to-unicode@1.0.2](https://github.com/mwilliamson/dingbat-to-unicode) | BSD-2-Clause |
 | [docx@9.15.1](https://github.com/dolanmiu/docx) | MIT |
-| [dom-serializer@2.0.0](https://github.com/cheeriojs/dom-serializer) | MIT |
 | [dom-serializer@3.2.0](https://github.com/cheeriojs/dom-serializer) | MIT |
 | [dom-walk@0.1.2](https://github.com/Raynos/dom-walk) | MIT |
 | [domelementtype@1.3.1](https://github.com/fb55/domelementtype) | BSD-2-Clause |
@@ -167,7 +164,6 @@ Everything installed by `npm install --omit=dev`, including transitive dependenc
 | [dunder-proto@1.0.1](https://github.com/es-shims/dunder-proto) | MIT |
 | [ent@2.2.2](https://github.com/ljharb/ent) | MIT |
 | [entities@1.1.2](https://github.com/fb55/entities) | BSD-2-Clause |
-| [entities@4.5.0](https://github.com/fb55/entities) | BSD-2-Clause |
 | [entities@7.0.1](https://github.com/fb55/entities) | BSD-2-Clause |
 | [entities@9.0.0](https://github.com/fb55/entities) | BSD-2-Clause |
 | [error@4.4.0](https://github.com/Raynos/error) | MIT |
@@ -189,7 +185,6 @@ Everything installed by `npm install --omit=dev`, including transitive dependenc
 | [heic-decode@2.1.0](https://github.com/catdad-experiments/heic-decode) | ISC |
 | [html-entities@2.6.0](https://github.com/mdevils/html-entities) | MIT |
 | [html-to-docx@1.8.0](https://github.com/privateOmega/html-to-docx) | MIT |
-| [html-to-text@10.0.1](https://github.com/html-to-text/node-html-to-text) | MIT |
 | [html-to-vdom@0.7.0](https://github.com/TimBeyer/html-to-vdom) | ISC |
 | [htmlparser2@10.1.0](https://github.com/fb55/htmlparser2) | MIT |
 | [htmlparser2@3.10.1](https://github.com/fb55/htmlparser2) | MIT |
@@ -204,7 +199,6 @@ Everything installed by `npm install --omit=dev`, including transitive dependenc
 | [isarray@1.0.0](https://github.com/juliangruber/isarray) | MIT |
 | [jpeg-js@0.4.4](https://github.com/eugeneware/jpeg-js) | BSD-3-Clause |
 | [jszip@3.10.2](https://github.com/Stuk/jszip) | (MIT OR GPL-3.0-or-later) |
-| [leac@0.7.0](https://github.com/mxxii/leac) | MIT |
 | [libheif-js@1.23.5](https://github.com/catdad-experiments/libheif-js) | LGPL-3.0 |
 | [lie@3.3.0](https://github.com/calvinmetcalf/lie) | MIT |
 | [lodash@4.18.1](https://github.com/lodash/lodash) | MIT |
@@ -221,10 +215,8 @@ Everything installed by `npm install --omit=dev`, including transitive dependenc
 | [node-fetch@2.7.0](https://github.com/bitinn/node-fetch) | MIT |
 | [option@0.2.4](https://github.com/mwilliamson/node-options) | BSD-2-Clause |
 | [pako@1.0.11](https://github.com/nodeca/pako) | (MIT AND Zlib) |
-| [parseley@0.13.1](https://github.com/mxxii/parseley) | MIT |
 | [pdf-lib@1.17.1](https://github.com/Hopding/pdf-lib) | MIT |
 | [pdfjs-dist@6.5.438](https://github.com/mozilla/pdf.js) | Apache-2.0 |
-| [peberminta@0.10.0](https://github.com/mxxii/peberminta) | MIT |
 | [pend@1.2.0](https://github.com/andrewrk/node-pend) | MIT |
 | [pngjs@6.0.0](https://github.com/lukeapage/pngjs) | MIT |
 | [pptxgenjs@4.0.1](https://github.com/gitbrent/PptxGenJS) | MIT |
@@ -236,7 +228,6 @@ Everything installed by `npm install --omit=dev`, including transitive dependenc
 | [safe-buffer@5.1.2](https://github.com/feross/safe-buffer) | MIT |
 | [safe-regex-test@1.1.0](https://github.com/ljharb/safe-regex-test) | MIT |
 | [saxes@5.0.1](https://github.com/lddubeau/saxes) | ISC |
-| [selderee@0.12.0](https://github.com/mxxii/selderee) | MIT |
 | [semver@7.8.6](https://github.com/npm/node-semver) | ISC |
 | [setimmediate@1.0.5](https://github.com/YuzuJS/setImmediate) | MIT |
 | [sharp@0.35.5](https://github.com/lovell/sharp) | Apache-2.0 |
@@ -246,7 +237,7 @@ Everything installed by `npm install --omit=dev`, including transitive dependenc
 | [tr46@0.0.3](https://github.com/Sebmaster/tr46.js) | MIT |
 | [tslib@1.14.1](https://github.com/Microsoft/tslib) | 0BSD |
 | [turndown-plugin-gfm@1.0.2](https://github.com/domchristie/turndown-plugin-gfm) | MIT |
-| [turndown@7.2.4](https://github.com/mixmark-io/turndown) | MIT |
+| [turndown@7.2.5](https://github.com/mixmark-io/turndown) | MIT |
 | [underscore@1.13.8](https://github.com/jashkenas/underscore) | MIT |
 | [undici-types@6.21.0](https://github.com/nodejs/undici) | MIT |
 | [undici-types@8.9.0](https://github.com/nodejs/undici) | MIT |
