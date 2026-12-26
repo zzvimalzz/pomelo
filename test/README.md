@@ -5,28 +5,39 @@ Every suite is a plain script that prints `ok` or `FAIL` for each check and exit
 ## Running
 
 ```bash
-npm test                                      # unit, integration and pdf tiers (about 5 min with all engines)
-npm run test:ui                               # opens real windows; leave the mouse alone (about 65 s)
-node test/run.js --tier=unit                  # about 3 s
+npm test                                      # unit, integration and pdf tiers (about 19 min with all engines)
+npm run test:ui                               # opens real windows; leave the mouse alone (about 35 min)
+node test/run.js --tier=unit                  # about 1.5 min
 node test/run.js --only=jobs,matrix           # suites by name
+node test/run.js --changed=origin/staging     # the suites of what this branch changed; add --tier=ui for its windows
+node test/run.js --job=picture-editor         # the window suites of one CI job
 node test/run.js --tier=ui --junit=out.xml    # also write a JUnit report
 node test/run.js --timeout=60                 # time limit in seconds for every suite
 node test/run.js --tier=pdf --no-skip=LibreOffice   # a skip fails its suite, unless its line names LibreOffice
 ```
 
-`run.js` kills a suite that runs past its time limit and counts it as failed. It prints a table with the checks that passed, failed and were skipped. A skip is not a pass: a suite that needs an engine you do not have prints `skipped` and the table counts it. With `--no-skip` a suite that skips fails; `--no-skip=LibreOffice,Pandoc` lets through the skips whose line names one of those words, for a run that leaves those engines out on purpose (CI's PDF engine job). In GitHub Actions it also writes an `::error` annotation per failed check and a step summary.
+`run.js` kills a suite that runs past its time limit and counts it as failed. It prints a table with the checks that passed, failed and were skipped. A skip is not a pass: a suite that needs an engine you do not have prints `skipped` and the table counts it. With `--no-skip` a suite that skips fails; `--no-skip=LibreOffice,Pandoc` lets through the skips whose line names one of those words, for a run that leaves those engines out on purpose. In GitHub Actions it also writes an `::error` annotation per failed check and a step summary.
 
 A single suite runs on its own too: `node test/unit/jobs/jobs.test.js`, or `npx electron test/integration/conversion/matrix.test.js --only=mp4,pdf` for the conversion matrix.
 
+## In CI
+
+| Set | Runs on | Holds |
+|---|---|---|
+| Quick CI | A draft pull request, and one into a feature branch | The checks, all unit tests and the suites of what changed |
+| Full CI | A pull request into `staging` that is ready, and every push to `staging` or a feature branch | Everything, with every engine, and the real installer |
+
+Marking a draft as ready starts the full set. `support/changed.js` decides what a change needs: a change in a feature runs the suites of that feature, and one in anything shared, or in a file it does not know, runs everything. `node test/run.js --changed=<branch>` makes the same choice here. `workflows/ci.yml` starts one job for each `job` in `run.js` that has a suite to run, installs every engine in it and does not allow a skip.
+
 ## Tiers
 
-| Tier | Runs in | Needs | Suites |
-|---|---|---|---|
-| `unit` | Node | nothing; the input helper must be built (`npm run build:helper`) | `jobs`, `helper`, `engine-cli`, `installer`, `uninstall`, `autoupdate`, `updater`, `updateinstall`, `postupdate`, `ipc`, `output-dir`, `shell-menu`, `routing`, `kit-and-catalog`, `registry`, `spreadsheets`, `images`, `documents`, `tray`, `drop-flow`, `trigger`, `changelog`, `dev-tools`, `check-public`, `fetch-tools`, `paths`, `fs-process`, `text`, `bounds`, `workspace-documents`, `workspace-size` |
-| `integration` | Electron | LibreOffice and Pandoc for their pairs (skipped without) | `app-start` (CI only), `page-crash`, `matrix`, `edge-cases`, `conversion-process` |
-| `pdf` | Node | the Python PDF engine, and OCR for the scan check; Python started here cannot reach the network (see Working offline) | `pdf-layout`, `pdf-formats`, `compress-pdf`, `compress-heic`, `render-compare`, `cut-out` (needs the background removal model as well) |
-| `ui` | Electron | the Windows desktop | `pipeline`, `overlay-shot`, `toast-shot`, `settings-shot`, `workspace-shot`, `workspace-offline`, `downloader-shot` (they also save screenshots to `test/shots/`) |
-| `nightly` | Node, Electron for `workspace-large` | network for `real-python`, which downloads the PDF engine pack and installs it for real; the PDF engine and 8 GB free in the temp folder for `large` and `workspace-large` | `real-python`, `large`, `workspace-large` |
+| Tier | Runs in | Needs |
+|---|---|---|
+| `unit` | Node | nothing; the input helper must be built (`npm run build:helper`) |
+| `integration` | Electron | LibreOffice, Pandoc and the PDF engine for their conversions (skipped without). `app-start` runs on CI only |
+| `pdf` | Node | the Python PDF engine, OCR for the scan check and the background removal model for `cut-out`; Python started here cannot reach the network (see Working offline) |
+| `ui` | Electron | the Windows desktop. The suites save screenshots to `test/shots/` |
+| `nightly` | Node, Electron for `workspace-large` | network for `real-python`, which downloads the PDF engine pack and installs it for real; the PDF engine and 8 GB free in the temp folder for `large` and `workspace-large` |
 
 The files sit in `unit/<feature>/`, `integration/<area>/` and `ui/`, next to the feature they test by name.
 
@@ -35,7 +46,7 @@ The files sit in `unit/<feature>/`, `integration/<area>/` and `ui/`, next to the
 - Use `expect(name, ok, extra)` from `support/expect.js`. `run.js` counts the lines it prints, so keep the format.
 - Make temp folders with `tmp.dir(prefix)` from `support/tmp.js` and end with `finish()` from `support/finish.js`. `finish` removes them and exits with 1 if a check failed. A leftover `pomelo-*` folder in `%TEMP%` after a run is a bug in the suite.
 - A suite that decodes images with `sharp` calls `sharp.cache(false)` before `finish()`: libvips keeps the files open, and Windows will not delete an open file.
-- Put a plain-Node test under `unit/<area>/`, and add it to the list in `run.js`.
+- Put a plain-Node test under `unit/<feature>/`, and add it to the list in `run.js`. A suite covers the feature its folder is named after; one in `ui/` or `integration/python/` names its `areas`, and a window suite also its CI `job`.
 
 ## Routing snapshot
 

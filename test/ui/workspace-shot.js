@@ -3295,7 +3295,7 @@ app.whenReady().then(async () => {
     const centre = (win, row, name) => js(win, `(() => { const r = document.querySelectorAll('.sigrow')[${row}].querySelector('[data-part="${name}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     const rows = async (win, count) => { await until(`${count} signatures`, async () => (await sheet(win)).rows.length === count); return sheet(win); };
     const opening = async (win) => { await js(win, `document.querySelector('.sigadd').click()`); await until('the card', async () => !!(await asked(win)).title); await sleep(300); };
-    const add = async (win, text, count) => { await opening(win); await typeName(win, text); await cardButton(win, 'Use'); return rows(win, count); };
+    const add = async (win, text, count) => { await opening(win); await typeName(win, text); await cardButton(win, 'Use'); await until(`signature ${count} ready to place`, async () => { const list = (await sheet(win)).rows; return list.length === count && list.at(-1).armed; }); return sheet(win); };
     const names = (s) => s.rows.map((r) => r.name).join('|');
     const ids = (file) => kept(file).map((s) => s.id);
     const drag = async (win, from, to) => {
