@@ -22,7 +22,7 @@
   const THUMB = [176, 118];
 
   // The elements: tools, strip, lens, what (the button for the words) and how (the words). pic: picture.js. load(): resolves the exact pixels of
-  // the picture on show as { data, width, height }, or null. isJpg(): whether it is a JPG. opening(): a view is about to be laid over it.
+  // the picture on show as { data, width, height }, or null. isJpg(): whether it is a JPG. opening(view): that one is about to be shown.
   // took(what, ms, count): for the log.
   function create({ tools, strip, lens, what, how, pic, load, isJpg, opening, took }) {
     let picture = null, planes = null, at = START, next = null, drawing = false, filled = '', fills = 0, opened = 0;
@@ -67,12 +67,12 @@
       at = { ...at, ...patch };
       closeHow();
       paint();
+      opening(at.view);
       if (at.view === 'picture') {
         next = null;
         pic.look(null, smooth);
         return;
       }
-      opening();
       if (!planes) {
         opened = performance.now();
         planes = window.forensicsWorker.open('planes.js', pixels, (told) => {
@@ -219,7 +219,7 @@
     what.innerHTML = icon('help');
     what.onclick = toggleHow;
 
-    return { open, show, renew, press, paint, closeHow, say, close: () => { if (at.view !== 'picture') show({ view: 'picture' }, false); }, sharpen: async (look, area) => (planes ? planes.ask({ ...look, area }) : null) };
+    return { open, isPlain: () => at.view === 'picture', show, renew, press, paint, closeHow, say, close: () => { if (at.view !== 'picture') show({ view: 'picture' }, false); }, sharpen: async (look, area) => (planes ? planes.ask({ ...look, area }) : null) };
   }
 
   window.forensicsViews = { create };

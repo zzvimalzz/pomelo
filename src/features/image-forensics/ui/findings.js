@@ -8,11 +8,12 @@
   const nameOf = (kind) => NAMES[kind] ?? kind.toUpperCase();
   const article = (word) => (/^[AEIO]/.test(word) ? 'an' : 'a');
   const FILES = {
-    zip: 'ZIP file', rar: 'RAR file', '7z': '7Z file', gzip: 'GZIP file', xz: 'XZ file', bzip2: 'BZIP2 file', sqlite: 'SQLite database', pdf: 'PDF', program: 'Program', text: 'Text', data: 'Unknown data', video: 'Video',
+    zip: 'ZIP file', rar: 'RAR file', '7z': '7Z file', gzip: 'GZIP file', xz: 'XZ file', bzip2: 'BZIP2 file', tar: 'TAR file', sqlite: 'SQLite database', pdf: 'PDF', program: 'Program', text: 'Text', data: 'Unknown data', video: 'Video',
     ...Object.fromEntries(['jpg', 'png', 'gif', 'webp', 'bmp', 'tiff'].map((kind) => [kind, 'Another picture'])), ...Object.fromEntries(['wav', 'mp3', 'ogg', 'flac'].map((kind) => [kind, 'Sound'])),
   };
   const CHANNELS = ['Red', 'Green', 'Blue', 'Alpha'];
-  const SHORT = { program: 'Program', text: 'Text', data: 'Data', video: 'Video' };
+  const SHORT = { program: 'Program', text: 'Text', data: 'Data', video: 'Video', openstego: 'OpenStego' };
+  const shortOf = (kind) => SHORT[kind] ?? nameOf(kind);
   const ORDER = ['found', 'worth', 'note'];
   // The formats whose parts can be followed from the first to the last, so that one that ends too early is noticed.
   const FOLLOWED = ['jpg', 'png', 'webp', 'gif', 'heic', 'avif'];
@@ -21,7 +22,7 @@
   const EDITORS = /photoshop|lightroom|gimp|affinity|snapseed|pixelmator|paint\.net|picsart|facetune|canva|luminar|capture one|darktable|rawtherapee|krita|photoscape|pixlr|faceapp/i;
   // Where a long text is what the detail is for: a caption, what an image generator was asked, or an editor's own record.
   const WORDY = /description|caption|abstract|keyword|subject|history|ancestor|parameters|prompt|workflow|rights|terms|copyright|thumbnail|profile|instructions|manifest|xml|regions?|pantry|ingredients/i;
-  const LONG = 1000, SHOWN = 60, LATER_MS = 60000;
+  const LONG = 1000, SHOWN = 60, SAVED = 4, LATER_MS = 60000;
   // A frame this many times shorter than the middle one, when that one can be seen for a while, is over before it is noticed.
   const SHORTER = 4, SEEN_MS = 100;
   // Times of a hundredth of a second each that are all the codes of letters, and not the same few over and over.
@@ -54,6 +55,8 @@
     if (!carried.followed && FOLLOWED.includes(kind)) out.push({ id: 'short', level: 'worth', icon: 'ban', title: 'The picture is cut short or damaged', text: 'The file cannot be followed to its end', more: 'A broken download looks the same.', part: 'picture' });
     const after = carried.found.find((one) => one.kind !== 'comment');
     if (after) out.push(fileFound('after', after, 'after the picture', 'extra'));
+    else if (carried.video) out.push(fileFound('video', { kind: 'video', ...carried.video }, 'inside the file', 'picture'));
+    if (carried.live) out.push({ id: 'live', level: 'note', icon: 'layers', title: 'Taken as a Live Photo', text: carried.live.name ? cut(carried.live.name) : 'The video is not beside it', more: 'Apple keeps the video in a file of its own, with the same name and the ending .mov.', part: 'details' });
     if (carried.before) out.push(fileFound('before', carried.before, 'before the pixels', 'details'));
     for (const [i, one] of carried.stored.entries()) out.push({ id: `stored ${i}`, level: 'worth', icon: 'image', title: 'Another picture stored with it', text: `${one.width.toLocaleString('en')} × ${one.height.toLocaleString('en')}, ${fileSize(one.size)}`, more: 'Some phones store a second view this way.', saves: [{ id: `stored ${i}`, label: 'Save as…' }], part: 'picture' });
     if (carried.unknown.length) {
@@ -61,7 +64,10 @@
       const saves = carried.unknown.filter((part) => part.size).map(({ name }) => ({ id: `part ${name}`, label: many ? `Save “${name}”…` : 'Save as…' }));
       out.push({ id: 'unknown', level: 'worth', icon: 'layers', title: many ? 'Unknown parts in the file' : 'Unknown part in the file', text: many ? carried.unknown.map((part) => `“${part.name}”`).join(', ') : `“${first.name}”, ${fileSize(first.size)}`, more: 'Some programs keep their settings this way.', saves, part: 'details' });
     }
-    for (const [i, { text }] of carried.found.filter((one) => one.kind === 'comment' && decoded(one.text) === null).entries()) out.push({ id: `comment-${i}`, level: 'note', icon: 'comment', title: 'Comment in the file', text: quoted(text), more: 'Cameras and programs leave comments too.', find: 'Comment', part: 'details' });
+    if (carried.palettes > 1) out.push({ id: 'palettes', level: 'worth', icon: 'layers', title: `${carried.palettes} palettes in the file`, text: 'A PNG has one at most', more: 'Many programs refuse to show it.', part: 'details' });
+    const comments = carried.found.filter((one) => one.kind === 'comment'), raw = comments.filter((one) => one.size), spoken = comments.filter(({ text }) => text && decoded(text) === null);
+    if (raw.length) out.push({ id: 'comment-data', level: 'worth', icon: 'comment', title: `Data in ${raw.length > 1 ? `${raw.length.toLocaleString('en')} comments` : 'a comment'}`, text: fileSize(raw.reduce((sum, { size }) => sum + size, 0)), more: 'A comment is meant for words.', saves: [{ id: 'comment', label: 'Save as…' }], part: 'details' });
+    if (spoken.length) out.push({ id: 'comment', level: 'note', icon: 'comment', title: spoken.length > 1 ? `${spoken.length.toLocaleString('en')} comments in the file` : 'Comment in the file', text: `${quoted(spoken[0].text)}${spoken.length > 1 ? `, and ${(spoken.length - 1).toLocaleString('en')} more` : ''}`, more: 'Cameras and programs leave comments too.', find: 'Comment', part: 'details' });
     return out;
   }
 
@@ -74,11 +80,24 @@
     return out;
   }
 
-  // What pixel-findings.js saw in the pixels, which of several pages is the first.
+  // What pixel-findings.js saw in the pixels, which of several pages is the first, and frame-findings.js in the frames.
   function fromUnseen({ unseen, picture }) {
-    const out = [], { low, clear } = unseen ?? {}, page = picture?.pages > 1 && 'page 1';
+    const out = [], { low, clear, faint } = unseen ?? {}, page = picture?.pages > 1 && 'page 1';
     if (low) out.push({ id: 'low', level: 'worth', icon: 'bits', title: 'A pattern in the lowest bits', text: [CHANNELS[low.channel], `bit ${low.bit}`, page].filter(Boolean).join(', '), more: 'Noise is normal there. A pattern is rare.', view: { view: 'bits', ...low }, part: 'picture' });
+    if (faint) out.push({ id: 'faint', level: 'worth', icon: 'eye-off', title: 'A pattern too faint to see', text: [`Frame ${faint.frame + 1}`, CHANNELS[faint.channel], `bit ${faint.bit}`, faint.more && `and ${faint.more} more`].filter(Boolean).join(', '), more: 'It is there in that frame only.', view: { view: 'bits', channel: faint.channel, bit: faint.bit }, frame: faint.frame, part: 'picture' });
     if (clear) out.push({ id: 'clear', level: 'note', icon: 'eye-off', title: 'Colour under the clear parts', text: [CHANNELS[clear.channel], page].filter(Boolean).join(', '), more: 'Programs often leave it there.', view: { view: 'channels', ...clear }, part: 'picture' });
+    return out;
+  }
+
+  function fromTools({ files, bits, unseen }) {
+    const out = [], places = files?.list ?? [], [first] = places, many = places.length > 1;
+    const saves = places.slice(0, SAVED).map(({ kind, at, size }) => ({ id: `file ${at}`, label: many ? `Save ${shortOf(kind)}…` : 'Save as…', what: { kind, at, size } }));
+    if (first) out.push({ id: 'files', level: 'found', icon: 'box', title: many ? `${places.length.toLocaleString('en')} files inside the file` : `${FILES[first.kind]} inside the file`, text: many ? cut(places.map(({ kind }) => shortOf(kind)).join(', ')) : fileSize(first.size), more: 'Photo apps skip it. It can be harmless.', saves, part: 'picture' });
+    for (const { kind, where, channel, text, at, first: start } of bits?.list ?? []) {
+      const title = kind === 'openstego' ? 'Something hidden with OpenStego' : `${kind === 'data' ? 'Packed data' : FILES[kind]} in the lowest bits`;
+      out.push({ id: `bits ${where}`, level: 'found', icon: 'bits', title, text: text && (kind === 'openstego' ? cut(text) : quoted(text)), more: 'This is rarely there by chance.', view: { view: 'bits', channel, bit: 0 }, saves: /bY$/.test(where) ? [] : [{ id: where, label: 'Save as…', what: { kind: kind === 'openstego' ? 'data' : kind, where, at, first: start } }], part: 'picture' });
+    }
+    if (unseen?.last) out.push({ id: 'last', level: 'found', icon: 'bits', title: 'A file in the lowest bits', text: `${cut(unseen.last.type)}, ${fileSize(unseen.last.size)}`, more: 'The last row of the picture says so.', view: { view: 'bits', channel: 0, bit: 0 }, part: 'picture' });
     return out;
   }
 
@@ -116,18 +135,18 @@
     return out;
   }
 
-  // What is known so far of one picture: { ext, size, details, carried, rows, inside, unseen, picture }, each from details on missing until its check is done. The
+  // What is known so far of one picture: { ext, size, details, carried, rows, inside, unseen, files, bits, picture }, each from details on missing until its check is done. The
   // findings as { id, level, icon, title, text, more, find, saves, whole, frame, view, pair, part }, the plainest first. find: what to look for in Details.
-  // saves: what can be saved, as { id, label }. whole: the picture can be shown with what it leaves out. frame: the one it is about, from 0. view: the way to look at the picture that
+  // saves: what can be saved, as { id, label, what }, what for something the main process does not know by its id. whole: the picture can be shown with what it leaves out. frame: the one it is about, from 0. view: the way to look at the picture that
   // shows it. pair: two pictures to compare. part: of
   // the ribbon.
   function list(known) {
-    const all = [...fromFile(known), ...fromPixels(known), ...fromFrames(known), ...fromUnseen(known), ...(known.details && !known.details.failed ? fromDetails(known.details) : [])];
+    const all = [...fromFile(known), ...fromPixels(known), ...fromTools(known), ...fromFrames(known), ...fromUnseen(known), ...(known.details && !known.details.failed ? fromDetails(known.details) : [])];
     return ORDER.flatMap((level) => all.filter((one) => one.level === level));
   }
 
   // [{ name, state, result }] with state ok, off (does not apply), bad (did not finish) or wait.
-  function checks({ ext, file, details, carried, layout, rows, strings, inside, unseen }) {
+  function checks({ ext, file, details, carried, layout, rows, strings, inside, unseen, files, bits }) {
     const line = (name, from, say) => {
       if (!from) return { name, state: 'wait', result: '' };
       if (from.failed) return { name, state: 'bad', result: from.slow ? 'Took too long' : 'Could not be read' };
@@ -137,15 +156,17 @@
     const kind = details?.kind ?? ext, blind = { off: `Not for ${nameOf(kind)}` }, damaged = () => (FOLLOWED.includes(kind) ? { text: 'Cut short' } : blind);
     const listed = () => ({ text: `${strings.more ? 'First ' : ''}${strings.list.length.toLocaleString('en')}` });
     const after = carried?.found?.find((one) => one.kind !== 'comment');
-    const special = () => (rows?.rows || carried.rows || carried.columns ? 'Hidden rows' : carried.unknown.length ? `${carried.unknown.length} unknown` : carried.before ? SHORT[carried.before.kind] ?? nameOf(carried.before.kind) : 'As expected');
+    const special = () => (rows?.rows || carried.rows || carried.columns ? 'Hidden rows' : carried.unknown.length ? `${carried.unknown.length} unknown` : carried.palettes > 1 ? `${carried.palettes} palettes` : carried.before ? shortOf(carried.before.kind) : 'As expected');
     const built = () => (!BUILT.includes(kind) ? blind : kind === 'jpg' && rows.off ? { off: 'Not for this JPG' } : { text: special() });
     return [
       line('Bytes of the file', file?.failed ? file : layout, () => ({ text: 'Read' })),
       line('Details', details, () => ({ text: String(details.rows.length) })),
       line('Kind of file', details, () => ({ text: details.kind === ext ? 'Matches' : details.kind ? nameOf(details.kind) : 'Not known' })),
-      line('After the picture', carried, () => (carried.followed ? { text: after ? SHORT[after.kind] ?? nameOf(after.kind) : 'Nothing' } : damaged())),
+      line('After the picture', carried, () => (carried.followed ? { text: after ? shortOf(after.kind) : 'Nothing' } : damaged())),
       line('Parts of the file', kind === 'jpg' && carried?.followed ? rows : carried, () => (carried.followed ? built() : damaged())),
-      line('Pixels', unseen, () => (unseen.low ? { text: 'Pattern' } : unseen.clear ? { text: 'Colour' } : unseen.off ? unseen : { text: 'As expected' })),
+      line('Files inside', files, () => ({ text: files.list.length ? files.list.length.toLocaleString('en') : 'None' })),
+      line('Lowest bits', bits, () => (bits.none ? blind : { text: bits.list.length ? shortOf(bits.list[0].kind) : 'Nothing' })),
+      line('Pixels', unseen, () => (unseen.last ? { text: 'File' } : unseen.low || unseen.faint ? { text: 'Pattern' } : unseen.clear ? { text: 'Colour' } : unseen.off ? unseen : { text: 'As expected' })),
       line('Small picture inside', inside, () => (inside.off ? inside : { text: inside.differs ? 'Differs' : 'Matches' })),
       line('Strings', file?.failed ? file : strings, listed),
     ];

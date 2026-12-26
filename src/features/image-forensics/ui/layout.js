@@ -2,7 +2,7 @@
 // A worker that reads the bytes of a file for the page: where its picture begins, the ribbon that draws the whole file, and the quantization
 // tables of a JPG. Then it counts the rows of a JPG (jpg-rows.js) and picks out the text (strings.js). It gets { bytes, end, kind }, with the end
 // of the picture or null, and gives each answer as { name, found }: layout is { bars, tables }, rows what count gives, or
-// { off: true } when nothing was counted, strings { list, kinds, words, more }. The file is hostile input.
+// { off: true } when nothing was counted, strings { list, kinds, words, more }, and last bytes, the file handed back. The file is hostile input.
 self.importScripts('strings.js', 'jpg-rows.js');
 (() => {
   const { at16, walk, count: countRows } = self.forensicsJpg;
@@ -87,5 +87,6 @@ self.importScripts('strings.js', 'jpg-rows.js');
     answer('layout', { bars: ribbon(b, Math.min(STARTS[kind]?.(b) || 0, stop), stop), tables: kind === 'jpg' ? tablesOf(b) : [] });
     answer('rows', (kind === 'jpg' && countRows(b)) || { off: true });
     answer('strings', self.forensicsStrings.find(b));
+    self.postMessage({ name: 'bytes', found: b }, [b.buffer]);
   };
 })();

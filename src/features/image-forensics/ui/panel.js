@@ -5,7 +5,6 @@
   const { el, icon, fileSize, degrees, detailGroup } = window.pomeloUi;
   const { list, checks, nameOf, spoken, seconds, spanOf } = window.forensicsFindings;
   const { button, copier, marked, seek } = window.forensicsLines;
-  const api = window.forensicsApi;
   const LEVELS = { found: 'Found', worth: 'Worth a look', note: 'Note' };
   const STATES = { ok: 'check', off: 'minus', bad: 'ban', wait: 'more' };
   const PARTS = { details: '--wave-text', picture: '--wave', extra: '--accent' };
@@ -14,8 +13,9 @@
   const dark = matchMedia('(prefers-color-scheme: dark)');
 
   // findings, details, strings: the elements it fills. turn(name): bring that one of them on show. reveal(): resolves when the picture is shown
-  // with what its file leaves out, or as it was again, by turns. goTo(frame): bring that frame on show. lookAt(view): show the picture that way.
-  function create({ findings, details, strings, turn, reveal, goTo, lookAt }) {
+  // with what its file leaves out, or as it was again, by turns. goTo(frame): bring that frame on show. lookAt(view, frame): show that frame that way.
+  // save(what): resolves whether something that was found is saved.
+  function create({ findings, details, strings, turn, reveal, goTo, lookAt, save }) {
     let tab = null, cards = new Map(), chosen = null, listed = null, drawn = '', aim = '', revealer = null, sample;
     const wave = el('canvas'), words = el('div'), ribbon = el('div', 'ribbon'), stack = el('div'), quiet = el('div', 'quiet'), folds = el('div', 'folds');
     const search = seek('Search details', () => { aim = ''; paintDetails(); }), body = el('div', 'scrolly'), texts = window.forensicsStringList.create(strings);
@@ -55,9 +55,12 @@
       paintRibbon();
     }
 
-    function saver({ id, label }) {
-      const { token } = tab, made = button('btn soft', '', label, async () => {
-        if (!(await api.save(token, id))) return;
+    function saver({ id, label, what = id }) {
+      const made = button('btn soft', '', label, async () => {
+        made.disabled = true;
+        const saved = await save(what);
+        made.disabled = false;
+        if (!saved) return;
         made.textContent = 'Saved';
         setTimeout(() => { made.textContent = label; }, SAVED_MS);
       });
@@ -93,8 +96,8 @@
       if (finding.more) inner.append(el('p', '', finding.more));
       const acts = el('nav');
       if (finding.whole) acts.append(showing());
-      if (finding.frame !== undefined) acts.append(button('btn soft', '', 'Show', () => goTo(finding.frame)));
-      if (finding.view) acts.append(button('btn soft', '', 'Show', () => lookAt(finding.view)));
+      if (finding.view) acts.append(button('btn soft', '', 'Show', () => lookAt(finding.view, finding.frame ?? 0)));
+      else if (finding.frame !== undefined) acts.append(button('btn soft', '', 'Show', () => goTo(finding.frame)));
       acts.append(...(finding.saves ?? []).map(saver));
       if (finding.find) acts.append(button('btn soft', '', 'Show in Details', () => look(finding.find)));
       if (acts.firstChild) inner.append(acts);
@@ -111,7 +114,7 @@
       for (const finding of now) if (!cards.has(finding.id)) cards.set(finding.id, { finding, card: cardOf(finding) });
       const wanted = now.map(({ id }) => cards.get(id).card);
       if (wanted.length !== stack.children.length || wanted.some((card, i) => card !== stack.children[i])) stack.replaceChildren(...wanted);
-      quiet.hidden = !tab.done || now.length > 0;
+      quiet.hidden = !tab.complete || now.length > 0;
     }
 
     function paintChecks() {
@@ -225,7 +228,7 @@
         sample = tab.picture?.sample;
         histogram.show(sample?.data ?? null);
       }
-      const known = [tab.token, `${tab.picture?.width} ${tab.picture?.height}`, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.unseen, tab.picture, tab.done].map((one) => (typeof one === 'string' ? one : !!one)).join();
+      const known = [tab.token, `${tab.picture?.width} ${tab.picture?.height}`, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.unseen, tab.picture, tab.files, tab.bits, tab.done, tab.complete].map((one) => (typeof one === 'string' ? one : !!one)).join();
       // Drawing the same again would fold and scroll back what the user opened.
       if (known === drawn) return;
       drawn = known;

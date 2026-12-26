@@ -90,6 +90,8 @@ function png(rows, said, { extra = [], interlaced = 0, width = 40 } = {}) {
   expect('a part that no standard knows is named, with the bytes of all of them', JSON.stringify(odd.unknown) === '[{"name":"noTe","size":42}]', JSON.stringify(odd));
   const many = await partsIn(png(8, 8, { extra: Array.from({ length: 60 }, (_, i) => part(`q${String.fromCharCode(97 + (i % 26))}Q${i < 26 ? 'a' : i < 52 ? 'b' : 'c'}`, Buffer.alloc(1))) }), 'png');
   expect('a file full of made-up parts does not fill the list', many.unknown.length === 20, many.unknown.length);
+  const palettes = async (...sizes) => (await partsIn(png(8, 8, { extra: sizes.map((size) => part('PLTE', Buffer.alloc(size * 3))) }), 'png')).palettes;
+  expect('its palettes are counted', (await palettes()) === 0 && (await palettes(4)) === 1 && (await palettes(4, 2)) === 2);
   const broken = png(30, 30);
   broken.writeUInt32BE(0xfffffff0, 8);
   expect('a part that claims to be larger than the file ends the walk', (await partsIn(broken, 'png')).unknown.length === 0);
@@ -145,6 +147,10 @@ function png(rows, said, { extra = [], interlaced = 0, width = 40 } = {}) {
   await scan.carried(noted);
   expect('so does an unknown part, in all its pieces', (await offered(noted, 'part noTe')).equals(Buffer.concat(notes)));
   expect('and an unknown part of a WebP and of a GIF', (await offered(fern, 'part nOTe')).equals(secret) && (await offered(mill, 'part MILLSTONE10')).equals(secret));
+  const spots = [crypto.randomBytes(700), crypto.randomBytes(300)], segment = (body) => { const head = Buffer.from([0xff, 0xfe, 0, 0]); head.writeUInt16BE(body.length + 2, 2); return Buffer.concat([head, body]); };
+  const dotted = put('dotted.jpg', Buffer.concat([jpg.subarray(0, 2), segment(spots[0]), segment(Buffer.from('in words')), segment(spots[1]), jpg.subarray(2)]));
+  const beaded = put('beaded.gif', Buffer.concat([gif().subarray(0, -1), Buffer.from([0x21, 0xfe]), pieces(spots[0]), Buffer.from(';')]));
+  expect('data in the comments comes out too, without the comments in words', (await offered(dotted, 'comment')).equals(Buffer.concat(spots)) && (await offered(beaded, 'comment')).equals(spots[0]));
   const ways = await scan.offers(put('ways.gif', gif({ name: '..\\..\\up ab' })));
   expect('a name from the file can be no path', [...ways.values()].map(({ label }) => label).join() === '______up_ab', [...ways.values()].map(({ label }) => label).join());
   const inside = await sharp(jpg).resize(32).jpeg().toBuffer(), photo = put('photo.jpg', jpg), tool = (name) => path.join(__dirname, '..', '..', '..', 'native', 'bin', 'exiftool', name);
@@ -159,6 +165,20 @@ function png(rows, said, { extra = [], interlaced = 0, width = 40 } = {}) {
   expect('a file that was changed since then is refused, also at the same size', (await offered(both, 'after').catch((e) => e.code)) === 'CHANGED');
   fs.rmSync(both.file);
   expect('and so is one that is gone', (await offered(both, 'after').catch((e) => e.code)) === 'CHANGED');
+
+  console.log('the video of a photo');
+  const box = (name, ...data) => { const body = Buffer.concat(data), head = Buffer.alloc(8); head.writeUInt32BE(body.length + 8); head.write(name, 4); return Buffer.concat([head, body]); };
+  const clip = Buffer.concat([box('ftyp', Buffer.from('mp42')), box('moov', crypto.randomBytes(300))]);
+  const phone = put('phone.jpg', Buffer.concat([jpg, clip])), galaxy = put('galaxy.heic', Buffer.concat([box('ftyp', Buffer.from('heic')), box('meta', crypto.randomBytes(40)), box('mpvd', clip), box('sefd', crypto.randomBytes(30))]));
+  expect('one after the picture is given, and one in a HEIC, which can be saved too', (await scan.video(phone)).equals(clip) && (await scan.video(galaxy)).equals(clip) && (await offered(galaxy, 'video')).equals(clip));
+  expect('a picture without one has none', (await scan.carried(plain)).video === null && (await scan.carried(plain)).live === null && (await scan.video(plain).catch((e) => e.message)) === 'no video');
+  const ids = { 'live.heic': ['Apple', 'A1'], 'live.mov': ['Keys', 'A1'], 'other.heic': ['Apple', 'B2'], 'other.mov': ['Keys', 'A1'], 'alone.heic': ['Apple', 'C3'] };
+  const apple = createScan({ log: () => {}, findHidden: examine, readDetails: async (file) => { const [group, value] = ids[path.basename(file)] ?? []; if (!value) throw new Error('no file'); return { rows: [{ group, name: 'Content Identifier', value }] }; } });
+  const [live, other, alone] = ['live', 'other', 'alone'].map((name) => put(`${name}.heic`, Buffer.concat([box('ftyp', Buffer.from('heic')), box('meta', Buffer.alloc(4))])));
+  for (const name of ['live.mov', 'other.mov']) put(name, clip);
+  expect('that of a Live Photo is the file beside it with the same identifier', (await apple.carried(live)).live.name === 'live.mov' && (await apple.video(live)).equals(clip));
+  expect('and no other one', (await apple.carried(other)).live.name === null && (await apple.carried(alone)).live.name === null && (await apple.video(other).catch((e) => e.message)) === 'no video');
+  expect('the page is not told where it is', !JSON.stringify(await apple.carried(live)).includes(path.basename(root)));
 
   console.log('pieces, and the log');
   const data = Buffer.from([1, 2, 3, 4]), piece = pieceOf(data, 1, 3);
