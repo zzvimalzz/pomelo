@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Downloads the FFmpeg, 7-Zip, oxipng and ExifTool programs Pomelo ships into native/bin/, checks each archive against its published SHA-256 and
-// extracts the one executable or folder it needs. npm runs it after install, and it skips a program that is already there at that version.
+// Downloads the programs Pomelo ships (FFmpeg, 7-Zip, oxipng, ExifTool, binwalk and zsteg) into native/bin/, checks each archive against its published
+// SHA-256 and extracts the one executable or folder it needs. npm runs it after install, and it skips a program that is already there at that version.
 // tools/make-notices.js reads the versions and source links from here.
 const fs = require('fs');
 const os = require('os');
@@ -37,6 +37,12 @@ const TOOLS = [
     exe: 'exiftool', member: 'exiftool-13.71_64/exiftool_files',
     url: 'https://github.com/zzvimalzz/pomelo/releases/download/exiftool-13.71/exiftool-13.71_64.zip',
     sha256: '5f3fbd6803f8e5850aa7c998e3d482b7c3cd6bd2729d642cfa3d7fd85953bd09',
+  },
+  {
+    name: 'binwalk and zsteg', version: 'forensic-engine-2', source: 'https://github.com/zzvimalzz/pomelo/blob/forensic-engine-2/tools/build-forensic-tools.py',
+    exe: 'forensic', member: 'forensic',
+    url: 'https://github.com/zzvimalzz/pomelo/releases/download/forensic-engine-2/pomelo-forensic-tools.zip',
+    sha256: '60cafb67867f5e550870ab7828478f06adc0d91b779360b85ec561a24719a23d',
   },
 ];
 

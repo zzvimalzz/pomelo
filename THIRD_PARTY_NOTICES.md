@@ -21,18 +21,19 @@ The Windows installer carries LibreOffice and Pandoc, and Settings downloads the
 
 ## Source code of the programs Pomelo ships
 
-The installer includes FFmpeg, 7-Zip, oxipng, ExifTool, LibreOffice and Pandoc as separate programs. Their source code is available from:
+The installer includes FFmpeg, 7-Zip, oxipng, ExifTool, binwalk, zsteg, LibreOffice and Pandoc as separate programs. Their source code is available from:
 
 - FFmpeg 9.1: <https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz>. The build in the installer is the one at <https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip>.
 - 7-Zip 26.06: <https://github.com/ip7z/7zip/releases/download/26.06/7z2606-src.7z>. The build in the installer is the one at <https://github.com/ip7z/7zip/releases/download/26.06/7z2606-extra.7z>.
 - oxipng 10.2.1: <https://github.com/shssoichiro/oxipng/archive/refs/tags/v10.2.1.tar.gz>. The build in the installer is the one at <https://github.com/shssoichiro/oxipng/releases/download/v10.2.1/oxipng-10.2.1-x86_64-pc-windows-msvc.zip>.
 - ExifTool 13.71: <https://github.com/exiftool/exiftool/tree/13.71>. The build in the installer is the one at <https://github.com/zzvimalzz/pomelo/releases/download/exiftool-13.71/exiftool-13.71_64.zip>.
+- binwalk and zsteg forensic-engine-2: <https://github.com/zzvimalzz/pomelo/blob/forensic-engine-2/tools/build-forensic-tools.py>. The build in the installer is the one at <https://github.com/zzvimalzz/pomelo/releases/download/forensic-engine-2/pomelo-forensic-tools.zip>.
 - LibreOffice 26.8.3.1: <https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.3.1/src/>. The build in the installer is its official one without the parts a conversion never uses, from <https://github.com/zzvimalzz/pomelo/releases/download/libreoffice-engine-1/pomelo-libreoffice-x64.zip>; its licence texts are at the top of that archive.
 - Pandoc 3.14: <https://github.com/jgm/pandoc/archive/refs/tags/3.14.tar.gz>. The build in the installer is the one at <https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-windows-x86_64.zip>.
 
 The LGPL libraries in the npm list below (libvips in `@img/sharp-win32-x64`, `libheif-js`) have their source at the repositories linked there. If any of these links stops working, open an issue at <https://github.com/zzvimalzz/pomelo/issues> and the source for the version you have will be provided.
 
-ExifTool comes with Strawberry Perl, whose source is at <https://strawberryperl.com>; the licence texts of both are in the `exiftool` folder. Those of binwalk, zsteg and what they are built with are in the `forensic` folder, and `tools/build-forensic-tools.py` says where their source is and what is changed. The names and places of towns in it come from [GeoNames](https://www.geonames.org) under the [Creative Commons Attribution 4.0 licence](https://creativecommons.org/licenses/by/4.0/), in the shortened form ExifTool gives them.
+ExifTool comes with Strawberry Perl, whose source is at <https://strawberryperl.com>; the licence texts of both are in the `exiftool` folder. The names and places of towns in it come from [GeoNames](https://www.geonames.org) under the [Creative Commons Attribution 4.0 licence](https://creativecommons.org/licenses/by/4.0/), in the shortened form ExifTool gives them. The licence texts of binwalk, zsteg and what they are built with are in the `forensic` folder, and `tools/build-forensic-tools.py` says where their source is and what is changed.
 
 ## Licence of oxipng
 
