@@ -51,6 +51,7 @@ function png(rows, said, { extra = [], interlaced = 0, width = 40 } = {}) {
   const before = scan.read(plain);
   scan.release(plain);
   expect('and read again after that', scan.read(plain) !== before);
+  expect('with only the hash that says whether it is the same', Object.keys((await scan.read(plain)).hashes).join() === 'sha256');
   const gone = await scan.read({ file: path.join(root, 'gone.jpg'), ext: 'jpg', size: 10 });
   expect('a file that is no longer there is a check that failed', gone.failed === true && gone.slow === false);
   const grown = put('grown.jpg', jpg);

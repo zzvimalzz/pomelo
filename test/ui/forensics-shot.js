@@ -79,9 +79,9 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   const rowsOf = (colour) => zlib.deflateSync(Buffer.concat(Array(FH).fill(Buffer.concat([Buffer.from([0]), Buffer.concat(Array(FW).fill(Buffer.from(colour)))]))));
   fs.writeFileSync(at('five.png'), Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), part('IHDR', numbers(FW, FH), Buffer.from([8, 2, 0, 0, 0])), part('acTL', numbers(5, 0)), part('IDAT', rowsOf([200, 0, 0])),
     ...SHADES.flatMap((shade, i) => [part('fcTL', numbers(i * 2, FW, FH, 0, 0), Buffer.from([0, 1, 0, 10, 0, 0])), part('fdAT', numbers(i * 2 + 1), rowsOf([shade, shade, shade]))]), part('IEND')]));
-  // Forty frames that get brighter, and five of which the third has a square that is one step brighter than the rest.
-  const MANY = 40, SW = 96, SH = 64;
-  await sharp(Buffer.concat(Array.from({ length: MANY }, (_, i) => Buffer.alloc(SW * SH * 3, 20 + i * 5))), { raw: { width: SW, height: SH * MANY, channels: 3, pageHeight: SH } }).gif({ delay: 50 }).toFile(at('many.gif'));
+  // Forty frames that get brighter, a hundred and fifty that do, and five of which the third has a square that is one step brighter than the rest.
+  const SW = 96, SH = 64, LONG = 150;
+  for (const [name, many, by] of [['many.gif', 40, 5], ['long.gif', LONG, 1]]) await sharp(Buffer.concat(Array.from({ length: many }, (_, i) => Buffer.alloc(SW * SH * 3, 20 + i * by))), { raw: { width: SW, height: SH * many, channels: 3, pageHeight: SH } }).gif({ delay: 50 }).toFile(at(name));
   const dim = Buffer.concat(Array.from({ length: 5 }, (_, frame) => Buffer.from(Uint8Array.from({ length: SW * SH * 3 }, (_, i) => { const x = Math.floor(i / 3) % SW, y = Math.floor(i / 3 / SW); return frame === 2 && x >= 30 && x < 60 && y >= 20 && y < 40 ? 200 : x === frame && !y ? 40 : 120; }))));
   const faint = await sharp(dim, { raw: { width: SW, height: SH * 5, channels: 3, pageHeight: SH } }).gif({ delay: 100, dither: 0 }).toBuffer();
   // sharp makes one colour of two that are a step apart, so the brighter one is changed in the lists of colours. It also makes one frame of two that
@@ -649,7 +649,8 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     await ready();
     const view = () => js(win, `(() => { const f = document.getElementById('film'), b = f.getBoundingClientRect(), all = [...f.querySelectorAll('canvas')], inside = all.filter((c) => { const r = c.getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; }), at = (c) => parseInt(c.parentElement.title.slice(6), 10); return { top: Math.round(f.scrollTop), made: all.length, first: at(inside[0]), last: at(inside.at(-1)), on: inside.some((c) => c.parentElement.classList.contains('on')), middle: [b.left + b.width / 2, b.top + b.height / 2] }; })()`);
     const begin = await view();
-    check('it starts at the first, and makes only those near it', begin.first === 1 && begin.on && begin.made < 40, JSON.stringify(begin));
+    check('it starts at the first', begin.first === 1 && begin.on, JSON.stringify(begin));
+    check('and makes the small picture of every frame', await until('all small pictures', async () => (await film()).filter(({ grey }) => grey !== null).length === 40));
     await shot(`${theme}-film`);
     const [x, y] = begin.middle;
     mouse('mouseMove', [x, y + 100]);
@@ -662,7 +663,6 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     win.webContents.sendInputEvent({ type: 'mouseWheel', x: Math.round(x), y: Math.round(y), deltaX: 0, deltaY: -120 });
     await sleep(400);
     check('so does the wheel, which leaves the zoom alone', (await view()).top > pulled.top + 50 && (await zoom()) === 'Fit', JSON.stringify(await view()));
-    await until('their small pictures', async () => (await film()).filter(({ grey }) => grey !== null).length > begin.last + 2);
     await press(',');
     await sleep(900);
     const end = await view();
@@ -682,6 +682,15 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     check('and stays there while it plays', run.on && parseInt(await place2(), 10) > begin.last, `${JSON.stringify(run)} ${await place2()}`);
     check('no error in the page', errors.length === 0, errors.join('\n'));
   }
+  console.log('a long film');
+  await start('light', ['long.gif']);
+  await ready();
+  const near = (await film()).length;
+  check('makes only the small pictures near the first', near < 60, String(near));
+  await js(win, `document.getElementById('film').scrollTop = document.getElementById('film').scrollHeight`);
+  check('and those of its end when it is scrolled there', await until('the last small pictures', async () => Math.abs((await film()).at(-1).grey - LONG - 19) < 8), JSON.stringify((await film()).at(-1)));
+  check('no error in the page', errors.length === 0, errors.join('\n'));
+
   check('the log says how long the small frames took', logged.some((line) => /small frames drawn in \d+ ms: \d+/.test(line)), logged.join('\n'));
 
   console.log('something faint in one frame');

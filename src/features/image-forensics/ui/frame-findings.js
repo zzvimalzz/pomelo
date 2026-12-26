@@ -19,8 +19,11 @@
     let step = null, count = 0;
     for (let i = 0; i < b.length; i++) {
       if (a[i] !== c[i] || a[i] === b[i]) continue;
-      const at = i * 4, by = [0, 1, 2, 3].map((channel) => frame[at + channel] - before[at + channel]);
-      if (by.some((one) => Math.abs(one) > FAINT)) continue;
+      const at = i * 4;
+      let channel = 0;
+      while (channel < 4 && Math.abs(frame[at + channel] - before[at + channel]) <= FAINT) channel++;
+      if (channel < 4) continue;
+      const by = [0, 1, 2, 3].map((one) => frame[at + one] - before[at + one]);
       step ??= by;
       if (by.some((one, channel) => one !== step[channel])) return 'mixed';
       count++;

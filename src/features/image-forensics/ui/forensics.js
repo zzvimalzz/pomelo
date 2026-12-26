@@ -22,7 +22,7 @@
   const byteChecks = window.forensicsBytes.create({ api, bytesOf, pixels, isOpen: (t) => tabs.includes(t) });
   const pixelChecks = window.forensicsPixels.create({ pixels, bytesOf, took: api.took });
   const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt, save });
-  const frames = window.forensicsFrames.create({ panel: $('frames'), play: $('play'), film: $('film'), roll: $('roll'), number: $('number'), many: $('many'), time: $('time'), go: goTo, small: smallOf, took: api.took });
+  const frames = window.forensicsFrames.create({ panel: $('frames'), play: $('play'), film: $('film'), roll: $('roll'), number: $('number'), many: $('many'), time: $('time'), go: goTo, small: smallOf, rest: () => endReader('small'), took: api.took });
   const movie = window.forensicsMovie.create({ bar: $('movie'), play: $('run'), seek: $('seek'), count: $('played'), video: $('video'), load: videoOf, starting: conceal, failed: () => views.say("This video can't be played here"), took: api.took });
   // To go back, ImageDecoder starts again from the first frame, so the small pictures have a decoder of their own.
   const readers = { shown: null, small: null };
@@ -328,8 +328,7 @@
     if (!reported) { reported = true; api.timings(times()); }
     // The first picture in a PNG does not have to be part of its animation.
     if (t === active && t.picture.full && timesOf(t) && kindOf(t) === 'png') await goTo(0);
-    const late = timesOf(t) && check('unseen', () => pixelChecks.moving(t, kindOf(t)));
-    Promise.all([byteChecks.look(t, kindOf(t), await read.bytes ?? null, check), late]).then(() => { t.complete = true; if (t === active) paint(); });
+    byteChecks.look(t, kindOf(t), await read.bytes ?? null, check, (left) => timesOf(t) && check('unseen', () => pixelChecks.moving(t, kindOf(t), left))).then(() => { t.complete = true; if (t === active) paint(); });
   }
 
   function add(infos) {
@@ -344,6 +343,7 @@
     const [gone] = tabs.splice(at, 1);
     api.close(token);
     byteChecks.close(gone);
+    gone.looking?.end();
     if (gone === active) select(tabs[at] ?? tabs[at - 1] ?? null);
     else paint();
     free(gone.picture);
