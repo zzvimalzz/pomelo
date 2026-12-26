@@ -190,6 +190,7 @@ npm run setup:pdf                                  # developer setup: PDF to Wor
 | [FFmpeg](https://ffmpeg.org) 9.1, gyan.dev essentials build | GPL-3.0-or-later build, separate process | All video and audio, with progress |
 | [7-Zip](https://www.7-zip.org) 26.06, `7za` from 7-Zip Extra | LGPL, separate process | ZIP, 7Z and TAR, including accented and CJK file names |
 | [ExifTool](https://exiftool.org) 13.71 with its own Perl | GPL-1.0-or-later or Artistic-1.0-Perl, separate process | Reading and changing the details in pictures (date, location, title) |
+| [binwalk](https://github.com/ReFirmLabs/binwalk) 3.1.0 and [zsteg](https://github.com/zed-0xff/zsteg) 0.2.14, as WebAssembly | MIT, in the sandboxed page of Forensic | Finding files and hidden text in a picture |
 | Windows `tar.exe` (libarchive) | BSD | Reading RAR |
 | [LibreOffice](https://www.libreoffice.org) (optional) | MPL-2.0 | DOC/DOCX/RTF/ODT/XLS/XLSX/ODS/PPT/PPTX to PDF and between each other; the fallback for PDF to PPTX and for PDF to DOC/ODT/RTF |
 | [Pandoc](https://pandoc.org) (optional) | GPL-2.0-or-later, separate process | Markdown / HTML / RTF / ODT / DOCX / EPUB |
@@ -237,7 +238,7 @@ npm install
 npm start
 ```
 
-`npm install` also downloads FFmpeg, 7-Zip, oxipng and ExifTool into `native/bin` and checks each against its published SHA-256 (`tools/fetch-tools.js`). `npm start` first compiles the small input helper (`native/pomelo-input.cs`) with the C# compiler that ships with Windows, so nothing else needs installing. The app lives in the tray; Settings opens on every manual start.
+`npm install` also downloads FFmpeg, 7-Zip, oxipng, ExifTool, binwalk and zsteg into `native/bin` and checks each against its published SHA-256 (`tools/fetch-tools.js`). `npm start` first compiles the small input helper (`native/pomelo-input.cs`) with the C# compiler that ships with Windows, so nothing else needs installing. The app lives in the tray; Settings opens on every manual start.
 
 To build the installer yourself (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
 

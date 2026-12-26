@@ -77,6 +77,9 @@ function* partsOf(data, kind) {
   }
 }
 
+// In a GIF a comment is in pieces, and `at` is where its block begins.
+const commentBytes = (data, kind, { at, size }) => (kind === 'gif' ? [...blocksOf(data)].find((block) => block.at === at).bytes : data.subarray(at, at + size));
+
 // What the parts called `name` hold, one after the other.
 const partBytes = (data, kind, name) => Buffer.concat([...partsOf(data, kind)].filter((part) => part.name === name).map((part) => part.data));
 
@@ -110,17 +113,19 @@ const TIMES = {
   webp: { name: 'ANMF', size: 16, time: (data) => data.readUIntLE(12, 3) },
 };
 
-// Resolves { unknown, times, rows, frame, columns }: the parts that no standard knows, as { name, size }, for how many ms each frame of an animated
-// picture is shown, and how much picture is left out: rows of a PNG, or rows and columns of one frame of a GIF. Of any other kind of file it
-// knows nothing.
+// Resolves { unknown, times, palettes, rows, frame, columns }: the parts that no standard knows, as { name, size }, for how many ms each frame of an
+// animated picture is shown, how many palettes a PNG has, and how much picture is left out: rows of a PNG, or rows and columns of one frame of a
+// GIF. Of any other kind of file it knows nothing.
 async function partsIn(data, kind) {
   const unknown = new Map(), times = [], frame = TIMES[kind];
+  let palettes = 0;
   for (const { name, data: part } of partsOf(data, kind)) {
     const { length } = part;
     if (name === frame?.name && length >= frame.size) times.push(frame.time(part));
+    if (name === 'PLTE') palettes++;
     if (!KNOWN[kind].test(name) && (unknown.has(name) || unknown.size < MAX_NAMES)) unknown.set(name, (unknown.get(name) ?? 0) + length);
   }
-  return { unknown: [...unknown].map(([name, size]) => ({ name, size })), times, rows: kind === 'png' ? await pngRows(data) : 0, ...(kind === 'gif' ? gifFrames(data) : null) };
+  return { unknown: [...unknown].map(([name, size]) => ({ name, size })), times, palettes, rows: kind === 'png' ? await pngRows(data) : 0, ...(kind === 'gif' ? gifFrames(data) : null) };
 }
 
-module.exports = { partsIn, partBytes };
+module.exports = { partsIn, partBytes, commentBytes };

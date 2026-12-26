@@ -12,7 +12,7 @@
   const CHECK_MS = 10000;
   // The longest side of the copy the histogram counts.
   const SAMPLE = 512;
-  const CHECKS = ['file', 'details', 'carried', 'layout', 'rows', 'strings', 'picture', 'inside', 'unseen'];
+  const CHECKS = ['file', 'details', 'carried', 'layout', 'rows', 'strings', 'picture', 'inside', 'unseen', 'files', 'bits'];
   // The formats that keep each pixel as it was, so that its low bits mean something.
   const LOSSLESS = ['png', 'bmp', 'tiff'];
   const tabs = [];
@@ -22,7 +22,8 @@
   const picture = window.forensicsPicture.create({ well: $('well'), canvas: $('canvas'), frames: [$('under'), $('sweep')], ring: $('ring'), zoomed: (text) => { $('zoomval').textContent = text; }, sharpen: (look, area) => views.sharpen(look, area) });
   const views = window.forensicsViews.create({ tools: $('tools'), strip: $('strip'), lens: $('lens'), what: $('what'), how: $('how'), pic: picture, load: () => exact(active), isJpg: () => !!active && kindOf(active) === 'jpg', opening: conceal, took: api.took });
   const side = window.pomeloSidePanel.create($('panel'), { button: $('panelbtn'), shut: () => side.set(false) });
-  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt });
+  const byteChecks = window.forensicsBytes.create({ api, bytesOf, pixels, isOpen: (t) => tabs.includes(t) });
+  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt, save });
   const frames = window.forensicsFrames.create({ bar: $('frames'), play: $('play'), slider: $('slider'), count: $('count'), go: goTo, took: api.took });
   // Decodes the frames of the picture on show, once one is asked for.
   let reader = null;
@@ -61,7 +62,7 @@
     $('pill').classList.toggle('plain', !own);
     $('under').classList.toggle('clear', own && t.picture.alpha);
     $('sweep').hidden = !shown || t.done;
-    $('busy').hidden = lone || t.done;
+    $('busy').hidden = lone || t.complete;
     paintFrames();
     views.paint();
     $('mid').hidden = shown || (!lone && !t.picture);
@@ -138,10 +139,7 @@
     return made;
   }
   function readFrame(t, what) {
-    reader ??= window.forensicsWorker.open('frame-reader.js', async () => {
-      const found = await api.file(t.token), bytes = found.failed ? null : await take(t, 'bytes', found.length);
-      return bytes && [{ bytes: bytes.buffer, kind: kindOf(t) }, [bytes.buffer]];
-    }, (told) => {
+    reader ??= window.forensicsWorker.open('frame-reader.js', async () => { const bytes = await bytesOf(t); return bytes && [{ bytes: bytes.buffer, kind: kindOf(t) }, [bytes.buffer]]; }, (told) => {
       reader?.end();
       reader = null;
       if (!told) views.say("This frame can't be shown");
@@ -211,6 +209,17 @@
     return bytes;
   }
 
+  async function bytesOf(t) {
+    const found = await api.file(t.token);
+    return found.failed ? null : take(t, 'bytes', found.length);
+  }
+
+  async function save(what) {
+    const t = active, saved = await byteChecks.save(t, what);
+    if (saved === null && t === active) views.say("This can't be saved");
+    return saved;
+  }
+
   // The main process holds the pixels of a picture once, so they are asked for one after the other. Resolves { data, width, height, alpha, pages, exact }
   // or { failed: true }. The tab keeps only the turn: with the answer it would hold every pixel for as long as it is open.
   function pixels(t, exact, page) {
@@ -250,22 +259,6 @@
     }
     const found = await pixels(t, true, t.frame);
     return found.failed ? null : found;
-  }
-
-  // What layout.js finds in the bytes, as a promise for each of its answers. A worker of its own for each file, so one that takes too long can be
-  // stopped.
-  function readBytes(bytes, end, kind) {
-    const started = performance.now(), { length } = bytes, worker = new Worker('layout.js'), answers = Object.fromEntries(['layout', 'rows', 'strings'].map((name) => [name, Promise.withResolvers()]));
-    const fail = (why) => { for (const { resolve } of Object.values(answers)) resolve(why); };
-    const late = setTimeout(() => fail({ failed: true, slow: true }), CHECK_MS);
-    worker.onerror = () => fail({ failed: true });
-    worker.onmessage = ({ data: { name, found } }) => {
-      if (!found.off) api.took(name, performance.now() - started, found.list?.length ?? length);
-      answers[name].resolve(found);
-    };
-    worker.postMessage({ bytes: bytes.buffer, end, kind }, [bytes.buffer]);
-    answers.strings.promise.then(() => { clearTimeout(late); worker.terminate(); });
-    return Object.fromEntries(Object.entries(answers).map(([name, { promise }]) => [name, promise]));
   }
 
   // Whether a file says that its pixels are numbers of colours in a list.
@@ -321,6 +314,7 @@
       return shown;
     });
     const details = check('details', () => api.details(t.token)), contents = check('carried', () => api.carried(t.token));
+    let read = {};
     await Promise.all([
       Promise.all([decoded, details, contents]).then(() => tabs.includes(t) && check('unseen', () => lookThrough(t, own.promise))),
       check('file', async () => { const { hashes, failed } = await bytes; performance.mark('file read'); return { hashes, failed }; }),
@@ -329,8 +323,8 @@
         const { bytes: all } = await bytes;
         if (!tabs.includes(t)) return;
         const place = all && carried.thumbnail, inside = place && all.slice(place.at, place.at + place.size);
-        const found = all ? readBytes(all, carried.end ?? null, kindOf(t)) : {};
-        await Promise.all([...['layout', 'rows', 'strings'].map((name) => check(name, async () => found[name] ?? { failed: true })), check('inside', () => compared(inside, decoded))]);
+        if (all) read = byteChecks.layout(all, carried.end ?? null, kindOf(t));
+        await Promise.all([...['layout', 'rows', 'strings'].map((name) => check(name, async () => read[name] ?? { failed: true })), check('inside', () => compared(inside, decoded))]);
       }),
     ]);
     if (!tabs.includes(t)) return;
@@ -340,6 +334,7 @@
     if (!reported) { reported = true; api.timings(times()); }
     // The first picture in a PNG does not have to be part of its animation.
     if (t === active && t.picture.full && timesOf(t) && kindOf(t) === 'png') await goTo(0);
+    byteChecks.look(t, kindOf(t), await read.bytes ?? null, check).then(() => { t.complete = true; if (t === active) paint(); });
   }
 
   function add(infos) {
@@ -353,6 +348,7 @@
     if (at < 0) return;
     const [gone] = tabs.splice(at, 1);
     api.close(token);
+    byteChecks.close(gone);
     if (gone === active) select(tabs[at] ?? tabs[at - 1] ?? null);
     else paint();
     free(gone.picture);

@@ -16,7 +16,7 @@ runs:
       with:
         node-version: ${{ inputs.node }}
         cache: npm
-    - name: Reuse FFmpeg, 7-Zip, oxipng and ExifTool from an earlier run
+    - name: Reuse the programs that npm ci downloads from an earlier run
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -28,6 +28,8 @@ runs:
           native/bin/oxipng.exe.source
           native/bin/exiftool
           native/bin/exiftool.source
+          native/bin/forensic
+          native/bin/forensic.source
         key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
     - run: npm ci
       shell: bash
