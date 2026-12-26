@@ -16,6 +16,7 @@ from collections import Counter
 
 import pymupdf
 
+from pdf_ocr import MIN_CHARS
 from pdf_spans import dedupe, dominant_size
 
 BULLETS = set("•●▪◦·‣⁃■○✓✔❖➢–—-*")
@@ -209,7 +210,7 @@ def trusted_tables(tables, lines):
 
 
 class Pictures:
-    """Pictures worth keeping: not tiny, not a page-sized background, and not a logo repeated on every page."""
+    """Pictures worth keeping: not tiny, not the page-sized background of a page of text, and not a logo repeated on every page."""
 
     def __init__(self, doc):
         self.doc = doc
@@ -400,7 +401,8 @@ def build(doc, progress):
                 units.append({"block": None, "items": [], "bbox": list(r), "lines": 1, "kind": "note", "text": text})
                 continue
             units.append({"block": None, "items": [], "bbox": list(r), "lines": max(2, len(rows)), "kind": "table", "rows": rows})
-        for r, data in pictures.on_page(page, bool(upright)):
+        has_text = bool(upright) and sum(len(re.sub(r"\s", "", l.text)) for l in lines) >= MIN_CHARS
+        for r, data in pictures.on_page(page, has_text):
             units.append({"block": None, "items": [], "bbox": list(r), "lines": 1, "kind": "image", "data": data})
         ordered = order_units(units, page)
 

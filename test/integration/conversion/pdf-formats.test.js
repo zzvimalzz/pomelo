@@ -128,6 +128,7 @@ turned.show_pdf_page(turned.rect, upright, 0, rotate=90)
 turned.set_rotation(90)
 page((595, 842), (0, 0, 595, 842), scan())
 page((595, 842), (60, 60, 535, 730), scan(), "Page 6", (280, 815), 9)
+page((720, 405), (0, 0, 720, 405), photo(), "Spring 2027")
 doc.save(sys.argv[1])
 `;
 
@@ -246,15 +247,15 @@ p.insert_image(p.rect, pixmap=pix); doc.save(sys.argv[1])`, scan);
     const [slides, page, marked] = await Promise.all(['pptx', 'html', 'md'].map((format) => to(pictures, format)));
     const deck = await JSZip.loadAsync(fs.readFileSync(slides));
     const read = (name) => deck.file(name)?.async('string') ?? '';
-    const shown = await Promise.all([1, 2, 3, 4, 5, 6].map(async (n) => ({ words: await read(`ppt/slides/slide${n}.xml`), picture: /\/image"/.test(await read(`ppt/slides/_rels/slide${n}.xml.rels`)) })));
+    const shown = await Promise.all([1, 2, 3, 4, 5, 6, 7].map(async (n) => ({ words: await read(`ppt/slides/slide${n}.xml`), picture: /\/image"/.test(await read(`ppt/slides/_rels/slide${n}.xml.rels`)) })));
     const wordsOf = ({ words }) => [...words.matchAll(/<a:t>([^<]*)/g)].map((m) => m[1]).join(' ');
-    expect('PowerPoint keeps the picture of each, and a scan is text alone', shown.map((slide) => +slide.picture).join('') === '111100', shown.map((slide) => +slide.picture).join(''));
+    expect('PowerPoint keeps the picture of each, and a scan is text alone', shown.map((slide) => +slide.picture).join('') === '1111001', shown.map((slide) => +slide.picture).join(''));
     expect('typed words are there once, and those of the picture are there too', wordsOf(shown[0]) === 'Thank you' && wordsOf(shown[2]) === 'Our shop OPEN DAILY', `${wordsOf(shown[0])} | ${wordsOf(shown[2])}`);
     const clear = (slide) => (slide.words.match(/<a:alpha val="0"\/>/g) || []).length;
-    expect('those of the picture are not printed over it a second time', shown.map(clear).join('') === '001000', shown.map(clear).join(''));
+    expect('those of the picture are not printed over it a second time', shown.map(clear).join('') === '0010000', shown.map(clear).join(''));
     const letter = ['This letter confirms the order placed on 3 March.', 'The goods leave the warehouse on Monday morning.'];
-    expect('both scans keep all their words, the page number of the second one too', shown.slice(4).every((slide) => letter.every((line) => wordsOf(slide).includes(line))) && wordsOf(shown[5]).includes('Page 6'), `${wordsOf(shown[4])} | ${wordsOf(shown[5])}`);
-    expect('HTML and Markdown keep the pictures too, and every word', (text(page).match(/<img /g) || []).length === 4 && fs.readdirSync(path.join(dir, 'pictures_images')).length === 4 && [page, marked].every((file) => ['Thank you', 'Our shop', 'OPEN DAILY', ...letter].every((words) => text(file).includes(words))), `${(text(page).match(/<img /g) || []).length} pictures`);
+    expect('both scans keep all their words, the page number of the second one too', shown.slice(4, 6).every((slide) => letter.every((line) => wordsOf(slide).includes(line))) && wordsOf(shown[5]).includes('Page 6'), `${wordsOf(shown[4])} | ${wordsOf(shown[5])}`);
+    expect('HTML and Markdown keep the pictures too, and every word', (text(page).match(/<img /g) || []).length === 5 && fs.readdirSync(path.join(dir, 'pictures_images')).length === 5 && [page, marked].every((file) => ['Thank you', 'Our shop', 'OPEN DAILY', ...letter].every((words) => text(file).includes(words))), `${(text(page).match(/<img /g) || []).length} pictures`);
   }
 
   for (const f of [fresh('x', 'x')]) fs.rmSync(f, { force: true });
