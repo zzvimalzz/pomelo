@@ -51,8 +51,9 @@ app.whenReady().then(async () => {
   const showing = () => page(`document.getElementById('stage').dataset.wheel + ' ' + document.querySelectorAll('.seg').length + ' ' + document.querySelectorAll('.seg.ring').length + ' ' + document.querySelectorAll('#segments .spin').length`);
   const still = () => page(`[...document.querySelectorAll('#segments .spin')].every((s) => !s.getAnimations().length)`);
   const shown = (kind) => until(`the ${kind} wheel`, async () => {
+    if (!overlay.win.isVisible()) return false;
     const [now, count] = (await showing()).split(' ');
-    return overlay.win.isVisible() && now === kind && +count > 0 && await still();
+    return now === kind && +count > 0 && await still();
   });
   const folded = () => until('the wheel to fold away', () => !overlay.win.isVisible());
 
