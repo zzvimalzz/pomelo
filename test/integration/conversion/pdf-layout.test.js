@@ -2192,14 +2192,31 @@ if kind == "ruled":                                 # a ruled table; extra: {"ro
         page.draw_circle(p["dot"], 5, color=None, fill=(0.8, 0.3, 0.1))
     page.insert_text((60, 420), "The next visit is in September.", fontname="helv", fontsize=11)
     doc.save(sys.argv[1]); sys.exit()
-if kind == "loose":                                 # text and lines anywhere; extra: {"width", "text": [x, baseline, size, words], "lines": [x0, y0, x1, y1]}
-    import json
+if kind == "loose":                                 # text and lines anywhere; extra: {"width", "text": [x, baseline, size, words, font], "lines": [x0, y0, x1, y1], "pixels": the same, as stencils of one pixel}; the fonts of a paper: "typed", "maths", "sign" (no text map), "tall" (brackets), "short" (its text map drops the fifth digit)
+    import json, re
     p = json.loads(sys.argv[3])
     page = doc.new_page(width=p.get("width", 595), height=842)
     for x0, y0, x1, y1 in p.get("lines", []):
         page.draw_line((x0, y0), (x1, y1), color=(0, 0, 0), width=1)
-    for x, y, size, words in p["text"]:
-        page.insert_text((x, y), words, fontname="helv", fontsize=size)
+    paper = {"typed": ("cour.ttf", "CourierNew", {}), "maths": ("times.ttf", "CMMI10", {}), "sign": ("seguisym.ttf", "CMEX10", {"\u2211": 0xF8EE}), "tall": ("times.ttf", "STIXMathExtensions", {}), "short": ("timesi.ttf", "LibertineMathMI", {"p": 0xD45D, "q": 0xD45E})}
+    used = {t[4]: page.insert_font(fontname=t[4], fontfile="C:/Windows/Fonts/" + paper[t[4]][0], set_simple=t[4] == "maths") for t in p["text"] if len(t) > 4 and t[4] in paper}
+    for x, y, size, words, *font in p["text"]:
+        page.insert_text((x, y), words, fontname=font[0] if font else "helv", fontsize=size)
+    data = doc.tobytes(); doc.close(); doc = pymupdf.open("pdf", data)
+    content = doc[0].get_contents()[-1]
+    stencils = ["q %g 0 0 %g %g %g cm BI /W 1 /H 1 /IM true /BPC 1 ID \\0 EI Q" % (x1 - x0, y1 - y0, x0, 842 - y1) for x0, y0, x1, y1 in p.get("pixels", [])]
+    doc.update_stream(content, doc.xref_stream(content) + ("\\n" + "\\n".join(stencils)).encode())
+    for name, xref in used.items():
+        file, base, letters = paper[name]
+        doc.xref_set_key(xref, "BaseFont", "/" + base)
+        if name in ("sign", "tall", "short"):
+            doc.xref_set_key(int(re.search(r"\\d+", doc.xref_get_key(xref, "DescendantFonts")[1]).group()), "BaseFont", "/" + base)
+        if letters:
+            glyphs = pymupdf.Font(fontfile="C:/Windows/Fonts/" + file)
+            cmap = doc.get_new_xref(); doc.update_object(cmap, "<<>>")
+            doc.update_stream(cmap, ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Test def /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange %d beginbfchar %s endbfchar endcmap CMapName currentdict /CMap defineresource pop end end"
+                % (len(letters), " ".join("<%04x> <%04x>" % (glyphs.has_glyph(ord(c)), u) for c, u in letters.items()))).encode())
+            doc.xref_set_key(xref, "ToUnicode", "%d 0 R" % cmap)
     doc.save(sys.argv[1]); sys.exit()
 if kind == "planner":                               # three weeks of a calendar; extra: {"events": [first column, last column, week, line in the day, words, "|" between those of each day], "rules": the grid is lines, not cells, "clip": events end with their first day}
     import json
@@ -4254,6 +4271,50 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
 
     d = await loose('codes', { lines: grid([72, 107, 200], 140, 18), text: [...lead, ...ports.flatMap((row, r) => row.map((t, c) => [[77.5, 112][c], 153 + 18 * r, 11, t]))] });
     expect('a number as wide as its cell may use the padding of the cell, so Word does not break it', number(paraWith(d.xml, '1099'), 'right') < 0, paraWith(d.xml, '1099'));
+
+    const seen = (xml) => textOf(shown(xml));
+    const pictures = (xml) => (xml.match(/<wp:inline /g) || []).length;
+    const page = [40, 54, 68].map((y) => [60, y, 10, 'The router sends each request to the expert that answers it best and soonest.']);
+    d = await loose('short-map', { text: [...page, [60, 82, 10, 'The success rate is'], [152, 82, 10, 'pq', 'short'], [166, 82, 10, 'for each of the models.']] });
+    expect('letters of mathematics whose text map lost their fifth digit are read as those letters', seen(d.xml).includes('\u{1D45D}\u{1D45E}') && !/[\uac00-\ud7ff](?![\udc00-\udfff])/.test(seen(d.xml)), seen(paraWith(d.xml, 'success rate')));
+
+    const tight = 'we use it at\u00a0 all of the ten towns on the coast'.split(' ');
+    d = await loose('tight', { text: tight.reduce(({ x, out }, w) => ({ x: x + 6 * w.length + 1.44, out: [...out, [x, 100, 10, w, 'typed']] }), { x: 60, out: [] }).out });
+    expect('the narrow gaps between the words of a tight line are blanks, and none is added to a blank', seen(d.xml).includes(tight.join(' ').replace('\u00a0 ', '\u00a0')), JSON.stringify(seen(d.xml)));
+
+    d = await loose('scripts', { text: [...page, [60, 82, 10, 'The length of the queue Q', 'cour'], [210.5, 78, 7, 'run'], [226, 82, 10, 'at each step is read here.', 'cour'], [210.5, 84.5, 7, 'n,t']] });
+    expect('two scripts on one letter stay in its line', /queue Q(?:run|n,t){2}\s*at each step/.test(seen(paraWith(d.xml, 'length of the queue'))), seen(d.xml));
+
+    d = await loose('over-title', { text: [[60, 82, 24, '1040', 'cour'], [120, 82, 12, 'Return of the year', 'cour'], [120, 69, 6, 'Department of the paper mill'], ...page.map(([x, y, ...t]) => [x, y + 100, ...t])] });
+    expect('a small line over the second part of a title is not a script of it', !/Department/.test(seen(paraWith(d.xml, 'Return of the year'))), seen(paraWith(d.xml, 'Return of the year')));
+
+    d = await loose('sum', { text: [...page, [200, 150, 11, 'x =', 'maths'], [222, 152, 16, '\u2211', 'sign'], [224, 164, 7, 'i=1', 'maths'], [226, 136, 7, 'n', 'maths'], [240, 150, 11, 'y', 'maths'], ...page.map(([x, y, ...t]) => [x, y + 160, ...t])] });
+    expect('a sum sign without a text map is part of the picture of its equation, with its limits', pictures(d.xml) === 1 && !/i=1|x =/.test(seen(d.xml)), `${pictures(d.xml)} pictures, ${seen(d.xml)}`);
+
+    const spans = [1, 2, 3, 4, 5].map((n) => [`0.00${n}`, `[0.0${n} - 0.1${n}]`]);
+    d = await loose('ruled', { lines: [[146, 112, 330, 112]], text: [[66, 107, 9, 'Router'], [150, 107, 9, 'Diff'], [240, 107, 9, 'Range'], ...spans.flatMap(([a, b], r) => [[66, 121 + 10 * r, 9, `Plan ${r}`], [150, 121 + 10 * r, 9, a, 'maths'], [240, 121 + 10 * r, 9, b, 'maths']]), ...page.map(([x, y, ...t]) => [x, y + 200, ...t])] });
+    expect('the rule under the heads of a table is not a fraction bar: its figures stay text', !pictures(d.xml) && spans.flat().every((t) => seen(d.xml).includes(t)), `${pictures(d.xml)} pictures`);
+
+    const fraction = (x) => [[x - 19, 126, 9, 'R =', 'maths'], [x, 119, 9, 'a+b', 'maths'], [x, 132, 9, 'c+d', 'maths']];
+    d = await loose('tall-row', { lines: [[198, 123, 216, 123], [298, 123, 316, 123]], text: [...page, [60, 126, 9, 'Both rates'], ...fraction(200), ...fraction(300), ...page.map(([x, y, ...t]) => [x, y + 120, ...t])] });
+    const row = paraWith(d.xml, 'Both rates');
+    expect('a row of short pieces is as tall as the pictures of equations in it, and the gap above it is what is left', pictures(row) === 2 && number(row, 'line') > 400 && number(row, 'before') < 900, `${pictures(row)} pictures, ${number(row, 'before')} before, ${number(row, 'line')} high`);
+
+    d = await loose('pixel-bar', { pixels: [[198, 122.8, 216, 123.3]], text: [...page, [200, 119, 9, 'a+b', 'maths'], [200, 132, 9, 'c+d', 'maths'], ...page.map(([x, y, ...t]) => [x, y + 120, ...t])] });
+    expect('a fraction bar stored as an image of one pixel joins what stands over and under it', pictures(d.xml) === 1 && !/a\+b|c\+d/.test(seen(d.xml)), `${pictures(d.xml)} pictures, ${seen(d.xml).slice(230, 300)}`);
+
+    d = await loose('brackets', { lines: [[198, 123, 216, 123]], text: [...page, [178, 126, 9, 'ln', 'maths'], [192, 117, 9, '(', 'tall'], [200, 119, 9, 'a+b', 'maths'], [200, 132, 9, 'c+d', 'maths'], [220, 126, 9, '+ 1', 'maths'], [236, 117, 9, ')', 'tall'], ...page.map(([x, y, ...t]) => [x, y + 120, ...t])] });
+    expect('large brackets that hang from a line above the equation stay in its picture', pictures(d.xml) === 1 && !/[()]|ln|\+ 1/.test(seen(d.xml)), `${pictures(d.xml)} pictures, ${seen(d.xml).slice(230, 300)}`);
+
+    d = await loose('deep-foot', { lines: [[198, 123, 242, 123]], text: [...page, [228, 119, 9, 'V', 'maths'], [199, 130, 9, '(', 'tall'], [205, 138, 9, 'exp(z + 1)', 'maths'], ...page.map(([x, y, ...t]) => [x, y + 120, ...t])] });
+    expect('what stands under a fraction bar beside a large sign, with its foot below that of the sign, stays in the picture with what is over the bar', pictures(d.xml) === 1 && !/V|exp\(/.test(seen(d.xml)), `${pictures(d.xml)} pictures, ${seen(d.xml).slice(230, 300)}`);
+
+    d = await loose('pixel-rule', { pixels: [[198, 122.8, 242, 123.3]], text: [...page, [214, 119, 9, 'V', 'maths'], [200, 132, 9, 'c+d = fixed'], ...page.map(([x, y, ...t]) => [x, y + 120, ...t])] });
+    expect('a rule stored as an image of one pixel is drawn when it is in no equation', d.xml.includes('<wp:anchor'), textOf(d.xml).slice(230, 300));
+
+    d = await loose('close', { lines: [[198, 123, 216, 123]], text: [...page, ...fraction(200), ...page.map(([x, y, ...t]) => [x, y + 100, ...t])] });
+    const points = (/<wp:inline .*?<wp:extent cx="\d+" cy="(\d+)"/s.exec(d.xml) || [])[1] / 12700;
+    expect('the picture of an equation ends where the equation does, without the tops of the letters of the line under it', points > 15 && points < 20.5, `${points} pt high`);
 
     d = await loose('title', { width: 960, text: [...['Reading the traffic of a network with', 'protocols, ports and the flags that tell', 'an analyst what happened'].map((t, i) => [80, 120 + 44 * i, 40, t]), [80, 300, 14, 'A short course in four parts']] });
     const title = paraWith(d.xml, 'Reading the traffic');
