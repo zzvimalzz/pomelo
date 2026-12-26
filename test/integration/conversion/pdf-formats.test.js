@@ -97,6 +97,40 @@ for x0, y0, x1, y1, t in [(60, 100, 230, 134, "Measure"), (230, 100, 460, 117, "
 doc.save(sys.argv[1])
 `;
 
+const MAKE_PICTURES = `
+import sys, pymupdf
+def photo(sign=None):
+    p = pymupdf.open().new_page(width=300, height=200)
+    for i in range(6):
+        p.draw_rect(pymupdf.Rect(i * 50, 0, i * 50 + 50, 200), color=None, fill=(0.2 + i * 0.1, 0.5, 0.8 - i * 0.1))
+    if sign:
+        p.draw_rect(pymupdf.Rect(50, 70, 250, 130), color=None, fill=(1, 1, 1))
+        p.insert_text((62, 110), sign, fontname="hebo", fontsize=28)
+    return p.get_pixmap(dpi=200)
+def scan():
+    p = pymupdf.open().new_page(width=475, height=670)
+    for i, t in enumerate(["This letter confirms the order placed on 3 March.", "The goods leave the warehouse on Monday morning."]):
+        p.insert_text((40, 80 + i * 22), t, fontname="helv", fontsize=12)
+    return p.get_pixmap(dpi=200)
+doc = pymupdf.open()
+def page(size, place, picture, words=None, at=(40, 50), fontsize=24):
+    p = doc.new_page(width=size[0], height=size[1])
+    p.insert_image(pymupdf.Rect(place), pixmap=picture, keep_proportion=False)
+    if words:
+        p.insert_text(at, words, fontname="helv", fontsize=fontsize)
+    return p
+page((720, 405), (360, 0, 720, 405), photo(), "Thank you")
+page((720, 405), (0, 0, 720, 405), photo())
+page((720, 405), (120, 70, 720, 405), photo("OPEN DAILY"), "Our shop")
+upright = pymupdf.open(); upright.insert_pdf(doc, from_page=2, to_page=2)
+turned = doc.new_page(width=405, height=720)
+turned.show_pdf_page(turned.rect, upright, 0, rotate=90)
+turned.set_rotation(90)
+page((595, 842), (0, 0, 595, 842), scan())
+page((595, 842), (60, 60, 535, 730), scan(), "Page 6", (280, 815), 9)
+doc.save(sys.argv[1])
+`;
+
 const fresh = (name, ext) => path.join(os.tmpdir(), `pomelo-fmt-${process.pid}-${name}.${ext}`);
 
 (async () => {
@@ -203,6 +237,25 @@ p.insert_image(p.rect, pixmap=pix); doc.save(sys.argv[1])`, scan);
   try { await to(scan, 'md'); } catch (e) { message = e.message; }
   expect('a clear message, not an empty file', /no text|OCR component/i.test(message), message);
   expect('and nothing was left behind', !fs.existsSync(path.join(dir, 'scan.md')) && !fs.existsSync(path.join(dir, 'scan_images')));
+
+  console.log('pages with a picture and few words');
+  if (!engines.ocr) console.log('  OCR component not installed: skipped');
+  else {
+    const pictures = path.join(dir, 'pictures.pdf');
+    py(MAKE_PICTURES, pictures);
+    const [slides, page, marked] = await Promise.all(['pptx', 'html', 'md'].map((format) => to(pictures, format)));
+    const deck = await JSZip.loadAsync(fs.readFileSync(slides));
+    const read = (name) => deck.file(name)?.async('string') ?? '';
+    const shown = await Promise.all([1, 2, 3, 4, 5, 6].map(async (n) => ({ words: await read(`ppt/slides/slide${n}.xml`), picture: /\/image"/.test(await read(`ppt/slides/_rels/slide${n}.xml.rels`)) })));
+    const wordsOf = ({ words }) => [...words.matchAll(/<a:t>([^<]*)/g)].map((m) => m[1]).join(' ');
+    expect('PowerPoint keeps the picture of each, and a scan is text alone', shown.map((slide) => +slide.picture).join('') === '111100', shown.map((slide) => +slide.picture).join(''));
+    expect('typed words are there once, and those of the picture are there too', wordsOf(shown[0]) === 'Thank you' && wordsOf(shown[2]) === 'Our shop OPEN DAILY', `${wordsOf(shown[0])} | ${wordsOf(shown[2])}`);
+    const clear = (slide) => (slide.words.match(/<a:alpha val="0"\/>/g) || []).length;
+    expect('those of the picture are not printed over it a second time', shown.map(clear).join('') === '001000', shown.map(clear).join(''));
+    const letter = ['This letter confirms the order placed on 3 March.', 'The goods leave the warehouse on Monday morning.'];
+    expect('both scans keep all their words, the page number of the second one too', shown.slice(4).every((slide) => letter.every((line) => wordsOf(slide).includes(line))) && wordsOf(shown[5]).includes('Page 6'), `${wordsOf(shown[4])} | ${wordsOf(shown[5])}`);
+    expect('HTML and Markdown keep the pictures too, and every word', (text(page).match(/<img /g) || []).length === 4 && fs.readdirSync(path.join(dir, 'pictures_images')).length === 4 && [page, marked].every((file) => ['Thank you', 'Our shop', 'OPEN DAILY', ...letter].every((words) => text(file).includes(words))), `${(text(page).match(/<img /g) || []).length} pictures`);
+  }
 
   for (const f of [fresh('x', 'x')]) fs.rmSync(f, { force: true });
   console.log(failed() ? `\n${failed()} failed` : '\nall good');

@@ -79,15 +79,15 @@ def _remove(path):
             time.sleep(0.2)
 
 
-def run_pdf_job(src, work):
+def run_pdf_job(src, work, whole=False):
     """work(path, progress) -> result, run on the PDF to read. A scanned PDF is read with OCR first (that is the first 70 % of the
     progress bar) and `path` is then a temporary copy of it. `work` must close every document it opens before it returns: the copy
-    is deleted afterwards. A failure becomes a one-line reason on stderr and exit 1 (2 when OCR is needed but not installed)."""
+    is deleted afterwards. whole: as in pdf_ocr.prepare. A failure becomes a one-line reason on stderr and exit 1 (2 when OCR is needed but not installed)."""
     from pdf_ocr import OcrUnavailable, prepare
     temp = None
     failure = None
     try:
-        path, made = prepare(src, lambda f: progress(0.7 * f))
+        path, made = prepare(src, lambda f: progress(0.7 * f), whole)
         temp = path if made else None
         share = 0.7 if made else 0.0
         return work(path, lambda f: progress(share + (1 - share) * f))

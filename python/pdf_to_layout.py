@@ -17,7 +17,7 @@ from pdf_layout import export_layout  # noqa: E402
 
 def main(src, outdir):
     def work(path, progress):
-        data = export_layout(path, outdir, progress)
+        data = export_layout(path, outdir, progress, original=src)
         with open(os.path.join(outdir, "layout.json"), "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)
 
