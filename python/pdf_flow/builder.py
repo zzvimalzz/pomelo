@@ -15,6 +15,7 @@ from pdf_spans import hexcolor
 from .bidi import kind, reading_order
 from .common import NUMBER, TW, cluster, esc, inside, tw
 from .lines import HEADINGS, end_figures, is_bold, is_letter, mostly_rtl, para_tag, rtl_item
+from .maths import mark_scripts
 from .page import Para, runs_xml, tracking
 from .shapes import Box, SIDES, Tbl, rule_key, table_look
 
@@ -498,9 +499,7 @@ class Builder:
                     spans.append(dict(last, text=" ", rtl=rtl))       # in a run of the other direction the blank would stand on the wrong side of it
                 elif not t.endswith(" "):
                     last["text"] = t + " "
-            for s_ in spans:
-                s_["bsize"] = l.size
-            body += runs_xml(self.P, spans, justified, self.doc.part, self.meter, gap)
+            body += runs_xml(self.P, mark_scripts(spans, l), justified, self.doc.part, self.meter, gap)
             if not last_line and breaks[i]:
                 body += "<w:r><w:br/></w:r>"
         drawings = "".join(self.float_xml(g, T - before) for l in lines for g in l.floats)
@@ -533,7 +532,7 @@ class Builder:
         for s in d.spans:
             shrink = self.meter.shrink(s)
             size = fit / shrink if s["size"] * shrink > 1.25 * fit else s["size"]    # a display font can draw a small capital on a large body
-            spans.append(dict(s, size=size, bsize=size))
+            spans.append(dict(s, size=size))
         return (f'<w:p><w:pPr><w:framePr w:dropCap="drop" w:lines="{lines}" w:wrap="around" w:vAnchor="text" w:hAnchor="text"/>'
                 f'<w:spacing w:before="0" w:after="0" w:line="{tw(lines * pitch)}" w:lineRule="exact"/><w:textAlignment w:val="baseline"/></w:pPr>'
                 f'{runs_xml(self.P, spans, False, self.doc.part, self.meter)}</w:p>')
@@ -865,7 +864,7 @@ class Builder:
                 body += "<w:r><w:tab/></w:r>"
             if l.leader:
                 stops += f'<w:tab w:val="right" w:leader="{l.leader[0]}" w:pos="{tw(min(l.leader[1], x1) - x0)}"/>'
-            body += runs_xml(P, reading_order(l.spans, False), False, self.doc.part, self.meter)
+            body += runs_xml(P, mark_scripts(reading_order(l.spans, False), l), False, self.doc.part, self.meter)
         rule, line = self.line_rule(lines, pitch, size)
         tabs = f"<w:tabs>{stops}</w:tabs>" if stops else ""
         ppr = (f'<w:pPr>{tabs}<w:spacing w:before="{tw(before)}" w:after="0" w:line="{line}" w:lineRule="{rule}"/>'

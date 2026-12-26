@@ -15,9 +15,10 @@ from pdf_spans import dedupe, hexcolor
 
 from .bidi import reading_order
 from .common import HI_DPI, area, cluster, esc, inside, is_white, nearest, overlap, rgb_hex, tw
+from .formulas import EXTENSION, sign
 from .ledger import boxed_amounts, ledgers
 from .lines import attach_markers, base_rows, cut_at_cells, cut_at_rects, even_sizes, field_marks, hangs, is_bold, is_italic, join_pieces, merge_rows, read_lines, split_leader, split_marker
-from .maths import EXTENSION, inline_run, sign
+from .maths import inline_run, mark_scripts
 from .shapes import Box, Tbl, bar_codes, bent, corner_radius, field_grounds, piece_areas, polygon_area, rect_shapes, segments_of
 
 SHAPED = re.compile(r"[\ufb50-\ufdff\ufe70-\ufeff]+")
@@ -350,7 +351,8 @@ class Page:
             bs["note"] = bs.get("note", []) + [(nid, mark if custom else None)]
             style = '<w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr>'
             ref = f'<w:r>{style}<w:t>{esc(mark)}</w:t></w:r>' if custom else f'<w:r>{style}<w:footnoteRef/></w:r>'
-            spans = [dict(s, bsize=nlines[0].size) for s in text]
+            own = lambda s: min(nlines, key=lambda l: abs(l.base - s["origin"][1]))
+            spans = [dict(s) for t in text for s in mark_scripts([t], own(t))]
             spans[0]["text"] = spans[0]["text"].lstrip()
             for s in spans:
                 s.pop("link", None)
@@ -1332,7 +1334,7 @@ def span_run(page, s, justified, meter, gap=None, last=False):
     spacing = 0
     whole = s.get("whole") or s                                    # a span cut at its page numbers keeps the spacing of the whole
     src = whole["text"]
-    if len(src) >= 3:
+    if len(src) >= 3 and not s.get("script"):
         spacing = tracking(whole, justified, meter)
     if gap is not None and gap < 1.5 and latin(text):
         spacing -= 1
@@ -1343,8 +1345,8 @@ def span_run(page, s, justified, meter, gap=None, last=False):
         rpr += f'<w:u w:val="single" w:color="{s["ul"]}"/>'
     if s.get("hl"):
         rpr += f'<w:shd w:val="clear" w:color="auto" w:fill="{s["hl"]}"/>'
-    if s["flags"] & 1 and size < 0.95 * (s.get("bsize") or size):
-        rpr += '<w:vertAlign w:val="superscript"/>'
+    if s.get("script"):
+        rpr += f'<w:vertAlign w:val="{s["script"]}"/>'
     if s.get("rtl"):
         rpr += "<w:rtl/>"
     if 0 < s.get("alpha", 255) < 250:
