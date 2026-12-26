@@ -2192,24 +2192,26 @@ if kind == "ruled":                                 # a ruled table; extra: {"ro
         page.draw_circle(p["dot"], 5, color=None, fill=(0.8, 0.3, 0.1))
     page.insert_text((60, 420), "The next visit is in September.", fontname="helv", fontsize=11)
     doc.save(sys.argv[1]); sys.exit()
-if kind == "loose":                                 # text and lines anywhere; extra: {"width", "text": [x, baseline, size, words, font], "lines": [x0, y0, x1, y1], "pixels": the same, as images of one pixel}; the fonts of a paper: "typed", "maths", "sign" (no text map), "short" (its text map drops the fifth digit)
+if kind == "loose":                                 # text and lines anywhere; extra: {"width", "text": [x, baseline, size, words, font], "lines": [x0, y0, x1, y1], "pixels": the same, as stencils of one pixel}; the fonts of a paper: "typed", "maths", "sign" (no text map), "tall" (brackets), "short" (its text map drops the fifth digit)
     import json, re
     p = json.loads(sys.argv[3])
     page = doc.new_page(width=p.get("width", 595), height=842)
     for x0, y0, x1, y1 in p.get("lines", []):
         page.draw_line((x0, y0), (x1, y1), color=(0, 0, 0), width=1)
-    for x0, y0, x1, y1 in p.get("pixels", []):
-        page.insert_image((x0, y0, x1, y1), pixmap=pymupdf.Pixmap(pymupdf.csGRAY, 1, 1, b"\\0", 0), keep_proportion=False)
-    paper = {"typed": ("cour.ttf", "CourierNew", {}), "maths": ("times.ttf", "CMMI10", {}), "sign": ("seguisym.ttf", "CMEX10", {"\u2211": 0xF8EE}), "short": ("timesi.ttf", "LibertineMathMI", {"p": 0xD45D, "q": 0xD45E})}
+    paper = {"typed": ("cour.ttf", "CourierNew", {}), "maths": ("times.ttf", "CMMI10", {}), "sign": ("seguisym.ttf", "CMEX10", {"\u2211": 0xF8EE}), "tall": ("times.ttf", "STIXMathExtensions", {}), "short": ("timesi.ttf", "LibertineMathMI", {"p": 0xD45D, "q": 0xD45E})}
     used = {t[4]: page.insert_font(fontname=t[4], fontfile="C:/Windows/Fonts/" + paper[t[4]][0], set_simple=t[4] == "maths") for t in p["text"] if len(t) > 4 and t[4] in paper}
     for x, y, size, words, *font in p["text"]:
         page.insert_text((x, y), words, fontname=font[0] if font else "helv", fontsize=size)
     data = doc.tobytes(); doc.close(); doc = pymupdf.open("pdf", data)
+    content = doc[0].get_contents()[-1]
+    stencils = ["q %g 0 0 %g %g %g cm BI /W 1 /H 1 /IM true /BPC 1 ID \\0 EI Q" % (x1 - x0, y1 - y0, x0, 842 - y1) for x0, y0, x1, y1 in p.get("pixels", [])]
+    doc.update_stream(content, doc.xref_stream(content) + ("\\n" + "\\n".join(stencils)).encode())
     for name, xref in used.items():
         file, base, letters = paper[name]
         doc.xref_set_key(xref, "BaseFont", "/" + base)
-        if letters:
+        if name in ("sign", "tall", "short"):
             doc.xref_set_key(int(re.search(r"\\d+", doc.xref_get_key(xref, "DescendantFonts")[1]).group()), "BaseFont", "/" + base)
+        if letters:
             glyphs = pymupdf.Font(fontfile="C:/Windows/Fonts/" + file)
             cmap = doc.get_new_xref(); doc.update_object(cmap, "<<>>")
             doc.update_stream(cmap, ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Test def /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange %d beginbfchar %s endbfchar endcmap CMapName currentdict /CMap defineresource pop end end"
@@ -4300,6 +4302,15 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
 
     d = await loose('pixel-bar', { pixels: [[198, 122.8, 216, 123.3]], text: [...page, [200, 119, 9, 'a+b', 'maths'], [200, 132, 9, 'c+d', 'maths'], ...page.map(([x, y, ...t]) => [x, y + 120, ...t])] });
     expect('a fraction bar stored as an image of one pixel joins what stands over and under it', pictures(d.xml) === 1 && !/a\+b|c\+d/.test(seen(d.xml)), `${pictures(d.xml)} pictures, ${seen(d.xml).slice(230, 300)}`);
+
+    d = await loose('brackets', { lines: [[198, 123, 216, 123]], text: [...page, [178, 126, 9, 'ln', 'maths'], [192, 117, 9, '(', 'tall'], [200, 119, 9, 'a+b', 'maths'], [200, 132, 9, 'c+d', 'maths'], [220, 126, 9, '+ 1', 'maths'], [236, 117, 9, ')', 'tall'], ...page.map(([x, y, ...t]) => [x, y + 120, ...t])] });
+    expect('large brackets that hang from a line above the equation stay in its picture', pictures(d.xml) === 1 && !/[()]|ln|\+ 1/.test(seen(d.xml)), `${pictures(d.xml)} pictures, ${seen(d.xml).slice(230, 300)}`);
+
+    d = await loose('deep-foot', { lines: [[198, 123, 242, 123]], text: [...page, [228, 119, 9, 'V', 'maths'], [199, 130, 9, '(', 'tall'], [205, 138, 9, 'exp(z + 1)', 'maths'], ...page.map(([x, y, ...t]) => [x, y + 120, ...t])] });
+    expect('what stands under a fraction bar beside a large sign, with its foot below that of the sign, stays in the picture with what is over the bar', pictures(d.xml) === 1 && !/V|exp\(/.test(seen(d.xml)), `${pictures(d.xml)} pictures, ${seen(d.xml).slice(230, 300)}`);
+
+    d = await loose('pixel-rule', { pixels: [[198, 122.8, 242, 123.3]], text: [...page, [214, 119, 9, 'V', 'maths'], [200, 132, 9, 'c+d = fixed'], ...page.map(([x, y, ...t]) => [x, y + 120, ...t])] });
+    expect('a rule stored as an image of one pixel is drawn when it is in no equation', d.xml.includes('<wp:anchor'), textOf(d.xml).slice(230, 300));
 
     d = await loose('close', { lines: [[198, 123, 216, 123]], text: [...page, ...fraction(200), ...page.map(([x, y, ...t]) => [x, y + 100, ...t])] });
     const points = (/<wp:inline .*?<wp:extent cx="\d+" cy="(\d+)"/s.exec(d.xml) || [])[1] / 12700;

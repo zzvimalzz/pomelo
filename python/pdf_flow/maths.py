@@ -15,7 +15,7 @@ from .common import HI_DPI, inside
 from .lines import Line
 
 MATH_NAME = re.compile(r"CMMI|CMSY|CMEX|MSAM|MSBM|LMMath|Math|^[tp]x(?:sy|ex|mi)", re.I)
-EXTENSION = re.compile(r"(?:CM|[tp]x)ex", re.I)          # the big signs of TeX
+EXTENSION = re.compile(r"(?:CM|[tp]x)ex|MathExtensions", re.I)          # the big signs of TeX and STIX
 WORD = re.compile(r"(?!(?:arg|max|min|sup|inf|lim|log|exp|sin|cos|tan|det|dim|mod|gcd|ker)(?![^\W\d_]))(?<![^\W\d_])[^\W\d_]{3}")
 MAX_PIXELS = 6e6      # a picture of one equation is never larger than a few hundred points a side; a crafted page must not ask for a whole sheet at high resolution
 TAG = re.compile(r"\(\s*[\w.\-]{1,8}\s*\)")
@@ -102,8 +102,13 @@ def between(rows, top, bottom):
 
 
 def fills(bar, pieces):
-    """A fraction bar or the top of a root is as wide as what stands over or under it. The rule under the heads of a table is wider than their words."""
+    """A fraction bar or the top of a root is as wide as what stands over or under it, down to the foot of the brackets there. The rule under the heads of a table is wider
+    than their words."""
     near = [p for p in pieces if linked(bar, p, 0)]
+    signs = [p for p in near if tall(p)]
+    if signs:
+        top, bottom = min(p.y0 for p in signs), max(p.y1 for p in signs)
+        near = [p for p in pieces if linked(bar, p, 0) or p.y0 < bottom and p.y1 > top and min(p.x1, bar.x1) > max(p.x0, bar.x0)]
     sides = [[p for p in near if p.base <= bar.base], [p for p in near if p.base > bar.base]]
     return any(sum(min(p.x1, bar.x1) - max(p.x0, bar.x0) for p in side) >= 0.7 * (bar.x1 - bar.x0) for side in sides)
 
@@ -188,9 +193,6 @@ def equations(P, part, ids):
     pieces = [l for l in candidates if not is_prose(l)] + [l for l in P.signs if not any(inside(l.bbox, t.bbox, 0.5) for t in P.tbls)]
     hosts = [l for l in candidates if is_prose(l)]
     bars = [Bar(a, b, pos) for o, pos, a, b, width, *_ in P.segments if o == "h" and width <= 1.5 and 6 <= b - a <= 0.5 * P.w]
-    for x0, y0, x1, y1 in (i["bbox"] for i in P.infos):          # Ghostscript writes the rules of a dvi file as images of one pixel
-        if y1 - y0 <= 1.5 and 6 <= x1 - x0 <= 0.5 * P.w:
-            bars.append(Bar(x0, x1, (y0 + y1) / 2))
     fit_signs(P.page, [l for l in pieces if all(EXTENSION.search(s["font"]) for s in l.spans)])
     rows, tallest = sorted(pieces, key=lambda l: l.base), max((l.y1 - l.y0 + l.size for l in pieces), default=0)
     fractions = [b for b in bars if fills(b, between(rows, b.base - tallest, b.base + tallest))]

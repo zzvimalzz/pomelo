@@ -59,7 +59,9 @@ class Page:
         drawn = self.drawings
         if self.field_boxes or self.field_lines:
             self.drawings = self.without_fields(fields)
-        self.segments = segments_of(self.drawings)
+        # Ghostscript writes the rules of a dvi file as stencils of one pixel.
+        stencils = [pymupdf.Rect(i["bbox"]) for i in self.infos if i["width"] == i["height"] == 1 and not i["colorspace"]]
+        self.segments = segments_of(self.drawings + [{"rect": r, "fill": (0, 0, 0), "items": [("re", r)]} for r in stencils])
         faint = []
         self.shapes = rect_shapes(self.drawings, faint)
         for i, (o, pos, a, b, *_) in enumerate(self.segments):          # the border of a check box that is a character already
