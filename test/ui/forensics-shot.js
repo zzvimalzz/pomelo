@@ -641,6 +641,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await press('Space');
   await sleep(300);
   check('Space on the button plays once, not twice', (await js(win, `document.getElementById('play').title`)) === 'Pause (Space)');
+  check('the focus ring round it is whole', await js(win, `(() => { const play = document.getElementById('play'), { outlineOffset, outlineWidth } = getComputedStyle(play), out = parseFloat(outlineOffset) + parseFloat(outlineWidth), { left, top } = play.getBoundingClientRect(), panel = document.getElementById('frames').getBoundingClientRect(); return play.matches(':focus-visible') && top - out >= panel.top && left - out >= panel.left; })()`));
 
   for (const theme of ['light', 'dark']) {
     console.log(`${theme}: a film with more frames than fit`);

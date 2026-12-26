@@ -5,7 +5,7 @@
   const { el, icon } = window.pomeloUi;
   const { seconds } = window.forensicsFindings;
   const WIDE = 104, LOWEST = 32, HIGHEST = 112;
-  const EDGE = 5, UNDER = 28;
+  const EDGE = 5, UNDER = 36;
   const KEPT = 30;
   const DRAGGED = 4;
   // Chromium, and other browsers, show a frame that asks for less than this for a tenth of a second.
