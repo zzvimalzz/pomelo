@@ -817,7 +817,7 @@ async function signing() {
     const file = await makeDoc(`Sign-${name.replace(/\W+/g, '-')}.pdf`, options);
     const win = await open(fresh(true), file);
     await tool(win, 'Sign');
-    await until('the default signature ready', () => js(win, `document.querySelector('.optbar .hint')?.textContent === 'Click the page to place it'`));
+    await until('the default signature ready', () => js(win, `[...document.querySelectorAll('.optbar .hint')].some((h) => h.textContent === 'Click the page to place it')`));
     await sleep(400);
     const [px, py, pw, ph] = (await where(win)).page;
     await click(win, px + pw / 2, py + ph / 2);
