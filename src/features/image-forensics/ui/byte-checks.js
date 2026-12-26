@@ -93,15 +93,16 @@
 
     async function look(t, kind, bytes, check) {
       let all = bytes;
-      const use = async (tool, read) => {
-        all ??= await bytesOf(t);
-        if (!all) return { failed: true };
-        const { output, bytes: back, failed, slow } = await run(t, tool, kind, all);
-        all = back ?? null;
+      const use = async (tool, read, cut) => {
+        const whole = all ?? await bytesOf(t), given = whole && cut ? await cut(kind, whole).catch(() => null) : whole;
+        all = null;
+        if (!given) return { failed: true };
+        const { output, bytes: back, failed, slow } = await run(t, tool, kind, given);
+        all = back;
         return failed ? { failed, slow } : { list: read(output) };
       };
       await check('files', () => use('files', (output) => filesIn(output, kind, t.carried)));
-      if (isOpen(t)) await check('bits', async () => (WITH_BITS.includes(kind) ? use('bits', bitsIn) : { list: [], none: true }));
+      if (isOpen(t)) await check('bits', async () => (WITH_BITS.includes(kind) ? use('bits', bitsIn, window.forensicsFirstRows) : { list: [], none: true }));
     }
 
     async function save(t, what) {

@@ -37,7 +37,9 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 **The pixels** are looked through once the details and the contents are read. The values have to be those in the file. Without a colour profile the ones that came for the picture are, and `pixels` in `index.js` says so (`exact`). With one they are read a second time. They go to the worker, and nothing else keeps them. **Show** opens **Bit planes** or **Channels** where there is something to see, for a TIFF on its first page, the only one looked at. 12 megapixels take 0.25 s on an i7-10700K.
 
-**The box** (`ui/box.js`) runs binwalk and zsteg as WebAssembly, in a worker of the sandboxed page. A program gets the picture, for zsteg also Ruby's own files, in memory and can only read them. It has no way to a file of the PC, the network or another program, because `box.js` answers only the calls for files, a clock, random numbers and an end. It is stopped at 1 GB of memory, which `tools/build-forensic-tools.py` writes into the program, at 8 MB of output, and after 20 s (binwalk) or 30 s (zsteg). Closing the tab stops it as well. The two run one after the other once the other checks are done (`look` in `ui/byte-checks.js`), and the picture can be used meanwhile. binwalk takes about 10 ms for most pictures, zsteg about 1 s.
+**The box** (`ui/box.js`) runs binwalk and zsteg as WebAssembly, in a worker of the sandboxed page. A program gets the picture, for zsteg also Ruby's own files, in memory and can only read them. It has no way to a file of the PC, the network or another program, because `box.js` answers only the calls for files, a clock, random numbers and an end. It is stopped at 1 GB of memory, which `tools/build-forensic-tools.py` writes into the program, at 8 MB of output, and after 20 s (binwalk) or 30 s (zsteg). Closing the tab stops it as well. The two run one after the other once the other checks are done (`look` in `ui/byte-checks.js`), and the picture can be used meanwhile. binwalk takes about 10 ms for most pictures, zsteg about 0.7 s.
+
+zsteg looks at the first 256 bytes of each kind of bits, which are in the first 2,048 pixels, but would load the whole picture for them: 345 MB for 12 megapixels. `ui/first-rows.js` therefore makes it a small picture of those rows, from the same bytes and with the same colours, and zsteg needs about 60 MB for a picture of any size. The rows of an interlaced PNG are spread over the whole file, so that one is unpacked piece by piece.
 
 What the programs print is filtered in `ui/byte-checks.js`. Of binwalk's answers `filesIn` keeps the kinds of files somebody might hide, when binwalk is at least fairly sure and no other check has named that place. Of zsteg's `bitsIn` keeps a text that reads like one, a file by its first bytes, and packed data that opens.
 
@@ -87,7 +89,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - **Colour under the clear parts** is a Note: more than 1,000 fully clear pixels, over 8 pixels away from anything that can be seen, have another colour than most. One picture of the 838 had it.
 - **Frame times that spell text**: at least 8 frames, each on show for as many hundredths of a second as the code of a letter, and half of the times different. None of the 222 had that either.
 - **Another picture stored with it**: the list that a phone puts in its JPG names a full picture. Its previews and gain maps are left out.
-- **Files inside** and what is **in the lowest bits**: the two programs were run on 512 ordinary pictures, 263 of them PNG or BMP, and none had a finding. zsteg gave up on two, a PNG of 16 MB and one that claims to be 60,000 pixels wide.
+- **Files inside** and what is **in the lowest bits**: the two programs were run on 512 ordinary pictures, 263 of them PNG or BMP, and none had a finding.
 - Hidden rows, unknown parts and what stands before the pixels were looked for in 362 GIFs, 272 WebPs, 944 JPGs, 8 BMPs and 6 TIFFs that nobody had hidden anything in, and none was found.
 - **Unusually long text in a detail**: over 1,000 characters, outside the details that are meant for long text (`WORDY`).
 - The video of a moving photo, a comment and a place are Notes. Comments that are not text are worth a look.
@@ -108,6 +110,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/pixel-findings.js` | The worker that looks through the pixels for a finding |
 | `ui/box.js` | The worker that runs a WebAssembly program with nothing but the files it is given |
 | `ui/byte-checks.js` | Starting `layout.js` and the two programs, ending what takes too long, and which of their answers count |
+| `ui/first-rows.js` | The small picture of the first rows, which is all zsteg looks at |
 | `ui/low-bits.js` | The worker that takes what was found out of the lowest bits |
 | `ui/whole.js` | Decoding a picture with what its file leaves out |
 | `ui/strings.js` | Finding and decoding text. The worker and `ui/findings.js` use it |
@@ -142,7 +145,6 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - A file saved to a drive that is not NTFS, such as most USB sticks, does not get the mark of a downloaded file.
 - Unknown parts are looked for in a PNG, a WebP and a GIF. For a TIFF, HEIC or AVIF, **Parts of the file** says "Not for TIFF".
 - binwalk does not look inside a picture that is whole, so a file in an unknown part of a PNG is shown only as that part. A cut-off BZIP2 file at the very end keeps it busy until it is stopped.
-- A PNG that claims a huge size, or has over about 10 million pixels of noise, can be too much for zsteg. **Lowest bits** then says so.
 - What was found in the lowest bits column by column from the bottom, or in a PNG with 16 bits a channel, cannot be saved.
 - Hidden rows can be shown and not saved.
 - The rows of a progressive JPG and of an interlaced PNG are not counted. **Parts of the file** says "Not for this JPG".

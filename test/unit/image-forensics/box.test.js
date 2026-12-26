@@ -3,6 +3,7 @@
 //   node test/unit/image-forensics/box.test.js
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const { Worker } = require('worker_threads');
 const JSZip = require('jszip');
 const sharp = require('sharp');
@@ -12,7 +13,7 @@ const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
 const ui = path.join(__dirname, '..', '..', '..', 'src', 'features', 'image-forensics', 'ui');
-const { forensicsBytes: { filesIn, bitsIn, partOf } } = loadPageScripts(path.join(ui, 'byte-checks.js'));
+const { forensicsBytes: { filesIn, bitsIn, partOf }, forensicsFirstRows } = loadPageScripts(path.join(ui, 'first-rows.js'), path.join(ui, 'byte-checks.js'));
 const [binwalk, ruby, packed] = ['binwalk.wasm', 'ruby.wasm', 'ruby.files'].map((name) => fs.readFileSync(inApp('native', 'bin', 'forensic', name)));
 const MOST = 8 * 1048576;
 
@@ -41,6 +42,17 @@ function hide(pixels, message, channels, depth = 1) {
   return pixels;
 }
 const png = (pixels) => sharp(pixels, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer();
+function bmp(rows, height = H) {
+  const head = Buffer.alloc(54);
+  head.write('BM'); head.writeUInt32LE(54 + rows.length, 2); head.writeUInt32LE(54, 10); head.writeUInt32LE(40, 14); head.writeInt32LE(W, 18); head.writeInt32LE(height, 22); head.writeUInt16LE(1, 26); head.writeUInt16LE(24, 28); head.writeUInt32LE(rows.length, 34);
+  return Buffer.concat([head, rows]);
+}
+// A PNG of the two greys 10 and 11, without checksums.
+function twoGreys(values) {
+  const part = (name, data) => { const size = Buffer.alloc(4); size.writeUInt32BE(data.length); return Buffer.concat([size, Buffer.from(name), data, Buffer.alloc(4)]); };
+  const rows = Array.from({ length: H }, (_, y) => Buffer.from([0, ...values.subarray(y * W, (y + 1) * W).map((value) => value & 1)]));
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', Buffer.from([0, 0, 0, W, 0, 0, 0, H, 8, 3, 0, 0, 0])), part('PLTE', Buffer.from([10, 10, 10, 11, 11, 11])), part('IDAT', zlib.deflateSync(Buffer.concat(rows))), part('IEND', Buffer.alloc(0))]);
+}
 const zip = (name, data) => new JSZip().file(name, data).generateAsync({ type: 'nodebuffer' });
 
 async function reach() {
@@ -91,11 +103,39 @@ async function lowest() {
   }
   const archive = await zip('note.txt', message), [file] = await bits(await png(hide(values(), archive, [0, 1, 2])));
   expect('a file is named by how it begins', file?.kind === 'zip' && file.text === '', JSON.stringify(file));
-  const bmp = Buffer.alloc(54), rows = hide(values(), Buffer.concat([message, Buffer.from([0])]), [2, 1, 0]);
-  bmp.write('BM'); bmp.writeUInt32LE(54 + rows.length, 2); bmp.writeUInt32LE(54, 10); bmp.writeUInt32LE(40, 14); bmp.writeInt32LE(W, 18); bmp.writeInt32LE(H, 22); bmp.writeUInt16LE(1, 26); bmp.writeUInt16LE(24, 28); bmp.writeUInt32LE(rows.length, 34);
-  const inBmp = await bits(Buffer.concat([bmp, rows]), 'bmp');
+  const inBmp = await bits(bmp(hide(values(), Buffer.concat([message, Buffer.from([0])]), [2, 1, 0])), 'bmp');
   expect('a BMP is looked through as well', inBmp.some(({ kind, text }) => kind === 'text' && text === message.toString()), JSON.stringify(inBmp));
   expect('a damaged PNG is a failure and no more', (await run(ruby, packed, 'picture.png', Buffer.from('nothing'), ['ruby', '--disable-gems', '/z/run.rb', '/picture.png'])).failed === true);
+}
+
+async function firstRows() {
+  console.log('the first rows, for zsteg');
+  const look = async (bytes, kind) => words(await run(ruby, packed, `picture.${kind}`, bytes, ['ruby', '--disable-gems', '/z/run.rb', `/picture.${kind}`]));
+  const same = async (what, bytes, kind = 'png') => {
+    const small = await forensicsFirstRows(kind, Uint8Array.from(bytes)), [whole, rows] = await Promise.all([look(bytes, kind), look(small, kind)]);
+    expect(`${what}: the same answer from fewer bytes`, whole === rows && whole.includes('text') && small.length < bytes.length / 2, `${bytes.length} to ${small.length} bytes: ${rows.slice(0, 80)}`);
+  };
+  const pixels = hide(values(), Buffer.from('meet at the old pier at nine'), [0, 1, 2]), picture = () => sharp(pixels, { raw: { width: W, height: H, channels: 3 } });
+  await same('a PNG', await picture().png().toBuffer());
+  await same('interlaced', await picture().png({ progressive: true }).toBuffer());
+  await same('16 bits', await picture().toColourspace('rgb16').png().toBuffer());
+  await same('with clear parts', await picture().ensureAlpha(.5).png().toBuffer());
+  const one = hide(values(), Buffer.from('meet at the old pier at nine'), [0]).filter((_, i) => i % 3 === 0);
+  await same('grey', await sharp(one, { raw: { width: W, height: H, channels: 1 } }).toColourspace('b-w').png().toBuffer());
+  await same('a palette', twoGreys(one));
+  await same('a BMP', bmp(pixels), 'bmp');
+  await same('a BMP from the top down', bmp(pixels, -H), 'bmp');
+  const whole = await picture().png().toBuffer();
+  await same('cut off in the middle', whole.subarray(0, whole.length * .8));
+  const tall = Buffer.from(whole);
+  tall.writeUInt32BE(60000, 20);
+  expect('a PNG that claims to be huge is no more work', (await forensicsFirstRows('png', Uint8Array.from(tall))).length < whole.length / 2);
+  const wide = Buffer.from(whole);
+  wide.writeUInt32BE(2 ** 31 - 1, 16);
+  expect('a row that would fill the memory is not unpacked', await forensicsFirstRows('png', Uint8Array.from(wide)) === null);
+  const empty = Buffer.from('0000000049444154000000000000', 'hex').subarray(0, 12), stuffed = Buffer.concat([whole.subarray(0, 33), Buffer.alloc(150000 * 12, empty), whole.subarray(33)]);
+  expect('of very many parts only the first are read', (await forensicsFirstRows('png', Uint8Array.from(stuffed))).length < 200);
+  expect('what is no PNG gives nothing', await forensicsFirstRows('png', Uint8Array.from(Buffer.from('nothing at all'))) === null);
 }
 
 (async () => {
@@ -103,5 +143,6 @@ async function lowest() {
   await ending();
   await inside();
   await lowest();
+  await firstRows();
   finish();
 })();

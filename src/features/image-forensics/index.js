@@ -139,8 +139,11 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
 
   function done(token, what) {
     const picture = get(token);
-    picture[held(what)] = null;
+    const data = picture[held(what)];
+    picture[what] = null;
     if (what === 'bytes') scan.release(picture);
+    // Node can keep the memory of what nothing uses any more for minutes.
+    else if (data && data.length === data.buffer.byteLength) data.buffer.transfer(0);
   }
 
   function tool(name) {
