@@ -61,6 +61,19 @@ app.whenReady().then(async () => {
     catch (e) { expect(`${name} -> pdf`, false, e.message); }
   }
 
+  console.log('a TIFF with several pages to pictures');
+  {
+    const page = (background) => sharp({ create: { width: 64, height: 48, channels: 3, background } }).raw().toBuffer();
+    const strip = Buffer.concat([await page('#ff8a1f'), await page('#1e5ac8')]);
+    await sharp(strip, { raw: { width: 64, height: 96, channels: 3, pageHeight: 48 } }).tiff().toFile(f('two pages.tiff'));
+    for (const to of ['png', ...(convert.getEngines().heic ? ['heic'] : [])]) {
+      const outs = await within(60000, convert.convertFile(f('two pages.tiff'), to));
+      const [first, second] = await Promise.all(outs.map(async (out) => { const { data } = await convert.readImage(out, { maxEdge: 100 }); return [...data.subarray(0, 3)]; }));
+      expect(`tiff -> ${to}: a picture for each page, in one folder`, outs.length === 2 && outs.every((out) => path.dirname(out) === f(`two pages (${to.toUpperCase()})`)) && ORANGE(...first) && second[2] > 150 && second[0] < 80, `${outs.map((out) => path.basename(out))} ${first} ${second}`);
+    }
+    if (!convert.getEngines().heic) console.log('  HEIC engine not installed: skipped');
+  }
+
   console.log('pictures to PDF show the colours stored in the file, whatever the file type');
   {
     const W = 200, H = 100;

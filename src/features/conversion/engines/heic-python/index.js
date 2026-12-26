@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // HEIC output and HEIC compress through pillow-heif (Python, separate process). HEIC input is decoded by the built-in images engine with heic-convert (WASM).
 const path = require('path');
-const { uniquePath, assertProduced } = require('../../engine-kit/outputs');
+const { uniquePath, pagePaths, assertProduced } = require('../../engine-kit/outputs');
 const { findPython, runHelper } = require('../../engine-kit/python');
 const { extsInGroup } = require('../../catalog/formats');
-const { sharpFrom } = require('../../lib/image-input');
+const { sharpFrom, tiffPages } = require('../../lib/image-input');
 const { currentContext } = require('../../engine-kit/context');
 const { pick } = require('../../catalog/compress-levels');
 const { withTempFile } = require('#shared/node/fs');
@@ -24,14 +24,18 @@ module.exports = {
       assertProduced(copy, 'HEIC encoder');
       return [copy];
     }
-    const out = uniquePath(dir, base, 'heic');
-    const encode = (input) => runHelper(engines.heic, 'image_to_heic.py', [input, out], { timeout: 300000 });
-    if (DIRECT.has(from)) await encode(src);
-    else await withTempFile('png', async (temp) => {
-      await sharpFrom(src, from).png().toFile(temp);
-      await encode(temp);
-    });
-    assertProduced(out, 'HEIC encoder');
-    return [out];
+    const pages = from === 'tiff' ? await tiffPages(src) : [0];
+    const outs = pagePaths(dir, base, 'heic', pages.length);
+    for (const [i, out] of outs.entries()) {
+      onProgress?.(i / outs.length);
+      const encode = (input) => runHelper(engines.heic, 'image_to_heic.py', [input, out], { timeout: 300000 });
+      if (DIRECT.has(from) && outs.length === 1 && !pages[0]) await encode(src);
+      else await withTempFile('png', async (temp) => {
+        await sharpFrom(src, from, { page: pages[i] }).autoOrient().png().toFile(temp);
+        await encode(temp);
+      });
+      assertProduced(out, 'HEIC encoder');
+    }
+    return outs;
   },
 };
