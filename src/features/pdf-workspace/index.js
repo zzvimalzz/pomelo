@@ -4,7 +4,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { createDocuments, sweepSessions, NO_ENGINE_SAVE_LIMIT } = require('./documents');
+const { createDocuments, sweepSessions, dropSessions, NO_ENGINE_SAVE_LIMIT } = require('./documents');
 const { check, pageRanges, splitParts, PICTURE_EXTENSIONS } = require('./ops');
 const { createSignatures } = require('./signatures');
 const { addRecent, startFolder } = require('./recent');
@@ -348,7 +348,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     isWorkspace:(sender) => !!win && !win.isDestroyed() && win.webContents === sender,
   });
 
-  return { open, openDialog, registerIpc, sweepSessions, unsaved: hasChanges, busy: () => working > 0, closeIfSaved, closeAll: documents.closeAll, served: documents.served, getWindow: () => win };
+  return { open, openDialog, registerIpc, sweepSessions, dropSessions, unsaved: hasChanges, busy: () => working > 0, closeIfSaved, closeAll: documents.closeAll, served: documents.served, getWindow: () => win };
 }
 
 module.exports = { createWorkspace };

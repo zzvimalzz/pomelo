@@ -65,7 +65,7 @@ jobs:
       - name: Build it, and compare its mask with that of the published model
         shell: bash
         run: |
-          python -m pip install "$(grep '^onnxruntime==' python/requirements.txt | tr -d '\r')"
+          python -m pip install --require-hashes -r tools/requirements.lock
           python tools/build-cut-out-pack.py dist/engine-pack
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

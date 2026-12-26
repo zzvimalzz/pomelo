@@ -51,7 +51,7 @@ Each feature is a folder in `src/features/<feature>/`. Its `index.js` is the onl
 | `src/features/engine-setup/` | Installing and removing the optional engines, and the headless `--install-engines` / `--uninstall-engines` switches the installer runs |
 | `src/features/uninstall/` | The Uninstall button |
 | `src/shared/`, `src/ui-shared/` | Helpers used by more than one part: paths, processes, temp files, text; the colours and DOM helper of the windows' pages |
-| `python/` | The Python helpers for PDF, OCR and HEIC, each run as its own process; `requirements.txt` pins the packages (the in-app installer, `npm run setup:pdf` and the notices check all read it). See its `README.md` |
+| `python/` | The Python helpers for PDF, OCR and HEIC, each run as its own process; `requirements.txt` pins the packages (`tools/requirements.lock` lists them with those they bring in and their hashes, for `npm run setup:pdf` and the engine packs). See its `README.md` |
 | `native/pomelo-input.cs` | The input helper: global mouse/trigger-key hook and "which files are being dragged?" lookup. `npm run build:helper` compiles it (`npm start` and `npm test` do that for you) |
 | `test/` | `unit/<feature>/`, `integration/<area>/` and `ui/`, listed in `test/run.js`; `fidelity/` scores PDF to Word. See `test/README.md` |
 | `tools/` | Dev tools: the checks behind `npm run check`, icons, packaging, the installer build and the notices list |

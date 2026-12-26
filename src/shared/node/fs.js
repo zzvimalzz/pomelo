@@ -37,9 +37,7 @@ function makeTempDir(tag) {
   return dir;
 }
 
-// Removes the folders makeTempDir(tag) made that were last changed more than maxAgeMs ago. A folder that is still in use
-// by another running copy is young, or is skipped when Windows will not let go of it.
-function sweepTempDirs(tag, maxAgeMs) {
+function sweepTempDirs(tag, unwanted) {
   const prefix = `pomelo-${RUN_ID.slice(0, 8)}-`;
   const suffix = `.${tag}.d`;
   const root = os.tmpdir();
@@ -48,8 +46,9 @@ function sweepTempDirs(tag, maxAgeMs) {
   for (const name of names) {
     if (!name.startsWith(prefix) || !name.endsWith(suffix)) continue;
     const dir = path.join(root, name);
+    const pid = Number.parseInt(name.slice(prefix.length), 10);
     try {
-      if (Date.now() - fs.statSync(dir).mtimeMs > maxAgeMs) fs.rmSync(dir, { recursive: true, force: true });
+      if (unwanted(pid, Date.now() - fs.statSync(dir).mtimeMs)) fs.rmSync(dir, { recursive: true, force: true });
     } catch { /* in use, or gone already */ }
   }
 }

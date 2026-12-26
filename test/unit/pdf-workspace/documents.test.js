@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The workspace's open documents: tokens, the bounds of a read, the held handle, and the count of bytes served.
 //   node test/unit/pdf-workspace/documents.test.js
+const { execFileSync } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -523,5 +524,30 @@ OK`;
   await new Promise((resolve) => setTimeout(resolve, 100));
   fs.rmSync(shrinking);
   expect('and Windows no longer holds the files', !fs.existsSync(shrinking));
+
+  console.log('leaving');
+  const temp = path.join(root, 'temp');
+  fs.mkdirSync(temp);
+  const script = `
+    const fs = require('fs');
+    const { createDocuments, sweepSessions, dropSessions } = require(${JSON.stringify(require.resolve('../../../src/features/pdf-workspace/documents'))});
+    (async () => {
+      const [file, how] = process.argv.slice(1);
+      const docs = createDocuments({ runPdfTool: async (tool, [source, target]) => { fs.copyFileSync(source, target); return ''; } });
+      await docs.apply((await docs.open(file)).token, [{ op: 'pages.rotate', pages: [1], by: 90 }]);
+      if (how === 'start') sweepSessions();
+      if (how === 'quit') { docs.closeAll(); dropSessions(); }
+      process.exit();
+    })();`;
+  const copiesAfter = (how) => {
+    execFileSync(process.execPath, ['-e', script, pdf, how], { env: { ...process.env, TEMP: temp, TMP: temp } });
+    return fs.readdirSync(temp, { recursive: true }).filter((name) => name.endsWith('.pdf')).map((name) => path.dirname(name));
+  };
+  const crashed = copiesAfter('crash');
+  expect('the copies of a changed PDF stay when Pomelo ends without a word', crashed.length === 2);
+  const started = copiesAfter('start');
+  expect('the next start removes them at once, and leaves those of a Pomelo that is running', started.length === 2 && started[0] !== crashed[0]);
+  const quit = copiesAfter('quit');
+  expect('quitting removes its own, though the window has closed already, and no others', quit.join() === started.join(), quit.join());
   finish();
 })().catch((e) => { console.error(e); finish(2); });

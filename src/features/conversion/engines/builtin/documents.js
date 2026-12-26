@@ -4,7 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const { uniquePath } = require('../../engine-kit/outputs');
 const epub = require('../../lib/epub');
-const { wrapHtml, baseHrefOf, withBase, htmlToDocx, htmlToMd, htmlToTxt, txtToHtml } = require('../../lib/html');
+const { wrapHtml, baseHrefOf, withBase, htmlToDocx, htmlToMd, txtToHtml } = require('../../lib/html');
+const { htmlToTxt } = require('../../lib/html-text');
 const { htmlToPdf } = require('../../lib/print-pdf');
 const { readText } = require('#shared/node/fs');
 const legacyDoc = require('./legacy-doc');
@@ -49,7 +50,7 @@ async function run({ src, from, to, dir, base }) {
   const out = uniquePath(dir, base, to);
   if (from === 'docx' && to === 'txt') { fs.writeFileSync(out, (await require('mammoth').extractRawText({ path: src })).value, 'utf8'); return [out]; }
   if (from === 'txt' && to === 'epub') { await epub.write(txtToHtml(readText(src), base), { title: base }, out); return [out]; }
-  if (from === 'md' && to === 'txt') { fs.writeFileSync(out, htmlToTxt(require('marked').marked.parse(readText(src))), 'utf8'); return [out]; }
+  if (from === 'md' && to === 'txt') { fs.writeFileSync(out, await htmlToTxt(require('marked').marked.parse(readText(src))), 'utf8'); return [out]; }
   if (from === 'txt' && to === 'docx') {
     const { Document, Packer, Paragraph } = require('docx');
     const kids = readText(src).replace(/\r\n?/g, '\n').split('\n').map((l) => new Paragraph({ text: l }));
@@ -60,7 +61,7 @@ async function run({ src, from, to, dir, base }) {
   if (to === 'epub') { await epub.write(html, { title: base }, out); return [out]; }
   if (to === 'html') fs.writeFileSync(out, html, 'utf8');
   else if (to === 'md') fs.writeFileSync(out, htmlToMd(html), 'utf8');
-  else if (to === 'txt') fs.writeFileSync(out, htmlToTxt(html), 'utf8');
+  else if (to === 'txt') fs.writeFileSync(out, await htmlToTxt(html), 'utf8');
   else if (to === 'docx') fs.writeFileSync(out, await htmlToDocx(html));
   else if (to === 'pdf') await htmlToPdf(from === 'txt' ? html.replace('<style>', '<style>body{font-family:Consolas,monospace;font-size:10pt}') : html, out, { src });
   return [out];
