@@ -12,6 +12,7 @@ from pdf_spans import RTL, TEXT_FLAGS, has_unmapped_symbols
 
 from .bidi import left_to_right, ligatures
 from .common import BULLETS, NUMBER, ZERO_WIDTH, bare, spot
+from .letters import mend_letters, tight_blanks
 
 
 class Line:
@@ -224,7 +225,8 @@ def spell_ligatures(page, blocks):
         s["chars"] = chars
 
 
-def read_lines(page, clip=None, hidden_ok=False):
+def read_lines(page, clip=None, hidden_ok=False, signs=None):
+    """The lines of text of a page. `signs`: a list that takes the glyphs without a text map, which are left out."""
     out = []
     tags = struct_tags(page, clip)
     blocks = page.get_text("rawdict", flags=TEXT_FLAGS, clip=clip)["blocks"]
@@ -237,6 +239,8 @@ def read_lines(page, clip=None, hidden_ok=False):
     seen = None if shown == blocks else chars(shown, lambda c: True) | chars(blocks, off)
     recover_symbols(page, blocks)
     name_dingbats(page, blocks)
+    mend_letters(blocks)
+    tight_blanks(blocks)
     for block in blocks:
         for ln in block.get("lines", ()):
             for s in ln["spans"]:
@@ -270,6 +274,8 @@ def read_lines(page, clip=None, hidden_ok=False):
             rot = abs(dy) > 0.02 or dx < 0.98
             real = [s for s in spans if s["text"].strip()]
             if not all(span_ok(s, hidden_ok) for s in real):
+                if signs is not None and not rot:
+                    signs += [s for s in real if not span_ok(s, hidden_ok)]
                 # a symbol-font glyph that has no Unicode meaning stays in the picture, whatever else the line holds
                 spans = [s for s in spans if span_ok(s, hidden_ok)]
                 if not any(s["text"].strip() for s in spans):
@@ -423,7 +429,7 @@ def merge_rows(lines, shapes=()):
         runs = [[r[0]]]
         for nxt in r[1:]:
             cur = runs[-1][-1]
-            if (nxt.x0 - cur.x1 < 0.8 * min(cur.size, nxt.size) or LEADER_PIECE.match(nxt.text) or heading_number(cur, nxt)) and not is_drop_cap(cur, nxt):
+            if (nxt.x0 - max(p.x1 for p in runs[-1]) < 0.8 * min(cur.size, nxt.size) or LEADER_PIECE.match(nxt.text) or heading_number(cur, nxt)) and not is_drop_cap(cur, nxt):
                 runs[-1].append(nxt)
             else:
                 runs.append([nxt])

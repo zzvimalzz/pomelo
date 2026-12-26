@@ -17,7 +17,7 @@ from .bidi import reading_order
 from .common import HI_DPI, area, cluster, esc, inside, is_white, nearest, overlap, rgb_hex, tw
 from .ledger import boxed_amounts, ledgers
 from .lines import attach_markers, base_rows, cut_at_cells, cut_at_rects, even_sizes, field_marks, hangs, is_bold, is_italic, join_pieces, merge_rows, read_lines, split_leader, split_marker
-from .maths import inline_run
+from .maths import EXTENSION, inline_run, sign
 from .shapes import Box, Tbl, bar_codes, bent, corner_radius, field_grounds, piece_areas, polygon_area, rect_shapes, segments_of
 
 SHAPED = re.compile(r"[\ufb50-\ufdff\ufe70-\ufeff]+")
@@ -70,7 +70,9 @@ class Page:
         self.radii = {tuple(round(v) for v in d["rect"]): corner_radius(d["items"]) for d in self.drawings if "c" in {it[0] for it in d["items"]}}
         self.layer = bool(self.infos) and self.text_layer(page)
         scan = self.layer or any(area(tuple(i["bbox"])) > 0.85 * self.w * self.h for i in self.infos)     # the invisible text layer of a scan is not hidden text
-        lines = read_lines(page, hidden_ok=not scan or self.layer)
+        unread = []
+        lines = read_lines(page, hidden_ok=not scan or self.layer, signs=unread)
+        self.signs = [sign(s) for s in unread if EXTENSION.search(s["font"])]
         if self.layer:
             even_sizes(lines)
         if not scan:

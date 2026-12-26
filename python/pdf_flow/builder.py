@@ -845,6 +845,10 @@ class Builder:
         pitch = max(nat, size)
         d = -first.desc * first.size
         T = first.base - pitch + d
+        tall = [l for l in lines if any(s.get("pic") for s in l.spans)]
+        if tall:
+            T, B = min([T] + [l.y0 for l in tall]), max([T + pitch] + [l.y1 for l in tall])
+            pitch = B - T
         before = 0.0 if cursor is None else max(0.0, T - cursor)
         if cursor is None and self.first_top is None:
             self.first_top = T

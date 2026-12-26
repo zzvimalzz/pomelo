@@ -23,7 +23,7 @@ from .fonts import FontMeter
 from .join import join
 from .lines import HEADINGS, attach_markers, even_sizes, is_tagged, merge_rows, para_tag, read_lines
 from .lists import Lists
-from .maths import equations
+from .maths import attach_scripts, equations
 from .page import Page, flat_colour, page_kind
 from .shapes import Fig, Img, Rule
 from .structure import ONE_POINT, Furniture, add_notes, attach, body_font, captions, contents, even_spacing, set_styles
@@ -436,6 +436,7 @@ def read_page(doc, work_all, work_keep, page, pno, meter, body_pt, part, ids, sa
     P.decorate()
     if not (safe or turn):
         equations(P, part, ids)
+        P.upright = attach_scripts(P.upright)
     P.notes = P.find_notes() if notes_ok and not (safe or turn) else []
     # a page that is one big picture with a text layer is a scan, and so is a page whose text was read from a picture (source)
     P.scan = source is not None or P.layer
