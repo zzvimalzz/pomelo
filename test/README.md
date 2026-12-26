@@ -26,6 +26,7 @@ A single suite runs on its own too: `node test/unit/jobs/jobs.test.js`, or `npx 
 |---|---|---|
 | Quick CI | A draft pull request, and one into a feature branch | The checks, all unit tests and the suites of what changed |
 | Full CI | A pull request into `staging` that is ready, and every push to `staging` or a feature branch | Everything, with every engine, and the real installer |
+| Nightly | Every night, on `staging` | The `nightly` tier, and a check of the packages for known vulnerabilities |
 
 Marking a draft as ready starts the full set. `support/changed.js` decides what a change needs: a change in a feature runs the suites of that feature, and one in anything shared, or in a file it does not know, runs everything. `node test/run.js --changed=<branch>` makes the same choice here. `workflows/ci.yml` starts one job for each `job` in `run.js` that has a suite to run, installs every engine in it and does not allow a skip.
 

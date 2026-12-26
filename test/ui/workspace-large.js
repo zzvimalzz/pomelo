@@ -255,6 +255,7 @@ async function tenPages(workspace, dir, python) {
 
   await js(win, `document.querySelector('.dock .tool[aria-label="Pages"]').click()`);
   await until('ten sheets', () => js(win, `document.querySelectorAll('.pgrid .cell canvas').length >= 10`));
+  await js(win, `document.querySelector('.cell[data-n="1"]').scrollIntoView()`);
   const at = await js(win, `(() => { const r = document.querySelector('.cell[data-n="1"] .sheet').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
   win.webContents.sendInputEvent({ type: 'mouseMove', ...at });
   for (const type of ['mouseDown', 'mouseUp']) win.webContents.sendInputEvent({ type, ...at, button: 'left', clickCount: 1 });
