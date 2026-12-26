@@ -1,151 +1,97 @@
 name: CI
 
+# A draft, or a pull request into a feature branch, runs the checks, the unit tests and the suites of what it changed (Quick CI).
+# A pull request into staging that is ready, and every push to staging or a feature branch, runs everything (Full CI).
 on:
   push:
-    branches: [main, staging]
+    branches: [main, staging, 'feature/**']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
 
-# A new push to a pull request stops the run it replaces; runs on main and staging always finish.
+# A new push to a pull request stops the run it replaces; runs on a branch always finish.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
-    name: Lint and unit tests (Node ${{ matrix.node }})
+  checks:
+    name: Checks
+    runs-on: windows-latest
+    timeout-minutes: 10
+    outputs:
+      full: ${{ steps.set.outputs.full }}
+      changed: ${{ steps.set.outputs.changed }}
+      jobs: ${{ steps.jobs.outputs.jobs }}
+    steps:
+      - name: Quick or full
+        id: set
+        shell: bash
+        env:
+          FULL: ${{ github.event_name == 'push' || (!github.event.pull_request.draft && contains(fromJSON('["staging", "main"]'), github.base_ref)) }}
+        run: |
+          echo "full=$FULL" >> "$GITHUB_OUTPUT"
+          # A pull request is checked out as its merge, whose first parent is the branch it goes into.
+          if [ "$FULL" = false ]; then echo "changed=--changed=HEAD^1" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
+      - run: npm run check
+      - run: python -m compileall -q python
+      - name: The third-party notices are up to date and every licence is allowed
+        shell: bash
+        run: node tools/make-notices.js && git diff --exit-code THIRD_PARTY_NOTICES.md
+      - name: Choose the suites
+        id: jobs
+        shell: bash
+        run: |
+          jobs=$(node test/run.js --list-jobs --tier=integration,pdf,ui ${{ steps.set.outputs.changed }})
+          echo "$jobs"
+          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
+
+  unit:
+    name: Unit tests (Node ${{ matrix.node }})
     runs-on: windows-latest
     timeout-minutes: 15
+    needs: checks
     strategy:
       fail-fast: false
       matrix:
         # 22 ships npm 10; 24 ships a newer npm with stricter install defaults (remote tarballs, install scripts).
-        node: [22, 24]
+        node: ['22', '24']
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup
         with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-      - name: Reuse FFmpeg and 7-Zip from an earlier run
-        uses: actions/cache@v4
-        with:
-          path: |
-            native/bin/ffmpeg.exe
-            native/bin/ffmpeg.exe.source
-            native/bin/7za.exe
-            native/bin/7za.exe.source
-            native/bin/exiftool
-            native/bin/exiftool.source
-          key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
-      - run: npm ci
-      - run: npm run check
+          node: ${{ matrix.node }}
       - run: npm run build:helper
-      - run: node test/run.js --tier=unit
+      - run: node test/run.js --tier=unit --no-skip
 
-  conversions:
-    name: Conversion tests (built-in engines)
-    runs-on: windows-latest
-    timeout-minutes: 20
-    needs: check
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Reuse FFmpeg and 7-Zip from an earlier run
-        uses: actions/cache@v4
-        with:
-          path: |
-            native/bin/ffmpeg.exe
-            native/bin/ffmpeg.exe.source
-            native/bin/7za.exe
-            native/bin/7za.exe.source
-            native/bin/exiftool
-            native/bin/exiftool.source
-          key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
-      - run: npm ci
-      # LibreOffice, Pandoc and the Python PDF engine are not installed here, so tests that need them are skipped.
-      - run: node test/run.js --tier=integration
-
-  pdf-engine:
-    name: PDF engine (install it, then convert)
+  tests:
+    name: Tests (${{ matrix.job }})
     runs-on: windows-latest
     timeout-minutes: 40
-    needs: check
+    needs: checks
+    if: needs.checks.outputs.jobs != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.checks.outputs.jobs) }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
+          fetch-depth: 2
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Reuse FFmpeg and 7-Zip from an earlier run
-        uses: actions/cache@v4
-        with:
-          path: |
-            native/bin/ffmpeg.exe
-            native/bin/ffmpeg.exe.source
-            native/bin/7za.exe
-            native/bin/7za.exe.source
-            native/bin/exiftool
-            native/bin/exiftool.source
-          key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
-      - run: npm ci
-      - run: python -m compileall -q python
-      # The same code behind the Install button and Setup's engine step: a private Python environment with PyMuPDF,
-      # python-docx, RapidOCR (its models are fetched here) and pillow-heif, and the model that removes backgrounds.
-      - name: Install the PDF and background removal engines with Pomelo's own installer code
-        shell: pwsh
-        run: |
-          $out = (npx electron . --install-engines=pdf,cutout 2>&1 | Out-String)
-          $code = $LASTEXITCODE
-          Write-Host $out
-          if ($code -ne 0) {
-            $log = Join-Path $env:APPDATA 'Pomelo\debug.log'
-            Write-Host "::error title=exit code::$code"
-            if (Test-Path $log) { Get-Content $log -Tail 7 | ForEach-Object { Write-Host "::error title=debug.log::$_" } } else { Write-Host '::error title=debug.log::none' }
-            $py = ((py -3 --version 2>&1 | Out-String).Trim()) + ' / ' + ((python --version 2>&1 | Out-String).Trim())
-            Write-Host "::error title=python::$py"
-            exit 1
-          }
-      # The engine is installed on purpose here, so a skipped check fails the job; only LibreOffice is left out.
-      - run: node test/run.js --tier=pdf --no-skip=LibreOffice
-
-  ui:
-    name: Window tests (wheel, toast, settings)
-    runs-on: windows-latest
-    timeout-minutes: 60
-    needs: check
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Reuse FFmpeg and 7-Zip from an earlier run
-        uses: actions/cache@v4
-        with:
-          path: |
-            native/bin/ffmpeg.exe
-            native/bin/ffmpeg.exe.source
-            native/bin/7za.exe
-            native/bin/7za.exe.source
-            native/bin/exiftool
-            native/bin/exiftool.source
-          key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: npm ci
-      # Without the engines the PDF window skips its page grid, signatures and annotation checks, and the image editor the real cut-out.
-      - run: npx electron . --install-engines=pdf,cutout
-      - run: node test/run.js --tier=ui --no-skip=LibreOffice
+      - uses: ./.github/actions/setup
+      # The same code and the same packs as the Install button and Setup's engine step.
+      - run: npx electron . --install-engines=pdf,cutout,soffice,pandoc
+      # Every engine is installed, so a skipped check fails the job.
+      - run: node test/run.js --job=${{ matrix.job }} ${{ needs.checks.outputs.changed }} --no-skip
       - name: Gather the screenshots and the debug log
         if: failure()
         shell: pwsh
@@ -157,7 +103,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: window-tests
+          name: tests-${{ matrix.job }}
           path: test/shots
           if-no-files-found: ignore
 
@@ -165,25 +111,11 @@ jobs:
     name: Installer (silent install, update, uninstall)
     runs-on: windows-latest
     timeout-minutes: 45
-    needs: check
+    needs: checks
+    if: needs.checks.outputs.full == 'true'
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Reuse FFmpeg and 7-Zip from an earlier run
-        uses: actions/cache@v4
-        with:
-          path: |
-            native/bin/ffmpeg.exe
-            native/bin/ffmpeg.exe.source
-            native/bin/7za.exe
-            native/bin/7za.exe.source
-            native/bin/exiftool
-            native/bin/exiftool.source
-          key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
-      - run: npm ci
+      - uses: ./.github/actions/setup
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
       - run: npm run package
@@ -191,3 +123,21 @@ jobs:
       - name: Install, update and uninstall the real installer
         shell: pwsh
         run: ./tools/installer-e2e.ps1
+
+  # One result for the whole run. GitHub counts a skipped check as passed, so this job always runs and fails by itself.
+  result:
+    name: ${{ needs.checks.outputs.full == 'true' && 'Full CI' || 'Quick CI' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [checks, unit, tests, installer]
+    if: always()
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          FULL: ${{ needs.checks.outputs.full }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            test "$result" = success || { test "$result" = skipped && test "$FULL" = false; }
+          done

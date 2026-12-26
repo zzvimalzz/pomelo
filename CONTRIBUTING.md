@@ -28,9 +28,11 @@ npm test               # job logic, updater, routing snapshot, the full conversi
 npm run test:ui        # wheel, toast and settings window (opens real windows; leave the mouse alone)
 ```
 
-`test/run.js` is the one list of suites. `node test/run.js --tier=unit` takes a second; `--only=jobs,matrix` picks suites by name; `--junit=<file>` writes a JUnit report. A suite that hangs is killed at its time limit and counted as failed.
+`test/run.js` is the one list of suites. `node test/run.js --tier=unit` takes about a minute and a half; `--only=jobs,matrix` picks suites by name; `--junit=<file>` writes a JUnit report. A suite that hangs is killed at its time limit and counted as failed.
 
 Tests that need an engine you have not installed (for example LibreOffice) are skipped, not failed. The summary counts the skips: a skip is not a pass.
+
+Open the pull request as a draft while you work on it: CI then runs the checks, the unit tests and the suites of what you changed. Mark it as ready and CI runs everything, which it must pass before it is merged. See "In CI" in `test/README.md`.
 
 The routing snapshot (`test/unit/conversion/routing.snapshot.json`) pins which engine handles each conversion. If you change routing on purpose, run `node test/unit/conversion/routing.test.js --update` and review the diff.
 

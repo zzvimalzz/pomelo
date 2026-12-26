@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The one list of test suites, used by the npm scripts and by CI. Runs them one after another, kills one that hangs, and reports
-// the result: a table, GitHub annotations and a step summary in CI, JUnit XML on request.
-//   node test/run.js [--tier=unit,integration,pdf] [--only=jobs,matrix] [--timeout=<seconds>] [--junit=<file>] [--no-skip[=LibreOffice,...]]
-// --no-skip fails a suite that skips a check, except a skip whose line names one of the words given, for an engine the run lacks on purpose.
+// The one list of test suites, used by the npm scripts and by CI: runs them, kills one that hangs and reports the result.
+// The options are in test/README.md.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
+const { changedFiles, pick } = require('./support/changed');
 
 const root = path.join(__dirname, '..');
 
 // unit: plain Node, no engines. integration: hosted in Electron (skips what needs LibreOffice, Pandoc or the PDF engine).
 // pdf: needs the Python PDF engine. ui: opens real windows, so leave the mouse alone while it runs.
 // nightly: downloads and installs for real; never part of the default run.
-// `timeout` is in seconds. The order here is the order they run in.
+// `timeout` is in seconds, `areas` are the features a suite covers when its folder does not say it, and `job` is the CI job a window suite runs in.
+// The order here is the order they run in.
 const SUITES = [
   { name: 'jobs', file: 'unit/jobs/jobs.test.js', tier: 'unit' },
   { name: 'helper', file: 'integration/gesture/input-helper.test.js', tier: 'unit', timeout: 30 },
@@ -93,13 +93,13 @@ const SUITES = [
   { name: 'compress-audio', file: 'integration/conversion/compress-audio.test.js', tier: 'integration', timeout: 300 },
   { name: 'compress-video', file: 'integration/conversion/compress-video.test.js', tier: 'integration', timeout: 600 },
   { name: 'compress-office', file: 'integration/conversion/compress-office.test.js', tier: 'integration', timeout: 300 },
-  { name: 'compress-pdf', file: 'integration/conversion/compress-pdf.test.js', tier: 'pdf', timeout: 300 },
+  { name: 'compress-pdf', file: 'integration/conversion/compress-pdf.test.js', tier: 'pdf', timeout: 300, areas: ['conversion', 'pdf-workspace'] },
   { name: 'compress-heic', file: 'integration/conversion/compress-heic.test.js', tier: 'pdf', timeout: 300 },
   { name: 'protected', file: 'integration/conversion/protected.test.js', tier: 'pdf', timeout: 300 },
   { name: 'python-cli', file: 'integration/python/cli-contract.test.js', tier: 'pdf' },
-  { name: 'read-picture', file: 'integration/python/read-picture.test.js', tier: 'pdf' },
-  { name: 'cut-out', file: 'integration/python/cut-out.test.js', tier: 'pdf' },
-  { name: 'read-ahead', file: 'integration/python/read-ahead.test.js', tier: 'pdf' },
+  { name: 'read-picture', file: 'integration/python/read-picture.test.js', tier: 'pdf', areas: ['image-editor'] },
+  { name: 'cut-out', file: 'integration/python/cut-out.test.js', tier: 'pdf', areas: ['image-editor'] },
+  { name: 'read-ahead', file: 'integration/python/read-ahead.test.js', tier: 'pdf', areas: ['conversion'] },
   { name: 'edit-helper', file: 'integration/pdf-workspace/edit-helper.test.js', tier: 'pdf', timeout: 300 },
   { name: 'signatures', file: 'integration/pdf-workspace/signatures.test.js', tier: 'pdf', timeout: 300 },
   { name: 'sanitise', file: 'integration/pdf-workspace/sanitise.test.js', tier: 'pdf', timeout: 300 },
@@ -108,29 +108,29 @@ const SUITES = [
   { name: 'malformed', file: 'integration/pdf-workspace/malformed.test.js', tier: 'pdf', timeout: 300 },
   { name: 'pdf-layout', file: 'integration/conversion/pdf-layout.test.js', tier: 'pdf', timeout: 600 },
   { name: 'pdf-formats', file: 'integration/conversion/pdf-formats.test.js', tier: 'pdf', timeout: 300 },
-  { name: 'pipeline', file: 'ui/pipeline.js', tier: 'ui', electron: true },
+  { name: 'pipeline', file: 'ui/pipeline.js', tier: 'ui', electron: true, areas: ['gesture', 'jobs', 'conversion'], job: 'other-windows' },
   { name: 'large', file: 'integration/pdf-workspace/large.test.js', tier: 'nightly', timeout: 7200 },
   { name: 'workspace-large', file: 'ui/workspace-large.js', tier: 'nightly', electron: true, timeout: 7200 },
   { name: 'real-python', file: 'integration/engine-setup/real-python.test.js', tier: 'nightly', timeout: 900 },
-  { name: 'overlay-shot', file: 'ui/overlay-shot.js', tier: 'ui', electron: true },
-  { name: 'unlock-shot', file: 'ui/unlock-shot.js', tier: 'ui', electron: true },
-  { name: 'toast-shot', file: 'ui/toast-shot.js', tier: 'ui', electron: true },
-  { name: 'settings-shot', file: 'ui/settings-shot.js', tier: 'ui', electron: true, timeout: 300 },
-  { name: 'workspace-shot', file: 'ui/workspace-shot.js', tier: 'ui', electron: true, timeout: 1200 },
-  { name: 'annotation-compat', file: 'ui/annotation-compat.js', tier: 'ui', electron: true, timeout: 600 },
-  { name: 'workspace-offline', file: 'ui/workspace-offline.js', tier: 'ui', electron: true, timeout: 600 },
-  { name: 'editor-shot', file: 'ui/editor-shot.js', tier: 'ui', electron: true, timeout: 300 },
-  { name: 'redact-shot', file: 'ui/redact-shot.js', tier: 'ui', electron: true },
-  { name: 'markup-shot', file: 'ui/markup-shot.js', tier: 'ui', electron: true },
-  { name: 'info-shot', file: 'ui/info-shot.js', tier: 'ui', electron: true, timeout: 300 },
-  { name: 'read-text-shot', file: 'ui/read-text-shot.js', tier: 'ui', electron: true, timeout: 300 },
-  { name: 'cut-out-shot', file: 'ui/cut-out-shot.js', tier: 'ui', electron: true, timeout: 300 },
-  { name: 'backdrop-shot', file: 'ui/backdrop-shot.js', tier: 'ui', electron: true },
-  { name: 'collage-shot', file: 'ui/collage-shot.js', tier: 'ui', electron: true },
-  { name: 'layers-shot', file: 'ui/layers-shot.js', tier: 'ui', electron: true },
-  { name: 'own-presets-shot', file: 'ui/own-presets-shot.js', tier: 'ui', electron: true },
-  { name: 'forensics-shot', file: 'ui/forensics-shot.js', tier: 'ui', electron: true, timeout: 600 },
-  { name: 'downloader-shot', file: 'ui/downloader-shot.js', tier: 'ui', electron: true },
+  { name: 'overlay-shot', file: 'ui/overlay-shot.js', tier: 'ui', electron: true, areas: ['gesture'], job: 'other-windows' },
+  { name: 'unlock-shot', file: 'ui/unlock-shot.js', tier: 'ui', electron: true, areas: ['jobs', 'conversion'], job: 'other-windows' },
+  { name: 'toast-shot', file: 'ui/toast-shot.js', tier: 'ui', electron: true, areas: ['jobs'], job: 'other-windows' },
+  { name: 'settings-shot', file: 'ui/settings-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['settings', 'engine-setup', 'updates', 'uninstall'], job: 'other-windows' },
+  { name: 'workspace-shot', file: 'ui/workspace-shot.js', tier: 'ui', electron: true, timeout: 1200, areas: ['pdf-workspace'], job: 'pdf-window' },
+  { name: 'annotation-compat', file: 'ui/annotation-compat.js', tier: 'ui', electron: true, timeout: 600, areas: ['pdf-workspace'], job: 'other-windows' },
+  { name: 'workspace-offline', file: 'ui/workspace-offline.js', tier: 'ui', electron: true, timeout: 600, areas: ['pdf-workspace'], job: 'other-windows' },
+  { name: 'editor-shot', file: 'ui/editor-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor' },
+  { name: 'redact-shot', file: 'ui/redact-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor' },
+  { name: 'markup-shot', file: 'ui/markup-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor' },
+  { name: 'info-shot', file: 'ui/info-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor' },
+  { name: 'read-text-shot', file: 'ui/read-text-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor' },
+  { name: 'cut-out-shot', file: 'ui/cut-out-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor' },
+  { name: 'backdrop-shot', file: 'ui/backdrop-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor' },
+  { name: 'collage-shot', file: 'ui/collage-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor' },
+  { name: 'layers-shot', file: 'ui/layers-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor' },
+  { name: 'own-presets-shot', file: 'ui/own-presets-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor' },
+  { name: 'forensics-shot', file: 'ui/forensics-shot.js', tier: 'ui', electron: true, timeout: 600, areas: ['image-forensics'], job: 'other-windows' },
+  { name: 'downloader-shot', file: 'ui/downloader-shot.js', tier: 'ui', electron: true, areas: ['updates'], job: 'other-windows' },
 ];
 const DEFAULT_TIMEOUT = 120;
 // Python started by a suite of the pdf tier loads sitecustomize.py from here, which refuses and records any network call.
@@ -138,6 +138,7 @@ const NO_NETWORK = path.join(__dirname, 'support', 'no-network');
 const NETWORK_LOG = path.join(os.tmpdir(), `pomelo-network-${process.pid}.log`);
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const jobOf = (suite) => suite.job || suite.tier;
 const inCI = !!process.env.GITHUB_ACTIONS;
 const escapeData = (s) => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 const escapeXml = (s) => s.replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
@@ -193,8 +194,14 @@ function junit(results) {
   const tiers = (arg('tier') || 'unit,integration,pdf').split(',');
   const unknown = (only || []).filter((n) => !SUITES.some((s) => s.name === n));
   if (unknown.length) { console.error(`unknown suite: ${unknown.join(', ')}. Known: ${SUITES.map((s) => s.name).join(', ')}`); process.exit(2); }
-  const chosen = SUITES.filter((s) => (only ? only.includes(s.name) : tiers.includes(s.tier)));
-  if (!chosen.length) { console.error('no suites selected'); process.exit(2); }
+  const job = arg('job');
+  const base = arg('changed');
+  const wanted = SUITES.filter((s) => (only ? only.includes(s.name) : job ? jobOf(s) === job : tiers.includes(s.tier)));
+  if (!wanted.length) { console.error('no suites selected'); process.exit(2); }
+  const covered = base ? pick(SUITES, changedFiles(root, base)) : SUITES;
+  const chosen = wanted.filter((s) => covered.includes(s));
+  if (process.argv.includes('--list-jobs')) { console.log(JSON.stringify([...new Set(chosen.map(jobOf))])); return; }
+  if (!chosen.length) { console.log(`nothing changed since ${base} that these suites cover`); return; }
   const results = [];
 
   for (const suite of chosen) {
@@ -230,7 +237,7 @@ function junit(results) {
     }
     if (process.env.GITHUB_STEP_SUMMARY) {
       const rows = results.map((r) => `| ${r.name} | ${r.passed ? 'passed' : '**FAILED**'} | ${r.checks.length - r.failures} | ${r.failures} | ${r.skipped} | ${(r.ms / 1000).toFixed(1)} s |`);
-      fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Tests: ${tiers.join(', ')}\n\n| Suite | Result | ok | FAIL | skipped | Time |\n|---|---|---|---|---|---|\n${rows.join('\n')}\n\n`);
+      fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Tests: ${job || tiers.join(', ')}\n\n| Suite | Result | ok | FAIL | skipped | Time |\n|---|---|---|---|---|---|\n${rows.join('\n')}\n\n`);
     }
   }
   const junitFile = arg('junit');

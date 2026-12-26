@@ -1,0 +1,30 @@
+name: Set up Node and the packages
+description: Node, the npm packages and the programs that npm ci downloads
+
+inputs:
+  node:
+    description: The Node version
+    default: '22'
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node }}
+        cache: npm
+    - name: Reuse FFmpeg, 7-Zip, oxipng and ExifTool from an earlier run
+      uses: actions/cache@v4
+      with:
+        path: |
+          native/bin/ffmpeg.exe
+          native/bin/ffmpeg.exe.source
+          native/bin/7za.exe
+          native/bin/7za.exe.source
+          native/bin/oxipng.exe
+          native/bin/oxipng.exe.source
+          native/bin/exiftool
+          native/bin/exiftool.source
+        key: native-tools-${{ hashFiles('tools/fetch-tools.js') }}
+    - run: npm ci
+      shell: bash
