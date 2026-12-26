@@ -5,7 +5,9 @@ const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
-const { spawnSync } = require('child_process');
+const zlib = require('zlib');
+const { once } = require('events');
+const { spawn, spawnSync } = require('child_process');
 const sharp = require('sharp');
 const convert = require('../../../src/features/conversion');
 const pdf = require('../../../src/features/conversion/lib/pdfjs');
@@ -239,6 +241,25 @@ app.whenReady().then(async () => {
     expect('FFmpeg is gone within a moment', !running(), `${Date.now() - t0}ms`);
     expect('no partial output left in the folder', fs.readdirSync(dir).length === before, fs.readdirSync(dir).filter((n) => /^long.*webm/.test(n)).join(', '));
     expect('a cancelled job shows no card', cjobs.view().cards.length === 0);
+  }
+
+  console.log('a file another program holds fails its conversion with a message, without a crash or a hang');
+  {
+    const held = { 'held.txt.gz': [zlib.gzipSync('hello'), 'folder'], 'held.png': [png, 'jpg'], 'held.txt': ['hello', 'pdf'], 'held.csv': ['a,b\n1,2\n', 'json'] };
+    for (const [name, [bytes]] of Object.entries(held)) fs.writeFileSync(f(name), bytes);
+    const holder = spawn('powershell', ['-NoProfile', '-Command', "$held = $env:POMELO_HOLD -split '\\|' | ForEach-Object { [IO.File]::Open($_, 'Open', 'Read', 'None') }; Write-Host READY; Start-Sleep 180"],
+      { env: { ...process.env, POMELO_HOLD: Object.keys(held).map(f).join('|') }, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+    await within(30000, once(holder.stdout, 'data'));
+    const crashes = [];
+    const onCrash = (e) => crashes.push(e.message);
+    process.on('uncaughtException', onCrash);
+    for (const [name, [, to]] of Object.entries(held)) {
+      const result = await within(30000, convert.convertFile(f(name), to)).then(() => 'converted', (e) => e.message);
+      expect(`${name} -> ${to} is refused with a message`, !/^converted$|still running/.test(result) && !crashes.length, `${result} ${crashes.join(' ')}`);
+    }
+    process.off('uncaughtException', onCrash);
+    holder.kill();
+    await once(holder, 'exit');
   }
 
   console.log(failed() ? `\n${failed()} failed` : '\nall passed');
