@@ -49,9 +49,10 @@ app.whenReady().then(async () => {
   await sleep(1500);
   const page = (code) => overlay.win.webContents.executeJavaScript(code);
   const showing = () => page(`document.getElementById('stage').dataset.wheel + ' ' + document.querySelectorAll('.seg').length + ' ' + document.querySelectorAll('.seg.ring').length + ' ' + document.querySelectorAll('#segments .spin').length`);
+  const still = () => page(`[...document.querySelectorAll('#segments .spin')].every((s) => !s.getAnimations().length)`);
   const shown = (kind) => until(`the ${kind} wheel`, async () => {
-    const [now, count, , groups] = (await showing()).split(' ');
-    return overlay.win.isVisible() && now === kind && +count > 0 && groups === count;
+    const [now, count] = (await showing()).split(' ');
+    return overlay.win.isVisible() && now === kind && +count > 0 && await still();
   });
   const folded = () => until('the wheel to fold away', () => !overlay.win.isVisible());
 
