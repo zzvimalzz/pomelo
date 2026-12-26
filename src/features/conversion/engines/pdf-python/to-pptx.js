@@ -35,7 +35,7 @@ async function pdfToPptx({ src, dir, base, engines, onProgress }) {
       for (const t of page.texts) {
         const size = t.size * k;
         const top = (t.baseline - t.ascender * t.size) * k + oy;
-        const runs = t.runs.map((r) => ({ text: r.text, options: { fontFace: r.font, fontSize: Math.round(r.size * k * 10) / 10, bold: r.bold, italic: r.italic, color: r.color, ...(r.link ? { hyperlink: { url: r.link } } : {}) } }));
+        const runs = t.runs.map((r) => ({ text: r.text, options: { fontFace: r.font, fontSize: Math.round(r.size * k * 10) / 10, bold: r.bold, italic: r.italic, color: r.color, ...(r.hidden && { transparency: 100 }), ...(r.link ? { hyperlink: { url: r.link } } : {}) } }));
         // the box is wider than the text (x1.4 and 24 pt): a wider substitute font must not wrap
         slide.addText(runs, { x: (t.x * k + ox) / 72, y: top / 72, w: ((t.width * 1.4 + 24) * k) / 72, h: (size * 1.25) / 72, margin: 0, valign: 'top', wrap: false, fit: 'none', paraSpaceBefore: 0, paraSpaceAfter: 0 });
       }

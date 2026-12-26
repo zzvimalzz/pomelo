@@ -11,6 +11,7 @@ const W = 408;          // card (380) plus a margin for its shadow
 const CARD_H = 88;
 const GAP = 8;
 const PAD = 14;         // shadow margin around the stack
+const RESTED = 1000;    // ms a page must have lived to be opened again when it crashes, so that one that crashes at once is not opened over and over
 const EDGE = 4;         // gap to the work area edge (the work area already excludes the taskbar)
 
 const heightFor = (n) => n * CARD_H + (n - 1) * GAP + 2 * PAD;
@@ -39,12 +40,20 @@ class Toast {
     const created = Date.now();
     this.win = createFloatingWindow({ width: W, height: heightFor(1), preload: path.join(__dirname, 'ui', 'preload.js'), level: 'status' });
     this.loaded = new Promise((resolve) => { this.markLoaded = resolve; }).then(() => log('toast page loaded after', log.took(created)));
-    this.win.loadFile(path.join(__dirname, 'ui', 'toast.html'));
+    const { win } = this;
+    win.webContents.on('render-process-gone', (_e, { reason }) => {
+      if (win !== this.win) return;
+      log('toast page gone:', reason);
+      this.close();
+      if (Date.now() - created > RESTED) this.update(this.view);
+    });
+    win.loadFile(path.join(__dirname, 'ui', 'toast.html'));
   }
 
   close() {
-    this.win?.destroy();
+    const { win } = this;
     this.win = null;
+    win?.destroy();
     this.count = 0;
     this.files.clear();
   }
@@ -58,6 +67,7 @@ class Toast {
 
   // view = { mode, cards: [...] } from Jobs.view(), newest card first.
   async update(view) {
+    this.view = view;
     const n = view.cards.length;
     if (!n) return this.close();
     if (!this.win) this.open();

@@ -21,6 +21,13 @@ function uniquePath(dir, base, ext) {
   return candidate;
 }
 
+function pagePaths(dir, base, ext, count) {
+  if (count === 1) return [uniquePath(dir, base, ext)];
+  const folder = uniquePath(dir, `${base} (${ext.toUpperCase()})`, '');
+  fs.mkdirSync(folder);
+  return Array.from({ length: count }, (_, i) => path.join(folder, `${base}-${i + 1}.${ext}`));
+}
+
 function releaseOutputs(paths) {
   for (const p of paths) reserved.delete(key(p));
 }
@@ -36,4 +43,4 @@ function removeOutputs(paths) {
   releaseOutputs(paths);
 }
 
-module.exports = { uniquePath, assertProduced, removeOutputs, releaseOutputs };
+module.exports = { uniquePath, pagePaths, assertProduced, removeOutputs, releaseOutputs };

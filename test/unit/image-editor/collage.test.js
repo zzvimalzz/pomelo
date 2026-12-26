@@ -70,7 +70,7 @@ const history = model.createHistory(made);
 expect('a new collage has something to save, nothing to undo, and nothing to compare with', history.dirty() && !history.canUndo() && history.isNeutral());
 history.commit(C.arranged(history.current(), { ...made, gap: 0 }), 'collage-gap');
 expect('its settings are a step like any other', history.canUndo() && history.isNeutral());
-history.markSaved();
+history.markSaved(history.current());
 expect('and once it is saved there is nothing to save, until it is changed', !history.dirty() && (history.undo(), history.dirty()));
 expect('Copy edits leaves the collage behind', !('collage' in JSON.parse(model.copy(edit))) && model.paste({ ...model.neutral(), collage: made }, model.copy(model.neutral())).collage === made);
 finish();
