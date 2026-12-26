@@ -7,12 +7,12 @@ from bisect import bisect_left
 
 import pymupdf
 
-from pdf_fonts import MATH_ITALIC, kind_of, symbol_glyphs, word_family
+from pdf_fonts import MATH_ITALIC, kind_of
 from pdf_spans import RTL, TEXT_FLAGS, has_unmapped_symbols
 
 from .bidi import left_to_right, ligatures
-from .common import BULLETS, NUMBER, ZERO_WIDTH, bare, spot
-from .letters import mend_letters, tight_blanks
+from .common import BULLETS, NUMBER, ZERO_WIDTH, spot
+from .letters import mend_letters, name_dingbats, recover_symbols, spell_ligatures, tight_blanks
 
 
 class Line:
@@ -159,70 +159,6 @@ def para_tag(l):
     """The paragraph a tagged PDF puts the line in, as (number, type): its innermost list item (whose number and text are tagged apart), or else its innermost paragraph,
     heading or cell; None when the line has no such tag."""
     return next((t for t in reversed(l.tags) if t[1] == "LI"), None) or next((t for t in reversed(l.tags) if t[1] in PARAGRAPHS), None)
-
-
-def glyph_numbers(page):
-    return {spot(c[2]): c[1] for t in page.get_texttrace() for c in t["chars"]}
-
-
-def recover_symbols(page, blocks):
-    """A symbol font that the PDF writes by glyph number with no text map, as Distiller writes Wingdings, reads as U+FFFD. The installed font's own table says which
-    character each glyph is; the glyph's width has to agree, in case the PDF's copy numbers its glyphs differently."""
-    lost = [(s, c) for b in blocks for ln in b.get("lines", ()) for s in ln["spans"] for c in s["chars"] if c["c"] == "�" and symbol_glyphs(word_family(s["font"]))]
-    if not lost:
-        return
-    numbers = glyph_numbers(page)
-    for s, c in lost:
-        char, advance = symbol_glyphs(word_family(s["font"])).get(numbers.get(spot(c["origin"])), (None, 0.0))
-        if char and abs(c["bbox"][2] - c["bbox"][0] - advance * s["size"]) <= 0.03 * s["size"]:
-            c["c"], s["symbol"] = char, True
-
-
-def name_dingbats(page, blocks):
-    """MuPDF gives a glyph of a ZapfDingbats that is not embedded the number in its name, so the circle a71 reads as "G". It draws the glyph from a font of its own, which
-    knows the character."""
-    spans = [s for b in blocks for ln in b.get("lines", ()) for s in ln["spans"] if s["font"] == "ZapfDingbats"]
-    if not spans or {f[1] for f in page.get_fonts() if f[3].endswith("ZapfDingbats")} != {"n/a"}:
-        return
-    drawn = pymupdf.Font("zadb")
-    known = {drawn.has_glyph(code): chr(code) for code in drawn.valid_codepoints()}
-    numbers = glyph_numbers(page)
-    for s in spans:
-        s["font"] = "Segoe UI Symbol"
-        for c in s["chars"]:
-            if not c["c"].isspace():
-                c["c"] = known.get(numbers.get(spot(c["origin"])), c["c"])
-
-
-LIGATURE = re.compile(r"((?:[A-Za-z]_)+[A-Za-z])(?:\.\w+)?")
-
-
-def spell_ligatures(page, blocks):
-    """No character stands for "ft", so a text map can leave its glyph out, which then reads as U+FFFD. The font still names the glyph by its letters, as in f_t. The letters
-    after the first get no width and stand where the glyph ends, as MuPDF gives those of a ligature that the map does hold."""
-    lost = [s for b in blocks for ln in b.get("lines", ()) for s in ln["spans"] if any(c["c"] == "�" for c in s["chars"])]
-    if not lost:
-        return
-    numbers, copies = glyph_numbers(page), {}
-    for xref, _, _, name, *_ in page.get_fonts():
-        name = bare(name[:31])                                         # MuPDF keeps 31 letters of a font's name
-        data = page.parent.extract_font(xref)[3] if any(s["font"] == name for s in lost) else None
-        if data:
-            try:
-                copies.setdefault(name, []).append(pymupdf.Font(fontbuffer=data))
-            except Exception:
-                pass
-    for s in lost:
-        chars = []
-        for c in s["chars"]:
-            letters, number = c["c"], numbers.get(spot(c["origin"]), -1)
-            if letters == "�" and number >= 0:                    # MuPDF crashes on a negative number
-                names = {pymupdf.mupdf.fz_get_glyph_name2(f.this, number) for f in copies.get(s["font"], ())}
-                found = LIGATURE.fullmatch(names.pop()) if len(names) == 1 else None
-                letters = found[1].replace("_", "") if found else letters
-            _, y0, x1, y1 = c["bbox"]
-            chars += [dict(c, c=letters[0])] + [dict(c, c=more, origin=(x1, c["origin"][1]), bbox=(x1, y0, x1, y1)) for more in letters[1:]]
-        s["chars"] = chars
 
 
 def read_lines(page, clip=None, hidden_ok=False, signs=None):
