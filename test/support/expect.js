@@ -8,6 +8,8 @@ function expect(name, ok, extra = '') {
   console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? '  ' + extra : ''}`);
 }
 
-const within = (name, value, budget, unit) => expect(`${name}: ${value.toFixed(1)} ${unit}, budget ${budget.toFixed(0)}`, value <= budget);
+// The time budgets were measured on a PC. A CI runner took up to 1.9 times as long, for its slower disk.
+const slack = (unit) => (process.env.GITHUB_ACTIONS && ['s', 'ms'].includes(unit) ? 3 : 1);
+const within = (name, value, limit, unit) => { const budget = limit * slack(unit); expect(`${name}: ${value.toFixed(1)} ${unit}, budget ${budget.toFixed(0)}`, value <= budget); };
 
 module.exports = { expect, within, failed: () => failed };
