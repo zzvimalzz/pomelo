@@ -114,7 +114,7 @@
   // Undo steps through results, not through every move. A change made with the same control as the last one folds into the last
   // entry, and arriving back at an earlier snapshot (four quarter turns) drops the entries in between, unless `keep`: a redaction or a mark
   // drawn and deleted can be brought back.
-  const bare = (json) => JSON.stringify({ ...JSON.parse(json), details: {} });
+  const bare = (json, details = {}) => JSON.stringify({ ...JSON.parse(json), details });
 
   // collage: what the picture is painted from, for one that is a collage. It is in no file yet, so it begins with something to save.
   function createHistory(collage = null) {
@@ -152,13 +152,15 @@
       dirty: () => entries[at].json !== saved,
       // Whether what is on show differs from what was saved in no more than its details, so that the pixels in the file are right.
       onlyDetails: () => bare(entries[at].json) === bare(saved),
-      // The file has the changed details now, and an entry holds only what differs from the file, so they leave the history.
-      markSaved: () => {
-        const left = entries.map((entry) => ({ ...entry, json: bare(entry.json) })), fresh = (entry, i) => i === 0 || entry.json !== left[i - 1].json;
+      // edit: what the file holds now, which is not what is on show when it was changed during the save. The file has the changed details, and an
+      // entry holds only what differs from the file, so they leave the history. Those changed since stay with what is on show.
+      markSaved: (edit) => {
+        const since = Object.fromEntries(Object.entries(shown.details).filter(([name, value]) => JSON.stringify(value) !== JSON.stringify(edit.details[name])));
+        const left = entries.map((entry, i) => ({ ...entry, json: bare(entry.json, i === at ? since : {}) })), fresh = (entry, i) => i === 0 || entry.json !== left[i - 1].json;
         const now = left.slice(0, at + 1).filter(fresh).length - 1;
         entries = left.filter(fresh);
         show(now);
-        saved = entries[at].json;
+        saved = bare(JSON.stringify(edit));
       },
     };
   }
