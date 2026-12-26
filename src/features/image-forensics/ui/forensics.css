@@ -1,17 +1,41 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The Forensic window's own rules: the picture in its well, its tools and views, the ribbon and the findings, the details and the strings. The shared window rules are in ui-shared/window.css. */
-:root { --amber: #8a5a00; --amber-soft: rgba(214, 145, 0, .16); --chosen: #a82243; --wave: #a9a5ad; --bars: #858189; --wave-text: #4b86d8; --good: #1a7f47; --check-a: rgba(255, 255, 255, .55); --check-b: rgba(0, 0, 0, .06); }
-@media (prefers-color-scheme: dark) { :root { --amber: #ffc83d; --amber-soft: rgba(255, 200, 61, .16); --chosen: #ff94ad; --wave: #77757e; --bars: #85838c; --wave-text: #6ea4f2; --good: #6fdc99; --check-a: rgba(255, 255, 255, .04); --check-b: rgba(255, 255, 255, .08); } }
+:root { --amber: #8a5a00; --amber-soft: rgba(214, 145, 0, .16); --chosen: #a82243; --wave: #a9a5ad; --wave-text: #4b86d8; --good: #1a7f47; --check-a: rgba(255, 255, 255, .55); --check-b: rgba(0, 0, 0, .06); }
+@media (prefers-color-scheme: dark) { :root { --amber: #ffc83d; --amber-soft: rgba(255, 200, 61, .16); --chosen: #ff94ad; --wave: #77757e; --wave-text: #6ea4f2; --good: #6fdc99; --check-a: rgba(255, 255, 255, .04); --check-b: rgba(255, 255, 255, .08); } }
 .name { min-width: 0; padding: 3px 0; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .titlerow .ib:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--accent-soft); color: var(--chosen); }
 
+#frames { --rail: 136px; }
+#frames .inner { padding: 2px 0 8px 8px; }
+#frames .sidehead { gap: 4px; margin: 0 0 6px; }
+#play { flex: none; width: 30px; height: 34px; border-radius: 10px; color: var(--txt); }
+#play .i { width: 18px; height: 18px; }
+#play[hidden] { display: none; }
+#count { display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: 4px; padding-left: 5px; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 15px; white-space: nowrap; }
+#play:not([hidden]) + #count { padding: 0; }
+#number { field-sizing: content; min-width: 1ch; height: 15px; padding: 0; border: 0; background: none; font: inherit; font-variant-numeric: inherit; color: inherit; caret-color: var(--accent); outline: none; }
+#number::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--chosen); }
+#count small { grid-column: 1 / -1; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+#count small:empty { display: none; }
+#film { overflow: hidden auto; scrollbar-gutter: stable; border-radius: 8px; cursor: pointer; touch-action: none; }
+#film:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#roll { position: relative; }
+.shot { position: absolute; left: 5px; display: grid; justify-items: center; font-size: 11px; line-height: 20px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.shot canvas { border-radius: 6px; background: var(--off); box-shadow: 0 0 0 1px var(--line); }
+.shot:hover canvas { box-shadow: 0 0 0 2px var(--muted); }
+.shot.on { color: var(--chosen); font-weight: 700; }
+.shot.on canvas { box-shadow: 0 0 0 2px var(--solid), 0 0 0 4px var(--accent); }
+
 .well { position: relative; flex: 1; min-width: 0; margin: 0 8px 8px; border-radius: 12px; background: var(--well); overflow: hidden; touch-action: none; }
 .well:has(+ .panel.open) { margin-right: 0; }
+.panel.open + .well { margin-left: 0; }
 .well.panning { cursor: grabbing; }
 #canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-#under, #sweep { position: absolute; left: 0; top: 0; pointer-events: none; }
+#under, #video, #sweep { position: absolute; left: 0; top: 0; pointer-events: none; }
 #under { box-shadow: 0 12px 40px rgba(0, 0, 0, .18); }
 #under.clear { background-color: var(--check-a); background-image: conic-gradient(var(--check-b) 25%, transparent 0 50%, var(--check-b) 0 75%, transparent 0); background-size: 16px 16px; }
+#video { background: #000; object-fit: contain; animation: fade .2s; }
+#video[hidden] { display: none; }
 #ring { position: absolute; left: -120px; top: -120px; width: 240px; height: 240px; border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 0 0 4px rgba(0, 0, 0, .3), 0 14px 40px rgba(0, 0, 0, .5); pointer-events: none; animation: fade .25s; }
 #sweep { overflow: hidden; }
 #sweep::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 38%; background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, .06) 45%, rgba(255, 255, 255, .32) 99%, #fff); animation: sweep 1.9s var(--in-out) infinite; }
@@ -24,16 +48,10 @@
 .tools { display: flex; gap: 2px; }
 .tools .tool[hidden] { display: none; }
 .tools .tool.on { color: var(--chosen); }
-#frames { flex-wrap: nowrap; bottom: 70px; gap: 10px; height: 46px; padding: 0 14px 0 6px; border-radius: 15px; }
-#frames .ib { width: 34px; height: 34px; border-radius: 10px; }
-#frames .ib[hidden] { display: none; }
-#frames:has(#play[hidden]) { padding-left: 14px; }
-#slider { display: block; height: 26px; border-radius: 4px; cursor: pointer; touch-action: none; }
-#slider:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-#count { display: grid; min-width: 52px; font-variant-numeric: tabular-nums; line-height: 15px; white-space: nowrap; }
-#count b { font-size: 12.5px; font-weight: 700; }
-#count small { font-size: 11.5px; font-weight: 600; color: var(--muted); }
-#frames:not([hidden]) ~ #strip { bottom: 124px; }
+#movie { flex-wrap: nowrap; bottom: 70px; gap: 6px; height: 46px; padding: 0 14px 0 6px; border-radius: 15px; }
+#movie .ib { flex: none; width: 34px; height: 34px; border-radius: 10px; }
+#seek { width: 220px; height: 20px; }
+#played { min-width: 72px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--txt); }
 #strip { bottom: 70px; flex-wrap: nowrap; gap: 6px; padding: 9px 10px 7px; border-radius: 16px; }
 .th { display: grid; justify-items: center; gap: 5px; padding: 0; border: 0; background: none; color: var(--muted); font: 600 11.5px/14px var(--font); cursor: pointer; }
 .th canvas { width: 58px; height: 39px; border-radius: 8px; background: var(--off); object-fit: contain; box-shadow: 0 0 0 1px var(--line); transition: box-shadow .18s, scale .2s var(--out); }

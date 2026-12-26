@@ -55,6 +55,8 @@
     if (!carried.followed && FOLLOWED.includes(kind)) out.push({ id: 'short', level: 'worth', icon: 'ban', title: 'The picture is cut short or damaged', text: 'The file cannot be followed to its end', more: 'A broken download looks the same.', part: 'picture' });
     const after = carried.found.find((one) => one.kind !== 'comment');
     if (after) out.push(fileFound('after', after, 'after the picture', 'extra'));
+    else if (carried.video) out.push(fileFound('video', { kind: 'video', ...carried.video }, 'inside the file', 'picture'));
+    if (carried.live) out.push({ id: 'live', level: 'note', icon: 'layers', title: 'Taken as a Live Photo', text: carried.live.name ? cut(carried.live.name) : 'The video is not beside it', more: 'Apple keeps the video in a file of its own, with the same name and the ending .mov.', part: 'details' });
     if (carried.before) out.push(fileFound('before', carried.before, 'before the pixels', 'details'));
     for (const [i, one] of carried.stored.entries()) out.push({ id: `stored ${i}`, level: 'worth', icon: 'image', title: 'Another picture stored with it', text: `${one.width.toLocaleString('en')} × ${one.height.toLocaleString('en')}, ${fileSize(one.size)}`, more: 'Some phones store a second view this way.', saves: [{ id: `stored ${i}`, label: 'Save as…' }], part: 'picture' });
     if (carried.unknown.length) {
@@ -78,10 +80,11 @@
     return out;
   }
 
-  // What pixel-findings.js saw in the pixels, which of several pages is the first.
+  // What pixel-findings.js saw in the pixels, which of several pages is the first, and frame-findings.js in the frames.
   function fromUnseen({ unseen, picture }) {
-    const out = [], { low, clear } = unseen ?? {}, page = picture?.pages > 1 && 'page 1';
+    const out = [], { low, clear, faint } = unseen ?? {}, page = picture?.pages > 1 && 'page 1';
     if (low) out.push({ id: 'low', level: 'worth', icon: 'bits', title: 'A pattern in the lowest bits', text: [CHANNELS[low.channel], `bit ${low.bit}`, page].filter(Boolean).join(', '), more: 'Noise is normal there. A pattern is rare.', view: { view: 'bits', ...low }, part: 'picture' });
+    if (faint) out.push({ id: 'faint', level: 'worth', icon: 'eye-off', title: 'A pattern too faint to see', text: [`Frame ${faint.frame + 1}`, CHANNELS[faint.channel], `bit ${faint.bit}`, faint.more && `and ${faint.more} more`].filter(Boolean).join(', '), more: 'It is there in that frame only.', view: { view: 'bits', channel: faint.channel, bit: faint.bit }, frame: faint.frame, part: 'picture' });
     if (clear) out.push({ id: 'clear', level: 'note', icon: 'eye-off', title: 'Colour under the clear parts', text: [CHANNELS[clear.channel], page].filter(Boolean).join(', '), more: 'Programs often leave it there.', view: { view: 'channels', ...clear }, part: 'picture' });
     return out;
   }
@@ -163,7 +166,7 @@
       line('Parts of the file', kind === 'jpg' && carried?.followed ? rows : carried, () => (carried.followed ? built() : damaged())),
       line('Files inside', files, () => ({ text: files.list.length ? files.list.length.toLocaleString('en') : 'None' })),
       line('Lowest bits', bits, () => (bits.none ? blind : { text: bits.list.length ? shortOf(bits.list[0].kind) : 'Nothing' })),
-      line('Pixels', unseen, () => (unseen.last ? { text: 'File' } : unseen.low ? { text: 'Pattern' } : unseen.clear ? { text: 'Colour' } : unseen.off ? unseen : { text: 'As expected' })),
+      line('Pixels', unseen, () => (unseen.last ? { text: 'File' } : unseen.low || unseen.faint ? { text: 'Pattern' } : unseen.clear ? { text: 'Colour' } : unseen.off ? unseen : { text: 'As expected' })),
       line('Small picture inside', inside, () => (inside.off ? inside : { text: inside.differs ? 'Differs' : 'Matches' })),
       line('Strings', file?.failed ? file : strings, listed),
     ];

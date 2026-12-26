@@ -1,40 +1,88 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The bar over the tools for a picture with several frames or pages: a bar for each, as high as it is on show for long, to play them or to go to
-// one. A classic script that adds window.forensicsFrames.
+// The panel on the left for a picture with several frames or pages: a film with a small picture of each, to go to one or to scroll through, and
+// Play over it. A classic script that adds window.forensicsFrames.
 (() => {
-  const { icon } = window.pomeloUi;
+  const { el, icon } = window.pomeloUi;
   const { seconds } = window.forensicsFindings;
-  const WIDTH = 320, HEIGHT = 26, STEP = 18, LOWEST = 5;
+  const WIDE = 104, LOWEST = 32, HIGHEST = 112;
+  const EDGE = 5, UNDER = 28;
+  const KEPT = 30;
+  const DRAGGED = 4;
   // Chromium, and other browsers, show a frame that asks for less than this for a tenth of a second.
   const TOO_SHORT = 10, INSTEAD = 100;
-  const dark = matchMedia('(prefers-color-scheme: dark)');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-  // The elements: bar, play, slider (a canvas) and count. go(at): resolves when that frame is on show. took(what, ms, count): for the log.
-  function create({ bar, play, slider, count, go, took }) {
-    let many = 0, at = 0, times = null, playing = null, dragged = false;
+  function create({ panel, play, film, roll, number, many: total, time, go, small, took }) {
+    let of = null, many = 0, at = 0, times = null, playing = null, dragged = null, filling = false, told = false, high = 0;
+    const cells = new Map(), side = window.pomeloSidePanel.create(panel);
 
-    function draw() {
-      const width = Math.min(WIDTH, many * STEP), d = window.devicePixelRatio || 1, ctx = slider.getContext('2d'), css = getComputedStyle(document.documentElement);
-      slider.width = width * d;
-      slider.height = HEIGHT * d;
-      slider.style.width = `${width}px`;
-      ctx.scale(d, d);
-      // With more frames than there is room for, one bar stands for several, and shows the shortest of them.
-      const bars = Math.min(many, width), step = width / bars, gap = step > 6 ? 3 : step > 2 ? 1 : 0, most = times && Math.sqrt(Math.max(1, times.reduce((a, b) => Math.max(a, b))));
-      const now = Math.floor(at * bars / many), wide = Math.max(2, step);
-      ctx.fillStyle = css.getPropertyValue('--accent-soft').trim();
-      ctx.beginPath();
-      ctx.roundRect(now * step, 0, wide, HEIGHT, Math.min(4, wide / 2));
-      ctx.fill();
-      for (let i = 0; i < bars; i++) {
-        let least = Infinity;
-        for (let one = Math.ceil(i * many / bars); times && one < (i + 1) * many / bars; one++) least = Math.min(least, times[one]);
-        const high = times ? LOWEST + (HEIGHT - LOWEST) * Math.sqrt(least) / most : HEIGHT, w = i === now ? Math.max(2, step - gap) : step - gap;
-        ctx.fillStyle = css.getPropertyValue(i === now ? '--accent' : '--bars').trim();
-        ctx.beginPath();
-        ctx.roundRect(i * step + gap / 2, HEIGHT - high, w, high, Math.min(2.5, w / 2));
-        ctx.fill();
+    const step = () => high + UNDER;
+    const first = () => Math.max(0, Math.floor((film.scrollTop - EDGE) / step()));
+    const last = () => Math.min(many - 1, Math.floor((film.scrollTop + film.clientHeight - EDGE) / step()));
+    const inView = (one) => one * step() >= film.scrollTop - 1 && (one + 1) * step() <= film.scrollTop + film.clientHeight + 1;
+    const place = (one) => `${times ? 'Frame' : 'Page'} ${one + 1}${times ? `, ${seconds(times[one])}` : ''}`;
+
+    function cellOf(one) {
+      const box = el('div', one === at ? 'shot on' : 'shot'), canvas = el('canvas'), d = window.devicePixelRatio || 1;
+      [canvas.width, canvas.height] = [WIDE * d, high * d].map(Math.round);
+      Object.assign(canvas.style, { width: `${WIDE}px`, height: `${high}px` });
+      box.style.top = `${EDGE + one * step()}px`;
+      box.title = place(one);
+      box.append(canvas, String(one + 1));
+      roll.append(box);
+      return { box, canvas, drawn: false };
+    }
+
+    function missing() {
+      const from = first(), page = last() - from + 1;
+      for (let one = from; one < Math.min(many, from + 2 * page); one++) if (cells.get(one)?.drawn === false) return one;
+      return -1;
+    }
+
+    async function fill() {
+      if (filling) return;
+      filling = true;
+      const mine = of, started = performance.now();
+      let made = 0;
+      for (let one = missing(); one >= 0; one = missing()) {
+        const cell = cells.get(one), { canvas } = cell, bitmap = await small(one, { width: canvas.width, height: canvas.height }).catch(() => null);
+        cell.drawn = true;
+        if (!bitmap) continue;
+        const k = Math.min(canvas.width / bitmap.width, canvas.height / bitmap.height), w = bitmap.width * k, h = bitmap.height * k;
+        canvas.getContext('2d').drawImage(bitmap, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+        bitmap.close();
+        made++;
       }
+      filling = false;
+      if (told || !made || mine !== of) return;
+      told = true;
+      took('film', performance.now() - started, made);
+    }
+
+    function unroll() {
+      if (!many || !film.clientHeight) return;
+      const from = first(), to = last(), page = to - from + 1;
+      for (const [one, { box }] of cells) if (one < from - KEPT || one > to + KEPT) { box.remove(); cells.delete(one); }
+      for (let one = Math.max(0, from - page); one <= Math.min(many - 1, to + page); one++) if (!cells.has(one)) cells.set(one, cellOf(one));
+      fill();
+    }
+
+    function bring(from) {
+      const way = (at - from) * step(), far = Math.abs(way) > 3 * film.clientHeight;
+      const top = far ? (at + .5) * step() - film.clientHeight / 2 : way > 0 ? at * step() : (at + 1) * step() - film.clientHeight;
+      film.scrollTo({ top, behavior: far || calm.matches ? 'instant' : 'smooth' });
+    }
+
+    function load(shown) {
+      ({ of, many, at, times } = shown);
+      told = false;
+      high = Math.round(Math.min(HIGHEST, Math.max(LOWEST, WIDE / shown.shape)));
+      cells.clear();
+      roll.replaceChildren();
+      roll.style.height = `${many * step()}px`;
+      number.maxLength = String(many).length;
+      film.scrollTop = (at + .5) * step() - film.clientHeight / 2;
+      unroll();
     }
 
     function drawPlay() {
@@ -72,30 +120,51 @@
       pause();
       if (next !== at) go(next);
     }
-    function toPointer(e) {
-      const { left, width } = slider.getBoundingClientRect();
-      turnTo(Math.min(many - 1, Math.max(0, Math.floor((e.clientX - left) / width * many))));
-    }
 
     play.onclick = () => { if (playing) pause(); else start(); };
-    slider.onpointerdown = (e) => {
-      if (e.button !== 0) return;
-      dragged = true;
-      slider.setPointerCapture(e.pointerId);
-      toPointer(e);
+    film.onscroll = unroll;
+    film.onpointerdown = (e) => {
+      if (e.button !== 0 || e.clientX >= film.getBoundingClientRect().left + film.clientWidth) return;
+      dragged = { y: e.clientY, from: film.scrollTop, far: false };
+      film.setPointerCapture(e.pointerId);
     };
-    slider.onpointermove = (e) => { if (dragged) toPointer(e); };
-    slider.onpointerup = slider.onpointercancel = () => { dragged = false; };
-    slider.onkeydown = (e) => {
-      const next = { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, Home: 0, End: many - 1 }[e.key];
+    film.onpointermove = (e) => {
+      if (!dragged) return;
+      dragged.far ||= Math.abs(e.clientY - dragged.y) > DRAGGED;
+      if (dragged.far) film.scrollTop = dragged.from - (e.clientY - dragged.y);
+    };
+    film.onpointerup = (e) => {
+      if (dragged && !dragged.far) turnTo(Math.min(many - 1, Math.max(0, Math.floor((e.clientY - film.getBoundingClientRect().top + film.scrollTop - EDGE) / step()))));
+      dragged = null;
+    };
+    film.onpointercancel = () => { dragged = null; };
+    const page = () => Math.max(1, Math.floor(film.clientHeight / step()));
+    film.onkeydown = (e) => {
+      const next = { ArrowLeft: at - 1, ArrowDown: at + 1, ArrowRight: at + 1, ArrowUp: at - 1, PageDown: at + page(), PageUp: at - page(), Home: 0, End: many - 1 }[e.key];
       if (next === undefined || e.ctrlKey || e.altKey) return;
       e.preventDefault();
       turnTo(Math.min(many - 1, Math.max(0, next)));
     };
-    dark.addEventListener('change', () => { if (many) draw(); });
+    number.onmousedown = (e) => {
+      if (document.activeElement === number) return;
+      // Without this Chromium puts the caret where the click is and takes the selection away.
+      e.preventDefault();
+      number.focus();
+    };
+    number.onfocus = () => {
+      pause();
+      number.select();
+    };
+    number.onblur = () => { number.value = String(at + 1); };
+    number.onkeydown = (e) => {
+      if (e.key !== 'Enter' && e.key !== 'Escape') return;
+      const asked = parseInt(number.value, 10);
+      number.blur();
+      if (e.key === 'Enter' && asked) turnTo(Math.min(many, Math.max(1, asked)) - 1);
+    };
+    new ResizeObserver(unroll).observe(film);
     drawPlay();
 
-    // Whether the key was for the frames.
     function press(key) {
       const step = { ',': -1, '.': 1 }[key];
       if (!many) return false;
@@ -105,20 +174,33 @@
       return true;
     }
 
-    // shown: { many, at, times }, with times in ms, or null for pages, which are not played. null: there is only one.
-    function paint(shown) {
-      bar.hidden = !shown;
-      ({ many, at, times } = shown ?? { many: 0, at: 0, times: null });
-      if (!shown) return;
-      const place = `${at + 1} / ${many}`, name = times ? 'Frame' : 'Page';
-      play.hidden = !times;
-      count.firstChild.textContent = place;
-      count.lastChild.textContent = times ? seconds(times[at]) : '';
-      slider.setAttribute('aria-label', name);
-      slider.setAttribute('aria-valuemax', String(many));
-      slider.setAttribute('aria-valuenow', String(at + 1));
-      slider.setAttribute('aria-valuetext', `${name} ${at + 1} of ${many}${times ? `, ${seconds(times[at])}` : ''}`);
-      draw();
+    function paint(shown, smooth) {
+      if (side.isOpen() !== !!shown) (smooth ? (run) => run() : side.still)(() => side.set(!!shown));
+      if (!shown) {
+        [of, many] = [null, 0];
+        cells.clear();
+        roll.replaceChildren();
+        return;
+      }
+      const was = at;
+      play.hidden = !shown.times;
+      if (shown.of !== of) load(shown);
+      else if (shown.at !== was) {
+        const followed = !playing || inView(was);
+        ({ at } = shown);
+        cells.get(was)?.box.classList.remove('on');
+        cells.get(at)?.box.classList.add('on');
+        if (followed && !inView(at)) bring(was);
+      }
+      if (document.activeElement !== number) number.value = String(at + 1);
+      total.textContent = `/ ${many}`;
+      time.textContent = times ? seconds(times[at]) : '';
+      number.title = `Go to a ${times ? 'frame' : 'page'}`;
+      number.setAttribute('aria-label', number.title);
+      film.setAttribute('aria-label', times ? 'Frame' : 'Page');
+      film.setAttribute('aria-valuemax', String(many));
+      film.setAttribute('aria-valuenow', String(at + 1));
+      film.setAttribute('aria-valuetext', `${times ? 'Frame' : 'Page'} ${at + 1} of ${many}${times ? `, ${seconds(times[at])}` : ''}`);
     }
 
     return { paint, press, pause };

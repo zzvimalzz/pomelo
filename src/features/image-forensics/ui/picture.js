@@ -2,8 +2,8 @@
 // The picture in its well: fitted or zoomed, and dragged, with a view of it (views.js) in its place, or only inside the lens. The canvas is
 // only as large as the well, whatever the size of the picture. A classic script that adds window.forensicsPicture.
 (() => {
-  // The room kept free round the picture, under it for the tools, and for the frames and the strip over those.
-  const AIR = 28, FOOT = 84, ROOMS = { frames: 54, strip: 94 };
+  // The room kept free round the picture, under it for the tools, and for the video and the strip over those.
+  const AIR = 28, FOOT = 84, ROOMS = { movie: 54, strip: 94 };
   const GLIDE_MS = 450, IRIS_MS = 700, FADE_MS = 250;
   const LENS = 120;
   const CONTROLS = '.pill, .optbar, .how';
@@ -39,7 +39,7 @@
     // Chromium keeps up to 300 MB of the bitmaps that the graphics card has drawn, also after the window is closed. An animation would fill that,
     // so a frame that takes the place of another is drawn without the card, on `kept`.
     const screen = canvas.getContext('2d'), kept = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
-    let ctx = screen, another = false;
+    let ctx = screen, another = false, many = false;
     let shown = null, view = { scale: 1, x: 0, y: 0 }, fitted = true, glide = 0, drag = null, asked = false, foot = FOOT, rooms = {};
     let layer = null, iris = null, lens = false, pointed = null, sharpening = false;
     // The picture, and how it was seen, while something with a size of its own stands in its place.
@@ -144,7 +144,7 @@
       zoomed(fitted ? 'Fit' : `${Math.round(scale * 100)}%`);
     }
     function draw() { if (!asked) { asked = true; requestAnimationFrame(paint); } }
-    function drawAnother() { another = rooms.frames > 0; draw(); }
+    function drawAnother() { another = many; draw(); }
 
     function stop() { cancelAnimationFrame(glide); glide = 0; }
 
@@ -268,7 +268,7 @@
       draw();
     }
 
-    // Whether room is kept free for the frames or for the strip.
+    // Whether room is kept free for the video or for the strip.
     function reserve(what, on) {
       const was = foot;
       rooms[what] = on ? ROOMS[what] : 0;
@@ -276,11 +276,10 @@
       if (shown && fitted && foot !== was) go(fitView(), true);
     }
 
-    // picture: { full, small, factor }, or null for none. frames: there is a bar for its frames under it.
-    function show(picture, frames) {
+    // picture: { full, small, factor }, or null for none.
+    function show(picture) {
       look(null, false);
       [shown, lens, rooms, foot, ring.hidden] = [picture, false, {}, FOOT, true];
-      reserve('frames', frames);
       stop();
       screen.clearRect(0, 0, canvas.width, canvas.height);
       if (shown) { resize(); fit(false); }
@@ -308,7 +307,7 @@
       fit(true);
     }
 
-    return { show, swap, grow, look, stand, setLens, reserve, wanted, fit: () => fit(true), closer: () => zoomTo(view.scale * STEP), further: () => zoomTo(view.scale / STEP), toggle: () => { if (fitted) zoomTo(1); else fit(true); } };
+    return { show, setMany: (on) => { many = on; }, swap, grow, look, stand, setLens, reserve, wanted, fit: () => fit(true), closer: () => zoomTo(view.scale * STEP), further: () => zoomTo(view.scale / STEP), toggle: () => { if (fitted) zoomTo(1); else fit(true); } };
   }
 
   window.forensicsPicture = { create, shrunk, factorOf, free };
