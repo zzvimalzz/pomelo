@@ -12,7 +12,7 @@ const root = path.join(__dirname, '..');
 // unit: plain Node, no engines. integration: hosted in Electron (skips what needs LibreOffice, Pandoc or the PDF engine).
 // pdf: needs the Python PDF engine. ui: opens real windows, so leave the mouse alone while it runs.
 // nightly: downloads and installs for real; never part of the default run.
-// `timeout` is in seconds, `areas` are the features a suite covers when its folder does not say it, and `job` is the CI job a window suite runs in.
+// `timeout` is in seconds, `areas` are the features a suite covers when its folder does not say it, and `job` is its CI job when that is not its tier.
 // The order here is the order they run in.
 const SUITES = [
   { name: 'jobs', file: 'unit/jobs/jobs.test.js', tier: 'unit' },
@@ -106,7 +106,7 @@ const SUITES = [
   { name: 'annot-compat', file: 'integration/pdf-workspace/annot-compat.test.js', tier: 'pdf', timeout: 300 },
   { name: 'render-compare', file: 'integration/pdf-workspace/render-compare.test.js', tier: 'pdf', timeout: 120 },
   { name: 'malformed', file: 'integration/pdf-workspace/malformed.test.js', tier: 'pdf', timeout: 300 },
-  { name: 'pdf-layout', file: 'integration/conversion/pdf-layout.test.js', tier: 'pdf', timeout: 600 },
+  { name: 'pdf-layout', file: 'integration/conversion/pdf-layout.test.js', tier: 'pdf', timeout: 600, job: 'pdf-layout' },
   { name: 'pdf-formats', file: 'integration/conversion/pdf-formats.test.js', tier: 'pdf', timeout: 300 },
   { name: 'pipeline', file: 'ui/pipeline.js', tier: 'ui', electron: true, areas: ['gesture', 'jobs', 'conversion'], job: 'other-windows' },
   { name: 'large', file: 'integration/pdf-workspace/large.test.js', tier: 'nightly', timeout: 7200 },
@@ -116,23 +116,27 @@ const SUITES = [
   { name: 'unlock-shot', file: 'ui/unlock-shot.js', tier: 'ui', electron: true, areas: ['jobs', 'conversion'], job: 'other-windows' },
   { name: 'toast-shot', file: 'ui/toast-shot.js', tier: 'ui', electron: true, areas: ['jobs'], job: 'other-windows' },
   { name: 'settings-shot', file: 'ui/settings-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['settings', 'engine-setup', 'updates', 'uninstall'], job: 'other-windows' },
-  { name: 'workspace-shot', file: 'ui/workspace-shot.js', tier: 'ui', electron: true, timeout: 1200, areas: ['pdf-workspace'], job: 'pdf-window' },
-  { name: 'annotation-compat', file: 'ui/annotation-compat.js', tier: 'ui', electron: true, timeout: 600, areas: ['pdf-workspace'], job: 'other-windows' },
-  { name: 'workspace-offline', file: 'ui/workspace-offline.js', tier: 'ui', electron: true, timeout: 600, areas: ['pdf-workspace'], job: 'other-windows' },
-  { name: 'editor-shot', file: 'ui/editor-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor' },
-  { name: 'redact-shot', file: 'ui/redact-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor' },
-  { name: 'markup-shot', file: 'ui/markup-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor' },
-  { name: 'info-shot', file: 'ui/info-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor' },
-  { name: 'read-text-shot', file: 'ui/read-text-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor' },
-  { name: 'cut-out-shot', file: 'ui/cut-out-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor' },
-  { name: 'backdrop-shot', file: 'ui/backdrop-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor' },
-  { name: 'collage-shot', file: 'ui/collage-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor' },
-  { name: 'layers-shot', file: 'ui/layers-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor' },
-  { name: 'own-presets-shot', file: 'ui/own-presets-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor' },
+  { name: 'workspace-shot', file: 'ui/workspace-shot.js', tier: 'ui', electron: true, timeout: 600, areas: ['pdf-workspace'], job: 'pdf-window-1' },
+  { name: 'workspace-pages-shot', file: 'ui/workspace-pages-shot.js', tier: 'ui', electron: true, timeout: 600, areas: ['pdf-workspace'], job: 'pdf-window-1' },
+  { name: 'workspace-panels-shot', file: 'ui/workspace-panels-shot.js', tier: 'ui', electron: true, timeout: 600, areas: ['pdf-workspace'], job: 'pdf-window-2' },
+  { name: 'workspace-save-shot', file: 'ui/workspace-save-shot.js', tier: 'ui', electron: true, timeout: 600, areas: ['pdf-workspace'], job: 'pdf-window-2' },
+  { name: 'annotation-compat', file: 'ui/annotation-compat.js', tier: 'ui', electron: true, timeout: 600, areas: ['pdf-workspace'], job: 'pdf-window-3' },
+  { name: 'workspace-offline', file: 'ui/workspace-offline.js', tier: 'ui', electron: true, timeout: 600, areas: ['pdf-workspace'], job: 'pdf-window-3' },
+  { name: 'editor-shot', file: 'ui/editor-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor-1' },
+  { name: 'redact-shot', file: 'ui/redact-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor-1' },
+  { name: 'markup-shot', file: 'ui/markup-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor-1' },
+  { name: 'info-shot', file: 'ui/info-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor-1' },
+  { name: 'read-text-shot', file: 'ui/read-text-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor-2' },
+  { name: 'cut-out-shot', file: 'ui/cut-out-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor-2' },
+  { name: 'backdrop-shot', file: 'ui/backdrop-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor-2' },
+  { name: 'collage-shot', file: 'ui/collage-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor-2' },
+  { name: 'layers-shot', file: 'ui/layers-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor-2' },
+  { name: 'own-presets-shot', file: 'ui/own-presets-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor-2' },
   { name: 'forensics-shot', file: 'ui/forensics-shot.js', tier: 'ui', electron: true, timeout: 600, areas: ['image-forensics'], job: 'other-windows' },
   { name: 'downloader-shot', file: 'ui/downloader-shot.js', tier: 'ui', electron: true, areas: ['updates'], job: 'other-windows' },
 ];
 const DEFAULT_TIMEOUT = 120;
+const UNIT_LANES = Math.max(1, Math.min(4, os.availableParallelism() >> 2));
 // Python started by a suite of the pdf tier loads sitecustomize.py from here, which refuses and records any network call.
 const NO_NETWORK = path.join(__dirname, 'support', 'no-network');
 const NETWORK_LOG = path.join(os.tmpdir(), `pomelo-network-${process.pid}.log`);
@@ -143,7 +147,7 @@ const inCI = !!process.env.GITHUB_ACTIONS;
 const escapeData = (s) => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 const escapeXml = (s) => s.replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
 
-function runSuite(suite, limit) {
+function runSuite(suite, limit, live) {
   return new Promise((resolve) => {
     // The Electron binary is found through require('electron'), which gives its path under plain Node.
     // ELECTRON_RUN_AS_NODE (set by some editors) would make it behave as Node and break the Electron suites.
@@ -158,7 +162,7 @@ function runSuite(suite, limit) {
     let timedOut = false;
     let done = false;
     const finish = (code) => { if (done) return; done = true; clearTimeout(timer); resolve({ code, timedOut, out }); };
-    const take = (chunk) => { process.stdout.write(chunk); out += chunk; };
+    const take = (chunk) => { if (live) process.stdout.write(chunk); out += chunk; };
     for (const stream of [child.stdout, child.stderr]) { stream.setEncoding('utf8'); stream.on('data', take); }
     child.on('close', finish);
     const timer = setTimeout(() => {
@@ -188,6 +192,27 @@ function junit(results) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<testsuites>\n${results.map((r) => `<testsuite name="${r.name}" tests="${r.checks.length + (r.problem ? 1 : 0)}" failures="${r.failures + (r.problem ? 1 : 0)}" skipped="${r.skipped}" time="${(r.ms / 1000).toFixed(1)}">\n${cases(r).join('\n')}\n</testsuite>`).join('\n')}\n</testsuites>\n`;
 }
 
+async function runAndReport(suite, noSkip, live) {
+  const limit = Number(arg('timeout')) || suite.timeout || DEFAULT_TIMEOUT;
+  const heading = `${inCI ? `::group::${suite.name}\n` : ''}=== ${suite.name} (${suite.file}, limit ${limit}s)\n`;
+  if (live) process.stdout.write(heading);
+  const t0 = Date.now();
+  const { code, timedOut, out } = await runSuite(suite, limit, live);
+  if (!live) process.stdout.write(heading + out);
+  if (inCI) console.log('::endgroup::');
+  const { checks, skips } = tally(out);
+  const refused = noSkip ? skips.filter((line) => !noSkip.some((word) => line.includes(word))) : [];
+  const failures = checks.filter((c) => !c.ok).length;
+  const network = fs.existsSync(NETWORK_LOG) ? fs.readFileSync(NETWORK_LOG, 'utf8').trim() : '';
+  fs.rmSync(NETWORK_LOG, { force: true });
+  let problem = '';
+  if (timedOut) problem = `timed out after ${limit}s and was killed`;
+  else if (network) problem = `a Python helper tried to reach the network: ${network.split('\n')[0]}`;
+  else if (code !== 0 && !failures) problem = `exited with code ${code}`;
+  else if (refused.length) problem = `skipped ${refused.length} with --no-skip: ${refused[0]}`;
+  return { ...suite, checks, skipped: skips.length, failures, problem, ms: Date.now() - t0, passed: !problem && !failures && code === 0 };
+}
+
 (async () => {
   const only = arg('only')?.split(',');
   const noSkip = process.argv.includes('--no-skip') ? [] : arg('no-skip')?.split(',');
@@ -203,26 +228,11 @@ function junit(results) {
   if (process.argv.includes('--list-jobs')) { console.log(JSON.stringify([...new Set(chosen.map(jobOf))])); return; }
   if (!chosen.length) { console.log(`nothing changed since ${base} that these suites cover`); return; }
   const results = [];
-
-  for (const suite of chosen) {
-    const limit = Number(arg('timeout')) || suite.timeout || DEFAULT_TIMEOUT;
-    console.log(`${inCI ? `::group::${suite.name}\n` : ''}=== ${suite.name} (${suite.file}, limit ${limit}s)`);
-    const t0 = Date.now();
-    const { code, timedOut, out } = await runSuite(suite, limit);
-    const { checks, skips } = tally(out);
-    const skipped = skips.length;
-    const refused = noSkip ? skips.filter((line) => !noSkip.some((word) => line.includes(word))) : [];
-    const failures = checks.filter((c) => !c.ok).length;
-    const network = fs.existsSync(NETWORK_LOG) ? fs.readFileSync(NETWORK_LOG, 'utf8').trim() : '';
-    fs.rmSync(NETWORK_LOG, { force: true });
-    let problem = '';
-    if (timedOut) problem = `timed out after ${limit}s and was killed`;
-    else if (network) problem = `a Python helper tried to reach the network: ${network.split('\n')[0]}`;
-    else if (code !== 0 && !failures) problem = `exited with code ${code}`;
-    else if (refused.length) problem = `skipped ${refused.length} with --no-skip: ${refused[0]}`;
-    results.push({ ...suite, checks, skipped, failures, problem, ms: Date.now() - t0, passed: !problem && !failures && code === 0 });
-    if (inCI) console.log('::endgroup::');
+  for (const [lanes, suites] of [[UNIT_LANES, chosen.filter((s) => s.tier === 'unit')], [1, chosen.filter((s) => s.tier !== 'unit')]]) {
+    const next = suites.values();
+    await Promise.all(Array.from({ length: lanes }, async () => { for (const suite of next) results.push(await runAndReport(suite, noSkip, lanes === 1)); }));
   }
+  results.sort((a, b) => chosen.findIndex((s) => s.name === a.name) - chosen.findIndex((s) => s.name === b.name));
 
   console.log('\n' + 'suite'.padEnd(19) +'result'.padEnd(9) + 'ok'.padStart(5) + 'FAIL'.padStart(6) + 'skip'.padStart(6) + 'time'.padStart(8));
   for (const r of results) console.log(r.name.padEnd(19) + (r.passed ? 'passed' : 'FAILED').padEnd(9) + String(r.checks.length - r.failures).padStart(5) + String(r.failures).padStart(6) + String(r.skipped).padStart(6) + `${(r.ms / 1000).toFixed(1)}s`.padStart(8));

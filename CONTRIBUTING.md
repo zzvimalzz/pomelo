@@ -28,7 +28,7 @@ npm test               # job logic, updater, routing snapshot, the full conversi
 npm run test:ui        # wheel, toast and settings window (opens real windows; leave the mouse alone)
 ```
 
-`test/run.js` is the one list of suites. `node test/run.js --tier=unit` takes about a minute and a half; `--only=jobs,matrix` picks suites by name; `--junit=<file>` writes a JUnit report. A suite that hangs is killed at its time limit and counted as failed.
+`test/run.js` is the one list of suites. `node test/run.js --tier=unit` takes about half a minute; `--only=jobs,matrix` picks suites by name; `--junit=<file>` writes a JUnit report. A suite that hangs is killed at its time limit and counted as failed.
 
 Tests that need an engine you have not installed (for example LibreOffice) are skipped, not failed. The summary counts the skips: a skip is not a pass.
 

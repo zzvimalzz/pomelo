@@ -16,6 +16,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { expect: check, failed } = require('../support/expect');
 const finish = require('../support/finish');
 const tmp = require('../support/tmp');
+const until = require('../support/until');
 
 app.whenReady().then(async () => {
   convert.detectEngines();
@@ -46,41 +47,48 @@ app.whenReady().then(async () => {
   trigger.start();
   const send = (...ev) => helper.emit('input', ev);
   await sleep(1500);
+  const page = (code) => overlay.win.webContents.executeJavaScript(code);
+  const showing = () => page(`document.getElementById('stage').dataset.wheel + ' ' + document.querySelectorAll('.seg').length + ' ' + document.querySelectorAll('.seg.ring').length + ' ' + document.querySelectorAll('#segments .spin').length`);
+  const still = () => page(`[...document.querySelectorAll('#segments .spin')].every((s) => !s.getAnimations().length)`);
+  const shown = (kind) => until(`the ${kind} wheel`, async () => {
+    if (!overlay.win.isVisible()) return false;
+    const [now, count] = (await showing()).split(' ');
+    return now === kind && +count > 0 && await still();
+  });
+  const folded = () => until('the wheel to fold away', () => !overlay.win.isVisible());
 
   console.log('drag a file, tap Ctrl');
   send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'ctrl');
-  await sleep(1000);
+  await shown('convert');
   check('the wheel opens', events.includes('open') && overlay.win.isVisible() && trigger.state === 'wheel');
   const b = overlay.win.getBounds();
   check('and is 400 wide, with a band above the wheel for the pill', b.width === 400 && b.height === 464);
-  send('mu'); await sleep(900);
+  send('mu'); await folded();
   check('releasing without dropping folds it away', !overlay.win.isVisible() && events.includes('release'));
 
   console.log('drag a PDF, tap Shift: the Open wheel, and the other key turns it');
-  const page = (code) => overlay.win.webContents.executeJavaScript(code);
-  const showing = () => page(`document.getElementById('stage').dataset.wheel + ' ' + document.querySelectorAll('.seg').length + ' ' + document.querySelectorAll('.seg.ring').length + ' ' + document.querySelectorAll('#segments .spin').length`);
   const tools = (ext, own) => own + (convert.canConvert(ext, 'compress') ? 1 : 0);
   const shape = (n) => (n === 1 ? 'open 1 1 1' : `open ${n} 0 ${n}`);
   const dropEffect = (x, y) => page(`(() => { const e = new Event('dragover', { cancelable: true }); e.clientX = ${x}; e.clientY = ${y + 64}; e.dataTransfer = { dropEffect: '' }; window.dispatchEvent(e); return e.dataTransfer.dropEffect; })()`);
   events.length = 0; wheels.length = 0;
   selection = { files: [pdf], explorer: true };
-  send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'shift'); await sleep(1000);
+  send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'shift'); await shown('open');
   check('Shift opens the Open wheel (with Compress below it when the PDF engine is there)', wheels.join() === 'open' && overlay.win.isVisible() && (await showing()) === shape(tools('pdf', 1)) && overlay.win.getBounds().width === 400 && overlay.win.getBounds().height === 464, `${wheels} ${await showing()}`);
   check('a drop on the ring is allowed, and the centre refuses', (await dropEffect(200, 80)) === 'copy' && (await dropEffect(200, 200)) === 'none');
   send('kd', 'shift'); await sleep(200);
   check('Shift again does nothing', wheels.join() === 'open' && !events.includes('switch'));
-  send('kd', 'ctrl'); await sleep(900);
+  send('kd', 'ctrl'); await shown('convert');
   const [kind, count, rings, groups] = (await showing()).split(' ');
   check('Ctrl turns it into the conversion wheel, and the old segments are gone', wheels.join() === 'open,convert' && kind === 'convert' && +count > 1 && rings === '0' && groups === count, await showing());
-  send('kd', 'shift'); await sleep(900);
+  send('kd', 'shift'); await shown('open');
   check('Shift turns it back', wheels.join() === 'open,convert,open' && (await showing()) === shape(tools('pdf', 1)), await showing());
   await page(`window.pomelo.drop('open', [${JSON.stringify(pdf)}, ${JSON.stringify(file)}])`);
   await sleep(300);
   check('a drop on Open hands the PDFs, and only them, to the PDF workspace', opened.join() === pdf, opened.join());
-  send('mu'); await sleep(900);
+  send('mu'); await folded();
   check('letting go folds it away', !overlay.win.isVisible());
   if (convert.canConvert('pdf', 'compress')) {
-    const shiftOnPdf = async () => { send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'shift'); await sleep(1000); };
+    const shiftOnPdf = async () => { send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'shift'); await shown('open'); };
     await shiftOnPdf();
     await page(`window.pomelo.drop('compress', [${JSON.stringify(pdf)}, ${JSON.stringify(file)}])`);
     await sleep(500);
@@ -103,15 +111,15 @@ app.whenReady().then(async () => {
   const pill = () => page(`document.getElementById('pillKbd').textContent + ' ' + document.getElementById('pillName').textContent`);
   selection = { files: [png], explorer: true };
   events.length = 0; wheels.length = 0;
-  send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'shift'); await sleep(1000);
+  send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'shift'); await shown('open');
   check('Shift opens the Edit wheel (with Compress below it when oxipng is there), and the pill names Ctrl Convert', wheels.join() === 'open' && (await showing()) === shape(tools('png', 1)) && (await pill()) === 'Ctrl Convert', `${wheels} ${await showing()} ${await pill()}`);
-  send('kd', 'ctrl'); await sleep(900);
+  send('kd', 'ctrl'); await shown('convert');
   check('Ctrl turns it into the conversion wheel, and the pill names Shift Tools', (await showing()).startsWith('convert ') && (await pill()) === 'Shift Tools', `${await showing()} ${await pill()}`);
-  send('kd', 'shift'); await sleep(900);
+  send('kd', 'shift'); await shown('open');
   await page(`window.pomelo.drop('edit', [${JSON.stringify(png)}, ${JSON.stringify(file)}])`);
   await sleep(300);
   check('a drop on the ring hands the pictures, and only them, to the image editor', edited.join() === png, edited.join());
-  send('mu'); await sleep(900);
+  send('mu'); await folded();
 
   console.log('drag a Word file, tap Shift: no wheel, and Ctrl then opens the conversion wheel with no pill');
   selection = { files: [file], explorer: true };
@@ -119,12 +127,12 @@ app.whenReady().then(async () => {
   send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'shift'); await sleep(900);
   const pillHidden = () => page(`document.getElementById('pill').hidden`);
   check('Shift shows no wheel, because it has nothing to do here', !overlay.win.isVisible());
-  send('kd', 'ctrl'); await sleep(900);
+  send('kd', 'ctrl'); await shown('convert');
   check('Ctrl opens the conversion wheel, and a drop on it is taken', overlay.win.isVisible() && (await showing()).startsWith('convert ') && (await dropEffect(200, 80)) === 'copy', await showing());
   check('and it has no pill, because Shift is of no use here', await pillHidden() === true);
   send('kd', 'shift'); await sleep(300);
   check('Shift again changes nothing', (await showing()).startsWith('convert '));
-  send('mu'); await sleep(900);
+  send('mu'); await folded();
   selection = { files: [file], explorer: true };
 
   console.log('keys pressed without dragging do nothing');
@@ -159,9 +167,9 @@ app.whenReady().then(async () => {
   overlay.win.webContents.forcefullyCrashRenderer();
   await sleep(1000);
   check('the window knows its page is gone', overlay.gone === true);
-  send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'ctrl'); await sleep(2000);
+  send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'ctrl'); await shown('convert');
   check('the page is loaded again and the wheel opens', overlay.gone === false && overlay.win.isVisible() && (await showing()).startsWith('convert '), await showing());
-  send('mu'); await sleep(900);
+  send('mu'); await folded();
 
   console.log(failed() ? `\n${failed()} failed` : '\nall passed');
   finish();

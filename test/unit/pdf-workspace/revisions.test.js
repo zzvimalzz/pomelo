@@ -9,6 +9,7 @@ const { createRevisions, MAX_REVISIONS } = require('../../../src/features/pdf-wo
 const { createDocuments, NO_ENGINE_SAVE_LIMIT } = require('../../../src/features/pdf-workspace/documents');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
+const until = require('../../support/until');
 const { dir: tmpDir } = require('../../support/tmp');
 
 const pdf = (text) => Buffer.from(`%PDF-1.4\n${text}\n%%EOF\n`);
@@ -18,6 +19,8 @@ const readAll = async (docs, info) => docs.read(info.token, 0, info.size);
 
 (async () => {
   const root = tmpDir('ws-rev');
+  // Session folders are counted in the temp folder, where another suite may be making some too.
+  Object.assign(process.env, { TEMP: root, TMP: root });
   const make = async (name, text, owned = true) => {
     const file = path.join(root, name);
     fs.writeFileSync(file, pdf(text));
@@ -52,8 +55,7 @@ const readAll = async (docs, info) => docs.read(info.token, 0, info.size);
     await busy.push(await make('again.pdf', 'again'), 1e9);
     expect('a revision that is being read stays until the read ends', fs.existsSync(reading.file));
     busy.release(reading);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    expect('and goes when it ends', !fs.existsSync(reading.file));
+    expect('and goes when it ends', await until('the file to go', () => !fs.existsSync(reading.file)));
     await busy.dispose();
   }
 
@@ -74,7 +76,7 @@ const readAll = async (docs, info) => docs.read(info.token, 0, info.size);
     const three = await make('s3.pdf', 's3');
     const budget = one.size + two.size + 1;
     for (const rev of [one, two, three]) await small.push(rev, budget);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await until('the first to go', () => !fs.existsSync(one.file));
     expect('revisions are dropped, oldest first, when they pass the disk budget', !fs.existsSync(one.file) && fs.existsSync(two.file) && fs.existsSync(three.file) && small.undo() === two && small.undo().file.endsWith('s0.pdf'));
     const alone = createRevisions(await make('t0.pdf', 't0', false));
     const huge = await make('t1.pdf', 't1');

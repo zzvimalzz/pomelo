@@ -7,10 +7,10 @@ Every suite is a plain script that prints `ok` or `FAIL` for each check and exit
 ```bash
 npm test                                      # unit, integration and pdf tiers (about 19 min with all engines)
 npm run test:ui                               # opens real windows; leave the mouse alone (about 35 min)
-node test/run.js --tier=unit                  # about 1.5 min
+node test/run.js --tier=unit                  # about 35 s, one suite at a time per four processors, four at most
 node test/run.js --only=jobs,matrix           # suites by name
 node test/run.js --changed=origin/staging     # the suites of what this branch changed; add --tier=ui for its windows
-node test/run.js --job=picture-editor         # the window suites of one CI job
+node test/run.js --job=picture-editor-1       # the window suites of one CI job
 node test/run.js --tier=ui --junit=out.xml    # also write a JUnit report
 node test/run.js --timeout=60                 # time limit in seconds for every suite
 node test/run.js --tier=pdf --no-skip=LibreOffice   # a skip fails its suite, unless its line names LibreOffice
@@ -46,6 +46,8 @@ The files sit in `unit/<feature>/`, `integration/<area>/` and `ui/`, next to the
 
 - Use `expect(name, ok, extra)` from `support/expect.js`. `run.js` counts the lines it prints, so keep the format.
 - Make temp folders with `tmp.dir(prefix)` from `support/tmp.js` and end with `finish()` from `support/finish.js`. `finish` removes them and exits with 1 if a check failed. A leftover `pomelo-*` folder in `%TEMP%` after a run is a bug in the suite.
+- Wait for a state with `support/until.js`, not for a time: a fixed wait is too short on a busy CI runner and too long everywhere else.
+- Unit suites run side by side, so one must not count or clear what another may have made in the temp folder.
 - A suite that decodes images with `sharp` calls `sharp.cache(false)` before `finish()`: libvips keeps the files open, and Windows will not delete an open file.
 - Put a plain-Node test under `unit/<feature>/`, and add it to the list in `run.js`. A suite covers the feature its folder is named after; one in `ui/` or `integration/python/` names its `areas`, and a window suite also its CI `job`.
 
