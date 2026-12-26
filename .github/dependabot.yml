@@ -4,7 +4,7 @@ updates:
     directories: ['/', '/.github/actions/*']
     target-branch: staging
     schedule:
-      interval: weekly
+      interval: monthly
     groups:
       actions:
         patterns: ['*']
