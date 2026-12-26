@@ -255,6 +255,7 @@ async function tenPages(workspace, dir, python) {
 
   await js(win, `document.querySelector('.dock .tool[aria-label="Pages"]').click()`);
   await until('ten sheets', () => js(win, `document.querySelectorAll('.pgrid .cell canvas').length >= 10`));
+  await js(win, `document.querySelector('.cell[data-n="1"]').scrollIntoView()`);
   const at = await js(win, `(() => { const r = document.querySelector('.cell[data-n="1"] .sheet').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
   win.webContents.sendInputEvent({ type: 'mouseMove', ...at });
   for (const type of ['mouseDown', 'mouseUp']) win.webContents.sendInputEvent({ type, ...at, button: 'left', clickCount: 1 });
@@ -262,7 +263,7 @@ async function tenPages(workspace, dir, python) {
   const started = performance.now();
   await js(win, `[...document.querySelectorAll('.optbar button')].find((b) => b.getAttribute('aria-label') === 'Rotate right').click()`);
   const turned = await until('the turned page', () => js(win, `!document.querySelector('.pgrid').classList.contains('busy') && document.querySelector('.cell[data-n="1"]').style.getPropertyValue('--r') < 1 && document.querySelectorAll('.pgrid .cell canvas').length >= 10`), 15000);
-  expect('ten pages: Rotate right turns the page in the grid', turned, turned ? '' : JSON.stringify(await js(win, `({ busy: document.querySelector('.pgrid').classList.contains('busy'), shape: document.querySelector('.cell[data-n="1"]').style.getPropertyValue('--r'), drawn: document.querySelectorAll('.pgrid .cell canvas').length, window: [innerWidth, innerHeight] })`)));
+  expect('ten pages: Rotate right turns the page in the grid', turned);
   within('ten pages: Rotate right, click to the redrawn sheet', performance.now() - started, TEN.turn, 'ms');
   win.destroy();
   fs.rmSync(text, { force: true });
