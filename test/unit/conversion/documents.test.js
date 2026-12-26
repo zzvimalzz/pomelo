@@ -59,6 +59,12 @@ async function book(name, chapters, { folder = 'OEBPS', body = (i) => `<p>Chapte
   fs.writeFileSync(f('page.html'), '<!doctype html><html><head><title>Tab title</title><style>p { color: red }</style><script>let hidden = 1;</script></head><body><h1>Heading</h1><p>Shown<script>let inside = 2;</script></p></body></html>');
   const page = await convert('page.html', 'md');
   expect('HTML leaves out the title, the styles and the scripts', page === '# Heading\n\nShown\n', JSON.stringify(page));
+  fs.writeFileSync(f('notes.md'), '# Notes\n\n[more](more.md)\n');
+  fs.writeFileSync(f('bare.html'), '<h1>Heading</h1><p>Shown</p>');
+  const kept = [await convert('notes.md', 'html'), await convert('bare.html', 'md'), await convert('bare.html', 'txt')];
+  const packed = await Promise.all((await Promise.all(['notes.md', 'bare.html'].map(async (name) => JSZip.loadAsync(fs.readFileSync((await documents.run({ src: f(name), from: path.extname(name).slice(1), to: 'epub', dir, base: 'book' }))[0]))))).flatMap((zip) => Object.values(zip.files).map((entry) => entry.async('string'))));
+  expect('a file that is kept does not name the folder it was made in', [...kept, ...packed].every((text) => !text.includes('file:') && !text.includes(path.basename(dir))) && kept[0].includes('href="more.md"'));
+
   const { Document, Packer, Paragraph } = require('docx');
   fs.writeFileSync(f('letter.docx'), await Packer.toBuffer(new Document({ sections: [{ children: [new Paragraph('Dear reader')] }] })));
   const letter = await convert('letter.docx', 'md');

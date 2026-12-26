@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { promisify } = require('util');
-const { uniquePath } = require('../../engine-kit/outputs');
+const { uniquePath, pagePaths } = require('../../engine-kit/outputs');
 const { extsInGroup, extOf } = require('../../catalog/formats');
 const { sharpFrom, tiffPages, pictureMetadata } = require('../../lib/image-input');
 const { tagCarrier, cleanXmp } = require('../../lib/picture-tags');
@@ -96,15 +96,18 @@ async function imageToPdf(img, out, src) {
   fs.writeFileSync(out, await doc.save());
 }
 
-async function tiffToPdf(src, out, onProgress) {
-  const doc = await require('pdf-lib').PDFDocument.create();
+async function fromTiff({ src, to, dir, base, onProgress }) {
   const pages = await tiffPages(src);
+  const doc = to === 'pdf' && await require('pdf-lib').PDFDocument.create();
+  const outs = pagePaths(dir, base, to, doc ? 1 : pages.length);
   for (const [i, page] of pages.entries()) {
     onProgress?.(i / pages.length);
     if (currentContext()?.signal?.aborted) throw new CancelledError();
-    await addPage(doc, sharpFrom(src, 'tiff', { page }).autoOrient());
+    const img = sharpFrom(src, 'tiff', { page }).autoOrient();
+    await (doc ? addPage(doc, img) : encode(img, to, outs[i]));
   }
-  fs.writeFileSync(out, await doc.save());
+  if (doc) fs.writeFileSync(outs[0], await doc.save());
+  return outs;
 }
 
 const QUALITY = { jpg: 92, webp: 90, avif: 60 };
@@ -223,8 +226,8 @@ async function shrinkInDocument(data, from, { level, shown, engines }) {
 
 async function run({ src, from, to, dir, base, onProgress }) {
   if (to === 'compress') return compress({ src, from, dir, base });
+  if (from === 'tiff') return fromTiff({ src, to, dir, base, onProgress });
   const out = uniquePath(dir, base, to);
-  if (from === 'tiff' && to === 'pdf') { await tiffToPdf(src, out, onProgress); return [out]; }
   const moving = (from === 'gif' || from === 'webp') && (to === 'gif' || to === 'webp');   // keep every frame; other targets take the first
   const img = await sharpInput(src, from, { animated: moving });
   if (!moving || !((await img.metadata()).pages > 1)) img.autoOrient();   // sharp holds the frames as one tall strip and cannot turn them

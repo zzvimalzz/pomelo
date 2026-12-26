@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Scanned pages -> real text. A page that is only a picture (a scan, a photographed page) is read with RapidOCR (Apache-2.0,
 ONNX models that are installed with the PDF engine, nothing goes online) and written to a copy of the PDF as text at the
-places it was found, so every PDF conversion (Word, Markdown, HTML, text, EPUB, Excel, PowerPoint) can use it.
+places it was found, so every PDF conversion (Word, Markdown, HTML, text, EPUB, Excel, PowerPoint) can use it. A page with a picture
+that is no scan stays as it is, and the words of its picture go over it as invisible text.
 
     path, made = prepare(src, progress)   # made: the path is a temporary copy that the caller deletes
 
@@ -17,10 +18,12 @@ import pymupdf
 DPI = 150
 MIN_CHARS = 25
 SCAN_COVER = 0.35
+MARGIN = 0.08                # of the height of a page, at its top and foot: a page number or a stamp there says nothing about the rest of the page
 BOX_NOISE = 1.5               # degrees; the angle of an OCR box on a short line, measured on lines of a level scan
 FAINT = 40                   # print is at least 60 grey levels darker than its paper; the show-through of the other side of a sheet is under 25
 SURE = 0.75                  # the recogniser's score; on 134 scanned pages the lines under it were misread, icons or a pen's writing, apart from a few single figures
 COPY_ID = "19869de063b97343198a3ff4d0a6116d352c5c375efc0fa08874bb6de8cb2169"
+FONT = "PomeloArial"           # a page that is kept may have a font of its own called Arial
 JOINED = re.compile(r"(?<=[a-z][.,;!?])(?=[A-Z][a-z])|(?<=[a-z]:)(?=[A-Z])")      # the recogniser often drops the space after a full stop or a colon
 
 
@@ -39,6 +42,24 @@ def page_needs_ocr(page):
         if not b.is_empty:
             cover += b.width * b.height
     return cover >= SCAN_COVER * r.width * r.height
+
+
+def typed_words(page):
+    """[(box, word)], the boxes on the page as it is shown, where read_page has its own."""
+    return [(pymupdf.Rect(w[:4]) * page.rotation_matrix, w[4]) for w in page.get_text("words")]
+
+
+def is_scan(page, typed, lines):
+    """Whether the words read from a page stand for all that is on it. They do not when it has typed words of its own, or when its picture holds hardly any."""
+    top, foot = MARGIN * page.rect.height, (1 - MARGIN) * page.rect.height
+    if any(re.search(r"[^\W\d_]", word) and box.y1 >= top and box.y0 <= foot for box, word in typed):
+        return False
+    return sum(len(re.sub(r"\s", "", l[0])) for l in lines) >= MIN_CHARS
+
+
+def untyped(typed, lines):
+    """The lines that are not the typed text of the page, read once more from its picture."""
+    return [l for l in lines if not any((box & l[1:5]).get_area() >= 0.5 * box.get_area() for box, _ in typed)]
 
 
 _engine = None
@@ -116,10 +137,9 @@ def read_page(page):
     return [f[:5] + (not photo and f[6] and (f[5] is None or abs(f[5] - tilt) <= 1.5 + BOX_NOISE),) for f in found]
 
 
-def write_page(out, page, lines, font_file, font):
-    new = out.new_page(width=page.rect.width, height=page.rect.height)
+def write_lines(out, new, lines, font_file, font):
     if font_file:
-        xref = new.insert_font(fontname="Arial", fontfile=font_file)
+        xref = new.insert_font(fontname=FONT, fontfile=font_file)
         cmap = int(out.xref_get_key(xref, "ToUnicode")[1].split()[0])
         pair = b"<%04x> <00a0>" % font.has_glyph(32)      # Arial draws both spaces with one glyph, and this map would read every space back as non-breaking
         out.update_stream(cmap, out.xref_stream(cmap).replace(pair, pair[:-5] + b"0020>"))
@@ -132,14 +152,16 @@ def write_page(out, page, lines, font_file, font):
             if w1 > 0:
                 size = min(max((x1 - x0) / w1, 0.6 * size_h), 1.25 * size_h)
         size = max(4.0, size)
-        mode = 0 if shown else 3
+        at = pymupdf.Point(x0, y1 - 0.2 * size) * new.derotation_matrix
+        look = {"fontsize": size, "color": (0, 0, 0), "render_mode": 0 if shown else 3, "rotate": new.rotation}
         try:
-            new.insert_text((x0, y1 - 0.2 * size), txt, fontsize=size, fontname="Arial" if font_file else "helv", color=(0, 0, 0), render_mode=mode)
+            new.insert_text(at, txt, fontname=FONT if font_file else "helv", **look)
         except Exception:
-            new.insert_text((x0, y1 - 0.2 * size), txt.encode("latin-1", "replace").decode("latin-1"), fontsize=size, fontname="helv", color=(0, 0, 0), render_mode=mode)
+            new.insert_text(at, txt.encode("latin-1", "replace").decode("latin-1"), fontname="helv", **look)
 
 
-def prepare(src, progress=lambda f: None):
+def prepare(src, progress=lambda f: None, whole=False):
+    """whole: every page that is read becomes its words alone, for a caller that lays the picture of the page behind them itself."""
     doc = pymupdf.open(src)
     if doc.needs_pass:
         raise RuntimeError("This PDF is password-protected. Remove the password and try again")
@@ -154,10 +176,18 @@ def prepare(src, progress=lambda f: None):
     out = pymupdf.open()
     for i in range(len(doc)):
         progress(i / len(doc))
+        lines = []
         if i in scans:
-            write_page(out, doc[i], read_page(doc[i]), font_file, font)
-        else:
-            out.insert_pdf(doc, from_page=i, to_page=i)
+            page = doc[i]
+            typed, lines = typed_words(page), read_page(page)
+            if whole or is_scan(page, typed, lines):
+                write_lines(out, out.new_page(width=page.rect.width, height=page.rect.height), lines, font_file, font)
+                continue
+            lines = [l[:5] + (False,) for l in untyped(typed, lines)]
+        out.insert_pdf(doc, from_page=i, to_page=i)
+        if lines:
+            out[-1].wrap_contents()
+            write_lines(out, out[-1], lines, font_file, font)
     fd, path = tempfile.mkstemp(prefix="pomelo-ocr-" + COPY_ID[:8] + "-", suffix=".pdf")
     os.close(fd)
     out.save(path, garbage=3, deflate=True)

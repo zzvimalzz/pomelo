@@ -14,7 +14,7 @@ import pdf_flow  # noqa: E402
 
 
 def main(src, dst):
-    written = helper.run_pdf_job(src, lambda path, progress: pdf_flow.convert(path, dst, progress, helper.log, original=src))
+    written = helper.run_pdf_job(src, lambda path, progress: pdf_flow.convert(path, dst, progress, helper.log, original=src), whole=True)
     if not written:
         helper.exit_no_text("This PDF has no text or pictures to convert")
     print("OK")

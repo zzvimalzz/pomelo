@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Pictures through the built-in converter: a photo that a camera stored turned comes out upright, and each page of a TIFF is a page of the PDF.
+// Pictures through the built-in converter: a photo that a camera stored turned comes out upright, and each page of a TIFF is a page of the PDF or a picture of its own.
 const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
@@ -107,6 +107,13 @@ function tiffOf(pages, { big = false } = {}) {
   await sharp(photo).withMetadata({ orientation: 6 }).tiff().toFile(f('turned.tiff'));
   const [upright] = await pagesOf(await convert('turned.tiff', 'pdf'));
   expect('a TIFF stored turned is upright', await colourAt(upright, 0.5, 0.2) === 'red' && await colourAt(upright, 0.5, 0.8) === 'blue');
+  for (const to of ['png', 'jpg', 'webp', 'avif', 'bmp', 'gif']) {
+    const outs = await images.run({ src: f('intel.tiff'), from: 'tiff', to, dir, base: 'three' });
+    const seen = await Promise.all(outs.map((out) => (to === 'bmp' ? fs.readFileSync(out).readInt32LE(18) : colourAt(out, 0.5, 0.5))));
+    expect(`to ${to.toUpperCase()}: each page is a picture, in a folder of its own`, seen.join() === (to === 'bmp' ? '60,80,60' : 'red,green,blue') && outs.every((out, i) => out === path.join(dir, `three (${to.toUpperCase()})`, `three-${i + 1}.${to}`)), `${seen} ${outs.map((out) => path.relative(dir, out))}`);
+  }
+  const single = await images.run({ src: f('pyramid.tiff'), from: 'tiff', to: 'png', dir, base: 'single' });
+  expect('a TIFF with one page gives one picture beside it', single.join() === f('single.png') && (await sharp(single[0]).metadata()).width === 1200, single.join());
   const cancel = new AbortController();
   const stopped = await withContext({ signal: cancel.signal, outputs: [] }, () => convert('intel.tiff', 'pdf', () => cancel.abort())).then(() => 'finished', (e) => e.name);
   expect('a cancel stops it before the next page', stopped === 'CancelledError', stopped);

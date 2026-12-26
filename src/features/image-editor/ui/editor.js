@@ -251,7 +251,7 @@
 
   const { save, settle } = window.editorSaving.create({
     piece, qualities: state.quality, tabs, active: () => active, settleEdits, close,
-    saved: (tab) => { tab.history.markSaved(); tab.edit = tab.history.current(); details.saved(tab); refresh(); },
+    saved: (tab, edit) => { tab.history.markSaved(edit); tab.edit = { ...tab.edit, details: tab.history.current().details }; details.saved(tab); refresh(); },
   });
 
   async function closeTab(token) {

@@ -73,11 +73,17 @@ def blank(doc, before):
 
 def picture(file):
     """A one-page document holding the picture at the size its file gives it, but no longer than A4's long side."""
+    sheet = pymupdf.open()
     with pymupdf.open(file) as image:
         width, height = image[0].rect.width, image[0].rect.height
-    scale = min(1, PICTURE_PT / max(width, height))
-    sheet = pymupdf.open()
-    sheet.new_page(width=width * scale, height=height * scale).insert_image(pymupdf.Rect(0, 0, width * scale, height * scale), filename=file)
+        scale = min(1, PICTURE_PT / max(width, height))
+        page = sheet.new_page(width=width * scale, height=height * scale)
+        across, _, _, down = image[0].get_image_info()[0]["transform"][:4]
+        if across > 0 and down > 0:
+            page.insert_image(page.rect, filename=file)
+        else:                                                               # insert_image leaves a photo that is stored turned on its side
+            with pymupdf.open("pdf", image.convert_to_pdf(0, 0)) as upright:
+                page.show_pdf_page(page.rect, upright, 0)
     return sheet
 
 

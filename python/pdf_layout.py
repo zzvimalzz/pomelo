@@ -10,6 +10,7 @@ import os
 import pymupdf
 
 from pdf_fonts import word_family
+from pdf_ocr import page_needs_ocr
 from pdf_spans import BAD_XML, RTL, TEXT_FLAGS, has_unmapped_symbols, hexcolor, redact_text
 
 PUA_OK = {chr(c) for c in (0xF0B7, 0xF0A7, 0xF0D8, 0xF076, 0xF0FC, 0xF06E, 0xF0A8, 0xF06F)}   # the bullets Word itself writes in Symbol/Wingdings
@@ -73,11 +74,12 @@ def background(work_page, dpi=BG_DPI):
     return (png, "png") if len(png) <= len(jpg) * 1.3 else (jpg, "jpg")
 
 
-def export_layout(src, outdir, progress=lambda f: None):
+def export_layout(src, outdir, progress=lambda f: None, original=None):
     """The same reading of each page as convert() makes, but handed back as data for another writer (PowerPoint):
     {"pages": [{"w", "h" (points), "background": file or None, "texts": [{"x", "y" (baseline), "size", "runs": [...]}]}]}.
-    The background pictures are written into `outdir`."""
+    The background pictures are written into `outdir`. original: the PDF that src was made from when src is a copy with the words of pictures added (pdf_ocr.prepare)."""
     doc = pymupdf.open(src)
+    read = pymupdf.open(original) if original and original != src else None
     work = pymupdf.open(src)
     os.makedirs(outdir, exist_ok=True)
     pages = []
@@ -93,6 +95,7 @@ def export_layout(src, outdir, progress=lambda f: None):
             rects.append(pymupdf.Rect(r.x0, r.y0 + inset, r.x1, r.y1 - inset))
         redact_text(wpage, rects)
         links = links_of(page)
+        in_picture = read is not None and page_needs_ocr(read[pno]) and bool(page.get_images())
         texts = []
         for seg in segments:
             runs = []
@@ -101,7 +104,7 @@ def export_layout(src, outdir, progress=lambda f: None):
                 name = s["font"].lower()
                 runs.append({"text": BAD_XML.sub("", s["text"]), "font": word_family(s["font"]) or "Arial", "size": s["size"],
                              "bold": bool(s["flags"] & 16) or "bold" in name or "black" in name, "italic": bool(s["flags"] & 2) or "italic" in name or "oblique" in name,
-                             "color": hexcolor(s["color"]), "link": link})
+                             "color": hexcolor(s["color"]), "link": link, "hidden": in_picture and s["alpha"] == 0})
             first, last = seg[0], seg[-1]
             texts.append({"x": first["origin"][0], "baseline": first["origin"][1], "width": last["bbox"][2] - first["origin"][0],
                           "size": max(s["size"] for s in seg), "ascender": first.get("ascender", 0.9) or 0.9, "runs": runs})
@@ -113,6 +116,8 @@ def export_layout(src, outdir, progress=lambda f: None):
             with open(os.path.join(outdir, bg_file), "wb") as f:
                 f.write(bg[0])
         pages.append({"w": page.rect.width, "h": page.rect.height, "background": bg_file, "texts": texts})
+    if read:
+        read.close()
     return {"pages": pages, "title": (doc.metadata or {}).get("title") or ""}
 
 
