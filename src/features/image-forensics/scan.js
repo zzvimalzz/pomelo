@@ -3,6 +3,7 @@
 // by itself and says when it could not finish, so one that fails does not hold up the others. No Electron.
 const crypto = require('crypto');
 const fs = require('fs');
+const path = require('path');
 const { took } = require('#shared/node/log');
 const { partsIn, partBytes, commentBytes } = require('./parts');
 
@@ -62,26 +63,36 @@ function createScan({ readDetails, findHidden, log }) {
     return size > 0 && at + size <= data.length && data.readUInt16BE(at) === 0xffd8 ? { at, size } : null;
   }
 
-  // Resolves { followed, end, found, before, stored, thumbnail } and what partsIn gives: whether the way the file is built could be followed to the
-  // picture's end, then what findHidden says, and the small picture inside.
+  // Apple keeps the video of a Live Photo in a file beside it, with the same name and the same identifier in both.
+  async function liveOf(picture, { rows = [] }) {
+    const idIn = (from, group) => from.find((row) => row.group === group && row.name === 'Content Identifier')?.value, id = idIn(rows, 'Apple');
+    if (!id) return null;
+    const { dir, name } = path.parse(picture.file), beside = path.join(dir, `${name}.mov`), told = await readDetails(beside, []).catch(() => null);
+    picture.beside = told && idIn(told.rows, 'Keys') === id ? beside : null;
+    return { name: picture.beside && path.basename(beside) };
+  }
+
+  // Resolves { followed, end, found, before, stored, video, live, thumbnail } and what partsIn gives: whether the way the file is built could be
+  // followed to the picture's end, then what findHidden says, what liveOf does, and the small picture inside.
   const carried = (picture) => (picture.carried ??= follow(picture));
   async function follow(picture) {
     const file = read(picture), told = await details(picture), kind = told.kind ?? picture.ext;
     return check('contents followed', async () => {
       const { data } = await file;
-      const [picked, parts] = await Promise.all([findHidden(picture.file, kind), data ? partsIn(data, kind) : { unknown: [], times: [], rows: 0 }]);
-      return { followed: !!picked, end: null, found: [], before: null, stored: [], ...picked, ...parts, thumbnail: data ? thumbnailIn(told, data) : null };
+      const [picked, live, parts] = await Promise.all([findHidden(picture.file, kind), liveOf(picture, told), data ? partsIn(data, kind) : { unknown: [], times: [], rows: 0 }]);
+      return { followed: !!picked, end: null, found: [], before: null, stored: [], video: null, ...picked, ...parts, live, thumbnail: data ? thumbnailIn(told, data) : null };
     }, ({ found, unknown }) => `${found.length} hidden, ${unknown.length} unknown parts`);
   }
 
   // Resolves what can be taken out of a picture, by the id that the page asks for it with: { kind, label, bytes(data) }. label: what tells it
   // from the picture in the name of a saved file.
   async function offers(picture) {
-    const { failed, end, found, before, stored, unknown, thumbnail } = await carried(picture), all = new Map();
+    const { failed, end, found, before, stored, video, unknown, thumbnail } = await carried(picture), all = new Map();
     if (failed) return all;
     const { kind } = await details(picture), after = found.find((one) => one.kind !== 'comment'), raw = found.filter((one) => one.kind === 'comment' && one.size);
     const add = (id, type, label, at, size) => all.set(id, { kind: type, label, bytes: (data) => data.subarray(at, at + size) });
     if (after) add('after', after.kind, 'hidden', end + (after.at ?? 0), after.size);
+    else if (video) add('video', 'video', 'hidden', video.at, video.size);
     if (before) add('before', before.kind, 'hidden', before.from + (before.at ?? 0), before.size);
     stored.forEach(({ at, size }, i) => add(`stored ${i}`, 'jpg', 'stored', at, size));
     if (thumbnail) add('thumbnail', 'jpg', 'inside', thumbnail.at, thumbnail.size);
@@ -105,7 +116,14 @@ function createScan({ readDetails, findHidden, log }) {
     return offer.bytes(data);
   }
 
-  return { read, release, details, carried, offers, handed, extract };
+  async function video(picture) {
+    const { video: place } = await carried(picture);
+    if (place) return extract(picture, { bytes: (data) => data.subarray(place.at, place.at + place.size) });
+    if (!picture.beside || (await fs.promises.stat(picture.beside)).size > MAX_FILE) throw new Error('no video');
+    return fs.promises.readFile(picture.beside);
+  }
+
+  return { read, release, details, carried, offers, handed, extract, video };
 }
 
 module.exports = { MAX_FILE, createScan };
