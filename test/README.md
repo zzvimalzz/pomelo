@@ -7,7 +7,7 @@ Every suite is a plain script that prints `ok` or `FAIL` for each check and exit
 ```bash
 npm test                                      # unit, integration and pdf tiers (about 19 min with all engines)
 npm run test:ui                               # opens real windows; leave the mouse alone (about 35 min)
-node test/run.js --tier=unit                  # about 35 s, four suites at once
+node test/run.js --tier=unit                  # about 35 s, one suite at a time per four processors, four at most
 node test/run.js --only=jobs,matrix           # suites by name
 node test/run.js --changed=origin/staging     # the suites of what this branch changed; add --tier=ui for its windows
 node test/run.js --job=picture-editor-1       # the window suites of one CI job

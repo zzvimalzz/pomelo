@@ -136,7 +136,7 @@ const SUITES = [
   { name: 'downloader-shot', file: 'ui/downloader-shot.js', tier: 'ui', electron: true, areas: ['updates'], job: 'other-windows' },
 ];
 const DEFAULT_TIMEOUT = 120;
-const UNIT_LANES = 4;
+const UNIT_LANES = Math.max(1, Math.min(4, os.availableParallelism() >> 2));
 // Python started by a suite of the pdf tier loads sitecustomize.py from here, which refuses and records any network call.
 const NO_NETWORK = path.join(__dirname, 'support', 'no-network');
 const NETWORK_LOG = path.join(os.tmpdir(), `pomelo-network-${process.pid}.log`);
