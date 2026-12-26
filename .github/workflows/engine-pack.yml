@@ -3,7 +3,7 @@ name: Engine packs
 # Push a tag like pdf-engine-1, libreoffice-engine-1 or cut-out-engine-1 to build the archive Pomelo installs that engine from, and
 # publish it. It is a prerelease, so Pomelo's update check, which reads the latest full release, never takes it for a new version.
 # Pomelo installs it only when it matches the size and SHA-256 written in src/features/engine-setup/packs.js. The archive of
-# forensic-engine-1 ships with Pomelo, and tools/fetch-tools.js has its SHA-256.
+# a forensic-engine tag ships with Pomelo, and tools/fetch-tools.js has its SHA-256.
 on:
   push:
     tags: ['pdf-engine-*', 'libreoffice-engine-*', 'cut-out-engine-*', 'forensic-engine-*']
@@ -87,7 +87,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24.22.1      # 22.23.5 crashes when it runs the finished binwalk
       - name: Get Rust and the original programs
         run: |
           sudo apt-get update
