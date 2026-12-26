@@ -139,5 +139,7 @@ jobs:
         run: |
           echo "$RESULTS"
           for result in $RESULTS; do
-            test "$result" = success || { test "$result" = skipped && test "$FULL" = false; }
+            if [ "$result" = success ]; then continue; fi
+            if [ "$result" = skipped ] && [ "$FULL" = false ]; then continue; fi
+            exit 1
           done
