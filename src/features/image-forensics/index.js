@@ -15,9 +15,10 @@ const EXAMINED = ['jpg', 'png', 'webp', 'avif', 'tiff', 'bmp', 'heic', 'gif'];
 const MAX_TABS = 10;
 // The longest side of a picture that is shown, the same as in the image editor.
 const MAX_EDGE = 16384;
+const MAX_SMALL = 512 * 512;
 const MAX_COPIED = 8 * 1048576;
 const OPENING_STEPS = ['page', 'scripts', 'file read', 'picture', 'findings', 'checked'];
-const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', unseen: 'pixels looked through', levels: 'error levels drawn', noise: 'noise drawn', spectrum: 'spectrum drawn', files: 'files inside looked for', bits: 'lowest bits looked through', 'tab moved': 'tab dragged', frame: 'first frame shown', played: 'frames played' };
+const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', unseen: 'pixels looked through', levels: 'error levels drawn', noise: 'noise drawn', spectrum: 'spectrum drawn', files: 'files inside looked for', bits: 'lowest bits looked through', 'tab moved': 'tab dragged', frame: 'first frame shown', played: 'frames played', film: 'small frames drawn', faint: 'frames looked through', movie: 'video opened' };
 // What a saved file is called when the name of its kind is not the ending Windows knows. A program gets one that does not start it.
 const ENDINGS = { gzip: 'gz', bzip2: 'bz2', sqlite: 'db', tiff: 'tif', program: 'bin', data: 'bin', text: 'txt', video: 'mp4' };
 const TOOLS = ['binwalk.wasm', 'ruby.wasm', 'ruby.files'];
@@ -26,7 +27,7 @@ const CHANGED = 'The picture has changed. Open it again.';
 const DOWNLOADED = '[ZoneTransfer]\r\nZoneId=3\r\n';
 
 // asset(name): path of a file shipped in assets/. getSettings(), setSettings(patch): the stored settings. notify({ title, detail }): the notice in
-// the corner of the screen. log(...). readImage(file, { maxEdge, exact, page }): decode a picture, or one page or frame of it, to upright RGBA, in
+// the corner of the screen. log(...). readImage(file, { maxEdge, exact, page, part }): decode a picture, or one page or frame of it, to upright RGBA, in
 // sRGB or with the values as they are in the file. extOf(file): the format a file name stands for. readDetails, findHidden: see scan.js. copyText(text): put it on the
 // clipboard. solid: draw an opaque window; by default only before Windows 11. choosePictures(): the files to examine; by default the Open
 // dialog on the window. chooseTarget(file): where to save something, or null; by default the Save dialog, which starts at `file`.
@@ -116,26 +117,40 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
 
   // Resolves { length, width, height, alpha, pages, exact } of the decoded picture, or { failed: true } for one that cannot be shown. exact: the
   // values as they are in the file, for the views; the answer says whether they are, as they always are without a colour profile. page: which one
-  // of several, from 0. After the first time it has to be the same file, because the page puts it with what it has.
-  async function pixels(token, exact, page) {
+  // of several, from 0. most: about how many pixels it may have, for a small picture. After the first time it has to be the same file, because the
+  // page puts it with what it has.
+  async function pixels(token, exact, page, most) {
     if (!Number.isInteger(page) || page < 0) throw new Error('unknown page');
+    if (most !== undefined && !(Number.isInteger(most) && most > 0 && most <= MAX_SMALL)) throw new Error('unknown size');
     const picture = examined(token), started = Date.now(), again = !!picture.identity;
     try {
       const identity = await fileIdentity(picture.file);
       if (again && !sameFile(identity, picture.identity)) throw Object.assign(new Error('the file changed'), { code: 'CHANGED' });
-      const { data, width, height, hasAlpha, pages, profile } = await readImage(picture.file, { maxEdge: MAX_EDGE, exact, page });
-      log(`forensic: ${exact ? 'exact pixels' : 'picture'} decoded in ${took(started)}: ${width}x${height}`);
+      const { data, width, height, hasAlpha, pages, profile } = await readImage(picture.file, { maxEdge: MAX_EDGE, exact, page, part: most && { most } });
+      if (!most) log(`forensic: ${exact ? 'exact pixels' : 'picture'} decoded in ${took(started)}: ${width}x${height}`);
       picture.identity = identity;
       picture.pixels = data;
       return { length: data.length, width, height, alpha: hasAlpha, pages, exact: exact || !profile };
     } catch (e) {
       log(`forensic: picture not decoded after ${took(started)}:`, e.code || e.name);
-      if (again) notify({ title: exact ? "Can't show this view" : "Can't show this page", detail: e.code === 'CHANGED' ? CHANGED : 'The file could not be read.' });
+      if (again && !most) notify({ title: exact ? "Can't show this view" : "Can't show this page", detail: e.code === 'CHANGED' ? CHANGED : 'The file could not be read.' });
       return { failed: true };
     }
   }
 
-  const held = (what) => { if (!['bytes', 'pixels'].includes(what)) throw new Error('unknown part'); return what; };
+  async function video(token) {
+    const picture = examined(token);
+    try {
+      picture.video = await scan.video(picture);
+      return { length: picture.video.length };
+    } catch (e) {
+      log('forensic: video not read:', e.code || e.name);
+      notify({ title: "Can't play this", detail: e.code === 'CHANGED' ? CHANGED : 'The file could not be read.' });
+      return { failed: true };
+    }
+  }
+
+  const held = (what) => { if (!['bytes', 'pixels', 'video'].includes(what)) throw new Error('unknown part'); return what; };
 
   function done(token, what) {
     const picture = get(token);
@@ -176,7 +191,7 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
 
   const registerIpc = () => registerForensicsIpc({
     state: () => ({ pictures: [...pictures.values()].map(info), piece: PIECE }),
-    file, pixels, done, save, tool,
+    file, pixels, video, done, save, tool,
     details: (token) => scan.details(examined(token)),
     carried: (token) => scan.carried(examined(token)),
     piece: (token, what, begin, end) => pieceOf(get(token)[held(what)], begin, end),

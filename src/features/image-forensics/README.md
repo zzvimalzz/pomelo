@@ -12,12 +12,13 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 |---|---|---|
 | Bytes | `readFile` in `scan.js` | The file in one pass, with its MD5, SHA-1 and SHA-256 |
 | Details | `readDetails`, the image editor's, handed in by `src/app/main.js` | Every tag that ExifTool reads, what the file is whatever it is called, and the quality and program that the tables of a JPG point to |
-| Contents | `findHidden`, the image editor's, and `parts.js` | Where the picture ends, what follows it or stands before its pixels, a second picture stored with it, comments and those that are not text, a second palette in a PNG, parts of a PNG, WebP or GIF that no standard knows, rows of a PNG that its header leaves out, frames of a GIF that reach past the picture, and for how long each frame of a GIF, WebP or PNG is shown |
+| Contents | `findHidden`, the image editor's, and `parts.js` | Where the picture ends, what follows it or stands before its pixels, a second picture stored with it, the video of a moving photo, comments and those that are not text, a second palette in a PNG, parts of a PNG, WebP or GIF that no standard knows, rows of a PNG that its header leaves out, frames of a GIF that reach past the picture, and for how long each frame of a GIF, WebP or PNG is shown |
 | Layout | `ui/layout.js`, a worker | The ribbon and the quantization tables |
 | Rows | `ui/jpg-rows.js`, in the same worker | Rows of pixels that a JPG holds past its height |
 | Strings | `ui/strings.js`, in the same worker | The text in the bytes, what kind each piece is, and the words in one that was encoded |
 | Picture | `readImage`, the conversion feature's, in its own process | The pixels, upright and in sRGB |
 | Pixels | `ui/pixel-findings.js`, a worker | Whether the lowest bits hold a pattern, whether there is another colour under what is fully clear, and whether the last row says that Steganography PNG hid a file. For a PNG, BMP or TIFF |
+| Pixels of an animation | `ui/frame-findings.js`, a worker | Whether a frame has something in it that is too faint to see. For a GIF, WebP or PNG |
 | Files inside | binwalk, in a worker (`ui/box.js`) | Files anywhere in the file, such as a ZIP behind other data |
 | Lowest bits | zsteg, in the same kind of worker | Text, files, packed data and what OpenStego hid, in the bits 0 to 3 of a PNG or BMP |
 | Small picture | `ui/inside.js` | Whether the small picture in the EXIF data shows the same as the picture on show |
@@ -35,7 +36,7 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 **The small picture inside** is found through the `Thumbnail Offset` that ExifTool gives. Both pictures are made 32 x 32 grey points and compared in every position a picture can be turned or flipped to, because a camera held upright stores the small one lying down. Black bars round it are left out. Below .6, where 1 is the same, the card shows the two side by side.
 
-**The pixels** are looked through once the details and the contents are read. The values have to be those in the file. Without a colour profile the ones that came for the picture are, and `pixels` in `index.js` says so (`exact`). With one they are read a second time. They go to the worker, and nothing else keeps them. **Show** opens **Bit planes** or **Channels** where there is something to see, for a TIFF on its first page, the only one looked at. 12 megapixels take 0.25 s on an i7-10700K.
+**The pixels** are looked through once the details and the contents are read. The values of a still picture have to be those in the file. Without a colour profile the ones that came for the picture are, and `pixels` in `index.js` says so (`exact`). With one they are read a second time. They go to the worker, and nothing else keeps them. **Show** opens **Bit planes** or **Channels** where there is something to see, for a TIFF on its first page, the only one looked at. 12 megapixels take 0.25 s on an i7-10700K.
 
 **The box** (`ui/box.js`) runs binwalk and zsteg as WebAssembly, in a worker of the sandboxed page. A program gets the picture, for zsteg also Ruby's own files, in memory and can only read them. It has no way to a file of the PC, the network or another program, because `box.js` answers only the calls for files, a clock, random numbers and an end. It is stopped at 1 GB of memory, which `tools/build-forensic-tools.py` writes into the program, at 8 MB of output, and after 20 s (binwalk) or 30 s (zsteg). Closing the tab stops it as well. The two run one after the other once the other checks are done (`look` in `ui/byte-checks.js`), and the picture can be used meanwhile. binwalk takes about 10 ms for most pictures, zsteg about 0.7 s.
 
@@ -51,12 +52,22 @@ What the programs print is filtered in `ui/byte-checks.js`. Of binwalk's answers
 
 ## Frames and pages
 
-An animated GIF, WebP or PNG and a TIFF with several pages have a bar over the tools (`ui/frames.js`). It has a line for each frame, as high as that frame is on show for long, so one that is over at once can be seen. A click or a drag goes to a frame, and **Play** shows them with the times in the file. A time of a hundredth of a second or less is played as a tenth, as browsers do. The pages of a TIFF have lines of one height and are not played.
+An animated GIF, WebP or PNG and a TIFF with several pages have a panel at the left (`ui/frames.js`) with a small picture of each frame or page. The wheel, the scroll bar or a drag scrolls through them, and a click goes to one. A click on the number over them selects it, and another one with `Enter` goes there. With the focus on the panel the arrow keys, `Page Up`, `Page Down`, `Home` and `End` work as well. **Play** shows the frames with the times in the file, and the panel follows as long as the frame on show is in view. A time of a hundredth of a second or less is played as a tenth, as browsers do. The pages of a TIFF are not played.
 
 1. The first frame or page comes from `pixels(token, exact, page)`, as any picture does. `readImage` gives one page of several only when it is asked for one by its number. The picture editor does not ask, so it goes on refusing them.
 2. When another frame is asked for, the page gets the bytes of the file again and hands them to a worker (`ui/frame-reader.js`), where Chromium's `ImageDecoder` decodes one frame at a time. It ends when another tab is shown. A page of a TIFF comes from the main process.
 3. Each frame is given as it is shown, with what the frames before it leave standing. The old one is freed when the next is in its place, and while one is on its way only the last that was asked for is remembered (`goTo` in `ui/forensics.js`).
-4. The view that is on, the lens, the zoom and the histogram go along to the next frame. The exact values of a frame come from the same worker. Chromium changes the colour of pixels that are not solid, so a frame of a WebP that has any is read by the main process instead (`exact` in `ui/forensics.js`). That decodes every frame before it: 1 s for the hundredth of 1000 x 1000 pixels.
+4. Only the small pictures in view and a page of the panel further on are made, one at a time, and those over 30 places away are let go. A decoder that goes back starts again from the first frame, so the small pictures have a worker of their own and never hold up what is played. Each of the two workers holds the file, the second from the first step or **Play** on. A GIF with 54,028 frames of 60 x 60 pixels shows any part of the panel after 0.3 s and goes to any frame in 0.4 s, on an i7-10700K.
+5. The view that is on, the lens, the zoom and the histogram go along to the next frame. The exact values of a frame come from the same worker. Chromium changes the colour of pixels that are not solid, so a frame of a WebP that has any is read by the main process instead (`exact` in `ui/forensics.js`). That decodes every frame before it: 1 s for the hundredth of 1000 x 1000 pixels.
+
+## The video of a photo
+
+A phone can save a photo with a second or two of video. The bar over the tools (`ui/movie.js`) plays it in the place of the photo, and at its end the photo is back. The bar belongs to the photo, so a view hides it.
+
+- Samsung and Google put the video behind the picture, or in an `mpvd` box of a HEIC (`boxesEnd` in the image editor's `hidden.js`).
+- An iPhone keeps it in a `.MOV` beside the picture. `liveOf` in `scan.js` looks for one with the name of the picture in the same folder, and takes it only when both have the same `Content Identifier`. The user opened only the picture, so the page is told the name of the `.MOV` and gets its bytes when **Play** is chosen.
+
+`video` in `index.js` gives the bytes like those of the picture, at most 100 MB. The page plays them from memory, which is why `media-src` in `ui/forensics.html` allows `blob:`.
 
 ## The views and the lens
 
@@ -86,13 +97,14 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - **The small picture inside differs**: 75 pictures had one. 74 came to .74 or more, and one that showed another crop to .05.
 - **A frame too short to see**: on show at most a quarter as long as the middle one, when that is 0.1 s or more. None of 222 animated pictures had one.
 - **A pattern in the lowest bits**: in squares of 32 x 32 pixels, one of the bits 0 to 2 is in order while the bit over it is noise. At least 8 such squares, or 4 when they are a tenth of the picture. Of 838 PNG, BMP and TIFF files one had it, a scanned poster. A picture with a palette is not looked at, because the numbers of its colours mean nothing.
+- **A pattern too faint to see**: where the frame before and the one after are the same, the frame differs from them by at most 2 in each channel, everywhere by the same step, in at least 200 pixels, and at most a quarter of the frames have any. None of 231 animated pictures had it. In a still picture there is nothing to compare with, and smooth shading looks the same.
 - **Colour under the clear parts** is a Note: more than 1,000 fully clear pixels, over 8 pixels away from anything that can be seen, have another colour than most. One picture of the 838 had it.
 - **Frame times that spell text**: at least 8 frames, each on show for as many hundredths of a second as the code of a letter, and half of the times different. None of the 222 had that either.
 - **Another picture stored with it**: the list that a phone puts in its JPG names a full picture. Its previews and gain maps are left out.
 - **Files inside** and what is **in the lowest bits**: the two programs were run on 512 ordinary pictures, 263 of them PNG or BMP, and none had a finding.
 - Hidden rows, unknown parts and what stands before the pixels were looked for in 362 GIFs, 272 WebPs, 944 JPGs, 8 BMPs and 6 TIFFs that nobody had hidden anything in, and none was found.
 - **Unusually long text in a detail**: over 1,000 characters, outside the details that are meant for long text (`WORDY`).
-- The video of a moving photo, a comment and a place are Notes. Comments that are not text are worth a look.
+- The video of a moving photo, that a photo was taken as a Live Photo, a comment and a place are Notes. Comments that are not text are worth a look.
 
 ## Files
 
@@ -107,7 +119,8 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/layout.js` | The worker that reads the bytes. It answers bit by bit, so the rows and the strings do not hold up the ribbon, and hands the bytes back last |
 | `ui/jpg-rows.js` | How a JPG is built, and counting its rows. For the worker |
 | `ui/inside.js` | Comparing the small picture inside with the one on show |
-| `ui/pixel-findings.js` | The worker that looks through the pixels for a finding |
+| `ui/pixel-checks.js` | The checks that need the pixels, and ending what takes too long |
+| `ui/pixel-findings.js`, `ui/frame-findings.js` | The workers that look through the pixels of a still picture and of an animation |
 | `ui/box.js` | The worker that runs a WebAssembly program with nothing but the files it is given |
 | `ui/byte-checks.js` | Starting `layout.js` and the two programs, ending what takes too long, and which of their answers count |
 | `ui/first-rows.js` | The small picture of the first rows, which is all zsteg looks at |
@@ -117,28 +130,30 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/panel.js`, `ui/lines.js`, `ui/string-list.js` | The panel with Findings and Details, a line of it, and its list of strings |
 | `ui/picture.js` | The picture with its zoom, the view laid over it and the lens |
 | `ui/views.js` | The tools, the strip and the words of the views |
-| `ui/frames.js`, `frame-reader.js` | The bar for the frames and pages, with playing them, and the worker that decodes a frame |
-| `ui/worker.js` | Keeps a worker that answers questions about one picture: `frame-reader.js`, `planes.js` and `pixel-findings.js` |
+| `ui/frames.js`, `frame-reader.js` | The panel with the frames and pages, with playing them, and the worker that decodes a frame |
+| `ui/movie.js` | The bar that plays the video of a photo |
+| `ui/worker.js` | Keeps a worker that answers questions about one picture: `frame-reader.js`, `planes.js`, `pixel-findings.js` and `frame-findings.js` |
 | `ui/planes.js`, `ui/spectrum.js` | The worker that draws a view from the exact pixels |
 
 ## Contracts
 
 - Settings: `forensics` (a boolean, off by default) and `forensicsView.window` (where the window was last).
 - A tab is dragged to another place in the row (`src/ui-shared/reorder.js`).
-- Keys: `1` to `6` choose the view, `L` the lens, the left and right arrows the bit. `0` fits the picture, `+` and `-` zoom, `Space` plays, `,` and `.` go to the frame before and the next, `Ctrl+O` opens, `Ctrl+W` closes the tab.
+- Keys: `1` to `6` choose the view, `L` the lens, the left and right arrows the bit. `0` fits the picture, `+` and `-` zoom, `Space` plays the frames or the video, `,` and `.` go to the frame before and the next, `Ctrl+O` opens, `Ctrl+W` closes the tab.
 - The debug log gets times, sizes and counts. It never gets a file name or text from a file.
 - Text from a file goes into the page only as `textContent`.
 
 ## Testing
 
-- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes,forensics-pixel-findings,forensics-box` takes about 30 s. `forensics-scan` needs `native/bin/exiftool`, `forensics-box` `native/bin/forensic`.
+- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes,forensics-pixel-findings,forensics-frame-findings,forensics-box` takes about 30 s. `forensics-scan` needs `native/bin/exiftool`, `forensics-box` `native/bin/forensic`.
 - `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about four minutes.
 
 ## Known limits
 
-- A message that is encrypted, or spread evenly over the lowest bits, looks like noise and makes no finding, and neither does text one step brighter than what is round it, which smooth shading looks like too. **Bit planes** can show the second.
+- A message that is encrypted, or spread evenly over the lowest bits, looks like noise and makes no finding, and neither does text one step brighter than what is round it in a still picture, which smooth shading looks like too. **Bit planes** can show the second.
 - Error levels, noise and the spectrum make no finding. What they show has ordinary causes as well, which **What am I looking at?** names.
-- The pixels of a WebP, GIF or animated PNG, and those of the later pages of a TIFF, are not looked through for a finding.
+- The pixels of a still WebP or GIF, and those of the later pages of a TIFF, are not looked through for a finding. An animation is looked through only for what is too faint to see, and for 30 s at most. A GIF with 54,028 frames takes 22 s on an i7-10700K.
+- The video of many phones is HEVC, which Chromium plays only with the help of the graphics card. Without it the window says that the video can't be played here.
 - Of a picture with 16 bits a channel, the views show the upper eight. A BMP with partly clear pixels can lose low bits, because it is read through a canvas.
 - Strings finds letters of the Latin alphabet without accents. Text in other scripts is not listed.
 - The list of strings ends after 500,000 or 16 million letters and says so. Pictures stored as plain pixels, such as a large BMP, can reach that, and their pixels can look like flags by chance.
@@ -153,5 +168,4 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - A small picture that shows only part of the picture, and looks much like the whole of it, is taken for the same.
 - An animated PNG with partly clear pixels can lose low bits in the views, because its frames are read by Chromium only.
 - A still picture that an animated PNG keeps for programs that cannot play it is not shown when it is not one of the frames.
-- With more than 320 frames one line of the bar stands for several, and is as high as the shortest of them.
 - A BMP that does not give its own size is not followed.

@@ -13,7 +13,7 @@
   const dark = matchMedia('(prefers-color-scheme: dark)');
 
   // findings, details, strings: the elements it fills. turn(name): bring that one of them on show. reveal(): resolves when the picture is shown
-  // with what its file leaves out, or as it was again, by turns. goTo(frame): bring that frame on show. lookAt(view): show the picture that way.
+  // with what its file leaves out, or as it was again, by turns. goTo(frame): bring that frame on show. lookAt(view, frame): show that frame that way.
   // save(what): resolves whether something that was found is saved.
   function create({ findings, details, strings, turn, reveal, goTo, lookAt, save }) {
     let tab = null, cards = new Map(), chosen = null, listed = null, drawn = '', aim = '', revealer = null, sample;
@@ -96,8 +96,8 @@
       if (finding.more) inner.append(el('p', '', finding.more));
       const acts = el('nav');
       if (finding.whole) acts.append(showing());
-      if (finding.frame !== undefined) acts.append(button('btn soft', '', 'Show', () => goTo(finding.frame)));
-      if (finding.view) acts.append(button('btn soft', '', 'Show', () => lookAt(finding.view)));
+      if (finding.view) acts.append(button('btn soft', '', 'Show', () => lookAt(finding.view, finding.frame ?? 0)));
+      else if (finding.frame !== undefined) acts.append(button('btn soft', '', 'Show', () => goTo(finding.frame)));
       acts.append(...(finding.saves ?? []).map(saver));
       if (finding.find) acts.append(button('btn soft', '', 'Show in Details', () => look(finding.find)));
       if (acts.firstChild) inner.append(acts);

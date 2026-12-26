@@ -166,6 +166,20 @@ function png(rows, said, { extra = [], interlaced = 0, width = 40 } = {}) {
   fs.rmSync(both.file);
   expect('and so is one that is gone', (await offered(both, 'after').catch((e) => e.code)) === 'CHANGED');
 
+  console.log('the video of a photo');
+  const box = (name, ...data) => { const body = Buffer.concat(data), head = Buffer.alloc(8); head.writeUInt32BE(body.length + 8); head.write(name, 4); return Buffer.concat([head, body]); };
+  const clip = Buffer.concat([box('ftyp', Buffer.from('mp42')), box('moov', crypto.randomBytes(300))]);
+  const phone = put('phone.jpg', Buffer.concat([jpg, clip])), galaxy = put('galaxy.heic', Buffer.concat([box('ftyp', Buffer.from('heic')), box('meta', crypto.randomBytes(40)), box('mpvd', clip), box('sefd', crypto.randomBytes(30))]));
+  expect('one after the picture is given, and one in a HEIC, which can be saved too', (await scan.video(phone)).equals(clip) && (await scan.video(galaxy)).equals(clip) && (await offered(galaxy, 'video')).equals(clip));
+  expect('a picture without one has none', (await scan.carried(plain)).video === null && (await scan.carried(plain)).live === null && (await scan.video(plain).catch((e) => e.message)) === 'no video');
+  const ids = { 'live.heic': ['Apple', 'A1'], 'live.mov': ['Keys', 'A1'], 'other.heic': ['Apple', 'B2'], 'other.mov': ['Keys', 'A1'], 'alone.heic': ['Apple', 'C3'] };
+  const apple = createScan({ log: () => {}, findHidden: examine, readDetails: async (file) => { const [group, value] = ids[path.basename(file)] ?? []; if (!value) throw new Error('no file'); return { rows: [{ group, name: 'Content Identifier', value }] }; } });
+  const [live, other, alone] = ['live', 'other', 'alone'].map((name) => put(`${name}.heic`, Buffer.concat([box('ftyp', Buffer.from('heic')), box('meta', Buffer.alloc(4))])));
+  for (const name of ['live.mov', 'other.mov']) put(name, clip);
+  expect('that of a Live Photo is the file beside it with the same identifier', (await apple.carried(live)).live.name === 'live.mov' && (await apple.video(live)).equals(clip));
+  expect('and no other one', (await apple.carried(other)).live.name === null && (await apple.carried(alone)).live.name === null && (await apple.video(other).catch((e) => e.message)) === 'no video');
+  expect('the page is not told where it is', !JSON.stringify(await apple.carried(live)).includes(path.basename(root)));
+
   console.log('pieces, and the log');
   const data = Buffer.from([1, 2, 3, 4]), piece = pieceOf(data, 1, 3);
   expect('a piece is a copy of its own size', piece.join() === '2,3' && piece.buffer.byteLength === 2);
