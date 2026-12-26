@@ -64,6 +64,8 @@ Every entry starts with a bold headline, then the detail. The release history in
 - **The debug log has no line for each mouse click.** They were three quarters of a log and pushed older lines out of it. The release of a drag or a wheel is still there.
 - **`npm run lint` reads the code only.** It checks `src`, `test` and `tools`, not every folder that sits in the checkout.
 - **PDF to Word: notes in the debug log and more Word measures.** The Python helpers write `POMELO_LOG` lines, which `runHelper` passes to the debug log, so a page that was kept as plain text now shows there; an exception is named by its type only. `test/fidelity/run.js --word` also counts tables against a count made by hand, checks the row a table breaks on, types a sentence to see how far the pages move, and compares a run with an earlier report.
+- **CI tests a draft quickly and everything before `staging`.** A draft runs the suites that its change touches. A pull request that is ready, and every push to `staging`, runs them all with every engine and the installer. The window tests and the unit tests run side by side, and the longest suites run at night.
+- **A release is published only from a tested commit of `main`.** The job that builds it cannot publish, the actions are pinned to a commit, and the engine packs are published the same way.
 
 ## [0.2.2] - 21-12-2026
 ### Added

@@ -6,6 +6,7 @@ const { createWorkspace } = require('../../src/features/pdf-workspace');
 const { uniquePath, runPdfTool, probeLocked, checkPassword, countPages, asPdf, pdfSourceExts, convertFile } = require('../../src/features/conversion');
 const { APP_ROOT } = require('../../src/shared/node/paths');
 const { sleep } = require('../../src/shared/node/fs');
+const until = require('./until');
 
 // `temp` is a folder for the signatures file; `options` replace the functions the app would hand in. The IPC handlers are registered, so
 // call this once.
@@ -22,12 +23,6 @@ function makeWorkspace(temp, options = {}) {
 }
 
 const js = (win, code) => win.webContents.executeJavaScript(code);
-
-const until = async (what, fn, ms = 20000) => {
-  for (let waited = 0; waited < ms; waited += 100) { if (await fn()) return true; await sleep(100); }
-  console.log(`  (gave up waiting for ${what})`);
-  return false;
-};
 
 const press = async (win, keyCode, modifiers = []) => {
   win.webContents.focus();

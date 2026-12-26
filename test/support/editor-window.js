@@ -4,6 +4,7 @@ const { BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 const { createEditor } = require('../../src/features/image-editor');
 const { readImage, writeImage, uniquePath, QUALITY, extOf } = require('../../src/features/conversion');
+const until = require('./until');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const asset = (n) => path.join(__dirname, '..', '..', 'assets', n);
@@ -28,11 +29,6 @@ async function closeAll(editor) {
 const windowOf = () => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed());
 const js = (win, code) => win.webContents.executeJavaScript(code);
 const key = (win, k, ctrl = false, shift = false) => js(win, `window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, ctrlKey: ${ctrl}, shiftKey: ${shift}, bubbles: true, cancelable: true }))`);
-async function until(what, fn, ms = 20000) {
-  for (let waited = 0; waited < ms; waited += 100) { if (await fn()) return true; await sleep(100); }
-  console.log(`  (gave up waiting for ${what})`);
-  return false;
-}
 const firstShown = (win) => until('the first picture', () => js(win, `document.getElementById('stage').classList.contains('first') && document.getElementById('zoomval').textContent !== ''`));
 
 // The window's pixels, for reading colours at device pixel positions.

@@ -110,7 +110,8 @@ app.whenReady().then(async () => {
   check('a very long message does not break the layout', s.sw <= s.cw && s.sh <= s.ch, `${s.sw}x${s.sh} in ${s.cw}x${s.ch}`);
 
   console.log('closing when the work is over');
-  await js(`[...document.querySelectorAll('#actions button')].find((b) => b.textContent === 'Close').click()`);
+  // The window can close before the page answers the click, which rejects the call.
+  await js(`[...document.querySelectorAll('#actions button')].find((b) => b.textContent === 'Close').click()`).catch(() => {});
   await sleep(500);
   check('Close really closes the window', downloader.win === null);
 

@@ -1,0 +1,37 @@
+name: Nightly
+
+# What is too slow or too changeable for a pull request, on staging. GitHub runs a schedule from the file on the default branch.
+on:
+  schedule:
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Known vulnerabilities
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: staging
+      - run: npm audit --omit=dev --audit-level=critical
+
+  suites:
+    name: ${{ matrix.suite }}
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [large, workspace-large, real-python]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: staging
+      - uses: ./.github/actions/setup
+      - run: npx electron . --install-engines=pdf
+      - run: node test/run.js --only=${{ matrix.suite }} --no-skip

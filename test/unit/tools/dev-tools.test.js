@@ -7,6 +7,7 @@ const { execFileSync, spawnSync } = require('child_process');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 const tmp = require('../../support/tmp');
+const { pick } = require('../../support/changed');
 
 function tree(files) {
   const dir = tmp.dir('tools');
@@ -91,6 +92,25 @@ console.log('check-boundaries');
   const exitCode = (d) => spawnSync(process.execPath, [path.join(__dirname, '..', '..', '..', 'tools', 'check-boundaries.js'), d]).status;
   expect('it exits 1 on findings and 0 on a clean tree', exitCode(dir) === 1 && exitCode(tree({ 'src/shared/core/a.js': '', 'src/features/jobs/index.js': "require('#shared/core/a');" })) === 0);
   expect('a window file may require electron', !lines.some((l) => l.startsWith('features/gesture/wheel.window.js')));
+}
+
+console.log('suites for a change');
+{
+  const suites = [
+    { name: 'jobs', file: 'unit/jobs/jobs.test.js' },
+    { name: 'matrix', file: 'integration/conversion/matrix.test.js' },
+    { name: 'toast', file: 'ui/toast-shot.js', areas: ['jobs'] },
+    { name: 'cut-out', file: 'integration/python/cut-out.test.js', areas: ['image-editor'] },
+    { name: 'python-cli', file: 'integration/python/cli-contract.test.js' },
+  ];
+  const names = (...files) => pick(suites, files).map((s) => s.name).join();
+  expect('a feature runs its own suites and the window suites that cover it', names('src/features/jobs/jobs.js') === 'jobs,toast', names('src/features/jobs/jobs.js'));
+  expect('a Python helper runs the suites of the feature it serves and the command-line check', names('python/cut_out.py') === 'cut-out,python-cli', names('python/cut_out.py'));
+  expect('a changed suite runs itself only', names('test/ui/toast-shot.js') === 'toast');
+  expect('text alone needs no suite', names('CHANGELOG.md', 'src/features/jobs/README.md') === '');
+  for (const file of ['src/shared/node/fs.js', 'src/ui-shared/tokens.css', 'src/app/main.js', 'python/helper.py', 'package.json', 'test/support/tmp.js', '.github/workflows/ci.yml', 'new-folder/x.js']) {
+    expect(`${file} runs everything`, pick(suites, ['README.md', file]).length === suites.length);
+  }
 }
 
 finish();
