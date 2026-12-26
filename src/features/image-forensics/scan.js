@@ -4,9 +4,11 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const { took } = require('#shared/node/log');
-const { partsIn, partBytes } = require('./parts');
+const { partsIn, partBytes, commentBytes } = require('./parts');
 
 const MAX_FILE = 100 * 1048576;
+const FOUND_BY_PAGE = ['zip', 'rar', '7z', 'gzip', 'bzip2', 'xz', 'tar', 'sqlite', 'pdf', 'program', 'png', 'jpg', 'gif', 'ogg', 'flac', 'mp3', 'text', 'data'];
+const MAX_HANDED = 8 * 1048576;
 const HASHES = ['md5', 'sha1', 'sha256'];
 // ExifTool's spellings of a format that Pomelo calls something else.
 const SPELLINGS = { jpeg: 'jpg', jpe: 'jpg', tif: 'tiff', heif: 'heic', hif: 'heic', dib: 'bmp' };
@@ -77,14 +79,22 @@ function createScan({ readDetails, findHidden, log }) {
   async function offers(picture) {
     const { failed, end, found, before, stored, unknown, thumbnail } = await carried(picture), all = new Map();
     if (failed) return all;
-    const { kind } = await details(picture), after = found.find((one) => one.kind !== 'comment');
+    const { kind } = await details(picture), after = found.find((one) => one.kind !== 'comment'), raw = found.filter((one) => one.kind === 'comment' && one.size);
     const add = (id, type, label, at, size) => all.set(id, { kind: type, label, bytes: (data) => data.subarray(at, at + size) });
     if (after) add('after', after.kind, 'hidden', end + (after.at ?? 0), after.size);
     if (before) add('before', before.kind, 'hidden', before.from + (before.at ?? 0), before.size);
     stored.forEach(({ at, size }, i) => add(`stored ${i}`, 'jpg', 'stored', at, size));
     if (thumbnail) add('thumbnail', 'jpg', 'inside', thumbnail.at, thumbnail.size);
+    if (raw.length) all.set('comment', { kind: 'data', label: 'comment', bytes: (data) => Buffer.concat(raw.map((one) => commentBytes(data, kind, one))) });
     for (const { name } of unknown) all.set(`part ${name}`, { kind: 'data', label: name.replace(/[^\w-]/g, '_'), bytes: (data) => partBytes(data, kind, name) });
     return all;
+  }
+
+  function handed({ size: most }, { kind, at, size, bytes }) {
+    if (!FOUND_BY_PAGE.includes(kind)) return null;
+    if (bytes instanceof Uint8Array && bytes.length && bytes.length <= MAX_HANDED) return { kind, label: 'hidden', bytes: () => bytes };
+    const inside = Number.isInteger(at) && Number.isInteger(size) && at >= 0 && size > 0 && at + size <= most;
+    return inside ? { kind, label: 'inside', bytes: (data) => data.subarray(at, at + size) } : null;
   }
 
   // Resolves the bytes of one of the offers. The file is read again, and refused with code CHANGED when it is no longer the one that was examined.
@@ -95,7 +105,7 @@ function createScan({ readDetails, findHidden, log }) {
     return offer.bytes(data);
   }
 
-  return { read, release, details, carried, offers, extract };
+  return { read, release, details, carried, offers, handed, extract };
 }
 
 module.exports = { MAX_FILE, createScan };

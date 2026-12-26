@@ -12,6 +12,8 @@ const MAX_COUNTED = 10000, MAX_READ = 1048576;
 const MAX_VALUES = 2000000;
 // A video behind more than this is taken for a phone's only when Samsung's list accounts for what comes before it.
 const MAX_LEAD = 4096;
+// Of bytes at random about half are letters in an encoding with one byte for each.
+const LETTERS = .7;
 // Comments that programs sign every picture with.
 const SIGNATURES = /^(CREATOR: gd-jpeg|Lavc\d|LEAD Technologies|Created with (The )?GIMP|File written by Adobe|Optimized by|Compressed by|AppleMark|Intel\(R\) JPEG)/i;
 
@@ -27,7 +29,23 @@ const BOXES = ['ftyp', 'meta', 'mdat', 'moov', 'moof', 'free', 'skip', 'wide', '
 const GAIN_MAP = ['hdrgm', 'hdrgainmap'];
 const starts = (data, at, text) => data.toString('latin1', at, at + text.length) === text;
 
-const clean = (data) => data.toString('utf8', 0, MAX_READ).replace(/\p{Cc}+/gu, ' ').trim().slice(0, MAX_TEXT);
+const tidy = (text) => text.replace(/\p{Cc}+/gu, ' ').trim().slice(0, MAX_TEXT);
+const clean = (data) => tidy(data.toString('utf8', 0, MAX_READ));
+
+function textIn(data, encoding) {
+  if (data.length > MAX_READ) return null;
+  try {
+    const text = new TextDecoder(encoding, { fatal: true }).decode(data);
+    return /[^\P{Cc}\r\n\t]/u.test(text) ? null : text;
+  } catch { return null; }
+}
+
+// Old programs end a comment with zeros, and write their letters in one byte each.
+function commentOf(bytes, at) {
+  const size = bytes.findLastIndex((byte) => byte !== 0) + 1, words = bytes.subarray(0, size), old = () => textIn(words, 'windows-1252');
+  const text = textIn(words, 'utf-8') ?? ((old()?.match(/[\p{L}\p{N}\s]/gu) ?? []).length >= size * LETTERS ? old() : null);
+  return text === null ? { at, size: bytes.length } : { text: tidy(text) };
+}
 
 // Reads numbers in the byte order that a TIFF, or a block built like one, says it has.
 function numbers(data) {
@@ -56,7 +74,7 @@ function jpgEnd(data, from = 0) {
     if (marker === 0xff) { at++; continue; }
     if (marker === 0xd9) return { end: at + 2, comments, pictures, width, height };
     const next = at + 2 + data.readUInt16BE(at + 2);
-    if (marker === 0xfe) comments.push(clean(data.subarray(at + 4, next)));
+    if (marker === 0xfe) comments.push(commentOf(data.subarray(at + 4, next), at + 4));
     if (marker === 0xe2 && starts(data, at + 4, 'MPF\0')) pictures = listedPictures(data.subarray(at + 8, next));
     if (marker >= 0xc0 && marker <= 0xc2) [height, width] = [data.readUInt16BE(at + 5), data.readUInt16BE(at + 7)];
     at = next;
@@ -70,7 +88,7 @@ function pngEnd(data) {
   for (let at = 8; ;) {
     const size = data.readUInt32BE(at), type = data.toString('latin1', at + 4, at + 8), next = at + 12 + size;
     if (type === 'IEND') return { end: next, comments };
-    if (type === 'tEXt' && starts(data, at + 8, 'Comment\0')) comments.push(clean(data.subarray(at + 16, at + 8 + size)));
+    if (type === 'tEXt' && starts(data, at + 8, 'Comment\0')) comments.push(commentOf(data.subarray(at + 16, at + 8 + size), at + 16));
     at = next;
   }
 }
@@ -84,9 +102,9 @@ function boxesEnd(data) {
 }
 function gifEnd(data) {
   const comments = [];
-  for (const { label, bytes, end } of gifBlocks(data)) {
+  for (const { at, label, bytes, end } of gifBlocks(data)) {
     if (end) return { end, comments };
-    if (label === 0xfe) comments.push(clean(bytes));
+    if (label === 0xfe) comments.push(commentOf(bytes, at));
   }
   return null;
 }
@@ -179,10 +197,8 @@ function describe(all) {
   const samsungs = isSamsungs(all), video = videoAt(all, samsungs);
   if (video >= 0) return { kind: 'video', size: all.length - video, at: video };
   if (samsungs) return null;
-  if (size <= MAX_READ) try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(data);
-    if (!/[^\P{Cc}\r\n\t]/u.test(text)) return text.trim() ? { kind: 'text', size, at, text: clean(data) } : null;
-  } catch { /* not text */ }
+  const text = textIn(data, 'utf-8');
+  if (text !== null) return text.trim() ? { kind: 'text', size, at, text: tidy(text) } : null;
   return { kind: 'data', size: all.length };
 }
 
@@ -217,7 +233,7 @@ async function examine(file, ext) {
   const picture = await follow(file, ext);
   if (!picture) return null;
   const { data, end, comments, room: [from, to], stored } = picture, after = end < data.length ? describe(data.subarray(end)) : null, before = from < to ? describe(data.subarray(from, to)) : null;
-  return { end, found: [...(after ? [after] : []), ...comments.filter((text) => text && !SIGNATURES.test(text)).map((text) => ({ kind: 'comment', text }))], before: before && { ...before, from }, stored };
+  return { end, found: [...(after ? [after] : []), ...comments.filter(({ text }) => text === undefined || (text && !SIGNATURES.test(text))).map((comment) => ({ kind: 'comment', ...comment }))], before: before && { ...before, from }, stored };
 }
 
 // A TIFF can point at data in tags that only one program knows, so what seems to follow its picture can be a part of it. The editor offers to take

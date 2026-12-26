@@ -11,6 +11,8 @@ const root = path.join(__dirname, '..');
 
 const LIBREOFFICE = /^\$version = '([\d.]+)'/m.exec(fs.readFileSync(path.join(__dirname, 'build-libreoffice-pack.ps1'), 'utf8'))[1];
 const PANDOC = PACKS.pandoc.zip.version;
+const FORENSIC = fs.readFileSync(path.join(__dirname, 'build-forensic-tools.py'), 'utf8');
+const [BINWALK, ZSTEG] = ['binwalk', 'zsteg'].map((name) => new RegExp(`"${name}", "([\\d.]+)"`).exec(FORENSIC)[1]);
 
 // Programs started as separate processes. Versions are the ones the tests were run with.
 const shipped = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
@@ -22,6 +24,8 @@ const PROGRAMS = [
   [`7-Zip ${shipped['7-Zip'].version} (7za from 7-Zip Extra, without the unRAR code)`, 'LGPL-2.1-or-later, parts BSD-3-Clause', 'https://www.7-zip.org', 'zip, 7z and tar archives'],
   [`oxipng ${shipped.oxipng.version}`, 'MIT', 'https://github.com/shssoichiro/oxipng', 'making PNG files smaller without changing a pixel'],
   [`ExifTool ${shipped.ExifTool.version} (with Strawberry Perl)`, 'GPL-1.0-or-later or Artistic-1.0-Perl, for ExifTool and for Perl', 'https://exiftool.org', 'reading and changing the details in pictures'],
+  [`binwalk ${BINWALK}, as WebAssembly (with liblzma)`, 'MIT; liblzma: public domain', 'https://github.com/ReFirmLabs/binwalk', 'finding files inside a picture'],
+  [`zsteg ${ZSTEG}, as WebAssembly (with zpng, iostruct, rainbow and Ruby 3.4)`, 'MIT; Ruby: Ruby or BSD-2-Clause', 'https://github.com/zed-0xff/zsteg', 'finding what is hidden in the lowest bits of a picture'],
   ['bsdtar / libarchive (tar.exe shipped with Windows 10 and 11)', 'BSD-2-Clause', 'https://www.libarchive.org', 'reading RAR archives'],
 ];
 
@@ -110,7 +114,7 @@ checker.init({ start: root, production: true, excludePrivatePackages: true }, (e
     '| --- | --- | --- |',
     ...PROGRAMS.map(([n, l, url, why]) => `| [${n}](${url}) | ${l} | ${why} |`),
     '',
-    'The Windows installer carries LibreOffice and Pandoc, and Settings downloads the same archives. Copies you installed yourself are detected and used too. FFmpeg, 7-Zip, oxipng and ExifTool are downloaded by `npm install` (`tools/fetch-tools.js`, which checks each against its published SHA-256).',
+    'The Windows installer carries LibreOffice and Pandoc, and Settings downloads the same archives. Copies you installed yourself are detected and used too. FFmpeg, 7-Zip, oxipng, ExifTool, binwalk and zsteg are downloaded by `npm install` (`tools/fetch-tools.js`, which checks each against its published SHA-256).',
     '',
     '## Source code of the programs Pomelo ships',
     '',
@@ -122,7 +126,7 @@ checker.init({ start: root, production: true, excludePrivatePackages: true }, (e
     '',
     'The LGPL libraries in the npm list below (libvips in `@img/sharp-win32-x64`, `libheif-js`) have their source at the repositories linked there. If any of these links stops working, open an issue at <https://github.com/zzvimalzz/pomelo/issues> and the source for the version you have will be provided.',
     '',
-    'ExifTool comes with Strawberry Perl, whose source is at <https://strawberryperl.com>; the licence texts of both are in the `exiftool` folder. The names and places of towns in it come from [GeoNames](https://www.geonames.org) under the [Creative Commons Attribution 4.0 licence](https://creativecommons.org/licenses/by/4.0/), in the shortened form ExifTool gives them.',
+    'ExifTool comes with Strawberry Perl, whose source is at <https://strawberryperl.com>; the licence texts of both are in the `exiftool` folder. Those of binwalk, zsteg and what they are built with are in the `forensic` folder, and `tools/build-forensic-tools.py` says where their source is and what is changed. The names and places of towns in it come from [GeoNames](https://www.geonames.org) under the [Creative Commons Attribution 4.0 licence](https://creativecommons.org/licenses/by/4.0/), in the shortened form ExifTool gives them.',
     '',
     '## Licence of oxipng',
     '',

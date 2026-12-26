@@ -6,6 +6,7 @@ const { app, ipcMain, nativeTheme } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const JSZip = require('jszip');
 const sharp = require('sharp');
 const { createForensics } = require('../../src/features/image-forensics');
 const { createEditor } = require('../../src/features/image-editor');
@@ -26,7 +27,7 @@ const out = path.join(__dirname, '..', 'shots');
 const root = dir('forensics-shot');
 const asset = (n) => inApp('assets', n);
 const W = 1600, H = 1066;
-const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'done', 'save', 'close', 'drop', 'open', 'copy', 'timings', 'took'].map((c) => `forensics:${c}`);
+const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'done', 'tool', 'save', 'close', 'drop', 'open', 'copy', 'timings', 'took'].map((c) => `forensics:${c}`);
 
 (async () => {
   await app.whenReady();
@@ -98,6 +99,9 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await sharp(Buffer.from(Uint8Array.from({ length: PW * PH * 4 }, (_, i) => { const x = (i >> 2) % PW, y = Math.floor((i >> 2) / PW); if (x >= 700 && y >= 300) return [200, 90, 30, 255][i % 4]; return i % 4 === 3 ? 0 : i % 4 === 2 && x >= 100 && x < 400 && y >= 100 && y < 300 ? 230 : 40; })), { raw: { width: PW, height: PH, channels: 4 } }).png().toFile(at('under.png'));
   // A wave that repeats every 8 pixels across and every 16 down.
   await sharp(Buffer.from(Uint8Array.from({ length: PW * PH * 3 }, (_, i) => { const at = Math.floor(i / 3); return Math.round(120 + 50 * Math.cos(2 * Math.PI * (at % PW / 8 + Math.floor(at / PW) / 16)) + noise() / 32); })), raw).png().toFile(at('wave.png'));
+  const held = await new JSZip().file('note.txt', 'meet at the old pier').generateAsync({ type: 'nodebuffer' }), words = 'meet at the old pier at nine', spoken = Buffer.from(fine);
+  [...Buffer.from(`${words}\0`)].flatMap((byte) => Array.from({ length: 8 }, (_, i) => byte >> 7 - i & 1)).forEach((bit, i) => { spoken[i] = spoken[i] & 254 | bit; });
+  fs.writeFileSync(at('whisper.png'), Buffer.concat([await sharp(spoken, raw).png().toBuffer(), Buffer.from('some data'), held]));
   fs.writeFileSync(at('large.tif'), '');
   fs.truncateSync(at('large.tif'), 101 * 1048576);
 
@@ -811,6 +815,38 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await act('Save as…');
   check('it is saved byte for byte, and its name says what it is', offered === at('cropped (inside).jpg') && fs.readFileSync(target).equals(fs.readFileSync(at('inside.jpg'))), offered);
   target = null;
+
+  for (const theme of ['light', 'dark']) {
+    console.log(`${theme}: files and words inside`);
+    await start(theme, ['whisper.png']);
+    await ready();
+    const found = await cards();
+    check('both are found', found === 'Found: ZIP file inside the file | Found: Text in the lowest bits | Worth a look: Unknown data after the picture', found);
+    check('with the words', /“meet at the old pier at nine”/.test(await text('.finding:nth-child(2)')), await text('.finding:nth-child(2)'));
+    await js(win, `document.querySelectorAll('.finding button')[0].click()`);
+    await sleep(350);
+    await shot(`${theme}-inside-file`);
+    await js(win, `document.querySelectorAll('.finding')[1].querySelector('button').click()`);
+    await sleep(350);
+    await shot(`${theme}-lowest-bits`);
+  }
+  const keep = async (card, name) => { target = at(name); await js(win, `[...document.querySelectorAll('.finding')[${card}].querySelectorAll('.btn')].find((n) => n.textContent === 'Save as…').click()`); await until('the saved file', () => fs.existsSync(target)); return fs.readFileSync(target); };
+  check('the file is saved byte for byte', (await keep(0, 'held.zip')).equals(held) && offered === at('whisper (inside).zip'), offered);
+  check('and so are the words', (await keep(1, 'words.txt')).toString() === words && offered === at('whisper (hidden).txt'), offered);
+  target = null;
+  check('the log says how long both looks took, and no word of what was found', ['files inside looked for', 'lowest bits looked through'].every((what) => logged.some((line) => new RegExp(`${what} in \\d+ ms`).test(line))) && !logged.some((line) => /whisper|pier|note/.test(line)), logged.join('\n'));
+  check('no error in the page', errors.length === 0, errors.join('\n'));
+
+  console.log('a program that never ends');
+  await start('light', ['plain.jpg']);
+  await ready();
+  await js(win, `(() => { const Plain = Worker, later = setTimeout; window.Worker = class extends Plain { constructor(script) { super(script); this.stuck = script === 'box.js'; } postMessage(...what) { if (!this.stuck) super.postMessage(...what); } }; window.setTimeout = (run, ms) => later(run, ms >= 20000 && ms <= 30000 ? 200 : ms); })()`);
+  await forensics.open([at('small.png')]);
+  await until('the first checks', async () => (await text('#name')) === 'small.png' && seen('#canvas'));
+  await ready();
+  const ended = await lines('.folds');
+  check('it is ended, and the other checks are not affected', ended['Files inside'] === 'Took too long' && ended['Lowest bits'] === 'Took too long' && ended['Kind of file'] === 'Matches', JSON.stringify(ended));
+  check('nothing claims that all was looked at', (await text('.quiet')) === 'Not everything was checked', await text('.quiet'));
 
   console.log('tabs');
   await start('light', ['plain.jpg']);

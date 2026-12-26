@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { PIECE, pieceOf } = require('#shared/core/pieces');
 const { fileIdentity, sameFile } = require('#shared/node/fs');
+const { inApp } = require('#shared/node/paths');
 const { took, pageTimes } = require('#shared/node/log');
 const { MAX_FILE, createScan } = require('./scan');
 const { registerForensicsIpc } = require('./forensics.ipc');
@@ -16,9 +17,10 @@ const MAX_TABS = 10;
 const MAX_EDGE = 16384;
 const MAX_COPIED = 8 * 1048576;
 const OPENING_STEPS = ['page', 'scripts', 'file read', 'picture', 'findings', 'checked'];
-const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', unseen: 'pixels looked through', levels: 'error levels drawn', noise: 'noise drawn', spectrum: 'spectrum drawn', 'tab moved': 'tab dragged', frame: 'first frame shown', played: 'frames played' };
+const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', unseen: 'pixels looked through', levels: 'error levels drawn', noise: 'noise drawn', spectrum: 'spectrum drawn', files: 'files inside looked for', bits: 'lowest bits looked through', 'tab moved': 'tab dragged', frame: 'first frame shown', played: 'frames played' };
 // What a saved file is called when the name of its kind is not the ending Windows knows. A program gets one that does not start it.
 const ENDINGS = { gzip: 'gz', bzip2: 'bz2', sqlite: 'db', tiff: 'tif', program: 'bin', data: 'bin', text: 'txt', video: 'mp4' };
+const TOOLS = ['binwalk.wasm', 'ruby.wasm', 'ruby.files'];
 const CHANGED = 'The picture has changed. Open it again.';
 // What Windows puts beside a file from the internet, so that it asks before it is opened.
 const DOWNLOADED = '[ZoneTransfer]\r\nZoneId=3\r\n';
@@ -141,9 +143,14 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     if (what === 'bytes') scan.release(picture);
   }
 
-  // Saves something that was found, by its id in scan.offers, where the user says. Resolves whether it was saved.
-  async function save(token, id) {
-    const picture = examined(token), offer = (await scan.offers(picture)).get(id);
+  function tool(name) {
+    if (!TOOLS.includes(name)) throw new Error('unknown program');
+    return fs.promises.readFile(inApp('native', 'bin', 'forensic', name));
+  }
+
+  // Saves something that was found where the user says: by its id in scan.offers, or as scan.handed takes it. Resolves whether it was saved.
+  async function save(token, what) {
+    const picture = examined(token), offer = what && typeof what === 'object' ? scan.handed(picture, what) : (await scan.offers(picture)).get(what);
     if (!offer) throw new Error('nothing to save');
     const target = await (chooseTarget ?? ((file) => require('./forensics.window').chooseTarget(win, file)))(path.join(path.dirname(picture.file), `${path.parse(picture.name).name} (${offer.label}).${ENDINGS[offer.kind] ?? offer.kind}`));
     if (!target) return false;
@@ -166,7 +173,7 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
 
   const registerIpc = () => registerForensicsIpc({
     state: () => ({ pictures: [...pictures.values()].map(info), piece: PIECE }),
-    file, pixels, done, save,
+    file, pixels, done, save, tool,
     details: (token) => scan.details(examined(token)),
     carried: (token) => scan.carried(examined(token)),
     piece: (token, what, begin, end) => pieceOf(get(token)[held(what)], begin, end),

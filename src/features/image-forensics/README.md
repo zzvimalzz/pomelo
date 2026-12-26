@@ -12,15 +12,17 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 |---|---|---|
 | Bytes | `readFile` in `scan.js` | The file in one pass, with its MD5, SHA-1 and SHA-256 |
 | Details | `readDetails`, the image editor's, handed in by `src/app/main.js` | Every tag that ExifTool reads, what the file is whatever it is called, and the quality and program that the tables of a JPG point to |
-| Contents | `findHidden`, the image editor's, and `parts.js` | Where the picture ends, what follows it or stands before its pixels, a second picture stored with it, comments, parts of a PNG, WebP or GIF that no standard knows, rows of a PNG that its header leaves out, frames of a GIF that reach past the picture, and for how long each frame of a GIF, WebP or PNG is shown |
+| Contents | `findHidden`, the image editor's, and `parts.js` | Where the picture ends, what follows it or stands before its pixels, a second picture stored with it, comments and those that are not text, a second palette in a PNG, parts of a PNG, WebP or GIF that no standard knows, rows of a PNG that its header leaves out, frames of a GIF that reach past the picture, and for how long each frame of a GIF, WebP or PNG is shown |
 | Layout | `ui/layout.js`, a worker | The ribbon and the quantization tables |
 | Rows | `ui/jpg-rows.js`, in the same worker | Rows of pixels that a JPG holds past its height |
 | Strings | `ui/strings.js`, in the same worker | The text in the bytes, what kind each piece is, and the words in one that was encoded |
 | Picture | `readImage`, the conversion feature's, in its own process | The pixels, upright and in sRGB |
-| Pixels | `ui/pixel-findings.js`, a worker | Whether the lowest bits hold a pattern, and whether there is another colour under what is fully clear. For a PNG, BMP or TIFF |
+| Pixels | `ui/pixel-findings.js`, a worker | Whether the lowest bits hold a pattern, whether there is another colour under what is fully clear, and whether the last row says that Steganography PNG hid a file. For a PNG, BMP or TIFF |
+| Files inside | binwalk, in a worker (`ui/box.js`) | Files anywhere in the file, such as a ZIP behind other data |
+| Lowest bits | zsteg, in the same kind of worker | Text, files, packed data and what OpenStego hid, in the bits 0 to 3 of a PNG or BMP |
 | Small picture | `ui/inside.js` | Whether the small picture in the EXIF data shows the same as the picture on show |
 
-4. The bytes and the pixels go to the page in pieces of 16 MiB (`pieceOf` in `src/shared/core/pieces.js`), and the main process lets go of its copy when the page has them. The bytes end with the worker, so a tab keeps the text that was found and not the file.
+4. The bytes and the pixels go to the page in pieces of 16 MiB (`pieceOf` in `src/shared/core/pieces.js`), and the main process lets go of its copy when the page has them. The bytes go on to the two programs and end with the last of them, so a tab keeps what was found and not the file.
 5. `ui/findings.js` turns the answers into words. A finding is **Found**, **Worth a look** or **Note**, and says what is in the file, never what that proves. `list` gives the findings and `checks` what each check said. "Nothing found" is shown only when every check finished.
 
 **The ribbon** is the whole file in 96 bars, from its first byte to its last. The height is the entropy of the bytes under the bar. The colour says whether they are details, the picture, or something after it. Each part gets at least six bars, so a few bytes after a large picture can still be seen. Choosing a finding dims the other parts.
@@ -35,7 +37,13 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 **The pixels** are looked through once the details and the contents are read. The values have to be those in the file. Without a colour profile the ones that came for the picture are, and `pixels` in `index.js` says so (`exact`). With one they are read a second time. They go to the worker, and nothing else keeps them. **Show** opens **Bit planes** or **Channels** where there is something to see, for a TIFF on its first page, the only one looked at. 12 megapixels take 0.25 s on an i7-10700K.
 
-**Save as…** on a finding saves what follows the picture or stands before its pixels, a second picture stored with it, the small picture inside, or an unknown part. The page sends the token and the `id` of what to save. `save` in `index.js` checks that `offers` in `scan.js` has it, asks where with a Save dialog, and `extract` in `scan.js` reads the file again and refuses it when its SHA-256 is no longer the one that was examined. What follows the picture is saved from where it begins (`at` in `hidden.js`): a Samsung phone puts labels before the video of a moving photo, and with them no player opens it. The bytes are written as they are, with the mark that Windows gives a downloaded file (`Zone.Identifier`). The picture itself is refused as the place to save to. A program is offered with the ending `.bin`, so that a double click does not start it.
+**The box** (`ui/box.js`) runs binwalk and zsteg as WebAssembly, in a worker of the sandboxed page. A program gets the picture, for zsteg also Ruby's own files, in memory and can only read them. It has no way to a file of the PC, the network or another program, because `box.js` answers only the calls for files, a clock, random numbers and an end. It is stopped at 1 GB of memory, which `tools/build-forensic-tools.py` writes into the program, at 8 MB of output, and after 20 s (binwalk) or 30 s (zsteg). Closing the tab stops it as well. The two run one after the other once the other checks are done (`look` in `ui/byte-checks.js`), and the picture can be used meanwhile. binwalk takes about 10 ms for most pictures, zsteg about 1 s.
+
+What the programs print is filtered in `ui/byte-checks.js`. Of binwalk's answers `filesIn` keeps the kinds of files somebody might hide, when binwalk is at least fairly sure and no other check has named that place. Of zsteg's `bitsIn` keeps a text that reads like one, a file by its first bytes, and packed data that opens.
+
+`tools/build-forensic-tools.py` makes the programs on Linux from pinned sources and compares their answers with those of the originals. `tools/fetch-tools.js` puts them in `native/bin/forensic`.
+
+**Save as…** on a finding saves what follows the picture or stands before its pixels, a second picture stored with it, the small picture inside, or an unknown part. The page sends the token and the `id` of what to save, or for what the two programs found its place in the file or the bytes themselves, which `ui/low-bits.js` takes out of the pixels (at most 8 MB, of a kind in `FOUND_BY_PAGE`). `save` in `index.js` checks that `offers` or `handed` in `scan.js` has it, asks where with a Save dialog, and `extract` in `scan.js` reads the file again and refuses it when its SHA-256 is no longer the one that was examined. What follows the picture is saved from where it begins (`at` in `hidden.js`): a Samsung phone puts labels before the video of a moving photo, and with them no player opens it. The bytes are written as they are, with the mark that Windows gives a downloaded file (`Zone.Identifier`). The picture itself is refused as the place to save to. A program is offered with the ending `.bin`, so that a double click does not start it.
 
 **The picture** (`ui/picture.js`) is drawn on a canvas as large as the well, not as large as the picture. A copy of at most 2560 pixels is used when the picture is shown smaller than it is. From 150% each pixel is a sharp square. A frame that takes the place of another is drawn without the graphics card (`drawAnother`), because Chromium keeps up to 300 MB of the bitmaps the card has drawn, also after the window is closed.
 
@@ -79,9 +87,10 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - **Colour under the clear parts** is a Note: more than 1,000 fully clear pixels, over 8 pixels away from anything that can be seen, have another colour than most. One picture of the 838 had it.
 - **Frame times that spell text**: at least 8 frames, each on show for as many hundredths of a second as the code of a letter, and half of the times different. None of the 222 had that either.
 - **Another picture stored with it**: the list that a phone puts in its JPG names a full picture. Its previews and gain maps are left out.
+- **Files inside** and what is **in the lowest bits**: the two programs were run on 512 ordinary pictures, 263 of them PNG or BMP, and none had a finding. zsteg gave up on two, a PNG of 16 MB and one that claims to be 60,000 pixels wide.
 - Hidden rows, unknown parts and what stands before the pixels were looked for in 362 GIFs, 272 WebPs, 944 JPGs, 8 BMPs and 6 TIFFs that nobody had hidden anything in, and none was found.
 - **Unusually long text in a detail**: over 1,000 characters, outside the details that are meant for long text (`WORDY`).
-- The video of a moving photo, a comment and a place are Notes.
+- The video of a moving photo, a comment and a place are Notes. Comments that are not text are worth a look.
 
 ## Files
 
@@ -93,10 +102,13 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `forensics.window.js`, `forensics.ipc.js` | The window with its Open and Save dialogs; the channels `forensics:*`, which refuse any other page |
 | `ui/forensics.js` | The tabs, the checks of a tab, the keys |
 | `ui/findings.js` | The words. No DOM, so it runs under plain Node in tests |
-| `ui/layout.js` | The worker that reads the bytes. It answers three times, so the rows and the strings do not hold up the ribbon |
+| `ui/layout.js` | The worker that reads the bytes. It answers bit by bit, so the rows and the strings do not hold up the ribbon, and hands the bytes back last |
 | `ui/jpg-rows.js` | How a JPG is built, and counting its rows. For the worker |
 | `ui/inside.js` | Comparing the small picture inside with the one on show |
 | `ui/pixel-findings.js` | The worker that looks through the pixels for a finding |
+| `ui/box.js` | The worker that runs a WebAssembly program with nothing but the files it is given |
+| `ui/byte-checks.js` | Starting `layout.js` and the two programs, ending what takes too long, and which of their answers count |
+| `ui/low-bits.js` | The worker that takes what was found out of the lowest bits |
 | `ui/whole.js` | Decoding a picture with what its file leaves out |
 | `ui/strings.js` | Finding and decoding text. The worker and `ui/findings.js` use it |
 | `ui/panel.js`, `ui/lines.js`, `ui/string-list.js` | The panel with Findings and Details, a line of it, and its list of strings |
@@ -116,12 +128,12 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 
 ## Testing
 
-- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes,forensics-pixel-findings` takes about 20 s. `forensics-scan` needs `native/bin/exiftool`.
-- `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about three minutes.
+- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes,forensics-pixel-findings,forensics-box` takes about 30 s. `forensics-scan` needs `native/bin/exiftool`, `forensics-box` `native/bin/forensic`.
+- `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about four minutes.
 
 ## Known limits
 
-- A message spread evenly over the lowest bits looks like noise and makes no finding, and neither does text one step brighter than what is round it, which smooth shading looks like too. **Bit planes** can show the second.
+- A message that is encrypted, or spread evenly over the lowest bits, looks like noise and makes no finding, and neither does text one step brighter than what is round it, which smooth shading looks like too. **Bit planes** can show the second.
 - Error levels, noise and the spectrum make no finding. What they show has ordinary causes as well, which **What am I looking at?** names.
 - The pixels of a WebP, GIF or animated PNG, and those of the later pages of a TIFF, are not looked through for a finding.
 - Of a picture with 16 bits a channel, the views show the upper eight. A BMP with partly clear pixels can lose low bits, because it is read through a canvas.
@@ -129,6 +141,9 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - The list of strings ends after 500,000 or 16 million letters and says so. Pictures stored as plain pixels, such as a large BMP, can reach that, and their pixels can look like flags by chance.
 - A file saved to a drive that is not NTFS, such as most USB sticks, does not get the mark of a downloaded file.
 - Unknown parts are looked for in a PNG, a WebP and a GIF. For a TIFF, HEIC or AVIF, **Parts of the file** says "Not for TIFF".
+- binwalk does not look inside a picture that is whole, so a file in an unknown part of a PNG is shown only as that part. A cut-off BZIP2 file at the very end keeps it busy until it is stopped.
+- A PNG that claims a huge size, or has over about 10 million pixels of noise, can be too much for zsteg. **Lowest bits** then says so.
+- What was found in the lowest bits column by column from the bottom, or in a PNG with 16 bits a channel, cannot be saved.
 - Hidden rows can be shown and not saved.
 - The rows of a progressive JPG and of an interlaced PNG are not counted. **Parts of the file** says "Not for this JPG".
 - A damaged JPG can seem to hold more rows than it says, because its pixels are read wrongly after the damage.

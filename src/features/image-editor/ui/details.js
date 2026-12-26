@@ -15,7 +15,7 @@
   const KINDS = {
     zip: 'ZIP archive', rar: 'RAR archive', '7z': '7z archive', gzip: 'GZIP archive', pdf: 'PDF', jpg: 'Another picture (JPG)', png: 'Another picture (PNG)',
     gif: 'Another picture (GIF)', webp: 'Another picture (WebP)', bmp: 'Another picture (BMP)', tiff: 'Another picture (TIFF)', wav: 'Sound (WAV)', mp3: 'Sound (MP3)', ogg: 'Sound (OGG)', flac: 'Sound (FLAC)',
-    xz: 'XZ archive', bzip2: 'BZIP2 archive', sqlite: 'SQLite database', program: 'Program', video: 'Video', text: 'Text', comment: 'Comment', data: 'Unknown data',
+    xz: 'XZ archive', bzip2: 'BZIP2 archive', sqlite: 'SQLite database', program: 'Program', video: 'Video', text: 'Text', comment: 'Comment', data: 'Unknown data', inComment: 'Data in a comment',
   };
   const MAX_TEXT = 2000, MAX_VALUE = 500, STARS = 5, COPIED_MS = 1400, TYPING_MS = 120;
 
@@ -190,8 +190,9 @@
         const line = el('div', 'find'), words = el('div'), mark = el('i');
         mark.innerHTML = icon(locked ? 'lock' : kind === 'comment' || kind === 'text' ? 'comment' : 'layers');
         const files = names?.length ? `${names.join(', ')}${more ? ` and ${more} more` : ''}` : '';
-        words.append(el('b', '', locked ? `${KINDS[kind]} with a password` : KINDS[kind]));
-        for (const told of [files || text, size && `${fileSize(size)} after the picture`]) if (told) words.append(el('small', '', told));
+        const raw = kind === 'comment' && text === undefined;
+        words.append(el('b', '', locked ? `${KINDS[kind]} with a password` : KINDS[raw ? 'inComment' : kind]));
+        for (const told of [files || text, size && (raw ? fileSize(size) : `${fileSize(size)} after the picture`)]) if (told) words.append(el('small', '', told));
         line.append(mark, words);
         return line;
       });

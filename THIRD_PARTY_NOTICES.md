@@ -13,9 +13,11 @@ Pomelo is licensed under the [GNU AGPL v3 or later](LICENSE). It builds on the o
 | [7-Zip 26.06 (7za from 7-Zip Extra, without the unRAR code)](https://www.7-zip.org) | LGPL-2.1-or-later, parts BSD-3-Clause | zip, 7z and tar archives |
 | [oxipng 10.2.1](https://github.com/shssoichiro/oxipng) | MIT | making PNG files smaller without changing a pixel |
 | [ExifTool 13.71 (with Strawberry Perl)](https://exiftool.org) | GPL-1.0-or-later or Artistic-1.0-Perl, for ExifTool and for Perl | reading and changing the details in pictures |
+| [binwalk 3.1.0, as WebAssembly (with liblzma)](https://github.com/ReFirmLabs/binwalk) | MIT; liblzma: public domain | finding files inside a picture |
+| [zsteg 0.2.14, as WebAssembly (with zpng, iostruct, rainbow and Ruby 3.4)](https://github.com/zed-0xff/zsteg) | MIT; Ruby: Ruby or BSD-2-Clause | finding what is hidden in the lowest bits of a picture |
 | [bsdtar / libarchive (tar.exe shipped with Windows 10 and 11)](https://www.libarchive.org) | BSD-2-Clause | reading RAR archives |
 
-The Windows installer carries LibreOffice and Pandoc, and Settings downloads the same archives. Copies you installed yourself are detected and used too. FFmpeg, 7-Zip, oxipng and ExifTool are downloaded by `npm install` (`tools/fetch-tools.js`, which checks each against its published SHA-256).
+The Windows installer carries LibreOffice and Pandoc, and Settings downloads the same archives. Copies you installed yourself are detected and used too. FFmpeg, 7-Zip, oxipng, ExifTool, binwalk and zsteg are downloaded by `npm install` (`tools/fetch-tools.js`, which checks each against its published SHA-256).
 
 ## Source code of the programs Pomelo ships
 
@@ -30,7 +32,7 @@ The installer includes FFmpeg, 7-Zip, oxipng, ExifTool, LibreOffice and Pandoc a
 
 The LGPL libraries in the npm list below (libvips in `@img/sharp-win32-x64`, `libheif-js`) have their source at the repositories linked there. If any of these links stops working, open an issue at <https://github.com/zzvimalzz/pomelo/issues> and the source for the version you have will be provided.
 
-ExifTool comes with Strawberry Perl, whose source is at <https://strawberryperl.com>; the licence texts of both are in the `exiftool` folder. The names and places of towns in it come from [GeoNames](https://www.geonames.org) under the [Creative Commons Attribution 4.0 licence](https://creativecommons.org/licenses/by/4.0/), in the shortened form ExifTool gives them.
+ExifTool comes with Strawberry Perl, whose source is at <https://strawberryperl.com>; the licence texts of both are in the `exiftool` folder. Those of binwalk, zsteg and what they are built with are in the `forensic` folder, and `tools/build-forensic-tools.py` says where their source is and what is changed. The names and places of towns in it come from [GeoNames](https://www.geonames.org) under the [Creative Commons Attribution 4.0 licence](https://creativecommons.org/licenses/by/4.0/), in the shortened form ExifTool gives them.
 
 ## Licence of oxipng
 
