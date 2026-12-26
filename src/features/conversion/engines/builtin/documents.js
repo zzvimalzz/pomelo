@@ -33,12 +33,12 @@ async function docxLook(src) {
   } catch { return ''; }
 }
 
-// Normalised HTML for any document source.
-async function sourceToHtml(src, from) {
-  const title = path.basename(src);
+// Normalised HTML for any document source. Its folder is only named in a page that is printed: in a file that is kept it gives away the user's name.
+async function sourceToHtml(src, from, to) {
+  const title = path.basename(src), folder = to === 'pdf' ? baseHrefOf(src) : '';
   if (from === 'docx') return wrapHtml((await require('mammoth').convertToHtml({ path: src })).value, title, await docxLook(src));
-  if (from === 'md') return wrapHtml(require('marked').marked.parse(readText(src)), title, '', baseHrefOf(src));
-  if (from === 'html') return withBase(readText(src), baseHrefOf(src));
+  if (from === 'md') return wrapHtml(require('marked').marked.parse(readText(src)), title, '', folder);
+  if (from === 'html') return folder ? withBase(readText(src), folder) : readText(src);
   if (from === 'txt') return txtToHtml(readText(src), title);
   if (from === 'epub') { const book = await epub.read(src); return wrapHtml(book.body, book.title); }
   throw new Error(`Cannot read .${from}`);
@@ -56,7 +56,7 @@ async function run({ src, from, to, dir, base }) {
     fs.writeFileSync(out, await Packer.toBuffer(new Document({ sections: [{ children: kids }] })));
     return [out];
   }
-  const html = await sourceToHtml(src, from);
+  const html = await sourceToHtml(src, from, to);
   if (to === 'epub') { await epub.write(html, { title: base }, out); return [out]; }
   if (to === 'html') fs.writeFileSync(out, html, 'utf8');
   else if (to === 'md') fs.writeFileSync(out, htmlToMd(html), 'utf8');

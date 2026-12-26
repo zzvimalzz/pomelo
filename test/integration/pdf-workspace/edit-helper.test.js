@@ -11,6 +11,7 @@ const spawned = [];
 const realExecFile = childProcess.execFile;
 childProcess.execFile = (cmd, args, options, callback) => { spawned.push({ args, env: options?.env }); return realExecFile(cmd, args, options, callback); };
 
+const sharp = require('sharp');
 const conversion = require('../../../src/features/conversion');
 const { scriptPath } = require('../../../src/shared/node/paths');
 const { run: runProcess } = require('../../../src/features/conversion/engine-kit/run');
@@ -260,6 +261,16 @@ for _ in range(1000):
   expect('before page 1 puts them first and before the page after the last puts them last', /SOURCE1/.test(look(first.out).texts[0]) && look(first.out).texts.length === 5 && /SOURCE2/.test(look(last.out).texts[4]) && /PAGEMARK3/.test(look(last.out).texts[2]));
   const twoKinds = await inserted('insert-pictures', [insert(2, named(small, 'image'), named(large, 'image'), named(source))]);
   expect('pictures become pages the size their file gives them, no longer than the long side of an A4 page, in the order they were given, before a PDF', JSON.stringify(sizes(twoKinds.out)) === '[[595,842],[300,150],[842,421],[400,300],[400,300],[595,842],[595,842]]' && /^\{"added": \[4\]\}$/m.test(twoKinds.said), JSON.stringify(sizes(twoKinds.out)) + twoKinds.said);
+  const photos = [1, 2, 3, 4, 5, 6, 7, 8].map((turn) => at(`photo-${turn}.jpg`));
+  const stored = at('photo.png');
+  python('import pymupdf, sys\npix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 80, 40), False)\npix.clear_with(255)\npix.set_rect(pymupdf.IRect(0, 0, 40, 20), (220, 30, 30))\npix.set_rect(pymupdf.IRect(40, 20, 80, 40), (30, 60, 220))\npix.save(sys.argv[1])', stored);
+  for (const [i, file] of photos.entries()) await sharp(stored).withMetadata({ orientation: i + 1 }).jpeg({ quality: 95 }).toFile(file);
+  const photoPages = await inserted('insert-photos', [insert(1, ...photos.map((file) => named(file, 'image')))]);
+  const corners = JSON.parse(python('import json, sys, pymupdf\nd = pymupdf.open(sys.argv[1])\nout = []\nfor p in list(d)[:8]:\n    x = p.get_pixmap(dpi=72)\n    out.append([x.width > x.height, [[round(v / 255) for v in x.pixel(int(x.width * a), int(x.height * b))] for a, b in ((.25, .25), (.75, .25), (.25, .75), (.75, .75))]])\nprint(json.dumps(out))', photoPages.out));
+  const RED = '[1,0,0]', BLUE = '[0,0,1]', NONE = '[1,1,1]';
+  const upright = [[true, RED, NONE, NONE, BLUE], [true, NONE, RED, BLUE, NONE], [true, BLUE, NONE, NONE, RED], [true, NONE, BLUE, RED, NONE], [false, RED, NONE, NONE, BLUE], [false, NONE, RED, BLUE, NONE], [false, BLUE, NONE, NONE, RED], [false, NONE, BLUE, RED, NONE]];
+  const wrong = upright.flatMap(([wide, ...want], i) => (JSON.stringify(corners[i]) === `[${wide},[${want}]]` ? [] : [`${i + 1}: ${JSON.stringify(corners[i])}`]));
+  expect('a photo that is stored turned or mirrored is upright and fills its page', !wrong.length, wrong.join(' | '));
   const itself = await inserted('insert-itself', [insert(2, named(draw))]);
   expect('a file inserted into itself brings its own pages, once', look(itself.out).texts.length === 6 && /PAGEMARK1/.test(look(itself.out).texts[1]) && /PAGEMARK3/.test(look(itself.out).texts[3]));
   const together = await inserted('insert-and-blank', [insert(2, named(source)), blank(1)]);

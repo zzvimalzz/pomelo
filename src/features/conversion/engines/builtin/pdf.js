@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Built-in converters for PDFs (pdf.js): text formats and EPUB from the extracted blocks, pages as images, and one image per slide.
 const fs = require('fs');
-const path = require('path');
-const { uniquePath } = require('../../engine-kit/outputs');
+const { uniquePath, pagePaths } = require('../../engine-kit/outputs');
 const pdf = require('../../lib/pdfjs');
 const epub = require('../../lib/epub');
 const { newDeck } = require('../../lib/pptx');
@@ -26,13 +25,10 @@ async function pdfToPptx({ src, dir, base, onProgress }) {
 async function pdfRun({ src, to, dir, base, onProgress }) {
   if (to === 'pptx') return pdfToPptx({ src, dir, base, onProgress });
   if (to === 'png' || to === 'jpg') {
-    const outs = [];
-    let folder;
+    let outs;
     await pdf.renderPages(src, { format: to, dpi: 200, onProgress }, (image, n, count) => {
-      if (count > 1 && !folder) { folder = uniquePath(dir, `${base} (${to.toUpperCase()})`, ''); fs.mkdirSync(folder); }
-      const out = folder ? path.join(folder, `${base}-${n}.${to}`) : uniquePath(dir, base, to);
-      fs.writeFileSync(out, image);
-      outs.push(out);
+      outs ??= pagePaths(dir, base, to, count);
+      fs.writeFileSync(outs[n - 1], image);
     });
     return outs;
   }

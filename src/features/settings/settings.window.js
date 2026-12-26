@@ -29,6 +29,7 @@ function create(assetPath, target) {
   mine.setMenu(null);
   mine.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   mine.webContents.on('will-navigate', (e) => e.preventDefault());
+  mine.webContents.on('render-process-gone', (_e, { reason }) => { log('settings page gone:', reason); mine.destroy(); });
   mine.loadFile(path.join(__dirname, 'ui', 'settings.html'), { query: Object.fromEntries(Object.entries(target || {}).map(([k, v]) => [k, String(v)])) });
   mine.once('ready-to-show', () => { mine.show(); mine.focus(); log('settings window shown after', log.took(created)); });
   mine.webContents.once('did-finish-load', () => log('settings page loaded after', log.took(created)));
