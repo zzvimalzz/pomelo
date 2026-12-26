@@ -68,6 +68,7 @@
     "heic-convert": "^2.1.0",
     "html-to-docx": "^1.8.0",
     "html-to-text": "^10.0.1",
+    "htmlparser2": "^10.1.0",
     "jszip": "^3.10.2",
     "mammoth": "^1.13.0",
     "marked": "^18.1.2",
@@ -81,6 +82,7 @@
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "overrides": {
-    "image-size": "^2.0.3"
+    "image-size": "^2.0.3",
+    "domutils": "^4.1.2"
   }
 }

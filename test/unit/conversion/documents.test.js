@@ -70,5 +70,22 @@ async function book(name, chapters, { folder = 'OEBPS', body = (i) => `<p>Chapte
   const letter = await convert('letter.docx', 'md');
   expect('so does Word', letter === 'Dear reader\n', JSON.stringify(letter));
 
+  console.log('elements inside one another');
+  const TOO_DEEP = 'This file is too complicated to convert: more than 500 parts of it sit inside one another';
+  fs.writeFileSync(f('deep.html'), `${'<div>'.repeat(20000)}words`);
+  for (const to of ['txt', 'md', 'docx']) {
+    const why = await reason(convert('deep.html', to));
+    expect(`20,000 of them to ${to.toUpperCase()} are refused with a reason`, why === TOO_DEEP, why || 'converted');
+  }
+  fs.writeFileSync(f('hidden.html'), `${'<div title="</div>"><!--</div>-->'.repeat(20000)}words`);
+  const hidden = await reason(convert('hidden.html', 'md'));
+  expect('closing tags in comments and attributes hide none of them', hidden === TOO_DEEP, hidden || 'converted');
+  fs.writeFileSync(f('nested.html'), `${'<div>'.repeat(490)}words${'</div>'.repeat(490)}`);
+  fs.writeFileSync(f('untidy.html'), `<ul>${'<li>item<br>'.repeat(600)}</ul>${'<p>text<img src="x.png">'.repeat(600)}<!-- ${'<div>'.repeat(600)} --><script>"${'<div>'.repeat(600)}"</script><p>words`);
+  for (const [what, name] of [['490 of them', 'nested.html'], ['a long page that leaves its elements open', 'untidy.html']]) {
+    const texts = [await convert(name, 'txt'), await convert(name, 'md')];
+    expect(`${what} convert`, texts.every((text) => text.trim().endsWith('words')) && (await convert(name, 'docx')).startsWith('PK'));
+  }
+
   finish();
 })();

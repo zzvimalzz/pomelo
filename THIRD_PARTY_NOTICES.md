@@ -113,7 +113,7 @@ The Windows installer carries this archive too, and Pomelo's Install button down
 | --- | --- | --- |
 | [BiRefNet_lite](https://github.com/ZhengPeng7/BiRefNet) | MIT | optional, in the Windows installer: finding the subject of a picture, to remove its background |
 
-## npm packages (143)
+## npm packages (144)
 
 Everything installed by `npm install --omit=dev`, including transitive dependencies. The full licence text of each package is in its folder under `node_modules` and must travel with any redistributed copy.
 
@@ -153,22 +153,23 @@ Everything installed by `npm install --omit=dev`, including transitive dependenc
 | [detect-libc@2.1.2](https://github.com/lovell/detect-libc) | Apache-2.0 |
 | [dingbat-to-unicode@1.0.2](https://github.com/mwilliamson/dingbat-to-unicode) | BSD-2-Clause |
 | [docx@9.15.1](https://github.com/dolanmiu/docx) | MIT |
-| [dom-serializer@0.2.2](https://github.com/cheeriojs/dom-renderer) | MIT |
 | [dom-serializer@2.0.0](https://github.com/cheeriojs/dom-serializer) | MIT |
+| [dom-serializer@3.2.0](https://github.com/cheeriojs/dom-serializer) | MIT |
 | [dom-walk@0.1.2](https://github.com/Raynos/dom-walk) | MIT |
 | [domelementtype@1.3.1](https://github.com/fb55/domelementtype) | BSD-2-Clause |
 | [domelementtype@2.3.0](https://github.com/fb55/domelementtype) | BSD-2-Clause |
+| [domelementtype@3.0.0](https://github.com/fb55/domelementtype) | BSD-2-Clause |
 | [domhandler@2.4.2](https://github.com/fb55/DomHandler) | BSD-2-Clause |
 | [domhandler@5.0.3](https://github.com/fb55/domhandler) | BSD-2-Clause |
-| [domutils@1.7.0](https://github.com/FB55/domutils) | BSD-2-Clause |
-| [domutils@3.2.2](https://github.com/fb55/domutils) | BSD-2-Clause |
+| [domhandler@6.0.1](https://github.com/fb55/domhandler) | BSD-2-Clause |
+| [domutils@4.1.2](https://github.com/fb55/domutils) | BSD-2-Clause |
 | [duck@0.1.12](https://github.com/mwilliamson/duck.js) | BSD* |
 | [dunder-proto@1.0.1](https://github.com/es-shims/dunder-proto) | MIT |
 | [ent@2.2.2](https://github.com/ljharb/ent) | MIT |
 | [entities@1.1.2](https://github.com/fb55/entities) | BSD-2-Clause |
-| [entities@2.2.0](https://github.com/fb55/entities) | BSD-2-Clause |
 | [entities@4.5.0](https://github.com/fb55/entities) | BSD-2-Clause |
 | [entities@7.0.1](https://github.com/fb55/entities) | BSD-2-Clause |
+| [entities@9.0.0](https://github.com/fb55/entities) | BSD-2-Clause |
 | [error@4.4.0](https://github.com/Raynos/error) | MIT |
 | [es-define-property@1.0.1](https://github.com/ljharb/es-define-property) | MIT |
 | [es-errors@1.3.0](https://github.com/ljharb/es-errors) | MIT |
@@ -236,7 +237,7 @@ Everything installed by `npm install --omit=dev`, including transitive dependenc
 | [safe-regex-test@1.1.0](https://github.com/ljharb/safe-regex-test) | MIT |
 | [saxes@5.0.1](https://github.com/lddubeau/saxes) | ISC |
 | [selderee@0.12.0](https://github.com/mxxii/selderee) | MIT |
-| [semver@7.8.5](https://github.com/npm/node-semver) | ISC |
+| [semver@7.8.6](https://github.com/npm/node-semver) | ISC |
 | [setimmediate@1.0.5](https://github.com/YuzuJS/setImmediate) | MIT |
 | [sharp@0.35.5](https://github.com/lovell/sharp) | Apache-2.0 |
 | [sprintf-js@1.0.3](https://github.com/alexei/sprintf.js) | BSD-3-Clause |

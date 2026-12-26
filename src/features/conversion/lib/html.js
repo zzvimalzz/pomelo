@@ -27,7 +27,20 @@ function withBase(html, href) {
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + tag) : tag + html;
 }
 
+const MAX_NESTING = 500;
+
+// The converters below call themselves for each element inside another: at about 1,500 the stack is full, and 100,000 keep Turndown busy for minutes.
+function checkNesting(html) {
+  const { Parser } = require('htmlparser2');
+  let level = 0;
+  new Parser({
+    onopentagname() { if (++level > MAX_NESTING) throw new Error(`This file is too complicated to convert: more than ${MAX_NESTING} parts of it sit inside one another`); },
+    onclosetag() { level--; },
+  }, { decodeEntities: false }).end(html);
+}
+
 async function htmlToDocx(html) {
+  checkNesting(html);
   const HTMLtoDOCX = require('html-to-docx');
   html = html.replace(/<img\b[^>]*[\s"'/]src\s*=(?!["'\s]*data:)[^>]*>/gi, '');     // html-to-docx would download remote images, and shows only embedded ones
   const out = await HTMLtoDOCX(html, null, { table: { row: { cantSplit: true } }, footer: false, pageNumber: false });
@@ -35,6 +48,7 @@ async function htmlToDocx(html) {
 }
 
 function htmlToMd(html) {
+  checkNesting(html);
   const TurndownService = require('turndown');
   const { gfm } = require('turndown-plugin-gfm');
   const td = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced' });
@@ -44,6 +58,7 @@ function htmlToMd(html) {
 }
 
 function htmlToTxt(html) {
+  checkNesting(html);
   return require('html-to-text').convert(html, { wordwrap: false, selectors: [{ selector: 'img', format: 'skip' }] }).trim() + '\n';
 }
 
