@@ -38,7 +38,11 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 **The pixels** are looked through once the details and the contents are read. The values of a still picture have to be those in the file. Without a colour profile the ones that came for the picture are, and `pixels` in `index.js` says so (`exact`). With one they are read a second time. They go to the worker, and nothing else keeps them. **Show** opens **Bit planes** or **Channels** where there is something to see, for a TIFF on its first page, the only one looked at. 12 megapixels take 0.25 s on an i7-10700K.
 
-**The box** (`ui/box.js`) runs binwalk and zsteg as WebAssembly, in a worker of the sandboxed page. A program gets the picture, for zsteg also Ruby's own files, in memory and can only read them. It has no way to a file of the PC, the network or another program, because `box.js` answers only the calls for files, a clock, random numbers and an end. It is stopped at 1 GB of memory, which `tools/build-forensic-tools.py` writes into the program, at 8 MB of output, and after 20 s (binwalk) or 30 s (zsteg). Closing the tab stops it as well. The two run one after the other once the other checks are done (`look` in `ui/byte-checks.js`), and the picture can be used meanwhile. binwalk takes about 10 ms for most pictures, zsteg about 0.7 s.
+**Passphrase** in Findings is for JPGs and BMPs you own or have permission to examine. Enter the passphrase used by steghide, including any spaces, then press **Extract** or Enter. An empty field tries an empty passphrase. **Stop**, folding the section or changing tabs cancels the request. The field clears on submission. A successful extraction opens a finding with **Save as…**. The suggested name ends in `.bin` and ignores any name in the hidden file.
+
+The extractor runs only on request. `ui/byte-checks.js` reads the picture again and transfers the UTF-8 passphrase to the worker as standard input. It stays out of the command line, IPC, logs and files. The worker exits after one attempt. Only the recovered bytes stay with the tab, up to 8 MiB.
+
+**The box** (`ui/box.js`) runs binwalk, zsteg and the extraction part of stegseek as WebAssembly, in a worker of the sandboxed page. A program gets the picture, for zsteg also Ruby's own files, in memory and can only read them. It has no way to a file of the PC, the network or another program, because `box.js` answers only the calls for files, a clock, random numbers and an end. It is stopped at 1 GB of memory, which `tools/build-forensic-tools.py` writes into the program, at 8 MB of output, and after 20 s (binwalk) or 30 s (zsteg or extraction). Closing the tab stops it as well. The two automatic tools run one after the other once the other checks are done (`look` in `ui/byte-checks.js`), and the picture can be used meanwhile. binwalk takes about 10 ms for most pictures, zsteg about 0.7 s.
 
 zsteg looks at the first 256 bytes of each kind of bits, which are in the first 2,048 pixels, but would load the whole picture for them: 345 MB for 12 megapixels. `ui/first-rows.js` therefore makes it a small picture of those rows, from the same bytes and with the same colours, and zsteg needs about 60 MB for a picture of any size. The rows of an interlaced PNG are spread over the whole file, so that one is unpacked piece by piece.
 
@@ -46,7 +50,7 @@ What the programs print is filtered in `ui/byte-checks.js`. Of binwalk's answers
 
 `tools/build-forensic-tools.py` makes the programs on Linux from pinned sources and compares their answers with those of the originals. `tools/fetch-tools.js` puts them in `native/bin/forensic`.
 
-**Save as…** on a finding saves what follows the picture or stands before its pixels, a second picture stored with it, the small picture inside, or an unknown part. The page sends the token and the `id` of what to save, or for what the two programs found its place in the file or the bytes themselves, which `ui/low-bits.js` takes out of the pixels (at most 8 MB, of a kind in `FOUND_BY_PAGE`). `save` in `index.js` checks that `offers` or `handed` in `scan.js` has it, asks where with a Save dialog, and `extract` in `scan.js` reads the file again and refuses it when its SHA-256 is no longer the one that was examined. What follows the picture is saved from where it begins (`at` in `hidden.js`): a Samsung phone puts labels before the video of a moving photo, and with them no player opens it. The bytes are written as they are, with the mark that Windows gives a downloaded file (`Zone.Identifier`). The picture itself is refused as the place to save to. A program is offered with the ending `.bin`, so that a double click does not start it.
+**Save as…** on a finding saves what follows the picture or stands before its pixels, a second picture stored with it, the small picture inside, or an unknown part. The page sends the token and the `id` of what to save, or for what the sandboxed programs found its place in the file or the bytes themselves (at most 8 MB, of a kind in `FOUND_BY_PAGE`). `save` in `index.js` checks that `offers` or `handed` in `scan.js` has it, asks where with a Save dialog, and `extract` in `scan.js` reads the file again and refuses it when its SHA-256 is no longer the one that was examined. What follows the picture is saved from where it begins (`at` in `hidden.js`): a Samsung phone puts labels before the video of a moving photo, and with them no player opens it. The bytes are written as they are, with the mark that Windows gives a downloaded file (`Zone.Identifier`). The picture itself is refused as the place to save to. A program is offered with the ending `.bin`, so that a double click does not start it.
 
 **The picture** (`ui/picture.js`) is drawn on a canvas as large as the well, not as large as the picture. A copy of at most 2560 pixels is used when the picture is shown smaller than it is. From 150% each pixel is a sharp square. A frame that takes the place of another is drawn without the graphics card (`drawAnother`), because Chromium keeps up to 300 MB of the bitmaps the card has drawn, also after the window is closed.
 
@@ -122,12 +126,13 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/pixel-checks.js` | The checks that need the pixels, and ending what takes too long |
 | `ui/pixel-findings.js`, `ui/frame-findings.js` | The workers that look through the pixels of a still picture and of an animation |
 | `ui/box.js` | The worker that runs a WebAssembly program with nothing but the files it is given |
-| `ui/byte-checks.js` | Starting `layout.js` and the two programs, ending what takes too long, and which of their answers count |
+| `ui/byte-checks.js` | Starting `layout.js` and the sandboxed programs, ending what takes too long, and which of their answers count |
 | `ui/first-rows.js` | The small picture of the first rows, which is all zsteg looks at |
 | `ui/low-bits.js` | The worker that takes what was found out of the lowest bits |
 | `ui/whole.js` | Decoding a picture with what its file leaves out |
 | `ui/strings.js` | Finding and decoding text. The worker and `ui/findings.js` use it |
 | `ui/panel.js`, `ui/lines.js`, `ui/string-list.js` | The panel with Findings and Details, a line of it, and its list of strings |
+| `ui/passphrase.js` | The Passphrase section: the field, Stop and what it answers |
 | `ui/picture.js` | The picture with its zoom, the view laid over it and the lens |
 | `ui/views.js` | The tools, the strip and the words of the views |
 | `ui/frames.js`, `frame-reader.js` | The panel with the frames and pages, with playing them, and the worker that decodes a frame |
@@ -150,7 +155,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 
 ## Known limits
 
-- A message that is encrypted, or spread evenly over the lowest bits, looks like noise and makes no finding, and neither does text one step brighter than what is round it in a still picture, which smooth shading looks like too. **Bit planes** can show the second.
+- An automatic check can miss a message that is encrypted or spread evenly over the lowest bits. It also misses text one step brighter than what is round it in a still picture, which smooth shading looks like too. **Bit planes** can show the second.
 - Error levels, noise and the spectrum make no finding. What they show has ordinary causes as well, which **What am I looking at?** names.
 - The pixels of a still WebP or GIF, and those of the later pages of a TIFF, are not looked through for a finding. An animation is looked through only for what is too faint to see, and for 30 s at most. A GIF with 54,028 frames takes 22 s on an i7-10700K.
 - The video of many phones is HEVC, which Chromium plays only with the help of the graphics card. Without it the window says that the video can't be played here.

@@ -42,11 +42,20 @@ function hide(pixels, message, channels, depth = 1) {
   return pixels;
 }
 const png = (pixels) => sharp(pixels, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer();
-function bmp(rows, height = H) {
-  const head = Buffer.alloc(54);
-  head.write('BM'); head.writeUInt32LE(54 + rows.length, 2); head.writeUInt32LE(54, 10); head.writeUInt32LE(40, 14); head.writeInt32LE(W, 18); head.writeInt32LE(height, 22); head.writeUInt16LE(1, 26); head.writeUInt16LE(24, 28); head.writeUInt32LE(rows.length, 34);
-  return Buffer.concat([head, rows]);
+const { bmp, protectedBmp, emptyBmp, message: payload, phrase } = require('../../support/bmp');
+const sample = (rows, height = H) => bmp(rows, W, height);
+
+async function extract() {
+  const program = fs.readFileSync(inApp('native', 'bin', 'forensic', 'extract.wasm'));
+  const read = (bytes, value, most = MOST) => ask('box.js', [{ program, name: 'picture', bytes, args: ['extract'], input: new TextEncoder().encode(value), most }]);
+  expect('a passphrase with non-Latin letters and spaces at both ends', Buffer.from((await read(protectedBmp, phrase)).output).equals(payload));
+  expect('spaces are significant', (await read(protectedBmp, phrase.trim())).failed === true);
+  expect('an empty passphrase', Buffer.from((await read(emptyBmp, '')).output).equals(payload));
+  expect('no other passphrase is tried', (await read(emptyBmp, phrase)).failed === true);
+  expect('a truncated BMP gives no file', (await read(protectedBmp.subarray(0, 60), phrase)).failed === true);
+  expect('too much output gives no partial file', (await read(protectedBmp, phrase, 3)).failed === true);
 }
+
 // A PNG of the two greys 10 and 11, without checksums.
 function twoGreys(values) {
   const part = (name, data) => { const size = Buffer.alloc(4); size.writeUInt32BE(data.length); return Buffer.concat([size, Buffer.from(name), data, Buffer.alloc(4)]); };
@@ -103,7 +112,7 @@ async function lowest() {
   }
   const archive = await zip('note.txt', message), [file] = await bits(await png(hide(values(), archive, [0, 1, 2])));
   expect('a file is named by how it begins', file?.kind === 'zip' && file.text === '', JSON.stringify(file));
-  const inBmp = await bits(bmp(hide(values(), Buffer.concat([message, Buffer.from([0])]), [2, 1, 0])), 'bmp');
+  const inBmp = await bits(sample(hide(values(), Buffer.concat([message, Buffer.from([0])]), [2, 1, 0])), 'bmp');
   expect('a BMP is looked through as well', inBmp.some(({ kind, text }) => kind === 'text' && text === message.toString()), JSON.stringify(inBmp));
   expect('a damaged PNG is a failure and no more', (await run(ruby, packed, 'picture.png', Buffer.from('nothing'), ['ruby', '--disable-gems', '/z/run.rb', '/picture.png'])).failed === true);
 }
@@ -123,8 +132,8 @@ async function firstRows() {
   const one = hide(values(), Buffer.from('meet at the old pier at nine'), [0]).filter((_, i) => i % 3 === 0);
   await same('grey', await sharp(one, { raw: { width: W, height: H, channels: 1 } }).toColourspace('b-w').png().toBuffer());
   await same('a palette', twoGreys(one));
-  await same('a BMP', bmp(pixels), 'bmp');
-  await same('a BMP from the top down', bmp(pixels, -H), 'bmp');
+  await same('a BMP', sample(pixels), 'bmp');
+  await same('a BMP from the top down', sample(pixels, -H), 'bmp');
   const whole = await picture().png().toBuffer();
   await same('cut off in the middle', whole.subarray(0, whole.length * .8));
   const tall = Buffer.from(whole);
@@ -139,6 +148,7 @@ async function firstRows() {
 }
 
 (async () => {
+  await extract();
   await reach();
   await ending();
   await inside();

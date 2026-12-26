@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Builds pomelo-forensic-tools.zip on Linux: binwalk and zsteg as WebAssembly, which Pomelo's Forensic window runs in its sandboxed page.
+"""Builds pomelo-forensic-tools.zip on Linux: binwalk, zsteg and the stegseek extractor as WebAssembly, which Pomelo's Forensic window runs in its sandboxed page.
 Each has to give the answers of the original program on files made here before the archive counts as built.
 
 usage: python3 tools/build-forensic-tools.py <folder>      (needs Rust 1.101.0 with the target wasm32-wasip1, Node.js, patch, and the original binwalk 3.1.0 and zsteg 0.2.14)
@@ -26,9 +26,13 @@ import zlib
 from base64 import b64decode
 
 HERE = pathlib.Path(__file__).resolve().parent / "forensic-tools"
+sys.path.insert(0, str(HERE))
+import extract
+
 NAME = "pomelo-forensic-tools.zip"
 CRATES, GEMS = "https://static.crates.io/crates/%s/%s-%s.crate", "https://rubygems.org/downloads/%s-%s.gem"
 SOURCES = {
+    **extract.SOURCES,
     "binwalk": (CRATES % ("binwalk", "binwalk", "3.1.0"), "99d5dc70f5021c55624f098adae4d1de9c1c07d000475664704b675aad7e0811"),
     "lzma-sys": (CRATES % ("lzma-sys", "lzma-sys", "0.1.20"), "5fda04ab3764e6cde78b9974eec4f779acaba7c4e84b36eca3cf77c581b85d27"),
     "wasi-sdk": ("https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sdk-35.0-x86_64-linux.tar.gz", "92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72"),
@@ -47,6 +51,7 @@ SAMPLES = 240
 LONGEST = 120                                 # seconds for a program in the comparison
 README = """These programs are run by Pomelo's Forensic window. They are WebAssembly, and there is nothing here to start by hand.
 
+extract.wasm  stegseek 0.6 extractor (https://github.com/RickdeJager/stegseek, GPL-2.0-or-later), with libmcrypt and mhash (LGPL), libjpeg-turbo (IJG and BSD) and zlib.
 binwalk.wasm  binwalk 3.1.0 (https://github.com/ReFirmLabs/binwalk, MIT), changed for a computer of 32 bits.
 ruby.wasm     Ruby 3.4 as built by ruby.wasm 2.10.1 (https://github.com/ruby/ruby.wasm, Ruby's licence or BSD-2-Clause), without its
               names for debugging. In it are zlib (Zlib), OpenSSL 3.2.0 (Apache-2.0), libyaml (MIT) and wasi-libc (MIT and others).
@@ -57,21 +62,6 @@ zsteg by Andrey "Zed" Zaikin; libyaml, Copyright (c) 2017-2020 Ingy dot Net and 
 from, Copyright (c) 2005-2020 Rich Felker, et al. OpenSSL is under the Apache License 2.0, whose words are in LICENSES/adler2-2.0.0.
 
 tools/build-forensic-tools.py in https://github.com/zzvimalzz/pomelo shows how each was made and what is changed.
-"""
-RUNNER = """
-import { WASI } from 'node:wasi'; import fs from 'node:fs';
-const [module, out, ...rest] = process.argv.slice(2), compiled = new WebAssembly.Module(fs.readFileSync(module)), ruby = rest.length > 0;
-const all = {};
-for (const name of fs.readdirSync('in')) {
-  const stdout = fs.openSync('stdout', 'w');
-  const wasi = new WASI({ version: 'preview1', args: ruby ? ['ruby', '--disable-gems', '/z/run.rb', '/in/' + name] : ['binwalk', '/in/' + name],
-    preopens: { '/in': 'in', ...(ruby && { '/z': rest[0] + '/z', '/usr': rest[0] + '/usr' }) }, stdout, returnOnExit: true });
-  const code = wasi.start(new WebAssembly.Instance(compiled, wasi.getImportObject()));
-  fs.closeSync(stdout);
-  if (code) throw new Error(`${name} ended with ${code}`);
-  all[name] = fs.readFileSync('stdout', 'utf8');
-}
-fs.writeFileSync(out, JSON.stringify(all));
 """
 
 
@@ -135,8 +125,8 @@ def finished(module):
     return b"".join(out)
 
 
-def build_binwalk(work):
-    source, lzma_sys, sdk = (fetch(name, work) for name in ("binwalk", "lzma-sys", "wasi-sdk"))
+def build_binwalk(work, sdk):
+    source, lzma_sys = (fetch(name, work) for name in ("binwalk", "lzma-sys"))
     shutil.copy(source / "Cargo.toml.orig", source / "Cargo.toml")
     patch(source, "binwalk.patch")
     shutil.copy(HERE / "main.rs", source / "src" / "main.rs")
@@ -175,7 +165,7 @@ def licences(work, crates, ruby):
     texts = {}
     for name, folder in sorted(found.items()):
         for path in sorted(folder.iterdir()):
-            if path.is_file() and re.match(r"(licen[cs]e|copying|unlicense|bsdl)", path.name, re.I):
+            if path.is_file() and re.match(r"(licen[cs]e|copying|unlicense|bsdl|README\.ijg)", path.name, re.I):
                 texts["%s/%s" % (name, path.name)] = path.read_bytes()
     return texts
 
@@ -243,9 +233,8 @@ def run_in_node(work, module, samples, *ruby):
     (work / "in").mkdir()
     for name, data in samples.items():
         (work / "in" / name).write_bytes(data)
-    (work / "run.mjs").write_text(RUNNER)
     node = shutil.which("node") or shutil.which("node.exe") or sys.exit("Node.js was not found")
-    subprocess.run([node, "--no-warnings", "run.mjs", module, "answers.json", *ruby], cwd=work, check=True, timeout=LONGEST)
+    subprocess.run([node, "--no-warnings", os.path.relpath(HERE / "compare.mjs", work), module, "answers.json", *ruby], cwd=work, check=True, timeout=LONGEST)
     return json.loads((work / "answers.json").read_text(encoding="utf-8"))
 
 
@@ -263,10 +252,15 @@ def check_binwalk(work, rng):
     samples = dict(mixed_samples(rng))
     ours = {name: json.loads(text) for name, text in run_in_node(work, "forensic/binwalk.wasm", samples).items()}
     theirs = {}
+    log = work / "log.json"
     for name in samples:
-        (work / "log.json").unlink(missing_ok=True)
-        subprocess.run([os.environ.get("BINWALK", "binwalk"), "-q", "-l", str(work / "log.json"), str(work / "in" / name)], check=True, capture_output=True, timeout=LONGEST)
-        found = json.loads((work / "log.json").read_text())[0]["Analysis"]["file_map"]
+        log.unlink(missing_ok=True)
+        # On a busy computer the original can end before its worker has started, and then it leaves no log.
+        for _ in range(9):
+            subprocess.run([os.environ.get("BINWALK", "binwalk"), "-q", "-l", str(log), str(work / "in" / name)], check=True, capture_output=True, timeout=LONGEST)
+            if log.exists():
+                break
+        found = json.loads(log.read_text())[0]["Analysis"]["file_map"]
         theirs[name] = [{key: one[key] for key in ("offset", "name", "size", "confidence", "description")} for one in found]
     compare("binwalk", samples, ours, theirs)
 
@@ -293,11 +287,14 @@ def main(out):
         work = pathlib.Path(folder)
         with tempfile.TemporaryDirectory() as sources:
             sources = pathlib.Path(sources)
-            binwalk, crates = build_binwalk(sources)
+            sdk = fetch("wasi-sdk", sources)
+            binwalk, crates = build_binwalk(sources, sdk)
+            extractor, libraries, zlib_text = extract.build(sources, sdk / "bin", fetch, patch)
             ruby = fetch("ruby", sources)
             files = ruby_files(sources, ruby)
             made = {"binwalk.wasm": finished(binwalk), "ruby.wasm": finished((ruby / "usr/local/bin/ruby").read_bytes()), "ruby.files": archive_of(files), "README.txt": README.encode()}
-            made.update({"LICENSES/" + name: text for name, text in licences(sources, crates, ruby).items()})
+            made.update({"extract.wasm": finished(extractor), "LICENSES/zlib/README": zlib_text})
+            made.update({"LICENSES/" + name: text for name, text in licences(sources, crates | libraries, ruby).items()})
         for base, contents in (("forensic", made), ("ruby-files", files)):
             for name, data in contents.items():
                 (work / base / name).parent.mkdir(parents=True, exist_ok=True)

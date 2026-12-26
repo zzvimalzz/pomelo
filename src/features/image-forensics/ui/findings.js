@@ -142,6 +142,7 @@
   // the ribbon.
   function list(known) {
     const all = [...fromFile(known), ...fromPixels(known), ...fromTools(known), ...fromFrames(known), ...fromUnseen(known), ...(known.details && !known.details.failed ? fromDetails(known.details) : [])];
+    if (known.extracted) all.unshift({ id: 'extracted', level: 'found', icon: 'lock', title: 'Opened with a passphrase', text: fileSize(known.extracted.length), saves: [{ label: 'Save as…', what: { kind: 'data', bytes: known.extracted } }], part: 'picture' });
     return ORDER.flatMap((level) => all.filter((one) => one.level === level));
   }
 

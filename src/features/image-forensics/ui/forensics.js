@@ -21,7 +21,7 @@
   const side = window.pomeloSidePanel.create($('panel'), { button: $('panelbtn'), shut: () => side.set(false) });
   const byteChecks = window.forensicsBytes.create({ api, bytesOf, pixels, isOpen: (t) => tabs.includes(t) });
   const pixelChecks = window.forensicsPixels.create({ pixels, bytesOf, took: api.took });
-  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt, save });
+  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt, save, extract: byteChecks.extract });
   const frames = window.forensicsFrames.create({ panel: $('frames'), play: $('play'), film: $('film'), roll: $('roll'), number: $('number'), many: $('many'), time: $('time'), go: goTo, small: smallOf, took: api.took });
   const movie = window.forensicsMovie.create({ bar: $('movie'), play: $('run'), seek: $('seek'), count: $('played'), video: $('video'), load: videoOf, starting: conceal, failed: () => views.say("This video can't be played here"), took: api.took });
   // To go back, ImageDecoder starts again from the first frame, so the small pictures have a decoder of their own.
@@ -71,7 +71,7 @@
     if (!t) middle('fingerprint', 'Drop a picture', 'Open…');
     else if (t.tooLarge) middle('image', 'Over 100 MB, too large to examine');
     else if (t.picture?.failed && !shown) middle('image', "This picture can't be shown");
-    if (lone) return;
+    if (lone) return panel.paint(null);
     $('busy').style.setProperty('--done', `${CHECKS.filter((name) => t[name]).length * 100 / CHECKS.length}%`);
     panel.paint(t);
   }

@@ -42,6 +42,8 @@ Marking a draft as ready starts the full set. `support/changed.js` decides what 
 
 The files sit in `unit/<feature>/`, `integration/<area>/` and `ui/`, next to the feature they test by name.
 
+`support/bmp.js` builds 24-bit BMPs and supplies two steghide samples for the worker, window and engine build checks.
+
 ## Writing a suite
 
 - Use `expect(name, ok, extra)` from `support/expect.js`. `run.js` counts the lines it prints, so keep the format.

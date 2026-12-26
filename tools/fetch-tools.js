@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Downloads the programs Pomelo ships (FFmpeg, 7-Zip, oxipng, ExifTool, binwalk and zsteg) into native/bin/, checks each archive against its published
+// Downloads the programs Pomelo ships (FFmpeg, 7-Zip, oxipng, ExifTool, binwalk, zsteg and the stegseek extractor) into native/bin/, checks each archive against its published
 // SHA-256 and extracts the one executable or folder it needs. npm runs it after install, and it skips a program that is already there at that version.
 // tools/make-notices.js reads the versions and source links from here.
 const fs = require('fs');

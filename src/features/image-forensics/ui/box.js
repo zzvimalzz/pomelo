@@ -29,7 +29,7 @@
     return parts.join('/');
   }
 
-  function run(program, args, files, most) {
+  function run(program, args, files, most, input) {
     const nodes = new Map([['', { kind: FOLDER }]]);
     for (const [path, data] of files) {
       const parts = path.split('/');
@@ -37,6 +37,7 @@
       nodes.set(path, { kind: FILE, data });
     }
     const open = [{ kind: TERMINAL }, { kind: TERMINAL }, { kind: TERMINAL }, { kind: FOLDER, path: '' }], printed = [];
+    if (input) open[0] = { kind: FILE, data: input, at: 0 };
     let memory, size = 0;
     const view = () => new DataView(memory.buffer), bytes = () => new Uint8Array(memory.buffer);
     const set32 = (at, value) => { view().setUint32(at, value, true); return SUCCESS; };
@@ -139,14 +140,14 @@
     return { code, output };
   }
 
-  self.onmessage = ({ data: { program, packed, name, bytes, args, most } }) => {
-    let answer = { failed: true };
+  self.onmessage = ({ data: { program, packed, name, bytes, args, most, input } }) => {
+    let answer;
     try {
       const files = packed ? unpack(packed) : new Map();
       files.set(name, bytes);
-      const { code, output } = run(new WebAssembly.Module(program), args, files, most);
-      if (!code) answer = { output };
-    } catch { answer = { failed: true }; }
-    self.postMessage({ ...answer, bytes }, [bytes.buffer]);
+      const { code, output } = run(new WebAssembly.Module(program), args, files, most, input);
+      answer = code ? { failed: true, code } : { output };
+    } catch { answer = { failed: true }; } finally { input?.fill(0); }
+    self.postMessage({ ...answer, bytes }, answer.output ? [bytes.buffer, answer.output.buffer] : [bytes.buffer]);
   };
 })();
