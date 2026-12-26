@@ -2192,14 +2192,15 @@ if kind == "ruled":                                 # a ruled table; extra: {"ro
         page.draw_circle(p["dot"], 5, color=None, fill=(0.8, 0.3, 0.1))
     page.insert_text((60, 420), "The next visit is in September.", fontname="helv", fontsize=11)
     doc.save(sys.argv[1]); sys.exit()
-if kind == "loose":                                 # text and lines anywhere; extra: {"width", "text": [x, baseline, size, words, font], "lines": [x0, y0, x1, y1], "pixels": the same, as stencils of one pixel}; the fonts of a paper: "typed", "maths", "sign" (no text map), "tall" (brackets), "short" (its text map drops the fifth digit)
+if kind == "loose":                                 # text and lines anywhere; extra: {"width", "text": [x, baseline, size, words, font], "lines": [x0, y0, x1, y1], "pixels": the same, as stencils of one pixel}; the fonts of a paper: "typed", "maths", "sign" (no text map), "tall" (brackets), "short" (its text map drops the fifth digit), "letters" (mathematical ones), "renamed" (its text map gives letters for signs)
     import json, re
     p = json.loads(sys.argv[3])
     page = doc.new_page(width=p.get("width", 595), height=842)
     for x0, y0, x1, y1 in p.get("lines", []):
         page.draw_line((x0, y0), (x1, y1), color=(0, 0, 0), width=1)
-    paper = {"typed": ("cour.ttf", "CourierNew", {}), "maths": ("times.ttf", "CMMI10", {}), "sign": ("seguisym.ttf", "CMEX10", {"\u2211": 0xF8EE}), "tall": ("times.ttf", "STIXMathExtensions", {}), "short": ("timesi.ttf", "LibertineMathMI", {"p": 0xD45D, "q": 0xD45E})}
-    used = {t[4]: page.insert_font(fontname=t[4], fontfile="C:/Windows/Fonts/" + paper[t[4]][0], set_simple=t[4] == "maths") for t in p["text"] if len(t) > 4 and t[4] in paper}
+    paper = {"typed": ("cour.ttf", "CourierNew", {}), "maths": ("times.ttf", "CMMI10", {}), "sign": ("seguisym.ttf", "CMEX10", {"\u2211": 0xF8EE}), "tall": ("times.ttf", "STIXMathExtensions", {}), "short": ("timesi.ttf", "LibertineMathMI", {"p": 0xD45D, "q": 0xD45E}), "letters": ("seguisym.ttf", "CambriaMath", {"k": 0xD835DC58, "K": 0xD835DC3E, "|": 0x0338, "*": 0x2605, **{c: ord(c) for c in "\u2208\u221a\u00b7\u02c6=("}}), "renamed": ("tiro", "txsys", {"\u2265": ord("g")})}
+    drawn = lambda file: pymupdf.Font(fontfile="C:/Windows/Fonts/" + file) if "." in file else pymupdf.Font(file)
+    used = {t[4]: page.insert_font(fontname=t[4], fontbuffer=drawn(paper[t[4]][0]).buffer, set_simple=t[4] == "maths") for t in p["text"] if len(t) > 4 and t[4] in paper}
     for x, y, size, words, *font in p["text"]:
         page.insert_text((x, y), words, fontname=font[0] if font else "helv", fontsize=size)
     data = doc.tobytes(); doc.close(); doc = pymupdf.open("pdf", data)
@@ -2209,10 +2210,10 @@ if kind == "loose":                                 # text and lines anywhere; e
     for name, xref in used.items():
         file, base, letters = paper[name]
         doc.xref_set_key(xref, "BaseFont", "/" + base)
-        if name in ("sign", "tall", "short"):
+        if name in ("sign", "tall", "short", "letters", "renamed"):
             doc.xref_set_key(int(re.search(r"\\d+", doc.xref_get_key(xref, "DescendantFonts")[1]).group()), "BaseFont", "/" + base)
         if letters:
-            glyphs = pymupdf.Font(fontfile="C:/Windows/Fonts/" + file)
+            glyphs = drawn(file)
             cmap = doc.get_new_xref(); doc.update_object(cmap, "<<>>")
             doc.update_stream(cmap, ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Test def /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange %d beginbfchar %s endbfchar endcmap CMapName currentdict /CMap defineresource pop end end"
                 % (len(letters), " ".join("<%04x> <%04x>" % (glyphs.has_glyph(ord(c)), u) for c, u in letters.items()))).encode())
@@ -4315,6 +4316,89 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     d = await loose('close', { lines: [[198, 123, 216, 123]], text: [...page, ...fraction(200), ...page.map(([x, y, ...t]) => [x, y + 100, ...t])] });
     const points = (/<wp:inline .*?<wp:extent cx="\d+" cy="(\d+)"/s.exec(d.xml) || [])[1] / 12700;
     expect('the picture of an equation ends where the equation does, without the tops of the letters of the line under it', points > 15 && points < 20.5, `${points} pt high`);
+
+    const about = (more, lines = []) => ({ lines, text: [...page, ...more, ...page.map(([x, y, ...t]) => [x, y + 120, ...t])] });
+    const runs = (xml, word) => [...paraWith(shown(xml), word).matchAll(/<w:r>.*?<\/w:r>/gs)].map(([r]) => ({ text: textOf(r), size: number(r, 'sz'), up: (/vertAlign w:val="(\w+)"/.exec(r) || [])[1] }));
+
+    d = await loose('raised', about([[60, 110, 10, 'The rate of the pair is'], [168, 110, 10, 'x', 'maths'], [173, 112, 7, 'i', 'maths'], [180, 110, 10, 'y', 'maths'], [185, 106, 7, '2', 'maths'], [194, 110, 10, 'for each of the models.']]));
+    const small = runs(d.xml, 'rate of the pair').filter((r) => r.up);
+    expect('scripts of a formula in a sentence are Word sub- and superscripts in the size of their line, which gets no taller', small.map((r) => r.text.trim() + r.up).join() === 'isubscript,2superscript'
+      && small.every((r) => [0, 20].includes(r.size)) && !paraWith(d.xml, 'rate of the pair').includes('w:position'), JSON.stringify(small));
+
+    d = await loose('step', about([[60, 112, 14, '3'], [74, 109, 10, 'Write to the office with the same words.']]));
+    expect('a sentence beside a larger number is no superscript', !runs(d.xml, 'Write to the office').some((r) => r.up && r.text.includes('office')), JSON.stringify(runs(d.xml, 'Write to the office')));
+
+    d = await loose('signs', about([[60, 110, 10, 'It holds for all'], [135, 110, 10, 'a', 'maths'], [144, 110, 10, '\u2265', 'renamed'], [156, 110, 10, 'b', 'maths'], [164, 110, 10, 'in the town.']]));
+    expect('a sign whose text map gives a letter is read by the name of its glyph', seen(d.xml).includes('a \u2265 b'), seen(paraWith(d.xml, 'It holds')));
+
+    d = await loose('hat', about([[60, 110, 10, 'It holds for all'], [135, 110, 10, 'a', 'maths'], [139.6, 110, 10, ' and', 'maths'], [161, 107.4, 10, '\u02c6', 'letters'], [160, 110, 10, 'd', 'maths'], [165, 110, 10, ' in the town.', 'maths']]));
+    expect('a raised accent stays with its letter', /and\s*\u02c6\s*d in the town/.test(seen(d.xml)), seen(paraWith(d.xml, 'It holds')));
+
+    d = await loose('crossed', about([[60, 110, 10, 'It holds for all'], [135, 110, 10, 'a', 'maths'], [142, 110, 10, '|=', 'letters'], [156, 110, 10, 'b', 'maths'], [164, 110, 10, 'in the town.']]));
+    expect('a stroke before the sign it crosses out is one sign with it', seen(d.xml).includes('\u2260') && !seen(d.xml).includes('\u0338'), seen(paraWith(d.xml, 'It holds')));
+
+    d = await loose('gaps', about([[60, 110, 10, 'It holds for all'], [135, 110, 10, 'k', 'letters'], [142.5, 110, 10, '\u2208', 'letters'], [152.5, 110, 10, 'K', 'letters'], [160, 110, 10, '(', 'letters'], [163, 110, 10, 'here) and there.']]));
+    expect('a gap after a mathematical letter is a blank, and the slant of a letter before a bracket is not', seen(d.xml).includes('\u{1D458} \u2208 \u{1D43E}('), seen(paraWith(d.xml, 'It holds')));
+
+    d = await loose('stars', about([[60, 110, 10, 'The town gives it'], [145, 110, 10, '*', 'letters'], [155, 110, 10, '*', 'letters'], [165, 110, 10, '*', 'letters']]));
+    expect('stars set apart get no blanks between them', seen(d.xml).includes('\u2605\u2605\u2605'), seen(paraWith(d.xml, 'The town gives')));
+
+    const share = [[60, 110, 10, 'We set the rate to'], [148, 106, 7, 'a+b', 'maths'], [148, 116, 7, 'c+d', 'maths'], [164, 110, 10, 'for each of the models.']];
+    d = await loose('share', about(share, [[147, 107.5, 160, 107.5]]));
+    let sentence = paraWith(d.xml, 'We set the rate');
+    expect('a small fraction in a sentence is one picture in it, with a blank on each side', pictures(sentence) === 1 && /rate to \ufffc? ?for each/.test(seen(sentence)) && !/a\+b|c\+d/.test(seen(d.xml)), seen(sentence));
+
+    d = await loose('shares', about([...share, ...share.map(([x, y, ...t]) => [x, y + 14, ...t])], [[147, 107.5, 160, 107.5], [147, 121.5, 160, 121.5]]));
+    expect('two of them on neighbouring rows are two pictures', pictures(d.xml) === 2 && !/a\+b|c\+d/.test(seen(d.xml)), `${pictures(d.xml)} pictures, ${seen(paraWith(d.xml, 'We set the rate'))}`);
+
+    d = await loose('words', about([[60, 110, 10, 'We set the rate to'], [148, 106, 7, 'forms read'], [150, 116, 7, 'forms sent'], [190, 110, 10, 'for each of the models.']], [[147, 107.5, 185, 107.5]]));
+    expect('a small fraction of words is a picture too', pictures(d.xml) === 1 && !/forms (read|sent)/.test(seen(d.xml)), seen(d.xml).slice(230, 330));
+
+    d = await loose('root', about([[60, 110, 10, 'We set the rate to'], [146, 110, 10, '\u221a', 'letters'], [154.5, 110, 10, 'x+y', 'maths'], [174, 110, 10, 'for each of the models.']], [[154.5, 101.5, 171, 101.5]]));
+    expect('a root in a sentence is one picture', pictures(paraWith(d.xml, 'We set the rate')) === 1 && !/x\+y|\u221a/.test(seen(d.xml)), seen(d.xml).slice(230, 330));
+
+    d = await loose('underlined', about([[60, 110, 10, 'The office opened in the town in May', 'helv'], [225, 106, 7, '[21]'], [240, 110, 10, 'and it is still open.']], [[225, 107.5, 236, 107.5]]));
+    expect('an underlined note mark is no fraction and is not lost', !pictures(d.xml) && seen(d.xml).includes('[21]'), seen(paraWith(d.xml, 'The office opened')));
+
+    d = await loose('amounts', about([[60, 110, 10, 'What the office owes to the bank'], [222, 110, 10, '3,361'], [60, 122, 10, 'What the office owes'], [208, 122, 10, '$'], [222, 122, 10, '14,155'], [60, 136, 10, 'What is left'], [208, 136, 10, '$'], [222, 136, 10, '14,365']],
+      [112.5, 124.5, 126, 138.5].map((y) => [208, y, 250, y])));
+    expect('the amounts of a sum are text, not a fraction', !pictures(d.xml) && ['3,361', '14,155', '14,365'].every((a) => seen(d.xml).includes(a)), `${pictures(d.xml)} pictures, ${seen(d.xml).slice(230, 330)}`);
+
+    d = await loose('cases', about([[120, 130, 10, 'f =', 'maths'], ...[117.5, 126, 134.5].map((y) => [140, y, 10, '{', 'tall']), [152, 122, 10, 'one, if the form is late'], [152, 138, 10, 'two, otherwise'], [510, 130, 10, '(12)']]));
+    const numbered = paraWith(d.xml, '\\(12\\)');
+    expect('the cases beside a large brace are one picture, words included, and the number of the equation is on its line', pictures(numbered) === 1 && numbered.includes('<w:tab/>') && !/otherwise|if the form/.test(seen(d.xml)), `${pictures(d.xml)} pictures, ${seen(numbered)}`);
+
+    const column = (x) => [60, 74, 88, 116, 130, 144].map((y) => [x, y, 10, 'The office reads every form that comes in here.']);
+    d = await loose('beside', { text: [...column(60), ...column(300), [80, 102, 10, 'a = b', 'maths'], [257.3, 102, 10, '(9)'], [300, 102, 10, 'The office reads every form that comes in here.']] });
+    const ninth = paraWith(d.xml, '\\(9\\)');
+    expect('the number of an equation is no list number of the column beside it', /a ?= ?b/.test(seen(ninth)), seen(ninth) || seen(d.xml));
+
+    const rows = [0, 1, 2, 3, 4].map((i) => 252 + 16.5 * i);
+    const scores = (from) => ({
+      lines: [[54, 248.5, 294, 248.5], ...rows.flatMap((y) => [[54, y + 13.2, 294, y + 13.2], [116, y, 116, y + 11]])],
+      text: [...rows.flatMap((y, i) => [`${i + 1}.0`, '95.37', '94.91', '96.06', '95.14'].map((t, k) => [[70, 122, 156, 189, 263][k], y + 9, 10, t])),
+        ...Array.from({ length: 12 }, (_, i) => [310, from + 12 * i, 10, 'The office reads every form that comes in here.'])],
+    });
+    d = await loose('scores', scores(230));
+    const across = [...d.xml.matchAll(/<wp:positionV relativeFrom="page"><wp:posOffset>(\d+)<\/wp:posOffset><\/wp:positionV><wp:extent cx="(\d+)" cy="0"/g)].filter((m) => m[2] / 12700 > 200).map((m) => m[1] / 12700);
+    expect('the lines of a table whose words stand at fixed places are fixed as well', d.xml.includes('<w:framePr') && !/<w:(pBdr|tcBorders)>/.test(d.xml) && rows.every((y) => across.some((at) => Math.abs(at - y - 13.2) <= 1)), across.map(Math.round).join());
+
+    d = await loose('scores-first', scores(400));
+    expect('with no text above them that could move them they stay in the text', d.xml.includes('<w:framePr') && d.xml.includes('<w:pBdr>'));
+
+    d = await loose('double', { lines: [[60, 204, 540, 204], [60, 208.8, 540, 208.8]], text: [...lead, [60, 198, 16, 'Culture'], [60, 230, 10, 'The town reads the forms that come in from the villages around it.']] });
+    expect('a double rule under a heading is lines in the text and no picture', !d.xml.includes('<pic:pic') && (d.xml.match(/<w:pBdr>/g) || []).length === 2, `${(d.xml.match(/<pic:pic/g) || []).length} pictures, ${(d.xml.match(/<w:pBdr>/g) || []).length} lines`);
+
+    d = await loose('months', {
+      lines: [[100, 240, 100, 340], [100, 340, 280, 340], [100, 320, 160, 290], [160, 290, 220, 310], [220, 310, 280, 250], [100, 352, 280, 352], [100, 366, 280, 366], ...[100, 160, 220, 280].map((x) => [x, 352, x, 366])],
+      text: [...['40', '30', '20', '10'].map((t, i) => [82, 244 + 24 * i, 9, t]), ...['May', 'June', 'July'].map((t, i) => [110 + 60 * i, 362, 9, t]), [150, 270, 9, 'Forms'],
+        ...Array.from({ length: 14 }, (_, i) => [310, 210 + 12 * i, 10, 'The office reads every form that comes in here.'])],
+    });
+    const upright = [...d.xml.matchAll(/<wp:positionV relativeFrom="page"><wp:posOffset>(\d+)<\/wp:posOffset><\/wp:positionV><wp:extent cx="0" cy="(\d+)"/g)].filter((m) => Math.abs(m[1] / 12700 - 352) <= 1 && Math.abs(m[2] / 12700 - 14) <= 1);
+    expect('so are the lines of the small grid under a chart', d.xml.includes('<w:framePr') && upright.length >= 4, `${upright.length} upright lines`);
+
+    d = await loose('product', about([[60, 110, 10, 'We read the rate as the product of'], [60, 124, 10, '\u00b7', 'letters'], [68, 124, 10, 'and the length of the queue at each step.']]));
+    expect('the dot of a product at the start of a line is not a bullet', !d.xml.includes('<w:numPr>') && seen(d.xml).includes('\u00b7'), seen(paraWith(d.xml, 'length of the queue')));
 
     d = await loose('title', { width: 960, text: [...['Reading the traffic of a network with', 'protocols, ports and the flags that tell', 'an analyst what happened'].map((t, i) => [80, 120 + 44 * i, 40, t]), [80, 300, 14, 'A short course in four parts']] });
     const title = paraWith(d.xml, 'Reading the traffic');

@@ -7,12 +7,12 @@ from bisect import bisect_left
 
 import pymupdf
 
-from pdf_fonts import MATH_ITALIC, kind_of, symbol_glyphs, word_family
+from pdf_fonts import MATH_ITALIC, kind_of, math_font
 from pdf_spans import RTL, TEXT_FLAGS, has_unmapped_symbols
 
 from .bidi import left_to_right, ligatures
-from .common import BULLETS, NUMBER, ZERO_WIDTH, bare, spot
-from .letters import mend_letters, tight_blanks
+from .common import BULLETS, NUMBER, ZERO_WIDTH, spot
+from .letters import MATHS, maths_blanks, mend_letters, name_dingbats, name_signs, off_level, recover_symbols, spell_ligatures, split_levels, strike_signs, tight_blanks
 
 
 class Line:
@@ -91,7 +91,7 @@ def repair_tracked(blocks):
         for ln in b["lines"]:
             for s in ln["spans"]:
                 t = s["text"].strip()
-                if s["text"].count(" ") < 2 or t.upper() != t or not TRACKED.search(t):
+                if s["text"].count(" ") < 2 or t.upper() != t or not TRACKED.search(t) or MATHS.search(t):
                     continue
                 kept, last = [], None
                 for ch in s["chars"]:
@@ -161,70 +161,6 @@ def para_tag(l):
     return next((t for t in reversed(l.tags) if t[1] == "LI"), None) or next((t for t in reversed(l.tags) if t[1] in PARAGRAPHS), None)
 
 
-def glyph_numbers(page):
-    return {spot(c[2]): c[1] for t in page.get_texttrace() for c in t["chars"]}
-
-
-def recover_symbols(page, blocks):
-    """A symbol font that the PDF writes by glyph number with no text map, as Distiller writes Wingdings, reads as U+FFFD. The installed font's own table says which
-    character each glyph is; the glyph's width has to agree, in case the PDF's copy numbers its glyphs differently."""
-    lost = [(s, c) for b in blocks for ln in b.get("lines", ()) for s in ln["spans"] for c in s["chars"] if c["c"] == "�" and symbol_glyphs(word_family(s["font"]))]
-    if not lost:
-        return
-    numbers = glyph_numbers(page)
-    for s, c in lost:
-        char, advance = symbol_glyphs(word_family(s["font"])).get(numbers.get(spot(c["origin"])), (None, 0.0))
-        if char and abs(c["bbox"][2] - c["bbox"][0] - advance * s["size"]) <= 0.03 * s["size"]:
-            c["c"], s["symbol"] = char, True
-
-
-def name_dingbats(page, blocks):
-    """MuPDF gives a glyph of a ZapfDingbats that is not embedded the number in its name, so the circle a71 reads as "G". It draws the glyph from a font of its own, which
-    knows the character."""
-    spans = [s for b in blocks for ln in b.get("lines", ()) for s in ln["spans"] if s["font"] == "ZapfDingbats"]
-    if not spans or {f[1] for f in page.get_fonts() if f[3].endswith("ZapfDingbats")} != {"n/a"}:
-        return
-    drawn = pymupdf.Font("zadb")
-    known = {drawn.has_glyph(code): chr(code) for code in drawn.valid_codepoints()}
-    numbers = glyph_numbers(page)
-    for s in spans:
-        s["font"] = "Segoe UI Symbol"
-        for c in s["chars"]:
-            if not c["c"].isspace():
-                c["c"] = known.get(numbers.get(spot(c["origin"])), c["c"])
-
-
-LIGATURE = re.compile(r"((?:[A-Za-z]_)+[A-Za-z])(?:\.\w+)?")
-
-
-def spell_ligatures(page, blocks):
-    """No character stands for "ft", so a text map can leave its glyph out, which then reads as U+FFFD. The font still names the glyph by its letters, as in f_t. The letters
-    after the first get no width and stand where the glyph ends, as MuPDF gives those of a ligature that the map does hold."""
-    lost = [s for b in blocks for ln in b.get("lines", ()) for s in ln["spans"] if any(c["c"] == "�" for c in s["chars"])]
-    if not lost:
-        return
-    numbers, copies = glyph_numbers(page), {}
-    for xref, _, _, name, *_ in page.get_fonts():
-        name = bare(name[:31])                                         # MuPDF keeps 31 letters of a font's name
-        data = page.parent.extract_font(xref)[3] if any(s["font"] == name for s in lost) else None
-        if data:
-            try:
-                copies.setdefault(name, []).append(pymupdf.Font(fontbuffer=data))
-            except Exception:
-                pass
-    for s in lost:
-        chars = []
-        for c in s["chars"]:
-            letters, number = c["c"], numbers.get(spot(c["origin"]), -1)
-            if letters == "�" and number >= 0:                    # MuPDF crashes on a negative number
-                names = {pymupdf.mupdf.fz_get_glyph_name2(f.this, number) for f in copies.get(s["font"], ())}
-                found = LIGATURE.fullmatch(names.pop()) if len(names) == 1 else None
-                letters = found[1].replace("_", "") if found else letters
-            _, y0, x1, y1 = c["bbox"]
-            chars += [dict(c, c=letters[0])] + [dict(c, c=more, origin=(x1, c["origin"][1]), bbox=(x1, y0, x1, y1)) for more in letters[1:]]
-        s["chars"] = chars
-
-
 def read_lines(page, clip=None, hidden_ok=False, signs=None):
     """The lines of text of a page. `signs`: a list that takes the glyphs without a text map, which are left out."""
     out = []
@@ -240,12 +176,16 @@ def read_lines(page, clip=None, hidden_ok=False, signs=None):
     recover_symbols(page, blocks)
     name_dingbats(page, blocks)
     mend_letters(blocks)
+    name_signs(page, blocks)
+    strike_signs(blocks)
     tight_blanks(blocks)
+    maths_blanks(blocks)
     for block in blocks:
         for ln in block.get("lines", ()):
             for s in ln["spans"]:
                 s["chars"] = [c for c in s["chars"] if c["c"] not in ZERO_WIDTH]
                 s["text"] = "".join(c["c"] for c in s["chars"])
+    split_levels(blocks)
     try:
         repair_tracked(blocks)
     except Exception:
@@ -281,7 +221,7 @@ def read_lines(page, clip=None, hidden_ok=False, signs=None):
                 if not any(s["text"].strip() for s in spans):
                     continue
             size = max(s["size"] for s in spans if s["text"].strip())
-            base = next(s["origin"][1] for s in spans if s["text"].strip())          # not the raised blank a note mark leaves before the words
+            base = next(s["origin"][1] for s in spans if s["text"].strip() and s["size"] > 0.85 * size)          # not a script, nor the raised blank a note mark leaves before the words
             line = Line([dict(s) for s in spans], ln["bbox"], base, size, rot)
             line.block, line.block_x1 = bi, block["bbox"][2]
             line.seq = len(out)
@@ -366,7 +306,8 @@ def join_pieces(cur, nxt, tab=False):
         stop = {k: v for k, v in last.items() if k not in ("ul", "st", "hl", "link", "field")}
         spans = spans[:-1] + [last, dict(stop, text="\t", bbox=(cur.x1, cur.y0, nxt.x0, cur.y1))]
     elif gap > 0.12 * cur.size and not cur.text.endswith(" ") and not nxt.text.startswith(" "):
-        spans = spans + [dict(cur.spans[-1], text=" ", bbox=(cur.x1, cur.y0, nxt.x0, cur.y1))]
+        plain = {k: v for k, v in cur.spans[-1].items() if k != "pic"}
+        spans = spans + [dict(plain, text=" ", bbox=(cur.x1, cur.y0, nxt.x0, cur.y1))]
     merged = Line(spans + nxt.spans, (min(cur.x0, nxt.x0), min(cur.y0, nxt.y0), max(cur.x1, nxt.x1), max(cur.y1, nxt.y1)), cur.base, max(cur.size, nxt.size))
     merged.block, merged.block_x1 = cur.block, cur.block_x1
     merged.seq = min(cur.seq, nxt.seq)
@@ -418,7 +359,7 @@ def merge_rows(lines, shapes=()):
     rows = []
     for l in lines:
         for r in rows:
-            if abs(r[-1].base - l.base) <= 0.3 * min(r[-1].size, l.size):
+            if abs(r[-1].base - l.base) <= 0.3 * min(r[-1].size, l.size) and not any(off_level(p, l) for p in r):
                 r.append(l)
                 break
         else:
@@ -615,12 +556,13 @@ RTL_NUMBER = re.compile(r"[.()]\d{1,3}")                  # a list number whose 
 
 
 def attach_markers(lines):
-    """A bullet or a number the PDF drew as a line of its own joins the text on its row."""
+    """A bullet or a number the PDF drew as a line of its own joins the text on its row, but not one that ends where the text of its column ends: that is the number of an equation."""
     def marker_only(l):
         t = l.text.strip()
         return 0 < len(t) <= 3 and (bullet(t) or bool(NUMBER.match(t)))
+    equation = lambda m: m.text.strip()[0] == "(" and any(abs(o.x1 - m.x1) <= 1 and o.x1 - o.x0 > 10 * m.size for o in lines)
     out = list(lines)
-    for m in [l for l in lines if marker_only(l) or RTL_NUMBER.fullmatch(l.text.strip())]:
+    for m in [l for l in lines if marker_only(l) and not equation(l) or RTL_NUMBER.fullmatch(l.text.strip())]:
         away = lambda o: max(o.x0 - m.x1 if marker_only(m) else 0, m.x0 - o.x1 if mostly_rtl([o]) else 0)
         mates = [o for o in out if o is not m and not marker_only(o) and abs(o.base - m.base) <= 0.35 * m.size + 1.0 and 0 < away(o) <= 4.5 * m.size]
         if not mates:
@@ -668,6 +610,8 @@ def split_marker(line, body):
     if not rest.strip():
         return
     kind = None
+    if first == "\u00b7" and math_font(next(s for s in line.spans if s["text"].strip())["font"], first):
+        return                                                         # a product that goes on from the row above
     if len(first) <= 2 and bullet(first):
         kind = "bullet"
     elif NUMBER.match(first) and rest[:1].isspace() and len(rest.strip()) > 1:

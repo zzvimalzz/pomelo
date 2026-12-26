@@ -4,138 +4,22 @@ becomes one inline picture cut from the page, with its own text kept after it as
 
 import io
 import re
-from bisect import bisect_left, bisect_right
 
 import pymupdf
 
-from pdf_fonts import math_font
-from pdf_spans import TEXT_FLAGS
-
 from .common import HI_DPI, inside
-from .lines import Line
+from .formulas import TAG, between, ends_formula, find_formulas, in_fraction, main_baseline, math_span, middle, prose_span, tall
+from .lines import Line, base_rows, join_pieces
 
-MATH_NAME = re.compile(r"CMMI|CMSY|CMEX|MSAM|MSBM|LMMath|Math|^[tp]x(?:sy|ex|mi)", re.I)
-EXTENSION = re.compile(r"(?:CM|[tp]x)ex|MathExtensions", re.I)          # the big signs of TeX and STIX
-WORD = re.compile(r"(?!(?:arg|max|min|sup|inf|lim|log|exp|sin|cos|tan|det|dim|mod|gcd|ker)(?![^\W\d_]))(?<![^\W\d_])[^\W\d_]{3}")
 MAX_PIXELS = 6e6      # a picture of one equation is never larger than a few hundred points a side; a crafted page must not ask for a whole sheet at high resolution
-TAG = re.compile(r"\(\s*[\w.\-]{1,8}\s*\)")
-
-
-def math_span(s):
-    return math_font(s["font"], s["text"]) or bool(MATH_NAME.search(re.sub(r"^[A-Z]{6}\+", "", s["font"])))
-
-
-def prose_span(s, size):
-    """Words of running text; those in a script (Q with "running" above it) are part of the formula, and so are the names of functions."""
-    return not math_span(s) and s["size"] > 0.85 * size and bool(WORD.search(s["text"]))
-
-
-def is_prose(l):
-    return any(prose_span(s, l.size) for s in l.spans)
-
-
-def sign(s):
-    """A big sign without a text map (a sum, a union, a large bracket) as a piece of an equation."""
-    return Line([dict(s, text="")], s["bbox"], s["origin"][1], s["size"])
-
-
-def fit_signs(page, signs):
-    """Gives the big signs the height they are drawn with: the box of their font says nothing about it."""
-    if not signs:
-        return
-    drawn = [(c["origin"], c["bbox"]) for block in page.get_text("rawdict", flags=TEXT_FLAGS | pymupdf.TEXT_ACCURATE_BBOXES)["blocks"] for line in block.get("lines", ())
-             for s in line["spans"] if EXTENSION.search(s["font"]) for c in s["chars"] if c["bbox"][3] - c["bbox"][1] > 1]
-    for l in signs:
-        boxes = [box for (x, y), box in drawn if abs(y - l.base) < 0.1 and l.x0 - 0.5 <= x < l.x1]
-        if boxes:
-            l.y0, l.y1 = min(b[1] for b in boxes), max(b[3] for b in boxes)
-
-
-def tall(l):
-    return any(EXTENSION.search(s["font"]) for s in l.spans)
-
-
-class Bar:
-    """A fraction bar or the top of a root: a short horizontal stroke."""
-    def __init__(self, a, b, pos):
-        self.x0, self.x1, self.y0, self.y1, self.base = a, b, pos - 0.5, pos + 0.5, pos
-
-
-def linked(a, b, gap):
-    """Two things that belong together: two pieces side by side or one over the other that overlap in height, or a bar and a piece that overlaps it in width and has it
-    within a third of its size of its top or bottom edge. Two pieces of one size a line apart are rows of a table or lines of text."""
-    if isinstance(a, Bar) or isinstance(b, Bar):
-        bar, piece = (a, b) if isinstance(a, Bar) else (b, a)
-        return isinstance(piece, Line) and min(bar.x1, piece.x1) > max(bar.x0, piece.x0) and piece.y0 - 0.33 * piece.size <= bar.base <= piece.y1 + 0.33 * piece.size
-    across = min(a.y1, b.y1) - max(a.y0, b.y0)
-    if not (tall(a) or tall(b)) and abs(a.base - b.base) >= 0.9 * max(a.size, b.size) and min(a.size, b.size) > 0.85 * max(a.size, b.size):
-        return False
-    aside = gap * (1.7 if tall(a) or tall(b) else 1)                  # a sum stands further from the text beside it when its limits are wider than the sign
-    return max(a.x0, b.x0) - min(a.x1, b.x1) <= aside and across > -0.35 * min(a.size, b.size)
-
-
-def components(items, gap, rules=()):
-    """The pieces and bars joined into groups by `linked`, but never across one of the `rules` of a table."""
-    items = sorted(items, key=lambda i: i.y0)
-    parent = list(range(len(items)))
-
-    def root(i):
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-    for i, a in enumerate(items):
-        for j in range(i + 1, len(items)):
-            if items[j].y0 > a.y1 + gap:
-                break
-            if linked(a, items[j], gap) and not any(r.x0 < min(a.x1, items[j].x1) and r.x1 > max(a.x0, items[j].x0) and a.base < r.base < items[j].base for r in rules):
-                parent[root(j)] = root(i)
-    groups = {}
-    for i, l in enumerate(items):
-        groups.setdefault(root(i), []).append(l)
-    return list(groups.values())
-
-
-def between(rows, top, bottom):
-    """The lines whose baseline lies between two heights; `rows` is sorted by baseline."""
-    return rows[bisect_left(rows, top, key=lambda l: l.base):bisect_right(rows, bottom, key=lambda l: l.base)]
-
-
-def fills(bar, pieces):
-    """A fraction bar or the top of a root is as wide as what stands over or under it, down to the foot of the brackets there. The rule under the heads of a table is wider
-    than their words."""
-    near = [p for p in pieces if linked(bar, p, 0)]
-    signs = [p for p in near if tall(p)]
-    if signs:
-        top, bottom = min(p.y0 for p in signs), max(p.y1 for p in signs)
-        near = [p for p in pieces if linked(bar, p, 0) or p.y0 < bottom and p.y1 > top and min(p.x1, bar.x1) > max(p.x0, bar.x0)]
-    sides = [[p for p in near if p.base <= bar.base], [p for p in near if p.base > bar.base]]
-    return any(sum(min(p.x1, bar.x1) - max(p.x0, bar.x0) for p in side) >= 0.7 * (bar.x1 - bar.x0) for side in sides)
-
-
-def built_up(lines, body):
-    """More than one baseline, and a font of mathematical symbols among them."""
-    bases = sorted(l.base for l in lines)
-    return any(l.text.strip() for l in lines) and len(bases) > 1 and bases[-1] - bases[0] > 0.15 * body and any(math_span(s) for l in lines for s in l.spans)
-
-
-def main_baseline(group, body):
-    """The baseline that carries most of the equation's width: where the text before and after it stands, and where its number is."""
-    rows = []
-    for l in sorted(group, key=lambda l: l.base):
-        if rows and l.base - rows[-1][-1].base <= 0.15 * body:
-            rows[-1].append(l)
-        else:
-            rows.append([l])
-    best = max(rows, key=lambda r: (sum(l.x1 - l.x0 for l in r), max(l.size for l in r)))
-    return sum(l.base for l in best) / len(best), max(l.size for l in best)
+SCRIPT = 0.65          # the share of a letter's size at which Word draws its sub- and superscripts, measured in its print
+WORDS = re.compile(r"[^\W\d_]{2,}")
 
 
 def reach(spans, a, b, gap, size):
     """The spans of the row that belong to the equation: those standing inside [a, b] and, on each side, the ones next to it that are not words. -> (the spans, a, b), or None
     when a word stands inside the range."""
-    centre = lambda s: (s["bbox"][0] + s["bbox"][2]) / 2
-    taken = {id(s) for s in spans if a <= centre(s) <= b}
+    taken = {id(s) for s in spans if a <= middle(s) <= b}
     if any(prose_span(s, size) for s in spans if id(s) in taken):
         return None
     for side in (-1, 1):
@@ -144,11 +28,28 @@ def reach(spans, a, b, gap, size):
             if not near:
                 break
             s = min(near, key=lambda s: a - s["bbox"][2] if side < 0 else s["bbox"][0] - b)
-            if prose_span(s, size):
+            if ends_formula(s, size):
                 break
             taken.add(id(s))
             a, b = min(a, s["bbox"][0]), max(b, s["bbox"][2])
-    return [s for s in spans if id(s) in taken or a <= centre(s) <= b], a, b
+    return [s for s in spans if id(s) in taken or a <= middle(s) <= b], a, b
+
+
+def foot(s):
+    """Where a span ends: the box of a font of symbols reaches almost a line below its letters."""
+    return min(s["bbox"][3], s["origin"][1] + 0.3 * s["size"])
+
+
+def beside_picture(spans):
+    """The spans of a line with a blank wherever the PDF leaves a gap between a picture and the text beside it."""
+    out = []
+    for s in spans:
+        last = out[-1] if out else None
+        if last and (last.get("pic") or s.get("pic")) and s["bbox"][0] - last["bbox"][2] > 0.12 * s["size"] and not last["text"][-1:].isspace() and not s["text"][:1].isspace():
+            blank = {k: v for k, v in (s if last.get("pic") else last).items() if k != "pic"}
+            out.append(dict(blank, text=" ", bbox=(last["bbox"][2], s["bbox"][1], s["bbox"][0], s["bbox"][3])))
+        out.append(s)
+    return out
 
 
 def inline_run(pic):
@@ -190,28 +91,22 @@ def equations(P, part, ids):
     the spans of the equation out of it; with no such line it is a line of its own."""
     body = P.body
     candidates = [l for l in P.upright if not any(inside(l.bbox, t.bbox, 0.5) for t in P.tbls)]
-    pieces = [l for l in candidates if not is_prose(l)] + [l for l in P.signs if not any(inside(l.bbox, t.bbox, 0.5) for t in P.tbls)]
-    hosts = [l for l in candidates if is_prose(l)]
-    bars = [Bar(a, b, pos) for o, pos, a, b, width, *_ in P.segments if o == "h" and width <= 1.5 and 6 <= b - a <= 0.5 * P.w]
-    fit_signs(P.page, [l for l in pieces if all(EXTENSION.search(s["font"]) for s in l.spans)])
-    rows, tallest = sorted(pieces, key=lambda l: l.base), max((l.y1 - l.y0 + l.size for l in pieces), default=0)
-    fractions = [b for b in bars if fills(b, between(rows, b.base - tallest, b.base + tallest))]
-    rules = [Bar(a, b, pos) for o, pos, a, b, *_ in P.segments if o == "h" and not any(f.base == pos and f.x0 == a for f in fractions)]
+    groups, hosts, rules = find_formulas(P, candidates)
     letters = [s for l in P.upright for s in l.spans if s["text"].strip()]
     gone = set()
-    for group in components(pieces + fractions, 0.6 * body, rules):
+    for group, own_row in groups:
         lines = [i for i in group if isinstance(i, Line)]
-        if not built_up(lines, body):
-            continue
-        base, size = main_baseline(lines, body)
+        base, size = main_baseline([l for l in lines if not in_fraction(l, group)] or lines, body)
         a, b = min(i.x0 for i in group), max(i.x1 for i in group)
-        gap = 0.6 * size
-        tag = min((l for l in pieces if id(l) not in gone and l.x0 > b + gap and min(i.y0 for i in group) <= l.base <= max(i.y1 for i in group) and TAG.fullmatch(l.text.strip())),
+        gap = 0.6 * max(size, body)
+        tag = min((l for l in candidates if l not in hosts and id(l) not in gone and l.x0 > b + gap and min(i.y0 for i in group) <= l.base <= max(i.y1 for i in group) and TAG.fullmatch(l.text.strip())),
                   key=lambda l: l.x0, default=None)
         if tag:
             base = tag.base
         beside = [h for h in hosts if id(h) not in gone and h.x1 >= a - gap and h.x0 <= b + gap and abs(h.base - base) <= 0.8 * h.size]
-        if beside:
+        if own_row:
+            base, size = own_row.base, own_row.size
+        elif beside:
             nearest = min(beside, key=lambda h: abs(h.base - base))
             base, size = nearest.base, nearest.size
         row = [h for h in hosts if id(h) not in gone and abs(h.base - base) <= 0.3 * h.size]
@@ -220,7 +115,7 @@ def equations(P, part, ids):
             continue
         taken, a, b = found
         y0 = min([i.y0 for i in group] + [s["bbox"][1] for s in taken])
-        y1 = max([i.y1 for i in group] + [s["bbox"][3] for s in taken])
+        y1 = max([foot(s) for s in taken + [s for l in lines if not tall(l) for s in l.spans]] + [l.y1 for l in lines if tall(l)])
         across = [r.base for r in rules if r.x0 <= a and r.x1 >= b]
         y0 = max([y0] + [pos + 1 for pos in across if pos < min(l.base for l in lines) - 0.5 * size])
         y1 = min([y1] + [pos - 1 for pos in across if pos > max(l.base for l in lines)])
@@ -228,8 +123,8 @@ def equations(P, part, ids):
         if clip.is_empty or clip.width * clip.height * (HI_DPI / 72) ** 2 > MAX_PIXELS:
             continue
         ours = {id(s) for s in taken}
-        spans = sorted([s for l in lines for s in l.spans] + taken, key=lambda s: (s["bbox"][0], s["bbox"][1]))
-        own = {id(s) for s in spans}
+        own = {id(s): s for s in [s for l in lines for s in l.spans] + taken}
+        spans = sorted(own.values(), key=lambda s: (s["bbox"][0], s["bbox"][1]))
         png, clip = picture(P.page, clip, [s for s in letters if id(s) not in own])
         main = max(spans, key=lambda s: s["size"])
         pic = dict(main, text="\ufffc", bbox=tuple(clip), origin=(clip.x0, base), pic=(part.get_or_add_image(io.BytesIO(png))[0], next(ids), round(clip.width * 12700), round(clip.height * 12700),
@@ -238,11 +133,11 @@ def equations(P, part, ids):
         if near:
             host = near[0]
             kept = [s for h in near for s in h.spans if id(s) not in ours]
-            host.spans = sorted(kept + [pic], key=lambda s: s["bbox"][0])
+            host.spans = beside_picture(sorted(kept + [pic], key=lambda s: s["bbox"][0]))
             if not kept:
                 host.size = size
-            host.x0, host.x1 = min(h.x0 for h in near), max(h.x1 for h in near)
-            host.y0, host.y1 = min([h.y0 for h in near] + [clip.y0]), max([h.y1 for h in near] + [clip.y1])
+            host.x0, host.x1 = min([h.x0 for h in near] + [clip.x0]), max([h.x1 for h in near] + [clip.x1])
+            host.y0, host.y1 = min(base - host.asc * size, clip.y0), max(base - host.desc * size, clip.y1)
             host.parts += tuple(x for h in near[1:] for x in (h, *h.parts))
             gone.update(id(h) for h in near[1:])
         else:
@@ -258,31 +153,65 @@ def equations(P, part, ids):
         gone.update(id(l) for l in lines)
         P.maths.append(tuple(clip))
         P.used_segments.update(i for i, (o, pos, sa, sb, *_) in enumerate(P.segments) if inside((sa, pos, sb, pos) if o == "h" else (pos, sa, pos, sb), tuple(clip), 1.5))
-    P.upright = [l for l in P.upright if id(l) not in gone]
+    P.upright = join_rows([l for l in P.upright if id(l) not in gone])
+
+
+def join_rows(lines):
+    """The lines of the page, with the pieces of a row that stand beside a picture put into one line."""
+    out = []
+    for row in base_rows(lines):
+        for l in row:
+            last = out[-1] if out else None
+            if last in row and any(s.get("pic") for m in (last, l) for s in m.spans) and -1 <= l.x0 - last.x1 <= 0.9 * max(l.size, last.size):
+                out[-1] = join_pieces(last, l)
+                out[-1].parts = (last, *last.parts, l, *l.parts)
+                row = row + [out[-1]]
+            else:
+                out.append(l)
+    return out
 
 
 def attach_scripts(lines):
-    """Puts the second of two scripts on one letter, which the PDF stores as a line of its own, after the first, which stands in the line of the letter. One of
-    the two is raised and the other lowered."""
+    """Puts the scripts that the PDF stores as lines of their own into the line of their letter: the second of two on one letter, of which one is raised and the other
+    lowered, after the first; a single one of mathematics after the letter it touches. The text after it, which MuPDF then starts a line with, goes on the same line."""
     gone = set()
     largest = max((l.size for l in lines), default=0)
     rows = sorted(lines, key=lambda l: l.base)
     for l in sorted((l for l in lines if l.size <= 0.85 * largest), key=lambda l: l.x0):
         for h in between(rows, l.base - 0.6 * largest, l.base + 0.6 * largest):
-            if l.size > 0.85 * h.size or abs(l.base - h.base) >= 0.6 * h.size or not h.x0 < l.x0 < h.x1 or id(h) in gone:
+            if l.size > 0.85 * h.size or not 0.08 * h.size < abs(l.base - h.base) < 0.6 * h.size or not h.x0 < l.x0 < h.x1 + 0.35 * h.size or id(h) in gone:
                 continue
             small = lambda s: s["size"] <= 0.85 * h.size and s["text"].strip()
             apart = lambda s: min(s["origin"][1], l.base) < h.base - 0.1 * h.size and max(s["origin"][1], l.base) > h.base + 0.1 * h.size
-            first = next((k for k, s in enumerate(h.spans) if k and small(s) and not small(h.spans[k - 1]) and abs(s["bbox"][0] - l.x0) <= 0.35 * h.size and apart(s)), None)
-            if first is None:
+            at = next((k for k, s in enumerate(h.spans) if k and small(s) and not small(h.spans[k - 1]) and abs(s["bbox"][0] - l.x0) <= 0.35 * h.size and apart(s)), None)
+            if at is not None:
+                at = next((k for k in range(at, len(h.spans)) if not small(h.spans[k])), len(h.spans))
+            elif any(math_span(s) for s in l.spans):
+                at = next((k + 1 for k, s in enumerate(h.spans) if s["text"].strip() and not s.get("pic") and -0.1 * h.size <= l.x0 - s["bbox"][2] <= 0.35 * h.size), None)
+            if at is None:
                 continue
-            at = next((k for k in range(first, len(h.spans)) if not small(h.spans[k])), len(h.spans))
             before = h.spans[at - 1]
             if before["text"][-1].isspace():
                 before["text"], l.spans[-1]["text"] = before["text"].rstrip(), l.spans[-1]["text"].rstrip() + " "
-            h.spans[at:at] = l.spans
-            h.x1, h.y0, h.y1 = max(h.x1, l.x1), min(h.y0, l.y0), max(h.y1, l.y1)
-            h.parts += (l, *l.parts)
-            gone.add(id(l))
+            after = next((n for n in between(rows, h.base - 0.1 * h.size, h.base + 0.1 * h.size) if n is not h and id(n) not in gone and at == len(h.spans) and abs(n.x0 - l.x1) <= 0.6 * h.size), None)
+            h.spans[at:at] = l.spans + (after.spans if after else [])
+            for n in (l, after) if after else (l,):
+                h.x1, h.y0, h.y1 = max(h.x1, n.x1), min(h.y0, n.y0), max(h.y1, n.y1)
+                h.parts += (n, *n.parts)
+                gone.add(id(n))
             break
     return [l for l in lines if id(l) not in gone]
+
+
+def mark_scripts(spans, l):
+    """The spans of a line, its sub- and superscripts marked and in the size from which Word makes theirs, but never above that of the line, which would grow. A prime is
+    raised in its font already, and words beside a larger number are no script of it."""
+    out = []
+    for s in spans:
+        up, small = l.base - s["origin"][1], s["size"] <= 0.85 * l.size
+        script = "superscript" if s["flags"] & 1 and s["size"] < 0.95 * l.size or small and 0.2 * l.size < up else "subscript" if small and up < -0.08 * l.size else None
+        if script and s["text"].strip() and not s.get("pic") and len(WORDS.findall(s["text"])) < 3:
+            prime = not s["text"].strip("\u2032 ")
+            s = dict(s, size=l.size if prime else min(l.size, s["size"] / SCRIPT), script=None if prime else script)
+        out.append(s)
+    return out
