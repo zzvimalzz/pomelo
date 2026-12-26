@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Installs the PDF engine (PyMuPDF, python-docx, RapidOCR) and HEIC export from PyPI into vendor\pyenv. Needs a standard x64 Python 3.11 to 3.13 on PATH.
+# Installs the PDF engine (PyMuPDF, python-docx, RapidOCR) and HEIC export from PyPI into vendor\pyenv. Needs a standard x64 Python 3.12 or 3.13 on PATH.
 #   npm run setup:pdf
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -11,6 +11,5 @@ if (-not (Test-Path $py)) {
     python -m venv $env
 }
 Write-Host 'Installing PyMuPDF, python-docx, RapidOCR and pillow-heif ...'
-& $py -m pip install --quiet --upgrade pip
-& $py -m pip install --quiet --upgrade -r (Join-Path $root 'python\requirements.txt')      # the same list the in-app installer uses
+& $py -m pip install --quiet --upgrade --require-hashes -r (Join-Path $root 'tools\requirements.lock')
 & $py -W ignore -c "import pymupdf, docx, pillow_heif, rapidocr; print('PDF, OCR and HEIC engines ready')"
