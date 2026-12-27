@@ -45,6 +45,7 @@ def latin(text):
 
 
 MATH_ITALIC = re.compile(r"(?:CMMI|LMMathItalic|[tp]xmi)", re.I)
+TX_SYMBOLS = re.compile(r"[tp]xsy", re.I)
 MATH_LETTERS = re.compile("[\U0001d400-\U0001d7ff]")
 MATH_SYMBOLS = re.compile(r"CMSY|CMEX|MSAM|MSBM|rsfs|Math", re.I)
 
@@ -55,7 +56,7 @@ def math_font(font, text):
     if MATH_LETTERS.search(text):
         return True
     name = re.sub(r"^[A-Z]{6}\+", "", font)
-    if MATH_ITALIC.match(name):
+    if MATH_ITALIC.match(name) or TX_SYMBOLS.match(name):
         return not text.isascii()
     return bool(MATH_SYMBOLS.search(name))
 

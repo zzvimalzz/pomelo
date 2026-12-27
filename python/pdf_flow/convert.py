@@ -23,7 +23,7 @@ from .fonts import FontMeter
 from .join import join
 from .lines import HEADINGS, attach_markers, even_sizes, is_tagged, merge_rows, para_tag, read_lines
 from .lists import Lists
-from .maths import equations
+from .maths import attach_scripts, equations
 from .page import Page, flat_colour, page_kind
 from .shapes import Fig, Img, Rule
 from .structure import ONE_POINT, Furniture, add_notes, attach, body_font, captions, contents, even_spacing, set_styles
@@ -436,6 +436,7 @@ def read_page(doc, work_all, work_keep, page, pno, meter, body_pt, part, ids, sa
     P.decorate()
     if not (safe or turn):
         equations(P, part, ids)
+        P.upright = attach_scripts(P.upright)
     P.notes = P.find_notes() if notes_ok and not (safe or turn) else []
     # a page that is one big picture with a text layer is a scan, and so is a page whose text was read from a picture (source)
     P.scan = source is not None or P.layer
@@ -695,6 +696,14 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
             runs_on = lambda l: any(m is not l and 0 < l.base - m.base <= 1.8 * l.size and abs(m.x0 - l.x0) <= 2 and abs(m.size - l.size) <= 0.1 * l.size for m in text_lines)
             framed += [l for l in low if l.y1 > 0.95 * P.h and not runs_on(l)]
     text_lines = [l for l in text_lines if l not in framed and l not in spilled]
+    top = min((l.y1 for l in text_lines), default=P.h)
+    for r in rules:
+        r.fixed = r.y0 >= top and any(b[0] < r.x1 and b[2] > r.x0 and b[1] - 3 <= r.y0 and r.y1 <= b[3] + 3 for b in [l.bbox for l in framed] + behind)
+    within = lambda t, items: any(inside(i.bbox, t.bbox, 1.0) for i in items)
+    for t in [t for t in tbls if t.y0 >= top and not any(c["fill"] for c in t.cells) and within(t, framed) and not within(t, text_lines + elements + boxes)]:
+        tbls.remove(t)
+        containers.remove(t)
+        free += t.lines()
     pool = text_lines + elements + rules
     for it in pool:
         o = None if getattr(it, "under_table", False) else owner(it)
