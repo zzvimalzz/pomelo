@@ -163,7 +163,7 @@ async function main() {
   console.log('links');
   await js(win, `document.getElementById('linksbtn').click()`);
   expect('the Links panel lists the web link', await until('the link list', async () => (await js(win, `document.getElementById('linklist').textContent`)).includes('example.com/offline-check')));
-  await js(win, `document.getElementById('hitclose').click()`);
+  await js(win, `document.getElementById('linksbtn').click()`);
   await js(win, `document.querySelector('.linkAnnotation a[title]').click()`);
   expect('a click on the link asks first', await until('the card', async () => (await cardTitle(win)) === 'Open this link?'));
   await cardButton(win, 'Open');
@@ -175,7 +175,7 @@ async function main() {
   await js(win, `workspaceColours.set('original')`);
   await js(win, `document.getElementById('docbtn').click()`);
   expect('the Document panel shows what the PDF engine read', await until('the Fonts card', async () => /Fonts/.test(await js(win, `document.getElementById('docbody').textContent`)), 30000));
-  await js(win, `document.getElementById('docclose').click()`);
+  await js(win, `document.getElementById('docbtn').click()`);
 
   console.log('marking up, filling in and the title');
   const line = [72, 78, 260, 104];

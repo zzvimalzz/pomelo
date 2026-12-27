@@ -32,8 +32,6 @@ textarea.value { display: block; max-height: 150px; field-sizing: content; resiz
 .stars .on .i { fill: currentColor; }
 @media (prefers-color-scheme: dark) { .stars .on { color: #ffc83d; } }
 
-.btn.soft { height: 30px; padding: 0 11px; border-color: transparent; background: var(--hover); }
-.btn.soft:hover:not(:disabled) { background: var(--chip-hover); }
 .softs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .btn.wide { display: flex; justify-content: center; width: 100%; height: 38px; margin-top: 14px; border-radius: 11px; }
 .place { display: flex; align-items: center; gap: 11px; padding-top: 2px; }

@@ -145,9 +145,6 @@ button.sw { width: 26px; height: 26px; padding: 0; border: 2px solid transparent
 .menu { position: absolute; right: -7px; bottom: calc(100% + 18px); z-index: 5; min-width: 250px; padding: 6px; border-radius: 13px; background: var(--dock); border: 1px solid var(--bar-line);
   box-shadow: inset 0 1px 0 var(--bar-hi), 0 1px 2px rgba(0, 0, 0, .08), 0 12px 32px rgba(0, 0, 0, .16);
   transform-origin: var(--from, bottom right); animation: menu-in .34s var(--out); }
-.well .optbar .menu.palette { left: 50%; right: auto; translate: -50% 0; width: max-content; min-width: 0; padding: 12px 14px 14px; }
-.menu.palette { background: var(--menu); }
-.shades { display: grid; grid-template-columns: repeat(6, 26px); gap: 9px; }
 .sw.none { background: linear-gradient(to top right, transparent calc(50% - 1.2px), #e5202b calc(50% - 1.2px) calc(50% + 1.2px), transparent calc(50% + 1.2px)), #fff; background-clip: padding-box; }
 @keyframes opt-in { from { transform: translateY(8px) scale(.96); opacity: 0; } }
 @keyframes menu-in { from { transform: var(--nudge) scale(.94); opacity: 0; } }
@@ -185,7 +182,36 @@ button.sw { width: 26px; height: 26px; padding: 0; border: 2px solid transparent
 .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tfield { width: 100%; height: 36px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--field-line); border-radius: 10px; background: var(--field); color: var(--txt); font: inherit; font-weight: 600; outline: none; }
 .tfield:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.btn.soft { height: 30px; padding: 0 11px; border-color: transparent; background: var(--hover); }
+.btn.soft:hover:not(:disabled) { background: var(--chip-hover); }
+
+/* The card of colour-card.js. */
+.colourcard { position: fixed; z-index: 60; width: 248px; box-sizing: border-box; padding: 12px; border-radius: 16px; background: var(--menu); box-shadow: 0 0 0 1px var(--field-line), 0 4px 12px rgba(0, 0, 0, .16), 0 24px 64px rgba(0, 0, 0, .38); -webkit-app-region: no-drag; animation: card-up .3s var(--spring); }
+.colourcard[hidden], .colourset[hidden] { display: none; }
+@media (prefers-color-scheme: dark) {
+  .colourcard { --menu: #38383d; box-shadow: 0 0 0 1px var(--field-line), 0 4px 14px rgba(0, 0, 0, .4), 0 24px 64px rgba(0, 0, 0, .7); }
+}
+@keyframes card-up { from { scale: .94; opacity: 0; } }
+.shadefield { position: relative; height: 148px; border-radius: 10px; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), var(--hue); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1); cursor: crosshair; touch-action: none; }
+.huerail { position: relative; flex: 1; height: 12px; margin-right: 6px; border-radius: 6px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1); cursor: pointer; touch-action: none; }
+.colourcard .knob { position: absolute; top: 50%; width: 18px; height: 18px; margin: -9px; box-sizing: border-box; border: 3px solid #fff; border-radius: 50%; background: var(--hue); box-shadow: 0 0 0 1px rgba(0, 0, 0, .45), 0 2px 6px rgba(0, 0, 0, .3); pointer-events: none; }
+:is(.shadefield, .huerail):focus { outline: none; }
+:is(.shadefield, .huerail):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.colourrow { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.colourrow .ib { flex: none; margin-left: -4px; }
+.colourrow .ib .i { width: 17px; height: 17px; }
+.colourrow .ib:hover { background: var(--tab-hover); color: var(--txt); }
+.colourrow .btn { flex: none; justify-content: center; width: 48px; padding: 0; font-size: 12px; }
+.colourrow .tfield { flex: 1; min-width: 0; height: 30px; padding: 0 9px; border-radius: 9px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.chosen { flex: none; width: 30px; height: 30px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--field-line); }
+.colourset { margin-top: 12px; }
+.colourset > span { display: block; margin-bottom: 7px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.colourset .swatches { display: flex; gap: 10px; }
+.colourset .sw { width: 22px; height: 22px; border: 0; box-shadow: inset 0 0 0 1px var(--field-line); transition: scale .15s var(--spring); }
+.colourset .sw:hover { scale: 1.12; }
+.colourset .sw[aria-checked="true"] { box-shadow: 0 0 0 2px var(--menu), 0 0 0 4px var(--accent); }
 
 @media (prefers-reduced-motion: reduce) {
+  .colourcard { animation: none; } .colourset .sw { transition: none; }
   .panel, .sm, .seg3::before, .seg3 button, .scanline::after, .card, .veil, .tip, .emsg, .tool, .tool .lbl, .optbar, .menu, .pill, .chev, .secbody, .secbody > div, .sec.open .secbody > div { animation: none; transition: none; }
 }

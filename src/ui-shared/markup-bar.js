@@ -1,31 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The parts of the markup option bar that do not touch pdf.js: its buttons and groups, and the colours. Each colour row shows three colours
-// and a fourth button that opens a panel of all of them. A classic script that adds window.pomeloMarkupBar.
+// and a fourth button that opens the card with every other (colour-card.js). A classic script that adds window.pomeloMarkupBar.
 (() => {
   const { el, icon } = window.pomeloUi;
+  const card = window.pomeloColourCard;
 
   const HIGHLIGHT_COLOURS = [
     ['Yellow', '#ffee00'], ['Green', '#39ff14'], ['Red', '#ff1744'], ['Pink', '#ff4fd8'], ['Blue', '#1f8bff'], ['Orange', '#ff8a00'],
-    ['Purple', '#b44dff'], ['Cyan', '#00f0ff'], ['Lime', '#c6ff00'], ['Magenta', '#ff00aa'], ['Teal', '#00ffb7'], ['Gold', '#ffc400'],
-    ['Coral', '#ff5a3c'], ['Sky', '#4dc3ff'], ['Mint', '#5dffa0'], ['Violet', '#7c4dff'], ['Rose', '#ff6ea8'], ['Indigo', '#536dfe'],
-    ['Aqua', '#18ffff'], ['Lemon', '#f4ff30'], ['Tangerine', '#ff6d00'], ['Crimson', '#ff003c'], ['Lilac', '#d77dff'], ['Grey', '#c7c7cf'],
+    ['Purple', '#b44dff'], ['Cyan', '#00f0ff'],
   ];
-  const BLACK = ['Black', '#000000'], RED = ['Red', '#e5202b'], BLUE = ['Blue', '#1a6dff'];
-  // defaults: the three in the row. all: what the panel shows, six in a row.
+  // defaults: the three in the row.
   const HIGHLIGHT = { defaults: HIGHLIGHT_COLOURS.slice(0, 3), all: HIGHLIGHT_COLOURS };
-  const INK = {
-    defaults: [BLACK, RED, BLUE],
-    all: [
-      BLACK, ['White', '#ffffff'], ['Grey', '#8e8e93'], RED, ['Orange', '#fb7a00'], ['Yellow', '#ffd60a'],
-      ['Green', '#1fab3f'], ['Teal', '#0fa3a3'], BLUE, ['Purple', '#8e3bd9'], ['Pink', '#ff6fb5'], ['Brown', '#8b5a2b'],
-      ['Pomelo', '#e84d6f'], ['Deep pomelo', '#bf2f4f'], ['Blush', '#f7a8b8'], ['Pith', '#fdeee6'], ['Leaf', '#94a92f'], ['Rind', '#5f7a1f'],
-      ['Light grey', '#d1d1d6'], ['Dark grey', '#4a4a50'], ['Maroon', '#7d1128'], ['Coral', '#ff6b57'], ['Peach', '#ffb38a'], ['Amber', '#f5a300'],
-      ['Beige', '#e8d3b0'], ['Olive', '#7a7a1f'], ['Lime', '#8fd11f'], ['Dark green', '#14532d'], ['Mint', '#6fdcb0'], ['Cyan', '#12b5d6'],
-      ['Sky', '#5db7ff'], ['Navy', '#12275c'], ['Indigo', '#4338ca'], ['Violet', '#7c5cff'], ['Lavender', '#c3aef8'], ['Magenta', '#d6249f'],
-    ],
-  };
-
-  let open = null;
+  const INK = { defaults: [['Black', '#000000'], ['Red', '#e5202b'], ['Blue', '#1a6dff']] };
 
   function group(name, kind) {
     const span = el('span', kind);
@@ -81,31 +67,29 @@
     return b;
   };
 
-  // `name` tells the panels of different bars apart, `pick(colour)` is called for a choice, `redraw()` after the panel is opened or shut.
+  // `name` tells the rows of a window apart, `pick(colour)` is called for a choice, also while one is being tried in the card, and `redraw()` when the card opens or shuts.
   // none: the name of a first button that picks no colour, for a row that has one.
   function colours({ set, name, label, current, none, pick, redraw }) {
     const row = group(label, 'swatches');
     const inDefaults = !current || set.defaults.some(([, value]) => value === current);
     if (none) row.append(radio('sw none', none, !current, () => pick(null)));
     for (const [title, value] of set.defaults) row.append(swatch(title, value, current, pick));
-    const more = radio('sw more', 'More colours', !inDefaults, () => { open = open === name ? null : name; redraw(); });
-    more.setAttribute('aria-haspopup', 'true');
-    more.setAttribute('aria-expanded', String(open === name));
-    if (!inDefaults) more.style.background = current;
-    row.append(more);
-    if (open === name) {
-      const panel = el('div', 'menu palette'), shades = group('More colours', 'shades');
-      shades.append(...set.all.map(([title, value]) => swatch(title, value, current, pick)));
-      panel.append(shades);
-      panel.addEventListener('keydown', (e) => arrows(e, [...panel.querySelectorAll('.sw')], 6));
-      row.append(panel);
-    }
+    row.append(more({ name, checked: !inDefaults, value: current, live: pick, shut: redraw, back: () => document.querySelector(`.swatches[aria-label="${label}"] .more`), opened: redraw }));
     return row;
   }
 
-  window.pomeloMarkupBar = {
-    HIGHLIGHT, INK, group, radio, option, action, colours, arrows,
-    panelUp: () => open !== null,
-    closePanel: () => { open = null; },
-  };
+  // The button at the end of a row of colours that opens the card. checked: the colour in use is none of the row.
+  function more({ name, checked, value, live, shut, back, opened }) {
+    const button = radio('sw more', 'More colours', checked, async (e) => {
+      if (card.isOpen(name)) { card.close(); return; }
+      await card.open({ anchor: button, id: name, value: value ?? '#ffffff', live, shut, back, byKey: e.detail === 0 });
+      opened();
+    });
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-expanded', String(card.isOpen(name)));
+    if (checked) button.style.background = value;
+    return button;
+  }
+
+  window.pomeloMarkupBar = { HIGHLIGHT, INK, group, radio, option, action, colours, more, arrows };
 })();

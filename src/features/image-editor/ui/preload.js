@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('editorApi', {
   details: (token) => ipcRenderer.invoke('imged:details', token),
   places: (text) => ipcRenderer.invoke('imged:places', text),
   setView: (patch) => ipcRenderer.invoke('imged:view', patch),
+  recentColours: (colour) => ipcRenderer.invoke('imged:recent-colours', colour),
   fullScreen: (on) => ipcRenderer.invoke('imged:full-screen', on),
   savePixels: (token, total, begin, piece) => ipcRenderer.invoke('imged:save-pixels', token, total, begin, piece),
   save: (token, options) => ipcRenderer.invoke('imged:save', token, options),

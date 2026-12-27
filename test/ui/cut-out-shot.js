@@ -105,7 +105,7 @@ const MASK = { width: W, height: H, data: Uint8Array.from({ length: W * H }, (_,
     await slide('Edge', 16);
     await sleep(500);
     check(`${theme}: Edge draws the outline in and lets it out`, !near(drawnIn, BALL, 30) && near(await colour(600, 197), WALL, 40), `${drawnIn} ${await colour(600, 197)}`);
-    await click('#backgroundclose');
+    await click('#backgroundbtn');
     await sleep(700);
     check(`${theme}: with the panel shut the background is gone altogether`, clear(await colour(100, 100)), String(await colour(100, 100)));
     await panel();

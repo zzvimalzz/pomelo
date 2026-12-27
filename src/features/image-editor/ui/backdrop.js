@@ -125,6 +125,7 @@
     });
 
     const colours = window.editorChoices.colours({
+      name: 'backdrop',
       pick: (value) => fillWith({ kind: 'colour', value }),
       live: (value) => { finishGlide(); live(filled({ kind: 'colour', value })); },
       done: () => commit(now(), 'backdrop-colour'),

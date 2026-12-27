@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What follows from a collage without drawing it: its layouts, its size, where each picture is on the page and which part of it is seen, and the lines between
-// them. A collage is { cells, layout, boxes, page, gap, corners, colour, long }, a part of the edit. A classic script that adds window.editorCollageModel.
+// them. A collage is { cells, layout, boxes, page, gap, corners, colour, pattern, frame, width, tint, long, due }, a part of the edit; layout is the number of a grid, whose boxes
+// it has, or one of KINDS. frame and pattern are names of collage-frames.js and collage-patterns.js, and ownFrame and ownPage the pictures of the user's for those.
 (() => {
+  const { traced } = window.editorBackdropModel;
+  const { slices, prints, bared } = window.editorCollageShapes;
   // The longer side in pixels: no more than this, and no less.
   const LONGEST = 6000, SHORTEST = 1500;
   const PAGES = { '1:1': 1, '4:5': 4 / 5, '3:2': 3 / 2, '16:9': 16 / 9, '9:16': 9 / 16 };
-  // The gap is in thousandths of the longer side, the corners as in backdrop-model.js.
-  const RANGES = { gap: [0, 40], corners: [0, 100] };
+  // The gap and the width of a frame are in thousandths of the longer side, the corners as in backdrop-model.js.
+  const RANGES = { gap: [0, 40], corners: [0, 100], width: [4, 30] };
   const LEAST = 2, CLOSEST = 5;
   // The narrowest a picture can be made by dragging a line, as a share of the page.
   const NARROWEST = 0.1;
@@ -26,31 +29,40 @@
     8: [rows(4, 4), rows(3, 2, 3)],
     9: [rows(3, 3, 3), rows(4, 5)],
   };
+  const KINDS = { slices, prints, ...window.editorCollageLayouts };
   const MOST = Math.max(...Object.keys(LAYOUTS));
+  const roomFor = (count) => Math.max(LEAST, count);
 
   // x, y: which part of the picture is seen, from 0 (its left or top) to 1. zoom: 1 is as large as it takes to fill the box.
   const cell = (id) => ({ id, x: 0.5, y: 0.5, zoom: 1 });
-  const laidOut = (collage, layout) => ({ ...collage, layout, boxes: LAYOUTS[collage.cells.length][layout] });
-  // Another number of pictures has other layouts, and begins with the first.
-  const withCells = (collage, cells) => (cells.length === collage.cells.length ? { ...collage, cells } : laidOut({ ...collage, cells }, 0));
+  const laidOut = (collage, layout, count = collage.cells.length) => ({ ...collage, layout, boxes: KINDS[layout] ? null : LAYOUTS[roomFor(count)][layout] });
+  const withRoom = (collage, count) => (!collage.boxes || collage.boxes.length === roomFor(count) ? collage : laidOut(collage, 0, count));
+  const withCells = (collage, cells) => ({ ...withRoom(collage, cells.length), cells });
 
   // pictures: [{ id, width, height }]. Small ones make a small collage, for a larger one would only be blurred.
-  function start(pictures) {
-    const long = Math.max(...pictures.flatMap(({ width, height }) => [width, height])) * Math.ceil(Math.sqrt(pictures.length));
-    return laidOut({ cells: pictures.map(({ id }) => cell(id)), page: '3:2', gap: 14, corners: 18, colour: '#ffffff', long: clamp(long, SHORTEST, LONGEST) }, 0);
+  const longOf = (pictures) => clamp(Math.max(0, ...pictures.flatMap(({ width, height }) => [width, height])) * Math.ceil(Math.sqrt(roomFor(pictures.length))), SHORTEST, LONGEST);
+  // due: how many are still being read, when none is there yet. Their places are shown meanwhile.
+  function start(pictures, due = 0) {
+    return laidOut({ ...(due && { due }), cells: pictures.map(({ id }) => cell(id)), page: '3:2', gap: 14, corners: 18, colour: '#ffffff', pattern: 'plain', frame: 'none', width: 14, tint: '#ffffff', long: longOf(pictures) }, 0, pictures.length || due);
   }
 
-  function sizeOf({ page, long }) {
-    const ratio = PAGES[page];
+  const hasPage = ({ cells, due }) => cells.length > 0 || !!due;
+  function sizeOf({ cells, due, page, long }) {
+    const ratio = hasPage({ cells, due }) ? PAGES[page] : 1;
     return ratio > 1 ? [long, Math.round(long / ratio)] : [Math.round(long * ratio), long];
   }
 
-  // Where each picture is, in whole pixels of a page of this size.
-  function rectsOf({ boxes, gap }, [width, height]) {
-    const between = gap / 1000 * Math.max(width, height);
+  // Where each picture is on a page of this size; those of a grid in whole pixels.
+  function placesOf(collage, [width, height], count = collage.cells.length) {
+    const { boxes, layout, gap, corners } = withRoom(collage, count), between = gap / 1000 * Math.max(width, height);
+    if (!boxes) {
+      const places = KINDS[layout](roomFor(count), [width, height], collage);
+      return ['none', 'lifted'].includes(collage.frame) ? places : places.map((place) => (place.paper ? bared(place) : place));
+    }
     return boxes.map(([left, top, right, bottom]) => {
       const x = Math.round(between + left * (width - between)), y = Math.round(between + top * (height - between));
-      return { x, y, w: Math.round(right * (width - between)) - x, h: Math.round(bottom * (height - between)) - y };
+      const w = Math.round(right * (width - between)) - x, h = Math.round(bottom * (height - between)) - y;
+      return { x, y, w, h, turn: 0, shade: 0, paper: 0, points: traced(corners, w, h) };
     });
   }
 
@@ -80,7 +92,7 @@
   // The lines that can be dragged, as { axis, at, from, to, before, after, low, high }: axis 0 for an upright one, whose place is `at` and which runs from `from` to
   // `to`; before and after are the boxes that end and begin there, which move together; low and high are how far it goes.
   function linesOf(boxes) {
-    return [0, 1].flatMap((axis) => {
+    return !boxes ? [] : [0, 1].flatMap((axis) => {
       let lines = [];
       boxes.forEach((box, i) => {
         for (const [at, side] of [[box[axis], 'after'], [box[axis + 2], 'before']]) {
@@ -117,5 +129,5 @@
     return { ...edit, collage, cutout: null, redact: carry(edit.redact), marks: carry(edit.marks) };
   }
 
-  window.editorCollageModel = { PAGES, RANGES, LAYOUTS, LEAST, MOST, cell, laidOut, withCells, start, sizeOf, rectsOf, seenIn, moved, zoomed, swapped, linesOf, pulled, arranged };
+  window.editorCollageModel = { PAGES, RANGES, LAYOUTS, KINDS, LEAST, MOST, cell, laidOut, withCells, longOf, start, hasPage, sizeOf, placesOf, seenIn, moved, zoomed, swapped, linesOf, pulled, arranged };
 })();

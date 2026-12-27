@@ -28,7 +28,7 @@
   button.innerHTML = icon('info');
   button.title = `Document info (${window.workspaceKeys.label('documentPanel')})`;
   button.setAttribute('aria-label', 'Document info');
-  const slide = window.pomeloSidePanel.create(panel, { button, closer: document.getElementById('docclose'), group: 'right', shut: () => setOpen(false), hidden: () => body.replaceChildren() });
+  const slide = window.pomeloSidePanel.create(panel, { button, group: 'right', shut: () => setOpen(false), hidden: () => body.replaceChildren() });
 
   const size = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB` : `${(n / 1073741824).toFixed(2)} GB`);
   const day = (when) => { const d = new Date(when); return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString(undefined, { dateStyle: 'medium' }); };

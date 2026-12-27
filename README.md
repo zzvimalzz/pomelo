@@ -83,7 +83,7 @@ Drop a picture on **Edit**, choose **Edit in Pomelo** from Explorer, or pick **E
 - **Layers** for everything you put on a picture, other images included.
 - **Remove the background** in one click, and touch up the edge with two brushes.
 - **Backdrop:** a colour, a gradient, a blur or an image of your own behind the picture, with rounded corners and a shadow.
-- **Collage** of two to nine pictures, with layouts whose lines you can drag.
+- **Collage** of two to nine pictures, in grids whose lines you can drag, as slices or as prints.
 - **Text and codes:** select and copy the words in a picture, and see what a QR code or barcode holds.
 - **Info:** see, change or remove the date, the place, the camera and the other details saved in a picture.
 - **Fifteen looks** shown on your own picture, looks you save yourself, and copy and paste of edits between pictures.

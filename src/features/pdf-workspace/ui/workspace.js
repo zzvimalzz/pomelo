@@ -384,6 +384,7 @@
   const ready = (async () => {
     const { documents, dock, view, saveLimit } = await window.workspaceApi.state();
     window.workspaceAnnotate.setLimit(saveLimit);
+    window.pomeloColourCard.setUp({ recent: window.workspaceApi.recentColours });
     document.querySelector('.well').dataset.dock = dock;
     await viewer.start(document.getElementById('scroller'), document.getElementById('viewer'), view);
     for (const doc of documents) add(doc);
