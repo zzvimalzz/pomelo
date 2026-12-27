@@ -283,9 +283,9 @@
       const group = el('div', 'swrow');
       group.setAttribute('role', 'radiogroup');
       group.setAttribute('aria-label', `${label} colour`);
-      const choose = (colour) => {
+      const swatches = [], choose = (colour) => {
         picked[name] = colour;
-        for (const b of group.children) {
+        for (const b of swatches) {
           b.setAttribute('aria-checked', String(b.dataset.colour === colour));
           b.tabIndex = b.dataset.colour === colour ? 0 : -1;
         }
@@ -299,15 +299,16 @@
         b.setAttribute('aria-label', colour);
         b.style.background = colour;
         b.onclick = () => choose(colour);
-        group.append(b);
+        swatches.push(b);
       }
+      const more = () => window.pomeloMarkupBar.more({ name, checked: !SWATCHES[name].includes(picked[name]), value: picked[name], live: choose, back: () => group.lastChild, opened: paint, shut: paint });
+      function paint() { group.replaceChildren(...swatches, more()); }
       choose(picked[name]);
-      if (!group.querySelector('[tabindex="0"]')) group.firstChild.tabIndex = 0;
+      paint();
       group.addEventListener('keydown', (e) => {
         const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
         if (!step) return;
-        const all = [...group.children];
-        const next = all[(all.indexOf(document.activeElement) + step + all.length) % all.length];
+        const next = swatches[(swatches.indexOf(document.activeElement) + step + swatches.length) % swatches.length];
         choose(next.dataset.colour);
         next.focus();
         e.preventDefault();

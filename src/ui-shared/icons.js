@@ -89,6 +89,7 @@ window.pomeloUi.icon = (() => {
     alignright: '<path d="M4 6h16M10 12h10M7 18h13"/>',
     forward: '<rect x="9" y="9" width="12" height="12" rx="2.5" fill="currentColor" fill-opacity=".3"/><path d="M5.5 15A2.5 2.5 0 0 1 3 12.5V5.5A2.5 2.5 0 0 1 5.5 3h7A2.5 2.5 0 0 1 15 5.5"/>',
     backward: '<rect x="3" y="3" width="12" height="12" rx="2.5"/><path d="M19 9a2.5 2.5 0 0 1 2 2.5v7a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 9 19" fill="none"/><path d="M18.5 18.5h.01" stroke-width="3"/>',
+    dropper: '<path d="M12.6 7.4 4.9 15.1a3 3 0 0 0-.8 1.5l-.6 3.9 3.9-.6a3 3 0 0 0 1.5-.8l7.7-7.7"/><path d="m11 5.8 7.2 7.2M14.6 6.2l1.9-1.9a2.26 2.26 0 0 1 3.2 3.2l-1.9 1.9"/>',
     paint: '<path d="M9.06 11.9 17.14 3.79a2.15 2.15 0 0 1 3.07 3.01l-8.15 8.14"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/>',
     cropfree: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/>',
     crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>',

@@ -11,7 +11,7 @@
 
   // modules: { search, links }, the scripts that fill the two views, each with show(on) for when its view is on show or not.
   function watch(container, modules) {
-    const slide = window.pomeloSidePanel.create(panel, { closer: document.getElementById('hitclose'), group: 'right', shut });
+    const slide = window.pomeloSidePanel.create(panel, { group: 'right', shut });
 
     function render() {
       const open = slide.isOpen();

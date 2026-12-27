@@ -266,7 +266,6 @@
   // are let go first: the first call ends the stroke, which selects it, and the second lets it go.
   const choose = (key, value) => () => {
     options[key] = value;
-    ui.closePanel();
     if (key === 'font') {
       for (const box of document.querySelectorAll('.freeTextEditor.selectedEditor')) { fonts.set(box.id, value); box.dataset.font = value; }
     } else if (tool === 'draw') { manager?.unselectAll(); manager?.unselectAll(); }
@@ -433,9 +432,6 @@
       if (box) erase(box);
       else if (erasing) window.workspaceComments.erase(e.clientX, e.clientY);
     }, true);
-    document.addEventListener('pointerdown', (e) => {
-      if (ui.panelUp() && !e.target.closest('.palette, .sw.more')) { ui.closePanel(); draw(); }
-    }, true);
 
     const tag = (node) => {
       if (node.nodeType !== 1) return;
@@ -472,7 +468,7 @@
       delete document.body.dataset.selecting;
       rubber.hidden = true;
       dot.hidden = true;
-      ui.closePanel();
+      window.pomeloColourCard.close();
       for (const [id, b] of buttons) {
         b.classList.toggle('on', id === tool);
         b.setAttribute('aria-pressed', String(id === tool));
@@ -488,7 +484,6 @@
       bar.hidden = !tool || !bar.children.length;
     };
     bind('escape', () => {
-      if (ui.panelUp()) { ui.closePanel(); draw(); return; }
       if (!tool) return false;
       setTool(null);
     });
@@ -509,7 +504,7 @@
       delete document.body.dataset.selecting;
       undoable = redoable = false;
       fonts.clear();
-      ui.closePanel();
+      window.pomeloColourCard.close();
       if (resume && window.workspaceViewer.reloading()) { sync(); return; }
       tool = null;
       window.workspaceSignature.leave();

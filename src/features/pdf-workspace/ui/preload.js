@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('workspaceApi', {
   setUnsaved: (on) => ipcRenderer.invoke('pdfws:unsaved', on),
   setDock: (side) => ipcRenderer.invoke('pdfws:dock', side),
   setView: (patch) => ipcRenderer.invoke('pdfws:view', patch),
+  recentColours: (colour) => ipcRenderer.invoke('pdfws:recent-colours', colour),
   focus: (on) => ipcRenderer.invoke('pdfws:focus', on),
   signatures: () => ipcRenderer.invoke('pdfws:signatures'),
   saveSignature: (record) => ipcRenderer.invoke('pdfws:save-signature', record),

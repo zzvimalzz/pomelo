@@ -18,8 +18,8 @@
   let side = 'inner', layers = false, shapes = false, back = 'backview';
   let tool = null, off = false, leaveTool = null, placed = () => {};
   const slides = {
-    left: window.pomeloSidePanel.create(left, { button: layersButton, closer: $('layersclose'), shut: () => { toggleLayers(); layersButton.focus({ preventScroll: true }); } }),
-    right: window.pomeloSidePanel.create(right, { closer: $('editclose'), shut: () => { toggleEdit(); editButton.focus({ preventScroll: true }); } }),
+    left: window.pomeloSidePanel.create(left, { button: layersButton }),
+    right: window.pomeloSidePanel.create(right),
   };
 
   const hides = () => tool && tool !== 'image';
@@ -63,11 +63,9 @@
   fill(layersButton, 'layers', 'Layers', 'layers');
   fill(editButton, 'sliders', 'Edit', 'adjust');
   for (const [id, [glyph, text]] of Object.entries(PARTS)) {
-    const button = $(`${id}btn`), closer = $(`${id}close`);
+    const button = $(`${id}btn`);
     fill(button, glyph, text, id);
-    fill(closer, 'close', 'Hide panel');
     button.onclick = () => toggleSide(id);
-    closer.onclick = () => { toggleSide(id); button.focus({ preventScroll: true }); };
     bind(id, () => toggleSide(id));
   }
   const backTabs = $('backtabs');

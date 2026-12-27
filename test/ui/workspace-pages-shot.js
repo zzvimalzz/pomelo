@@ -1503,9 +1503,9 @@ app.whenReady().then(async () => {
       await until('the first tab again', () => js(win, `document.querySelectorAll('#docbody .fld').length === 4 && document.querySelector('#docbody .namefld input').value === 'Report final'`));
       check('and the change was made', (await js(win, `document.querySelectorAll('#docbody .fld')[2].value`)) === 'Plans');
     }
-    await js(win, `document.getElementById('docclose').click()`);
+    await js(win, `document.getElementById('docbtn').click()`);
     await sleep(500);
-    check('the close button in the panel shuts it', (await js(win, `document.getElementById('docbtn').getAttribute('aria-pressed')`)) === 'false');
+    check('the button that opened the panel shuts it', (await js(win, `document.getElementById('docbtn').getAttribute('aria-pressed')`)) === 'false');
     win.close();
     await sleep(500);
     if (engine) {

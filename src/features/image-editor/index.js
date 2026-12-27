@@ -4,6 +4,7 @@
 const crypto = require('crypto');
 const path = require('path');
 const { PIECE } = require('#shared/core/pieces');
+const { keepRecentColour } = require('#shared/core/colours');
 const { took, pageTimes } = require('#shared/node/log');
 const { sameFile } = require('#shared/node/fs');
 const { createImages } = require('./images');
@@ -30,6 +31,7 @@ const TOOK = {
   'page resized': (ms, slowest) => `page dragged for ${ms} ms, longest frame ${slowest} ms`,
   'collage made': (ms, count) => `collage made in ${ms} ms: ${count} pictures`,
   'collage painted': (ms, count, long) => `collage painted in ${ms} ms: ${count} pictures, ${long} px`,
+  'collage moved': (ms, count, slowest) => `collage moved in ${ms} ms, longest frame ${slowest} ms, of ${count}`,
   'collage changed': (ms, count, slowest) => `collage dragged for ${ms} ms, longest frame ${slowest} ms, of ${count}`,
   'background removed': (ms, width, height) => `background removed in ${ms} ms: ${width}x${height}`,
 };
@@ -184,13 +186,14 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
   // Gives the page tokens for the pictures among the paths, as many as there is room for, to read with readPart.
   function hold(paths, room) {
     const pictures = picturesIn(paths), told = { yet: false };
-    if (!pictures.length && paths.length) notify(IMAGES_ONLY);
-    if (pictures.length > room) notify({ title: `A collage holds ${COLLAGE[1]} pictures`, detail: 'The others were left out.' });
-    return pictures.slice(0, Math.max(0, room)).map((file) => {
+    if (pictures.length) folder = path.dirname(pictures[0]);
+    else if (paths.length) notify(IMAGES_ONLY);
+    const tokens = pictures.slice(0, Math.max(0, room)).map((file) => {
       const token = crypto.randomBytes(32).toString('hex');
       collaged.set(token, { file, told, identity: null });
       return token;
     });
+    return { tokens, left: pictures.length - tokens.length };
   }
   // Null when the file cannot be read, or is no longer the one that was read first, which is only told the first time: the page goes on with what it has. quick: whether it can be read again without a wait.
   async function readPart(token, part) {
@@ -217,11 +220,11 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
   function openCollage(paths) {
     if (!win || win.isDestroyed()) createWindow();
     else focus();
-    const tokens = hold(paths, COLLAGE[1]);
+    const { tokens } = hold(paths, COLLAGE[1]);
     if (pageReady) win.webContents.send('imged:collage', tokens);
     else collages.push(tokens);
   }
-  // A tab for a collage the page has the pictures of, or null when there are too many tabs.
+  // A tab for a collage, or null when there are too many tabs.
   function createCollage() {
     if (images.list().length < MAX_TABS) return images.create(folder);
     notify(TOO_MANY);
@@ -263,6 +266,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     details: createDetails({ images, log }),
     installFor,
     setView: rememberView,
+    recentColours: (colour) => keepRecentColour({ getSettings, setSettings }, colour),
     setFullScreen: (on) => win?.setFullScreen(on),
     save: (token, options) => saver.save(token, images.received(token), options),
     setDirty: (token, dirty) => images.setDirty(token, dirty === true),

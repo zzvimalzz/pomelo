@@ -221,7 +221,7 @@
 
     const copyAll = copier('Copy all', () => joined(onShow));
     let onShow = [];
-    $('textclose').before(copyAll);
+    $('text').querySelector('.sidehead').append(copyAll);
     copyAll.hidden = true;
 
     function paint() {

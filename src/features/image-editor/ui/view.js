@@ -306,14 +306,17 @@
     if (shown === tab) shown = null;
   }
 
-  // Copies the frame on screen over the picture and fades it out, so the change made next appears to melt in. The frame is drawn again
-  // first, because a canvas that has been shown may already be cleared.
+  // The frame is drawn again first, because a canvas that has been shown may already be cleared.
+  function copyTo(ctx, x = 0, y = 0) {
+    draw();
+    for (const layer of [canvas, marks]) if (layer.width) ctx.drawImage(layer, -x, -y);
+  }
+  // Copies the frame on screen over the picture and fades it out, so the change made next appears to melt in.
   function crossfade(ms) {
     if (reduced() || !shown?.texture) return;
-    draw();
     snap.width = canvas.width;
     snap.height = canvas.height;
-    for (const layer of [canvas, marks]) if (layer.width) snap.getContext('2d').drawImage(layer, 0, 0);
+    copyTo(snap.getContext('2d'));
     snap.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'linear' });
   }
 
@@ -517,16 +520,7 @@
   // A small copy of the picture on show as `edit` shows it, for the histogram and the preset tiles; null while there is no picture to
   // read.
   const sample = (edit, size) => (renderer && !lost && shown?.texture ? renderer.sample(shown, edit, size) : null);
-  // The same of any tab, drawn from a small copy of its picture { width, height, pixels }.
-  function face(tab, small, size) {
-    if (!renderer || lost) return null;
-    const picture = { ...tab, draft: small };
-    picture.texture = renderer.upload(picture, tab.edit.redact);
-    const made = renderer.sample(picture, tab.edit, size);
-    renderer.drop(picture.texture);
-    return made;
-  }
   const warm = async () => { if (renderer && !lost) await renderer.warm(); };
 
-  window.editorView = { show, renew, dispose, change, crossfade, sample, face, warm, setCompare, setTool, setBrushing, showRemoved, holdView, releaseView, holdPage, releasePage, setPageRoom, cropFloor, extraRow, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, pointAt, showPoint, onDraw: (listener) => drawn.push(listener) };
+  window.editorView = { show, renew, dispose, change, crossfade, copyTo, sample, warm, setCompare, setTool, setBrushing, showRemoved, holdView, releaseView, holdPage, releasePage, setPageRoom, cropFloor, extraRow, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, pointAt, showPoint, onDraw: (listener) => drawn.push(listener) };
 })();

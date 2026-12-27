@@ -557,11 +557,11 @@ app.whenReady().then(async () => {
   {
     const win = await openAndWait(fresh(), await makeSearchPdf('Search hits.pdf'));
     await sleep(500);
-    const resultsState = () => js(win, `(() => { const rows = [...document.querySelectorAll('#results .hitrow')]; const sel = document.querySelector('.textLayer .highlight.selected'); const hp = document.getElementById('hitpanel'); const head = document.querySelector('.viewhead'); const first = document.querySelector('#results .hitrow .snip'); const x = document.getElementById('hitclose').getBoundingClientRect(); const well = document.querySelector('.well').getBoundingClientRect();
+    const resultsState = () => js(win, `(() => { const rows = [...document.querySelectorAll('#results .hitrow')]; const sel = document.querySelector('.textLayer .highlight.selected'); const hp = document.getElementById('hitpanel'); const head = document.querySelector('.viewhead'); const first = document.querySelector('#results .hitrow .snip'); const well = document.querySelector('.well').getBoundingClientRect();
       return { panelOpen: hp.classList.contains('open'), panelWidth: hp.getBoundingClientRect().width, panelRight: hp.getBoundingClientRect().right, win: innerWidth, listHidden: document.getElementById('hitinner').hidden, railOpen: document.getElementById('rail').classList.contains('open'), railWidth: document.getElementById('rail').getBoundingClientRect().width,
         pagesPressed: document.getElementById('pagesbtn').getAttribute('aria-pressed'), thumbs: document.querySelectorAll('.thumb').length, tabs: [...document.querySelectorAll('#rail .seg3 button')].map((b) => b.textContent + '=' + b.getAttribute('aria-checked')).join(),
         side: [...document.querySelectorAll('#hitpanel .seg3 button')].map((b) => b.textContent + '=' + b.getAttribute('aria-checked')).join(), total: head.querySelector('.total').textContent, headHeight: head.getBoundingClientRect().height, titleLeft: head.querySelector('.total').getBoundingClientRect().left, rowLeft: first ? first.getBoundingClientRect().left : -1,
-        closeRight: x.right, listRight: document.getElementById('results').getBoundingClientRect().right, closeLabel: document.getElementById('hitclose').title, wellRight: well.right, wellLeft: well.left, rows: rows.length, pages: rows.map((r) => r.querySelector('.pg').textContent).join(), marks: rows.map((r) => r.querySelector('mark') ? r.querySelector('mark').textContent : '').join(),
+        wellRight: well.right, wellLeft: well.left, rows: rows.length, pages: rows.map((r) => r.querySelector('.pg').textContent).join(), marks: rows.map((r) => r.querySelector('mark') ? r.querySelector('mark').textContent : '').join(),
         heads: [...document.querySelectorAll('#results .hitpage')].map((h) => h.firstChild.textContent + '=' + h.lastChild.textContent).join(), snips: rows.map((r) => r.querySelector('.snip').textContent), on: rows.filter((r) => r.classList.contains('on')).map((r) => rows.indexOf(r)).join(), space: parseFloat(document.querySelector('.rowspace').style.height) || 0,
         pressed: document.querySelector('.findbar button[title="Show all results"]').getAttribute('aria-pressed'), selectedText: sel ? sel.textContent : '', selectedPage: sel && sel.closest('.page') ? sel.closest('.page').dataset.pageNumber : '' }; })()`);
     const ticks = () => js(win, `(() => { const c = document.querySelector('.ticks'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const x = Math.floor(c.width / 2); const bands = []; let cur = null;
@@ -592,7 +592,7 @@ app.whenReady().then(async () => {
     v = await resultsState();
     check('the panel stands on the right, 300 px wide, as the Search and Links tabs', v.panelOpen && Math.abs(v.panelWidth - 300) <= 1 && Math.abs(v.panelRight - v.win) <= 1 && v.side === 'Search=true,Links=false' && v.total === '4 results', JSON.stringify(v));
     check('the Pages panel is not opened or built by it: it stays shut with its button off and no thumbnail drawn, and the document area gives up the room on the right only', !v.railOpen && v.railWidth === 0 && v.pagesPressed === 'false' && v.thumbs === 0 && v.wellLeft < 20 && Math.abs(v.wellRight - (v.win - 300)) <= 12, JSON.stringify(v));
-    check('the panel is laid out evenly: the count stands where the rows\' words do, and the close button ends where the list ends', v.headHeight === 32 && Math.abs(v.titleLeft - v.rowLeft) <= 1 && Math.abs(v.closeRight - v.listRight) <= 1 && v.closeLabel === 'Hide panel', JSON.stringify(v));
+    check('the panel is laid out evenly: the count stands where the rows\' words do', v.headHeight === 32 && Math.abs(v.titleLeft - v.rowLeft) <= 1, JSON.stringify(v));
     check('the hits stand under a heading for each page with its count', v.heads === 'Page 1=1,Page 2=1,Page 3=2', JSON.stringify(v));
     check('each row names its page to a screen reader and marks the hit in a few words of the text round it', v.pages === 'Page 1,Page 2,Page 3,Page 3' && v.marks === 'Delivery,delivery,Delivery,delivery' && /^Delivery of the goods/.test(v.snips[0]) && /ask for delivery here/.test(v.snips[1]) && v.snips[1].startsWith('…') && v.snips[2] === 'Delivery redelivery', JSON.stringify(v.snips));
     check('the row of the hit in view is the one marked on', v.on === '2', JSON.stringify(v));
@@ -621,12 +621,6 @@ app.whenReady().then(async () => {
     await sleep(900);
     v = await resultsState();
     check('the list button shuts the panel again', !v.panelOpen && v.panelWidth === 0 && v.pressed === 'false', JSON.stringify(v));
-    await js(win, `document.querySelector('.findbar button[title="Show all results"]').click()`);
-    await sleep(900);
-    await js(win, `document.getElementById('hitclose').click()`);
-    await sleep(900);
-    v = await resultsState();
-    check('the panel\'s own close button shuts it and the list button follows', !v.panelOpen && v.pressed === 'false', JSON.stringify(v));
     await js(win, `document.querySelector('.findbar button[title="Show all results"]').click()`);
     await sleep(900);
     await js(win, `document.querySelector('.findbar input').focus()`);
@@ -919,12 +913,20 @@ app.whenReady().then(async () => {
     await choose(win, 'Custom colours');
     await sleep(500);
     let c = await card(win);
-    check('Custom colours… opens a card with a page and a text colour, five of each, and Apply focused', c && c.title === 'Page colours' && !c.note && c.labels === 'Page,Text' && c.groups === '5,5' && c.checked === '#fdf6e3,#3b3b3b'
+    check('Custom colours… opens a card with a page and a text colour, five of each with More colours, and Apply focused', c && c.title === 'Page colours' && !c.note && c.labels === 'Page,Text' && c.groups === '6,6' && c.checked === '#fdf6e3,#3b3b3b'
       && c.buttons === 'Cancel,Apply' && c.focused === 'Apply' && c.role === 'dialog' && c.modal === 'true' && c.labelled && c.behind === true, JSON.stringify(c));
     await shot(win, 'workspace-colours-card.png');
     await js(win, `document.querySelector('.card .sw[aria-checked="true"]').focus()`);
     await press(win, 'Right');
     check('the arrow keys move through the swatches of a row', (await card(win)).checked === '#eef3ea,#3b3b3b' && (await js(win, `document.activeElement.dataset.colour`)) === '#eef3ea');
+    await js(win, `document.querySelectorAll('.card .sw.more')[0].click()`);
+    await until('the colour card', () => js(win, `!document.querySelector('.colourcard').hidden`));
+    await js(win, `document.querySelector('.colourcard input').select()`);
+    await win.webContents.insertText('#223344');
+    await sleep(200);
+    await press(win, 'Escape');
+    check('any other colour is chosen from the colour card, and Esc shuts only that', await js(win, `document.querySelector('.colourcard').hidden && getComputedStyle(document.querySelectorAll('.card .sw.more')[0]).backgroundColor`) === 'rgb(34, 51, 68)' && !!(await card(win)));
+    await swatch(win, '#eef3ea');
     await swatch(win, '#1b3a8a');
     await cardButton(win, 'Apply');
     await sleep(300);
@@ -1193,9 +1195,9 @@ app.whenReady().then(async () => {
     await sleep(500);
     await js(win, `document.getElementById('tablinks').click()`);
     await sleep(900);
-    await js(win, `document.getElementById('hitclose').click()`);
+    await js(win, `document.getElementById('linksbtn').click()`);
     await sleep(900);
-    check('the close button shuts the panel and Esc in the bar closes the bar', (await panel()).width === 0 && !(await panel()).bar);
+    check('the Links button shuts the panel and Esc in the bar closes the bar', (await panel()).width === 0 && !(await panel()).bar);
     await js(win, `document.getElementById('linksbtn').click()`);
     await sleep(900);
     await js(win, `document.getElementById('tabsearch').click()`);

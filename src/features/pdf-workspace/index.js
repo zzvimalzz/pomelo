@@ -9,6 +9,7 @@ const { check, pageRanges, splitParts, PICTURE_EXTENSIONS } = require('./ops');
 const { createSignatures } = require('./signatures');
 const { addRecent, startFolder } = require('./recent');
 const { cleanView } = require('./view');
+const { keepRecentColour } = require('#shared/core/colours');
 const { capitalize } = require('#shared/core/text');
 const { linkTarget } = require('#shared/core/links');
 const { took, pageTimes } = require('#shared/node/log');
@@ -334,6 +335,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     setFocus: (on) => win?.setFullScreen(on),
     setDock: (side) => { if (DOCKS.includes(side)) setView({ dock: side }); },
     setView: rememberView,
+    recentColours: (colour) => keepRecentColour({ getSettings, setSettings }, colour),
     signatures: signatures.state,
     saveSignature: signatures.save,
     forgetSignature: signatures.remove,

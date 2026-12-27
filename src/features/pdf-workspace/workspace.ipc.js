@@ -3,7 +3,7 @@
 // window may ask: a handler refuses any other sender.
 const { ipcMain } = require('electron');
 
-function registerWorkspaceIpc({ timings, tabMoved, documents, state, closeDocument, openDropped, putRevision, apply, properties, chooseSources, dropSources, unlockSource, extract, split, splitPlan, details, rename, showInFolder, engine, installEngine, undo, redo, save, saveAs, convertTargets, convert, reload, closeWindow, setUnsaved, setFocus, setDock, setView, signatures, saveSignature, forgetSignature, orderSignatures, defaultSignature, checkLink, openLink, copyLink, copyLinks, isWorkspace }) {
+function registerWorkspaceIpc({ timings, tabMoved, documents, state, closeDocument, openDropped, putRevision, apply, properties, chooseSources, dropSources, unlockSource, extract, split, splitPlan, details, rename, showInFolder, engine, installEngine, undo, redo, save, saveAs, convertTargets, convert, reload, closeWindow, setUnsaved, setFocus, setDock, setView, recentColours, signatures, saveSignature, forgetSignature, orderSignatures, defaultSignature, checkLink, openLink, copyLink, copyLinks, isWorkspace }) {
   const guard = (e) => { if (!isWorkspace(e.sender)) throw new Error('not the workspace window'); };
   // The store refuses with a sentence a person can read, which the page shows as it is.
   const sentence = (run) => { try { return run(); } catch (e) { return { error: e.message }; } };
@@ -37,6 +37,7 @@ function registerWorkspaceIpc({ timings, tabMoved, documents, state, closeDocume
   ipcMain.handle('pdfws:drop', (e, paths) => { guard(e); openDropped(paths); });
   ipcMain.handle('pdfws:dock', (e, side) => { guard(e); setDock(side); });
   ipcMain.handle('pdfws:view', (e, patch) => { guard(e); setView(patch); });
+  ipcMain.handle('pdfws:recent-colours', (e, colour) => { guard(e); return recentColours(colour); });
   ipcMain.handle('pdfws:focus', (e, on) => { guard(e); setFocus(on === true); });
   ipcMain.handle('pdfws:signatures', (e) => { guard(e); return signatures(); });
   ipcMain.handle('pdfws:save-signature', (e, record) => { guard(e); return sentence(() => saveSignature(record)); });

@@ -12,7 +12,7 @@
   const listeners = [];
   let spoken = null;
 
-  const slide = window.pomeloSidePanel.create(panel, { closer: document.getElementById('sigclose'), group: 'right', shut: () => show(false) });
+  const slide = window.pomeloSidePanel.create(panel, { group: 'right', shut: () => show(false) });
   add.innerHTML = icon('plus');
   add.append('Add signature');
 
