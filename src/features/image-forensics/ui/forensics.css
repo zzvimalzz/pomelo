@@ -31,7 +31,7 @@
 #pile { display: grid; align-content: start; gap: 12px; padding: 5px 0 5px 5px; }
 #pile .th { width: 112px; gap: 6px; }
 #pile :is(canvas, i) { width: 106px; height: 71px; border-radius: 6px; }
-#pile i { display: grid; place-items: center; background: var(--off); }
+#pile i { display: grid; place-items: center; box-sizing: border-box; border: 1.5px dashed var(--muted); }
 #pile i .i { width: 20px; height: 20px; }
 #pile .th span { max-width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 15px; }
 #pile small { min-height: 14px; margin-top: -5px; font-size: 11px; font-weight: 500; line-height: 14px; color: var(--muted); }
@@ -44,6 +44,7 @@
 
 .well { position: relative; flex: 1; container-type: inline-size; min-width: 0; margin: 0 8px 8px; border-radius: 12px; background: var(--well); overflow: hidden; touch-action: none; }
 .well:has(+ .panel.open) { margin-right: 0; }
+.well.over::after { content: ''; position: absolute; z-index: 5; inset: 0; border: 3px solid var(--accent); border-radius: inherit; pointer-events: none; }
 .panel.open ~ .well { margin-left: 0; }
 /* The two pictures of Compare have the same room each, with a gap between them. */
 .half { position: absolute; inset: 0; overflow: hidden; }

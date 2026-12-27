@@ -141,7 +141,7 @@ A phone can save a photo with a second or two of video. The bar over the tools (
 
 ### Compare
 
-`ui/compare.js` puts another open picture beside the one on show. The panel at the left, in the place of the frames, lists the other tabs with what is said about each: **The same**, **1 pixel differs**, **2,310 pixels differ**, from one per cent on **15 % differs**, or **Different size**. Transparency counts too. The tab that was last on show is chosen first. A picture that is opened meanwhile becomes the chosen one, and another tab stays in Compare with the one that was left.
+`ui/compare.js` puts another open picture beside the one on show. The panel at the left, in the place of the frames, lists the other tabs with what is said about each: **The same**, **1 pixel differs**, **2,310 pixels differ**, from one per cent on **15 % differs**, or **Different size**. Transparency counts too. The tab that was last on show is chosen first. A picture that is opened or dropped on the window meanwhile becomes the chosen one, and another tab stays in Compare with the one that was left.
 
 - **Side by side** has a second `forensicsPicture` in the other half of the well. Each tells the other where it moved, as the zoom against its own fit and the point in the middle, so pictures of two sizes move together as well.
 - **Difference** is there for two pictures of the same size. It shows how far the furthest value of each pixel is from the other picture, stretched to the largest there is. When it is drawn smaller each point shows the furthest pixel under it and not the mean, or a single pixel would vanish.

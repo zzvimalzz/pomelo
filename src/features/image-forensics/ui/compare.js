@@ -23,7 +23,7 @@
   // pictures: see pictures.js. pic: the picture on show, of picture.js. close(t), open(): a tab, and the Open dialog. ask(what, transfer): the
   // worker of the views. want(part): the views are to show that one of PARTS. told(): something more is known. took(what, ms, count): for the log.
   function create({ panel, pile, well, twin, canvas, under, empty, names, tabs, shown, pictures, pic, close, open, ask, want, told, took }) {
-    const side = window.pomeloSidePanel.create(panel), tiles = new Map(), add = button('th', 'Open…', open), lack = el('span'), opener = el('button', 'btn', 'Open…');
+    const side = window.pomeloSidePanel.create(panel), tiles = new Map(), add = button('th', 'Drop or open…', open), lack = el('span'), light = (lit) => well.classList.toggle('over', lit), opener = el('button', 'btn', 'Open…');
     const second = window.forensicsPicture.create({ well: twin, canvas, frames: [under], zoomed: () => {}, moved: (at) => pic.follow(at), placed: (at) => label(names[1], at) });
     // on: which of the PARTS is shown, or null. known: what is said of each. held: the one whose difference the worker has.
     let on = null, other = null, order = [], known = new Map(), held = null, measuring = null, working = false;
@@ -139,13 +139,11 @@
     }
 
     async function showBeside() {
-      const t = other, was = own;
+      const t = other;
       if (!t || on !== 'side') { leave(); return; }
       if (beside && beside === t.picture) return;
       let found = t.picture?.full ? t.picture : null;
-      own = beside = null;
-      second.show(null);
-      if (was) free(was);
+      leave();
       if (!found) {
         found = await pictures.decode(t, t.frame).catch(() => null);
         if (t !== other || on !== 'side' || beside) { if (found?.full) free(found); return; }
@@ -160,6 +158,7 @@
     }
     function leave() {
       second.show(null);
+      under.hidden = true;
       if (own) free(own);
       own = beside = null;
     }
@@ -215,10 +214,20 @@
 
     const sign = el('i');
     sign.innerHTML = icon('picplus');
-    add.append(sign, el('span', '', 'Open…'));
+    add.append(sign, el('span', '', 'Drop or open…'));
     empty.innerHTML = icon('picplus');
     Object.assign(opener, { type: 'button', onclick: open });
     empty.append(lack, opener);
+    let quiet;
+    window.addEventListener('dragover', (e) => {
+      if (!on || !e.dataTransfer.types.includes('Files')) return;
+      light(true);
+      clearTimeout(quiet);
+      // A drag that is stopped with Esc sends no dragleave, only no more dragover.
+      quiet = setTimeout(light, 1000, false);
+    });
+    window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) light(false); });
+    window.addEventListener('drop', () => light(false));
 
     return { show, renew, forget, press, ready, choose, prefer: (t) => { other = t; }, hasOther: () => !!other, fits, placed: (at) => { if (on) label(names[0], at); }, moved: (at) => { if (on === 'side') second.follow(at); } };
   }

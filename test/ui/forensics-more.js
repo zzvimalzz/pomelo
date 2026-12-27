@@ -129,8 +129,22 @@ module.exports = async function moreAndCompare({ at, start, open, ready, shot, r
     await page(`[...document.querySelectorAll('.tab')].find((n) => n.title === 'one-glass.png').click()`);
     await ready();
     check('another tab stays in Compare, beside the one that was left', !!await until('the one before', async () => /one\.png, 900 pixels differ\*/.test(await pile())) && await tool() === 'Compare' && (await tabs()).includes('one-glass.png*'), `${await tabs()} ${await pile()}`);
+    const win = windowOf(), drags = win.webContents.debugger, lit = () => page(`document.getElementById('well').classList.contains('over')`);
+    try { drags.attach(); } catch { /* attached already */ }
+    const drag = async (...types) => { for (const type of types) await drags.sendCommand('Input.dispatchDragEvent', { type, x: 500, y: 300, data: { items: [], files: [at('one-dropped.png')], dragOperationsMask: 1 } }); };
+    fs.copyFileSync(at('one.png'), at('one-dropped.png'));
+    await drag('dragEnter', 'dragOver');
+    check('a file held over the window lights the place it can go', !!await until('the light', lit));
+    await shot(`${theme}-compare-drop`);
+    await drag('dragCancel');
+    check('and no longer when it is taken away', !!await until('the light to go', async () => !await lit()));
+    const listed = (await pile()).split(' | ').length;
+    await drag('dragEnter', 'dragOver', 'drop');
+    check('one that is dropped joins the others and is chosen', !!await until('the dropped one', async () => /one-dropped\.png, .*\*$/.test(await pile())) && (await pile()).split(' | ').length === listed + 1 && !await lit(), await pile());
+    await press('Delete');
     for (let left = 4; left; left--) await press('Delete');
     check('the picture on show cannot be taken out, however often', (await tabs()).replace(',large.tif', '') === 'one-glass.png*' && await shown('#empty') && !!await until('the list to shut', async () => !await shown('#others .inner')), await tabs());
+    check('nothing of the closed ones stays behind', !await shown('#beneath'));
     await press('1');
     check('Picture ends it', !await shown('#empty') && !await shown('.whose') && await page(`document.getElementById('stage').clientWidth === document.getElementById('well').clientWidth`));
     check('no error in the page', errors().length === 0, errors().join('\n'));
