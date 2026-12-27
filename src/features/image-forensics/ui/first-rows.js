@@ -3,8 +3,8 @@
 // A classic script that adds window.forensicsFirstRows.
 (() => {
   // zsteg reads 256 bytes of each kind of bits, and at least one bit from each pixel.
-  const PIXELS = 256 * 8, PIECE = 4096, LONGEST_MS = 10000, MOST_BYTES = 64 * 1048576, MOST_PARTS = 100000;
-  const SIGNATURE = 8, HEADER = 13, CHANNELS = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+  const PIXELS = 256 * 8, MOST_BYTES = 64 * 1048576;
+  const HEADER = 13, { SIGNATURE, CHANNELS, partsOf, unpack } = window.forensicsPng;
   const WHOLE = [[0, 0, 1, 1]], INTERLACED = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]];
   const viewOf = (bytes) => new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   const steps = (length, from, by) => Math.max(0, Math.ceil((length - from) / by));
@@ -17,32 +17,15 @@
     return out;
   }
 
-  function partsOf(bytes) {
-    const view = viewOf(bytes), parts = [];
-    for (let at = SIGNATURE; at + 8 <= bytes.length && parts.length < MOST_PARTS;) {
-      const size = view.getUint32(at), name = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
-      if (name === 'IEND') break;
-      parts.push({ name, data: bytes.subarray(at + 8, at + 8 + size) });
-      at += size + 12;
-    }
-    return parts;
-  }
-
-  async function unpacked(pieces, ranges) {
-    const waiting = pieces.flatMap((data) => Array.from({ length: Math.ceil(data.length / PIECE) }, (_, i) => data.subarray(i * PIECE, (i + 1) * PIECE)));
-    const source = new ReadableStream({ pull: (to) => { if (waiting.length) to.enqueue(waiting.shift()); else to.close(); } });
-    const reader = source.pipeThrough(new DecompressionStream('deflate')).getReader(), kept = [], late = performance.now() + LONGEST_MS, last = Math.max(...ranges.map(([, to]) => to));
+  async function unpacked(parts, ranges) {
+    const kept = [], last = Math.max(...ranges.map(([, to]) => to));
     let at = 0;
-    try {
-      while (at < last && performance.now() < late) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        for (const [from, to] of ranges) if (from < at + value.length && to > at) kept.push([from, value.slice(Math.max(0, from - at), to - at)]);
-        at += value.length;
-      }
-      await reader.cancel();
-    } catch { /* A damaged picture keeps the rows before the damage. */ }
-    return kept.map(([, data]) => data);
+    await unpack(parts, (piece) => {
+      for (const [from, to] of ranges) if (from < at + piece.length && to > at) kept.push(piece.slice(Math.max(0, from - at), to - at));
+      at += piece.length;
+      return at < last;
+    });
+    return kept;
   }
 
   async function png(bytes) {
@@ -58,7 +41,7 @@
       at += steps(height, y, down) * stride;
     }
     if (ranges.reduce((sum, [from, to]) => sum + to - from, 0) > MOST_BYTES) return null;
-    const kept = await unpacked(parts.filter(({ name }) => name === 'IDAT').map(({ data }) => data), ranges);
+    const kept = await unpacked(parts, ranges);
     const packed = new Uint8Array(await new Response(new Blob(kept).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
     view.setUint32(4, rows);
     // zpng does not look at the checksums, so they stay 0.

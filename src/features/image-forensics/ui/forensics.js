@@ -5,30 +5,30 @@
   performance.mark('scripts');
   if (new URLSearchParams(location.search).has('solid')) document.documentElement.classList.add('solid');
   const { el, icon, times } = window.pomeloUi;
-  const { shrunk, factorOf } = window.forensicsPicture;
+  const { shrunk, factorOf } = window.forensicsPicture, { shownOf, free } = window.forensicsPictures;
   const api = window.forensicsApi;
   const $ = (id) => document.getElementById(id), { LOSSLESS } = window.forensicsPixels;
-  // The longest side of the copy the histogram counts.
-  const SAMPLE = 512;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const tabs = [];
   let active = null, reported = false, piece = 0, shownBefore = null;
   const isOpen = (t) => tabs.includes(t);
+  const kindOf = (t) => t.details?.kind ?? t.ext;
+  // The times of an animated picture, or null.
+  const timesOf = (t) => (t?.carried?.times?.length > 1 ? t.carried.times : null);
   const { take, bytes: bytesOf, video, found, pixels } = window.forensicsFetch.create({ api, piece: () => piece });
 
   const strip = window.pomeloTabs.create($('tabs'));
   const picture = window.forensicsPicture.create({ well: $('well'), canvas: $('canvas'), frames: [$('under'), $('video'), $('sweep')], ring: $('ring'), zoomed: (text) => { $('zoomval').textContent = text; }, sharpen: (look, area) => views.sharpen(look, area) });
-  const views = window.forensicsViews.create({ tools: $('tools'), strip: $('strip'), lens: $('lens'), what: $('what'), how: $('how'), pic: picture, load: () => exact(active), isJpg: () => !!active && kindOf(active) === 'jpg', opening, took: api.took });
+  const views = window.forensicsViews.create({ tools: $('tools'), strip: $('strip'), lens: $('lens'), what: $('what'), how: $('how'), pic: picture, load: () => pictures.exact(active), isJpg: () => !!active && kindOf(active) === 'jpg', opening, took: api.took });
   const side = window.pomeloSidePanel.create($('panel'), { button: $('panelbtn'), shut: () => side.set(false) });
   const byteChecks = window.forensicsBytes.create({ api, bytesOf, foundOf: found, pixels, isOpen });
   const extraction = window.forensicsExtraction.create({ api, extract: byteChecks.extract, isOpen });
   const explorer = window.forensicsExplorer.create({ host: document.querySelector('.window'), api, bytesOf: byteChecks.take, changed: (t) => { if (t === active) panel.paint(t); }, small: () => active.picture?.small });
   const pixelChecks = window.forensicsPixels.create({ pixels, bytesOf, took: api.took });
   const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt, save, extraction, explorer });
-  const frames = window.forensicsFrames.create({ panel: $('frames'), play: $('play'), film: $('film'), roll: $('roll'), number: $('number'), many: $('many'), time: $('time'), go: goTo, small: smallOf, rest: () => endReader('small'), took: api.took });
+  const frames = window.forensicsFrames.create({ panel: $('frames'), play: $('play'), film: $('film'), roll: $('roll'), number: $('number'), many: $('many'), time: $('time'), go: goTo, small: (frame, size) => pictures.smallOf(active, frame, size), rest: () => pictures.end('small'), took: api.took });
   const movie = window.forensicsMovie.create({ bar: $('movie'), play: $('run'), seek: $('seek'), count: $('played'), video: $('video'), load: () => video(active), starting: conceal, failed: () => views.say("This video can't be played here"), took: api.took });
-  // To go back, ImageDecoder starts again from the first frame, so the small pictures have a decoder of their own.
-  const readers = { shown: null, small: null };
+  const pictures = window.forensicsPictures.create({ pixels, bytesOf, kindOf, timesOf, say: views.say, took: api.took });
 
   function turn(name) {
     const views = $('views'), order = [...views.children].map((box) => box.id), was = order.findIndex((id) => !$(id).hidden);
@@ -76,9 +76,6 @@
     panel.paint(t);
   }
 
-  const kindOf = (t) => t.details?.kind ?? t.ext;
-  // The times of an animated picture, or null.
-  const timesOf = (t) => (t?.carried?.times?.length > 1 ? t.carried.times : null);
   const manyOf = (t) => (t?.done && t.picture?.full ? timesOf(t)?.length ?? t.picture.pages : 1);
 
   const hasMovie = (t) => !!t?.done && !!t.picture?.full && !!(t.carried?.video || t.carried?.live?.name) && views.isPlain();
@@ -114,7 +111,7 @@
       while (t === active && t.next !== null) {
         const at = t.next;
         t.next = null;
-        const next = await (timesOf(t) ? frameOf(t, at) : decode(t, at)).catch(() => null);
+        const next = await (timesOf(t) ? pictures.frameOf(t, at) : pictures.decode(t, at)).catch(() => null);
         if (!next?.full || t !== active) { free(next); continue; }
         const before = t.picture;
         [t.picture, t.frame] = [next, at];
@@ -138,34 +135,6 @@
     const t = active;
     if (t.frame !== frame) await stopAt(frame);
     if (t === active) views.show(view);
-  }
-
-  // Resolves what decode gives for a frame of an animated picture, or null.
-  async function frameOf(t, frame) {
-    const started = performance.now(), found = await readFrame(t, 'shown', { frame });
-    if (!found) return null;
-    if (!found.bitmap) { views.say("This frame can't be shown"); return null; }
-    const made = await pictured(found.bitmap, t.picture);
-    if (!t.stepped) api.took('frame', performance.now() - started, timesOf(t).length);
-    t.stepped = true;
-    return made;
-  }
-  async function smallOf(frame, size) {
-    const t = active;
-    if (timesOf(t)) return (await readFrame(t, 'small', { frame, thumb: size }))?.bitmap ?? null;
-    const found = await pixels(t, false, frame, size.width * size.height);
-    return found.failed ? null : bitmapOf(found);
-  }
-  function readFrame(t, name, what) {
-    readers[name] ??= window.forensicsWorker.open('frame-reader.js', async () => { const bytes = await bytesOf(t); return bytes && [{ bytes: bytes.buffer, kind: kindOf(t) }, [bytes.buffer]]; }, (told) => {
-      endReader(name);
-      if (!told) views.say("This frame can't be shown");
-    });
-    return readers[name].ask(what);
-  }
-  function endReader(name) {
-    readers[name]?.end();
-    readers[name] = null;
   }
 
   // Takes what the file leaves out off the picture again.
@@ -210,7 +179,7 @@
       explorer.close();
       if (before?.whole) conceal();
       frames.pause();
-      for (const name of Object.keys(readers)) endReader(name);
+      pictures.endAll();
     }
     active = t;
     paint();
@@ -222,44 +191,10 @@
     if (t && !t.tooLarge && !t.started) { t.started = true; t.since = performance.now(); t.examined = examine(t); }
   }
 
-  function free(picture) {
-    if (picture?.small !== picture?.full) picture.small.close();
-    picture?.full?.close();
-  }
-
   async function save(what) {
     const t = active, saved = await byteChecks.save(t, what);
     if (saved === null && t === active) views.say("This can't be saved");
     return saved;
-  }
-
-  async function decode(t, page) {
-    const found = await pixels(t, false, page);
-    return found.failed ? found : shownOf(found);
-  }
-  const bitmapOf = ({ data, width, height }) => createImageBitmap(new ImageData(new Uint8ClampedArray(data.buffer), width, height));
-  const shownOf = async (found) => pictured(await bitmapOf(found), found);
-
-  // What a tab keeps of the picture on show.
-  async function pictured(full, { alpha, pages }) {
-    const small = await shrunk(full), { width, height } = full;
-    const k = Math.min(1, SAMPLE / Math.max(full.width, full.height)), w = Math.max(1, Math.round(full.width * k)), h = Math.max(1, Math.round(full.height * k));
-    const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(small, 0, 0, w, h);
-    return { width, height, alpha, pages, factor: factorOf(width, height), full, small, sample: ctx.getImageData(0, 0, w, h) };
-  }
-
-  // The pixels of the frame on show with the values they have in the file, or null. Chromium changes the colour of pixels that are not solid, so a
-  // frame of a WebP that has any comes from the main process. That goes through all the frames before it, 1 s for the hundredth of 1000 x 1000
-  // pixels, and it cannot read the frames of a PNG.
-  async function exact(t) {
-    if (timesOf(t)) {
-      const found = await readFrame(t, 'shown', { frame: t.frame, exact: true });
-      if (!found?.data) return null;
-      if (kindOf(t) !== 'webp' || new Uint32Array(found.data.buffer).every((pixel) => pixel >>> 24 === 255)) return found;
-    }
-    const found = await pixels(t, true, t.frame);
-    return found.failed ? null : found;
   }
 
   async function examine(t) {

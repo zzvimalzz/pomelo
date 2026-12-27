@@ -2,8 +2,9 @@
 // The picture in its well: fitted or zoomed, and dragged, with a view of it (views.js) in its place, or only inside the lens. The canvas is
 // only as large as the well, whatever the size of the picture. A classic script that adds window.forensicsPicture.
 (() => {
-  // The room kept free round the picture, under it for the tools, and for the video and the strip over those.
-  const AIR = 28, FOOT = 84, ROOMS = { movie: 54, strip: 94 };
+  const placing = window.forensicsPlacing;
+  // The room kept free under the picture for the tools, and for the video and the strip over those.
+  const FOOT = 84, ROOMS = { movie: 54, strip: 94 };
   const GLIDE_MS = 450, IRIS_MS = 700, FADE_MS = 250;
   const LENS = 120;
   const CONTROLS = '.pill, .optbar, .how';
@@ -13,7 +14,6 @@
   // The longest side of the small copy that is drawn when the picture is shown smaller than it is: shrinking 100 megapixels in every frame
   // of a glide would make it stutter.
   const SMALL = 2560;
-  const EDGE = 80;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const ease = (t) => (t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
@@ -46,23 +46,10 @@
     let behind = null;
     const dpr = () => window.devicePixelRatio || 1;
 
-    function fitView() {
-      const d = dpr(), w = well.clientWidth * d, h = well.clientHeight * d, { width, height } = shown.full;
-      const scale = Math.max(.001, Math.min(1, (w - 2 * AIR * d) / width, (h - (AIR + foot) * d) / height));
-      return { scale, x: (w - width * scale) / 2, y: AIR * d + (h - (AIR + foot) * d - height * scale) / 2 };
-    }
-
-    // Some of the picture stays in the well however far it is dragged.
-    function held({ scale, x, y }) {
-      const d = dpr(), keep = (at, size, room) => Math.min(room - EDGE * d, Math.max(EDGE * d - size, at));
-      return { scale, x: keep(x, shown.full.width * scale, well.clientWidth * d), y: keep(y, shown.full.height * scale, well.clientHeight * d) };
-    }
-
-    // The pixels of the picture that are in the well.
-    function inWell() {
-      const { scale, x, y } = view, { width, height } = shown.full, left = Math.max(0, Math.floor(-x / scale)), top = Math.max(0, Math.floor(-y / scale));
-      return { x: left, y: top, w: Math.min(width, Math.ceil((canvas.width - x) / scale)) - left, h: Math.min(height, Math.ceil((canvas.height - y) / scale)) - top };
-    }
+    const room = () => { const d = dpr(); return { w: well.clientWidth * d, h: well.clientHeight * d, d, foot }; };
+    const fitView = () => placing.fit(shown.full, room());
+    const held = (at) => placing.held(at, shown.full, room());
+    const inWell = () => placing.inWell(view, shown.full, room());
 
     // The area to draw a view of for this zoom, with room to drag, or null when its small copy is sharp enough.
     function wanted() {
@@ -72,10 +59,7 @@
       return { x: left, y: top, w: Math.min(width, Math.ceil(x + w * 1.25)) - left, h: Math.min(height, Math.ceil(y + h * 1.25)) - top, factor };
     }
 
-    function fillsWell(area) {
-      const { x, y, w, h } = inWell();
-      return area.x <= x && area.y <= y && area.x + area.w >= x + w && area.y + area.h >= y + h;
-    }
+    const fillsWell = (area) => placing.covers(area, inWell());
 
     function sharpenPart() {
       const area = layer && !glide && !sharpening ? wanted() : null, has = layer?.part?.area;
