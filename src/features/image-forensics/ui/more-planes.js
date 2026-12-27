@@ -11,7 +11,6 @@
   const { abs, ceil, floor, max, min, round, sqrt } = Math;
   const grey = (value) => 0xff000000 | value * 0x10101;
 
-  // Where in each square of k x k pixels one is furthest from the mean of its square, and how many times as far as the usual one.
   function farthest({ pixels, width, height }, k) {
     const across = floor(width / k), down = floor(height / k), by = max(1, floor(sqrt(across * down / BLOCKS))), far = new Float64Array(k * k);
     for (let row = 0; row < down; row += by) for (let column = 0; column < across; column += by) for (let c = 0; c < 3; c++) {
@@ -29,7 +28,6 @@
   }
 
   const lightAt = (pixels, at) => pixels[at] + pixels[at + 1] + pixels[at + 2];
-  // How far the picture has to move sideways to be most like itself.
   function shiftOf({ pixels, width, height }) {
     const rows = min(ROWS, height), light = new Uint16Array(rows * width);
     for (let row = 0, i = 0; row < rows; row++) for (let x = 0, at = floor((row + .5) * height / rows) * width * 4; x < width; x++, i++, at += 4) light[i] = lightAt(pixels, at);
@@ -48,7 +46,6 @@
     const { pixels, width, height } = picture;
     let step, shift, apart = null;
 
-    // of(at, x, y): the colour of a pixel as one number, where `at` counts the pixels.
     const each = (of) => (x, y, w, h) => {
       const out = new Uint32Array(w * h);
       for (let row = 0, i = 0; row < h; row++) for (let column = 0, at = (y + row) * width + x; column < w; column++, i++, at++) out[i] = of(at, x + column, y + row);

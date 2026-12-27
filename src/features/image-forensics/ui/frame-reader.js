@@ -24,8 +24,6 @@
     return data;
   }
 
-  // The mean of each value over all frames, stretched from the least to the most there is, and its highest. Only one frame is in memory at a time.
-  // The frames before the place where a damaged file breaks off count.
   async function mixed(many) {
     let sums, top, data;
     for (let frame = 0; frame < many; frame++) {

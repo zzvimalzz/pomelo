@@ -4,7 +4,6 @@
 (() => {
   const { el, icon } = window.pomeloUi;
   const { contain, free } = window.forensicsPictures;
-  // The small picture of each, and the room over a picture that its name takes.
   const WIDE = 106, HIGH = 71, OVER = 26, LEAST = 6;
   const PARTS = {
     side: { name: 'Side by side', about: 'Two pictures that move and zoom together.' },
@@ -40,7 +39,6 @@
       return made;
     }
 
-    // The words stand over the picture, or on it once that is larger than its place.
     function label(box, { y, h }) {
       box.style.top = `${Math.max(LEAST, y - OVER)}px`;
       box.classList.toggle('over', y - OVER < LEAST);
@@ -91,7 +89,6 @@
       if (halves && other) say(names[1], other.name, beside ? sizeOf(beside.full) : '');
     }
 
-    // Reads another picture and says how much of it differs. Of the chosen one the worker keeps the difference.
     async function measure(t) {
       const keep = t === other, mine = known, { width, height } = shown().picture, started = performance.now(), found = await pictures.exact(t, 'other').catch(() => null);
       pictures.end('other');
@@ -123,7 +120,6 @@
       small.close();
     }
 
-    // The chosen one goes first. One picture is in memory at a time.
     const next = () => (!on ? null : fits() && held !== other ? other : others().find((t) => !known.has(t)));
     async function work() {
       if (working) return;
@@ -135,7 +131,6 @@
       working = false;
     }
 
-    // Resolves whether the worker has the difference to the chosen picture, once it is known.
     async function ready() {
       const t = other;
       work();
@@ -180,7 +175,6 @@
       if (inside && other) tileOf(other).made.focus();
     }
 
-    // Shows one of the PARTS, or for null none.
     function show(part) {
       if (!part && !on) return;
       on = part;
@@ -192,7 +186,6 @@
       work();
     }
 
-    // The open pictures have changed, or what is known of them. In the place of a chosen one that was closed comes the one after it.
     function renew() {
       if (!on || !shown()?.picture?.full) return;
       const list = others(), at = order.indexOf(other);
@@ -204,13 +197,11 @@
       want(other && fits() ? on : 'side');
     }
 
-    // Another picture is on show, or another frame of it.
     function forget() {
       known = new Map();
       held = null;
     }
 
-    // Whether the key was for this.
     function press(key) {
       const list = others(), step = { arrowup: -1, arrowdown: 1 }[key];
       if (!on || !other) return false;

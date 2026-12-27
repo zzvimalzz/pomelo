@@ -104,7 +104,6 @@
       queue(at, smooth);
     }
 
-    // Draws a view, once what it needs besides the pixels is there. The one before stays until then.
     async function queue(look, smooth) {
       const asked = performance.now(), of = planes, got = look.view === 'compare' ? compare.ready() : look.view !== 'more' || more.ready(tab(), look.more, ask);
       busy.hidden = look.view !== 'more' || got === true;
@@ -119,7 +118,6 @@
       next = { look, smooth, asked };
       draw();
     }
-    // Puts something to the worker of the views, and resolves null when it has ended.
     const ask = async (what, transfer) => (planes ? planes.ask(what, transfer) : null);
     function fail() {
       show({ view: 'picture' });
@@ -267,7 +265,6 @@
     function choose(view) {
       if (view !== at.view) show({ view, part: 'side', more: view === 'more' ? moreOf(at.more) : at.more });
     }
-    // That view under More when it is there, or the first one, or the one `step` further.
     function moreOf(id, step = 0) {
       const ids = more.viewsOf(tab()).map((one) => one.id);
       return ids[(Math.max(0, ids.indexOf(id)) + step + ids.length) % ids.length];

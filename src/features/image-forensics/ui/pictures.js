@@ -18,7 +18,6 @@
     return { width, height, alpha, pages, factor: factorOf(width, height), full, small, sample: ctx.getImageData(0, 0, w, h) };
   }
 
-  // Draws a bitmap in the middle of a canvas, as large as it fits.
   function contain(canvas, bitmap) {
     const k = Math.min(canvas.width / bitmap.width, canvas.height / bitmap.height), w = bitmap.width * k, h = bitmap.height * k;
     canvas.getContext('2d').drawImage(bitmap, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);

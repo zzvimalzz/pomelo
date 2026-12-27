@@ -44,7 +44,6 @@
       return found;
     }
 
-    // Resolves whether the worker of the views has what this one needs. ask(what, transfer): puts it to that worker.
     function ready(t, id, ask) {
       const name = nameOf(id);
       if (!name) return true;
@@ -58,13 +57,11 @@
       }
       return loads[name].answer;
     }
-    // Ends what is still being read, when nobody wants it any more.
     function stop() {
       loads = Object.fromEntries(Object.entries(loads).filter(([, { ended }]) => ended));
       stored?.end();
       pictures.end('mixed');
     }
-    // The worker of the views has ended, and what it had.
     function forget() {
       stop();
       loads = {};

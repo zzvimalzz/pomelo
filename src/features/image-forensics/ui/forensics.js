@@ -9,7 +9,6 @@
   const api = window.forensicsApi;
   const $ = (id) => document.getElementById(id), { LOSSLESS } = window.forensicsPixels;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  // The room that the bar of the video takes over the tools.
   const MOVIE = 54;
   const tabs = [];
   let active = null, reported = false, piece = 0, shownBefore = null;

@@ -19,9 +19,7 @@ module.exports = async function moreAndCompare({ at, start, open, ready, shot, r
   const pile = () => page(`[...document.querySelectorAll('.other .th')].map((n) => n.getAttribute('aria-label') + (n.getAttribute('aria-checked') === 'true' ? '*' : '')).join(' | ')`);
   const said = async (what, list) => check(what, !!await until(what, async () => (await pile()) === list), await pile());
   const names = () => page(`[...document.querySelectorAll('.whose')].filter((n) => n.checkVisibility()).map((n) => [...n.children].map((one) => one.textContent).join(' ')).join(' | ')`);
-  // The brightest red of the canvas inside the picture.
   const brightest = () => page(`(() => { const c = document.getElementById('canvas'), d = devicePixelRatio, u = document.getElementById('under').getBoundingClientRect(), r = c.getBoundingClientRect(), { data } = c.getContext('2d').getImageData((u.left - r.left) * d + 2, (u.top - r.top) * d + 2, u.width * d - 4, u.height * d - 4); let most = 0; for (let i = 0; i < data.length; i += 4) if (data[i] > most) most = data[i]; return most; })()`);
-  // Where both pictures stand, each from the left and the top of its half.
   const both = () => page(`(() => ['under', 'beneath'].map((id) => { const one = document.getElementById(id), r = one.getBoundingClientRect(), w = one.parentElement.getBoundingClientRect(); return [r.left - w.left, r.top - w.top, r.width].map(Math.round).join(); }))()`);
   const inside = (...ids) => page(`(() => { const w = document.getElementById('well').getBoundingClientRect(); return ${JSON.stringify(ids)}.every((id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.width && r.left >= w.left && r.right <= w.right && r.top >= w.top && r.bottom <= w.bottom; }); })()`);
   const legible = async (theme, ...selectors) => { for (const selector of selectors) { const ratio = await readable(selector); check(`${theme}: ${selector} can be read (${ratio.toFixed(1)})`, ratio >= 4.5); } };

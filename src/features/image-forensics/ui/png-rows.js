@@ -7,7 +7,6 @@ self.importScripts('png-parts.js');
   const HEADER = 13;
   let file;
 
-  // Each value of a row is stored as its difference from the ones before it and over it.
   function unfilter(kind, row, over, step) {
     for (let i = 0; i < row.length; i++) {
       const left = i < step ? 0 : row[i - step], up = over[i], corner = i < step ? 0 : over[i - step];

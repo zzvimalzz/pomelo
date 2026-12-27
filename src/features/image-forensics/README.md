@@ -137,7 +137,7 @@ A phone can save a photo with a second or two of video. The bar over the tools (
 | Faint yellow | Every picture | How far blue is below the lower of red and green, 12 times stronger, dark on white |
 
 - Chromium gives the colours of a palette and eight bits of 16, so `ui/png-rows.js`, a worker, unpacks the rows of the file itself. Width, height and depth have to be those of the picture on show, and unpacking stops at the length they lead to. An interlaced PNG, and one that has to be turned upright, do not have these two views.
-- Average and Brightest come from `ui/frame-reader.js`, which adds up one frame at a time. In a file that is cut off the frames before that count. A line moves under the strip meanwhile, and `Esc` or another tool stops it.
+- Average and Brightest come from `ui/frame-reader.js`, which adds up one frame at a time. In a file that is cut off, the frames before the break count. A line moves under the strip meanwhile, and `Esc` or another tool stops it.
 
 ### Compare
 
@@ -148,7 +148,7 @@ A phone can save a photo with a second or two of video. The bar over the tools (
 - The other pictures are read one after the other, the chosen one first. The exact pixels of each go to the worker of the views, which counts what differs and lets them go. Of the chosen one it keeps the difference, a byte for each pixel.
 - The cross on a picture, or `Delete`, closes its tab. The file stays, and the picture on show has no cross.
 
-Measured on 12 megapixels with an i7-10700K: the first view after 0.3 s, then about 30 ms from bit to bit, and 40 ms at 100%. Error levels take about 0.8 s, noise 0.4 s and the spectrum 0.3 s.
+Measured on 12 megapixels with an i7-10700K: the first view after 0.3 s, then about 30 ms from bit to bit, and 40 ms at 100%. Error levels take about 0.8 s, noise 0.4 s and the spectrum 0.3 s. A view under More takes about 0.4 s. The first picture to compare with takes 0.5 s, each further one 0.2 s and the difference 40 ms. The window then takes up to 0.7 GB with four pictures of that size open.
 
 ## When something is worth a look
 

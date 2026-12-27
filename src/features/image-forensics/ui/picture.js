@@ -3,7 +3,6 @@
 // only as large as the well, whatever the size of the picture. A classic script that adds window.forensicsPicture.
 (() => {
   const placing = window.forensicsPlacing;
-  // The room kept free under the picture for the tools.
   const FOOT = 84;
   const GLIDE_MS = 450, IRIS_MS = 700, FADE_MS = 250;
   const LENS = 120;
@@ -255,7 +254,6 @@
       draw();
     }
 
-    // How much room is kept free under the picture for the video or for the strip.
     function reserve(what, height) {
       const was = foot;
       rooms[what] = height;
@@ -295,7 +293,6 @@
       fit(true);
     }
 
-    // Takes the place that another picture, in a well of the same size, has moved to.
     function follow(at) {
       if (!shown) return;
       stop();
