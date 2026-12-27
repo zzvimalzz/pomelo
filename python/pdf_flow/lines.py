@@ -11,8 +11,8 @@ from pdf_fonts import MATH_ITALIC, kind_of, math_font
 from pdf_spans import RTL, TEXT_FLAGS, has_unmapped_symbols
 
 from .bidi import left_to_right, ligatures
-from .common import BULLETS, NUMBER, ZERO_WIDTH, spot
-from .letters import MATHS, maths_blanks, mend_letters, name_dingbats, name_signs, off_level, recover_symbols, spell_ligatures, split_levels, strike_signs, tight_blanks
+from .common import BULLETS, NUMBER, ZERO_WIDTH, spot, table_cell
+from .letters import MATHS, maths_blanks, mend_letters, name_dingbats, name_signs, off_level, recover_symbols, spell_ligatures, split_at_cells, split_levels, strike_signs, tight_blanks
 
 
 class Line:
@@ -185,6 +185,7 @@ def read_lines(page, clip=None, hidden_ok=False, signs=None):
             for s in ln["spans"]:
                 s["chars"] = [c for c in s["chars"] if c["c"] not in ZERO_WIDTH]
                 s["text"] = "".join(c["c"] for c in s["chars"])
+    split_at_cells(blocks, tags)
     split_levels(blocks)
     try:
         repair_tracked(blocks)
@@ -261,6 +262,10 @@ def field_marks(fields):
     return out
 
 
+def in_separate_cells(*pieces):
+    return len({table_cell(l.tags) for l in pieces} - {None}) > 1
+
+
 def in_separate_boxes(r, shapes):
     """True when the pieces sit in different drawn boxes (the pills of a tag list), which a justified line never does."""
     homes = set()
@@ -276,7 +281,7 @@ def stretched_row(r, shapes=(), others=()):
     """The words of a justified line, which the PDF holds one by one: three or more of them from one text block, with the same wide gap between each pair (or two, one wide gap apart, that start and end on the edges of other lines of the block), the last one
     at the block's right edge or at an edge that other lines of the block end on, as in a column that text wraps round. A row of numbers, a menu bar or the cells of a
     table fail one of these tests and stay apart."""
-    if len(r) < 2 or r[0].block is None or any(l.block != r[0].block for l in r) or in_separate_boxes(r, shapes):
+    if len(r) < 2 or r[0].block is None or any(l.block != r[0].block for l in r) or in_separate_boxes(r, shapes) or in_separate_cells(*r):
         return False
     mates = [m for m in others if m.block == r[0].block and abs(m.base - r[0].base) > 0.3 * r[0].size]
     if len(r) == 2:
@@ -370,7 +375,7 @@ def merge_rows(lines, shapes=()):
         runs = [[r[0]]]
         for nxt in r[1:]:
             cur = runs[-1][-1]
-            if (nxt.x0 - max(p.x1 for p in runs[-1]) < 0.8 * min(cur.size, nxt.size) or LEADER_PIECE.match(nxt.text) or heading_number(cur, nxt)) and not is_drop_cap(cur, nxt):
+            if (nxt.x0 - max(p.x1 for p in runs[-1]) < 0.8 * min(cur.size, nxt.size) or LEADER_PIECE.match(nxt.text) or heading_number(cur, nxt)) and not is_drop_cap(cur, nxt) and not in_separate_cells(cur, nxt):
                 runs[-1].append(nxt)
             else:
                 runs.append([nxt])
@@ -564,7 +569,7 @@ def attach_markers(lines):
     out = list(lines)
     for m in [l for l in lines if marker_only(l) and not equation(l) or RTL_NUMBER.fullmatch(l.text.strip())]:
         away = lambda o: max(o.x0 - m.x1 if marker_only(m) else 0, m.x0 - o.x1 if mostly_rtl([o]) else 0)
-        mates = [o for o in out if o is not m and not marker_only(o) and abs(o.base - m.base) <= 0.35 * m.size + 1.0 and 0 < away(o) <= 4.5 * m.size]
+        mates = [o for o in out if o is not m and not marker_only(o) and abs(o.base - m.base) <= 0.35 * m.size + 1.0 and 0 < away(o) <= 4.5 * m.size and not in_separate_cells(o, m)]
         if not mates:
             continue
         o = min(mates, key=away)

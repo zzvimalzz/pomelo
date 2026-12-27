@@ -3,12 +3,13 @@
 
 import re
 import unicodedata
+from itertools import groupby
 
 import pymupdf
 
 from pdf_fonts import MATH_ITALIC, MATH_SYMBOLS, TX_SYMBOLS, math_font, symbol_glyphs, word_family
 
-from .common import bare, spot
+from .common import bare, spot, table_cell
 
 MATHS = re.compile("[\u2100-\u214f\u2190-\u22ff\u27c0-\u27ff\u2900-\u2aff\U0001d400-\U0001d7ff]")
 RELATION = re.compile("[\u2190-\u22ff]")
@@ -141,6 +142,38 @@ def maths_blanks(blocks):
         chars = [(c, s["size"]) for s in ln["spans"] for c in s["chars"]]
         add_blanks(ln, {id(a): b for (a, sa), (b, sb) in zip(chars, chars[1:]) if MATHS.match(a["c"]) and not b["c"].isspace() and b["c"] not in CLOSING
                         and (RELATION.match(a["c"]) or b["c"] not in "([{") and 0.15 * max(sa, sb) <= b["bbox"][0] - a["bbox"][2] < max(sa, sb)})
+
+
+def split_at_cells(blocks, tags):
+    """MuPDF carries a line on from one cell of a table into the next when they nearly touch. Such a line is cut where the tags of the PDF start another cell."""
+    cells = {at: cell for at, path in tags.items() if (cell := table_cell(path))}
+    if not cells:
+        return
+    for b in blocks:
+        out = []
+        for ln in b.get("lines", ()):
+            pieces, cell = [[]], None
+            for s in ln["spans"]:
+                for c in s["chars"]:
+                    now = cells.get(spot(c["origin"]), cell)
+                    if cell and now != cell:
+                        pieces.append([])
+                    cell = now
+                    pieces[-1].append((s, c))
+            out += [ln] if len(pieces) == 1 else [part_of(ln, p) for p in pieces if any(c["c"].strip() for _, c in p)]
+        if out:
+            b["lines"] = out
+
+
+def part_of(ln, letters):
+    """The line with only these of its letters, given as (span, letter), and without the blanks after them."""
+    end = max(i for i, (_, c) in enumerate(letters) if c["c"].strip()) + 1
+    spans = []
+    for _, run in groupby(letters[:end], key=lambda p: id(p[0])):
+        owners, chars = zip(*run)
+        box = (min(c["bbox"][0] for c in chars), owners[0]["bbox"][1], max(c["bbox"][2] for c in chars), owners[0]["bbox"][3])
+        spans.append(dict(owners[0], chars=list(chars), text="".join(c["c"] for c in chars), origin=chars[0]["origin"], bbox=box))
+    return dict(ln, spans=spans, bbox=tuple(f(s["bbox"][i] for s in spans) for i, f in enumerate((min, min, max, max))))
 
 
 def split_levels(blocks):

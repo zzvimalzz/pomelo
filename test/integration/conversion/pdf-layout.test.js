@@ -1553,8 +1553,15 @@ if kind == "tagged":                                # a page saved with tags, as
     parts.append(("P", [(t, 72, y + k * 1.3 * fs) for k, t in enumerate(["The board asked for a review of the stores before the year ends, and for a",
                                                                          "list of what is kept, where it is kept and what it is worth, so that the",
                                                                          "insurance can be set at the right figure."])])); y += 5 * fs
-    parts.append(("Table", [[(t, x, y + r * 1.6 * fs) for t, x in zip(row, (72, 220, 320))] for r, row in enumerate([("Item", "Qty", "Price"), ("Pens", "12", "3.40"), ("Paper", "500", "6.10")])])); y += 5.5 * fs
-    for t in ("The prices hold until the end of the year.", "Orders go through the office.", "Deliveries come on Mondays.", "Returns go back the same way."):
+    grid = [((72, "Item"), (220, "Qty"), (320, "Price")), ((72, "Pens"), (220, "12"), (320, "3.40")), ((72, "Paper"), (220, "500"), (320, "6.10"))]
+    if sys.argv[4:] == ["touching"]:
+        grid = [((72, "Area"), (200, "Amount"), (285, "Supplier"), (331, "Name")), ((72, "Parks"), (200, "1,490.00"), (300, "20059"), (331, "Teal Ltd")), ((72, "Roads"), (200, "435.00"), (300, "18940"), (331, "Oak and Sons"))]
+    if sys.argv[4:] == ["headless"]:
+        grid = [((269, "Subtotal"), (346, "Tax"), (400, "Duty"), (480, "Total")), ((72, "Parcels"), (286, "97.98"), (484, "98.97")), ((72, "Letters"), (286, "16.90"), (484, "16.91"))]
+    if sys.argv[4:] == ["crowded"]:
+        grid = [((72, "Item"), (320, "Price"), (400, "Total")), ((72, "Pens"), (150, "blue")), ((72, "Paper"), (150, "white"))]
+    parts.append(("Table", [[(t, x, y + r * 1.6 * fs) for x, t in row] for r, row in enumerate(grid)])); y += 5.5 * fs
+    for t in () if sys.argv[4:] == ["footed"] else ("The prices hold until the end of the year.", "Orders go through the office.", "Deliveries come on Mondays.", "Returns go back the same way."):
         parts.append(("P", [(t, 72, y)])); y += 2 * fs
     xref = lambda: doc.get_new_xref()
     root, top, tree, stream = xref(), xref(), xref(), xref()
@@ -1583,6 +1590,8 @@ if kind == "tagged":                                # a page saved with tags, as
                 doc.update_object(td, "<</Type/StructElem/S/TD/P %d 0 R/Pg %d 0 R/K %d>>" % (tr, page.xref, mark(td, *cell)))
             doc.update_object(tr, "<</Type/StructElem/S/TR/P %d 0 R/K[%s]>>" % (el, " ".join("%d 0 R" % c for c in cells)))
         doc.update_object(el, "<</Type/StructElem/S/Table/P %d 0 R/K[%s]>>" % (top, " ".join("%d 0 R" % r for r in rows)))
+    if sys.argv[4:] == ["footed"]:
+        body += ["/Artifact <</Type/Pagination>> BDC BT /helv %g Tf %g 40 Td (%s) Tj ET EMC" % (fs, x, t) for x, t in ((72, "Price list"), (530, "7"))]
     doc.update_object(stream, "<<>>")
     doc.update_stream(stream, "\\n".join(body).encode())
     page.set_contents(stream)
@@ -3456,6 +3465,31 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
   expect('a ruled table whose heading is not in the tags is one table with the heading, its columns where the rules are', ruled.length === 1
     && (ruled[0].match(/<w:tr>/g) || []).length === 3 && ruled[0].includes('Item') && [...ruled[0].matchAll(/<w:gridCol w:w="(\d+)"/g)].every((m, k) => Math.abs(Number(m[1]) - [2960, 2000, 1320][k]) <= 20),
   `${ruled.length} tables, ${(d.xml.match(/<w:tblGrid>.*?<\/w:tblGrid>/) || [''])[0]}`);
+  fs.rmSync(docx);
+
+  [docx] = await convert.convertFile(draw('tagged-touching', 'tagged', '10', 'touching'), 'docx');
+  d = await read(docx);
+  const cellsOf = (xml) => (xml.match(/<w:tr>.*?<\/w:tr>/gs) || []).map((tr) => (tr.match(/<w:tc>.*?<\/w:tc>/gs) || []).map((tc) => parasOf(tc).join('')));
+  expect('cells the tags set apart are cells of their own when their text touches', JSON.stringify(cellsOf(d.xml))
+    === JSON.stringify([['Area', 'Amount', 'Supplier', 'Name'], ['Parks', '1,490.00', '20059', 'Teal Ltd'], ['Roads', '435.00', '18940', 'Oak and Sons']]), JSON.stringify(cellsOf(d.xml)));
+  fs.rmSync(docx);
+
+  [docx] = await convert.convertFile(draw('tagged-footed', 'tagged', '10', 'footed'), 'docx');
+  d = await read(docx);
+  expect('the foot of the page is no part of a tagged table that the page ends with', JSON.stringify(cellsOf(d.xml))
+    === JSON.stringify([['Item', 'Qty', 'Price'], ['Pens', '12', '3.40'], ['Paper', '500', '6.10']]) && !missingFrom(d.text, ['Price', 'list', '7']).length, JSON.stringify(cellsOf(d.xml)));
+  fs.rmSync(docx);
+
+  [docx] = await convert.convertFile(draw('tagged-headless', 'tagged', '10', 'headless'), 'docx');
+  d = await read(docx);
+  expect('a tagged table whose first column has no heading keeps that column', JSON.stringify(cellsOf(d.xml))
+    === JSON.stringify([['', 'Subtotal', 'Tax', 'Duty', 'Total'], ['Parcels', '97.98', '', '98.97'], ['Letters', '16.90', '', '16.91']]), JSON.stringify(cellsOf(d.xml)));
+  fs.rmSync(docx);
+
+  [docx] = await convert.convertFile(draw('tagged-crowded', 'tagged', '10', 'crowded'), 'docx');
+  d = await read(docx);
+  const crowded = ['Item', 'Price', 'Total', 'Pens', 'blue', 'Paper', 'white'];
+  expect('no text is lost when two cells of a tagged row stand in one column', !missingFrom(d.text, crowded).length, `missing: ${missingFrom(d.text, crowded).join(', ')}`);
   fs.rmSync(docx);
 
   console.log('numbered clauses whose numbers stand left of their text');
