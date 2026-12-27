@@ -33,6 +33,7 @@ class Rule:
     def __init__(self, bbox, width, color):
         self.x0, self.y0, self.x1, self.y1 = bbox
         self.width, self.color = width, color
+        self.fixed = False
 
     @property
     def bbox(self):
@@ -76,6 +77,15 @@ class Tbl:
     @property
     def seq(self):
         return min((l.seq for c in self.cells for l in c["items"] if l.kind == "line"), default=0)
+
+    def lines(self):
+        out = set()
+        for c in self.cells:
+            x0, y0, x1, y1 = c["bbox"]
+            for side, b in c["borders"].items():
+                if b:
+                    out.add(("h", y0 if side == "top" else y1, x0, x1, *b, None) if side in ("top", "bottom") else ("v", x0 if side == "left" else x1, y0, y1, *b, None))
+        return sorted(out)
 
     def split_listing(self, lines):
         """A row that holds the line numbers of a program in one cell and its code in the next becomes a row for each number: as two paragraphs side by side they part at the first edit.

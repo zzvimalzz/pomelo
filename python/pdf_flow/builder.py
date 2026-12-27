@@ -15,6 +15,7 @@ from pdf_spans import hexcolor
 from .bidi import kind, reading_order
 from .common import NUMBER, TW, cluster, esc, inside, tw
 from .lines import HEADINGS, end_figures, is_bold, is_letter, mostly_rtl, para_tag, rtl_item
+from .maths import mark_scripts
 from .page import Para, runs_xml, tracking
 from .shapes import Box, SIDES, Tbl, rule_key, table_look
 
@@ -43,7 +44,7 @@ class Builder:
         self.page_x1 = None
         self.slack = 0.0
         self.turn = 0
-        self.on_sheet = []                # shapes of a turned page, as arguments of shape_xml: they stand on the sheet, not in the page's text box
+        self.on_sheet = []                # shapes that stand on the sheet and not in the text, as arguments of shape_xml
         self.placed = False               # text boxes at fixed places: a line ends where the PDF's does, unless the paragraph is justified
         self.depth = 0
         self.nested = False               # what is written now stands right in a table cell, not in a Word column or a text box
@@ -498,9 +499,7 @@ class Builder:
                     spans.append(dict(last, text=" ", rtl=rtl))       # in a run of the other direction the blank would stand on the wrong side of it
                 elif not t.endswith(" "):
                     last["text"] = t + " "
-            for s_ in spans:
-                s_["bsize"] = l.size
-            body += runs_xml(self.P, spans, justified, self.doc.part, self.meter, gap)
+            body += runs_xml(self.P, mark_scripts(spans, l), justified, self.doc.part, self.meter, gap)
             if not last_line and breaks[i]:
                 body += "<w:r><w:br/></w:r>"
         drawings = "".join(self.float_xml(g, T - before) for l in lines for g in l.floats)
@@ -533,7 +532,7 @@ class Builder:
         for s in d.spans:
             shrink = self.meter.shrink(s)
             size = fit / shrink if s["size"] * shrink > 1.25 * fit else s["size"]    # a display font can draw a small capital on a large body
-            spans.append(dict(s, size=size, bsize=size))
+            spans.append(dict(s, size=size))
         return (f'<w:p><w:pPr><w:framePr w:dropCap="drop" w:lines="{lines}" w:wrap="around" w:vAnchor="text" w:hAnchor="text"/>'
                 f'<w:spacing w:before="0" w:after="0" w:line="{tw(lines * pitch)}" w:lineRule="exact"/><w:textAlignment w:val="baseline"/></w:pPr>'
                 f'{runs_xml(self.P, spans, False, self.doc.part, self.meter)}</w:p>')
@@ -845,6 +844,10 @@ class Builder:
         pitch = max(nat, size)
         d = -first.desc * first.size
         T = first.base - pitch + d
+        tall = [l for l in lines if any(s.get("pic") for s in l.spans)]
+        if tall:
+            T, B = min([T] + [l.y0 for l in tall]), max([T + pitch] + [l.y1 for l in tall])
+            pitch = B - T
         before = 0.0 if cursor is None else max(0.0, T - cursor)
         if cursor is None and self.first_top is None:
             self.first_top = T
@@ -861,7 +864,7 @@ class Builder:
                 body += "<w:r><w:tab/></w:r>"
             if l.leader:
                 stops += f'<w:tab w:val="right" w:leader="{l.leader[0]}" w:pos="{tw(min(l.leader[1], x1) - x0)}"/>'
-            body += runs_xml(P, reading_order(l.spans, False), False, self.doc.part, self.meter)
+            body += runs_xml(P, mark_scripts(reading_order(l.spans, False), l), False, self.doc.part, self.meter)
         rule, line = self.line_rule(lines, pitch, size)
         tabs = f"<w:tabs>{stops}</w:tabs>" if stops else ""
         ppr = (f'<w:pPr>{tabs}<w:spacing w:before="{tw(before)}" w:after="0" w:line="{line}" w:lineRule="{rule}"/>'
@@ -1203,7 +1206,9 @@ class Builder:
         for bi, blk in enumerate(blocks):
             if blk.kind != "rule":
                 last_rule = (None, 0.0, 0)
-            if blk.kind == "rule":
+            if blk.kind == "rule" and blk.fixed:
+                self.on_sheet.append((blk.x0, (blk.y0 + blk.y1) / 2, blk.x1 - blk.x0, 0, "line", None, (blk.width, blk.color, None)))
+            elif blk.kind == "rule":
                 cy = (blk.y0 + blk.y1) / 2
                 bw = max(0.5, blk.width)
                 left, right = tw(max(0.0, blk.x0 - x0)), tw(max(0.0, x1 - blk.x1) + self.room(x1))

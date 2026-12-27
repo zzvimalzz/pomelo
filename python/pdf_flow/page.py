@@ -15,15 +15,26 @@ from pdf_spans import dedupe, hexcolor
 
 from .bidi import reading_order
 from .common import HI_DPI, area, cluster, esc, inside, is_white, nearest, overlap, rgb_hex, tw
+from .formulas import EXTENSION, sign
 from .ledger import boxed_amounts, ledgers
 from .lines import attach_markers, base_rows, cut_at_cells, cut_at_rects, even_sizes, field_marks, hangs, is_bold, is_italic, join_pieces, merge_rows, read_lines, split_leader, split_marker
-from .maths import inline_run
+from .maths import inline_run, mark_scripts
 from .shapes import Box, Tbl, bar_codes, bent, corner_radius, field_grounds, piece_areas, polygon_area, rect_shapes, segments_of
 
 SHAPED = re.compile(r"[\ufb50-\ufdff\ufe70-\ufeff]+")
 NOTE_MARK = re.compile(r"\d{1,2}|[*\u2020\u2021\u00a7\u00b6]|[a-z]|[ivx]{2,4}")
 STAMP = pymupdf.PDF_ANNOT_STAMP
 NOTE_LEAD = re.compile(r"(\d{1,2}|[*\u2020\u2021\u00a7\u00b6])\s+(?=\S)")
+
+
+def without_foot(row):
+    """The lines of each cell of the last row of a tagged table, without those far below the rest: MuPDF gives the foot of the page the tag of the text before it."""
+    end = None
+    for l in sorted((l for ls in row for l in ls), key=lambda l: l.y0):
+        if end is not None and l.y0 - end > 4 * l.size:
+            break
+        end = max(end or l.y1, l.y1)
+    return [near for near in ([l for l in ls if l.y0 < end] for ls in row) if near]
 
 
 class Page:
@@ -59,7 +70,9 @@ class Page:
         drawn = self.drawings
         if self.field_boxes or self.field_lines:
             self.drawings = self.without_fields(fields)
-        self.segments = segments_of(self.drawings)
+        # Ghostscript writes the rules of a dvi file as stencils of one pixel.
+        stencils = [pymupdf.Rect(i["bbox"]) for i in self.infos if i["width"] == i["height"] == 1 and not i["colorspace"]]
+        self.segments = segments_of(self.drawings + [{"rect": r, "fill": (0, 0, 0), "items": [("re", r)]} for r in stencils])
         faint = []
         self.shapes = rect_shapes(self.drawings, faint)
         for i, (o, pos, a, b, *_) in enumerate(self.segments):          # the border of a check box that is a character already
@@ -70,7 +83,9 @@ class Page:
         self.radii = {tuple(round(v) for v in d["rect"]): corner_radius(d["items"]) for d in self.drawings if "c" in {it[0] for it in d["items"]}}
         self.layer = bool(self.infos) and self.text_layer(page)
         scan = self.layer or any(area(tuple(i["bbox"])) > 0.85 * self.w * self.h for i in self.infos)     # the invisible text layer of a scan is not hidden text
-        lines = read_lines(page, hidden_ok=not scan or self.layer)
+        unread = []
+        lines = read_lines(page, hidden_ok=not scan or self.layer, signs=unread)
+        self.signs = [sign(s) for s in unread if EXTENSION.search(s["font"])]
         if self.layer:
             even_sizes(lines)
         if not scan:
@@ -346,7 +361,8 @@ class Page:
             bs["note"] = bs.get("note", []) + [(nid, mark if custom else None)]
             style = '<w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr>'
             ref = f'<w:r>{style}<w:t>{esc(mark)}</w:t></w:r>' if custom else f'<w:r>{style}<w:footnoteRef/></w:r>'
-            spans = [dict(s, bsize=nlines[0].size) for s in text]
+            own = lambda s: min(nlines, key=lambda l: abs(l.base - s["origin"][1]))
+            spans = [dict(s) for t in text for s in mark_scripts([t], own(t))]
             spans[0]["text"] = spans[0]["text"].lstrip()
             for s in spans:
                 s.pop("link", None)
@@ -672,7 +688,7 @@ class Page:
     def tagged_tables(self):
         """The tables a tagged PDF marks (a Table of rows TR of cells TD or TH): a table with no rules, or with only its cells shaded, and one the grid finder read wrong. A grid
         found where the tags put a table is kept when all the text in it is that table's, but for a heading without tags, as LibreOffice repeats one after a page break. It
-        gives way when it takes in other text. The k-th cell of a row with the most cells is the k-th column; an edge lies halfway between the text on either side of it, or on a
+        gives way when it takes in other text. The k-th cell of a row with the most cells is the k-th column, after a column of labels that such rows leave empty; an edge lies halfway between the text on either side of it, or on a
         rule drawn near it."""
         found = {}
         for l in self.upright:
@@ -685,15 +701,20 @@ class Page:
         out = []
         for rows in found.values():
             mine = {id(l) for r in rows.values() for ls in r.values() for l in ls}
-            rows = sorted((sorted(map(box, r.values())) for r in rows.values()), key=lambda r: min(c[1] for c in r))
+            rows = sorted((list(r.values()) for r in rows.values()), key=lambda r: min(l.y0 for ls in r for l in ls))
+            rows[-1] = without_foot(rows[-1])
+            bbox = box([l for r in rows for ls in r for l in ls])
+            rows = [sorted(map(box, r)) for r in rows]
             n = max(len(r) for r in rows)
-            bbox = box([l for l in self.upright if id(l) in mine])
             agrees = lambda t: overlap(bbox, t.bbox) > 0 and all(id(l) in mine or not l.tags and l.y1 <= bbox[1] for l in self.upright if inside(l.bbox, t.bbox, 0.5))     # its empty cells have no tagged text
             if len(rows) < 2 or n < 2 or any(map(agrees, self.tbls)) or any(id(l) not in mine and overlap(l.bbox, bbox) > 0 for l in self.upright):
                 continue
             full = [r for r in rows if len(r) == n]
             lo = [min(r[k][0] for r in full) for k in range(n)]
             hi = [max(r[k][2] for r in full) for k in range(n)]
+            labels = [c for r in rows for c in r if c[2] < lo[0]]
+            if labels:
+                n, lo, hi = n + 1, [min(c[0] for c in labels)] + lo, [max(c[2] for c in labels)] + hi
             xs = [lo[0] - 4] + [(hi[k - 1] + lo[k]) / 2 if hi[k - 1] < lo[k] else lo[k] - 1 for k in range(1, n)] + [hi[-1] + 4]
             tops, bottoms = [min(c[1] for c in r) for r in rows], [max(c[3] for c in r) for r in rows]
             ys = [tops[0] - 3] + [(b + t) / 2 for b, t in zip(bottoms, tops[1:])] + [bottoms[-1] + 3]
@@ -713,6 +734,8 @@ class Page:
                     c0 = min(n - 1, max(0, sum(e <= c[0] + 1 for e in xs) - 1))
                     c1 = min(n, max(c0 + 1, sum(e < c[2] - 1 for e in xs)))
                     cells.append(dict(c0=c0, c1=c1, r0=i, r1=i + 1, bbox=(xs[c0], ys[i], xs[c1], ys[i + 1]), raw=(xs[c0], ys[i], xs[c1], ys[i + 1]), items=[], fill=None, borders={}))
+            if any(a["r0"] == b["r0"] and b["c0"] < a["c1"] for a, b in zip(cells, cells[1:])):
+                continue                                   # the PDF holds nothing for an empty cell, so the texts of a row can land in one column
             out.append(Tbl((xs[0], ys[0], xs[-1], ys[-1]), xs, ys, cells))
         self.tbls = [t for t in self.tbls if not any(overlap(t.bbox, o.bbox) > 0 for o in out)] + out
 
@@ -1109,6 +1132,9 @@ class Page:
                 edge = any(min(abs((f[1] + f[3]) / 2 - o[1]), abs((f[1] + f[3]) / 2 - o[3])) <= 6 and f[0] < o[2] and f[2] > o[0] for o in outlines)
             if min(fw, fh) <= (3 / scale + 0.01 if edge else 4.2) and max(fw, fh) >= 10:
                 continue                                              # a hairline: a rule or a border, already carried over; the half point border of a box that straddles pixels marks three
+            across = [s for s in self.segments if s[0] == "h" and f[1] <= s[1] <= f[3] and s[2] <= f[0] + 3 and s[3] >= f[2] - 3]
+            if fh <= 10 and len(across) >= 2 and f[5] <= 0.85 * fw * fh:
+                continue
             if f[5] <= 4.5 * 2 * (fw + fh) and any(all(abs(f[i] - o[i]) <= 4.5 for i in range(4)) for o in outlines):
                 continue                                              # the soft edge of a box that is a cell here: a ring no thicker than the 4.5 pt the box may be off by, not shapes inside it
             kept.append(f)
@@ -1328,7 +1354,7 @@ def span_run(page, s, justified, meter, gap=None, last=False):
     spacing = 0
     whole = s.get("whole") or s                                    # a span cut at its page numbers keeps the spacing of the whole
     src = whole["text"]
-    if len(src) >= 3:
+    if len(src) >= 3 and not s.get("script"):
         spacing = tracking(whole, justified, meter)
     if gap is not None and gap < 1.5 and latin(text):
         spacing -= 1
@@ -1339,8 +1365,8 @@ def span_run(page, s, justified, meter, gap=None, last=False):
         rpr += f'<w:u w:val="single" w:color="{s["ul"]}"/>'
     if s.get("hl"):
         rpr += f'<w:shd w:val="clear" w:color="auto" w:fill="{s["hl"]}"/>'
-    if s["flags"] & 1 and size < 0.95 * (s.get("bsize") or size):
-        rpr += '<w:vertAlign w:val="superscript"/>'
+    if s.get("script"):
+        rpr += f'<w:vertAlign w:val="{s["script"]}"/>'
     if s.get("rtl"):
         rpr += "<w:rtl/>"
     if 0 < s.get("alpha", 255) < 250:
