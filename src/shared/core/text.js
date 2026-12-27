@@ -12,4 +12,8 @@ const capitalize = (s) => s[0].toUpperCase() + s.slice(1);
 
 const escapeHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-module.exports = { middleEllipsis, capitalize, escapeHtml };
+// Whether Windows cannot have a file of this name.
+const DEVICE_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+const badName = (name) => !name || name.length > 200 || /[\\/:*?"<>|]/.test(name) || [...name].some((c) => c < ' ') || /[. ]$/.test(name) || DEVICE_NAME.test(name);
+
+module.exports = { middleEllipsis, capitalize, escapeHtml, badName };
