@@ -14,7 +14,7 @@
 
   function toldOf(count, all) {
     if (!count) return 'The same';
-    if (count / all >= .01) return `${Math.round(count * 100 / all)} % differs`;
+    if (count / all >= .01) return `${Math.floor(count * 100 / all)} % differs`;
     return count === 1 ? '1 pixel differs' : `${count.toLocaleString('en')} pixels differ`;
   }
   const sizeOf = ({ width, height }) => `${width.toLocaleString('en')} × ${height.toLocaleString('en')}`;
