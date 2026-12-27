@@ -5,29 +5,21 @@
   const { el, icon, fileSize, degrees, detailGroup } = window.pomeloUi;
   const { list, checks, nameOf, spoken, seconds, spanOf } = window.forensicsFindings;
   const { button, copier, marked, seek } = window.forensicsLines;
-  const LEVELS = { found: 'Found', worth: 'Worth a look', note: 'Note' };
   const STATES = { ok: 'check', off: 'minus', bad: 'ban', wait: 'more' };
   const PARTS = { details: '--wave-text', picture: '--wave', extra: '--accent' };
   const RIBBON_W = 304, RIBBON_H = 40, GAP = 1.2;
-  const SAVED_MS = 1200;
   const dark = matchMedia('(prefers-color-scheme: dark)');
 
   // findings, details, strings: the elements it fills. turn(name): bring that one of them on show. reveal(): resolves when the picture is shown
   // with what its file leaves out, or as it was again, by turns. goTo(frame): bring that frame on show. lookAt(view, frame): show that frame that way.
-  // save(what): resolves whether something that was found is saved.
-  function create({ findings, details, strings, turn, reveal, goTo, lookAt, save, extract }) {
-    let tab = null, cards = new Map(), chosen = null, drawn = '', aim = '', revealer = null, sample;
+  // save(what): resolves whether something that was found is saved. extraction: what extraction.js makes.
+  function create({ findings, details, strings, turn, reveal, goTo, lookAt, save, extraction }) {
+    let tab = null, cards = new Map(), chosen = null, drawn = '', aim = '', sample;
     const wave = el('canvas'), words = el('div'), ribbon = el('div', 'ribbon'), stack = el('div'), quiet = el('div', 'quiet'), folds = el('div', 'folds');
     const search = seek('Search details', () => { aim = ''; paintDetails(); }), body = el('div', 'scrolly'), texts = window.forensicsStringList.create(strings);
     const hist = el('canvas', 'hist'), histogram = window.pomeloHistogram.create(hist), verdict = el('b');
 
-    const pass = window.forensicsPassphrase.create((input, signal) => extract(tab, input, signal), (output) => {
-      tab.extracted = output;
-      paint(tab);
-      choose('extracted');
-      findings.scrollTop = 0;
-      cards.get('extracted').card.firstChild.focus();
-    });
+    const hiding = window.forensicsHiddenContent.create({ extraction, changed: (t) => { if (t === tab) paint(t); } }), checked = el('div');
 
     function paintRibbon() {
       const bars = tab?.layout?.bars, d = window.devicePixelRatio || 1, ctx = wave.getContext('2d'), css = getComputedStyle(document.documentElement);
@@ -60,73 +52,46 @@
         card.firstChild.setAttribute('aria-expanded', String(key === chosen));
         card.lastChild.inert = key !== chosen;
       }
+      cards.get(chosen)?.shown?.();
       paintRibbon();
     }
+    function present(id) {
+      if (chosen !== id) choose(id);
+      findings.scrollTop = 0;
+      cards.get(id).card.firstChild.focus();
+    }
 
-    function saver({ id, label, what = id }) {
-      const made = button('btn soft', '', label, async () => {
-        made.disabled = true;
-        const saved = await save(what);
-        made.disabled = false;
-        if (!saved) return;
-        made.textContent = 'Saved';
-        setTimeout(() => { made.textContent = label; }, SAVED_MS);
-      });
-      return made;
+    async function openZip(zip) {
+      const t = tab, { first, locked } = zip.locked ? zip : await extraction.open(t, zip);
+      if (first) t.shows = first.id;
+      if (t !== tab) return;
+      if (first) paint(t); else if (locked) hiding.ask(zip.id);
     }
-    function showing() {
-      revealer = button('btn soft', '', 'Show', async (e) => {
-        const { currentTarget: made } = e;
-        made.disabled = true;
-        await reveal();
-        made.disabled = false;
-      });
-      return revealer;
-    }
-    function pairOf([shown, inside]) {
-      const pair = el('div', 'pair');
-      for (const [canvas, words] of [[shown, 'On show'], [inside, 'Inside']]) {
-        const one = el('figure');
-        one.append(canvas, el('figcaption', '', words));
-        pair.append(one);
-      }
-      return pair;
-    }
-    function cardOf(finding) {
-      const card = el('article', `finding ${finding.level}`), mark = el('i'), text = el('span'), more = el('div', 'more'), inner = el('div');
-      const head = button('', '', '', () => choose(finding.id));
-      mark.innerHTML = icon(finding.icon);
-      text.append(el('div', 'lv', LEVELS[finding.level]), el('div', 'tt', finding.title));
-      if (finding.text) text.append(el('div', 'ds', finding.text));
-      head.append(mark, text);
-      head.setAttribute('aria-expanded', 'false');
-      if (finding.pair) inner.append(pairOf(finding.pair));
-      if (finding.more) inner.append(el('p', '', finding.more));
-      const acts = el('nav');
-      if (finding.whole) acts.append(showing());
-      if (finding.view) acts.append(button('btn soft', '', 'Show', () => lookAt(finding.view, finding.frame ?? 0)));
-      else if (finding.frame !== undefined) acts.append(button('btn soft', '', 'Show', () => goTo(finding.frame)));
-      acts.append(...(finding.saves ?? []).map(saver));
-      if (finding.find) acts.append(button('btn soft', '', 'Show in Details', () => look(finding.find)));
-      if (acts.firstChild) inner.append(acts);
-      more.inert = true;
-      more.append(inner);
-      card.append(head, more);
-      return card;
-    }
+
+    const wordsOf = ({ text, method, says = [], opens = [] }) => [text, method, ...says.flat(), ...opens.map(({ label, locked }) => `${label} ${locked}`)].join();
 
     // Cards that are there already stay as they are, so one that is open or being read does not move under the pointer.
     function paintCards() {
       const now = list(tab);
       for (const id of cards.keys()) if (!now.some((one) => one.id === id)) cards.delete(id);
-      for (const finding of now) if (!cards.has(finding.id)) cards.set(finding.id, { finding, card: cardOf(finding) });
+      for (const finding of now) {
+        const { id } = finding, before = cards.get(id);
+        if (before && wordsOf(before.finding) === wordsOf(finding)) continue;
+        const made = window.forensicsCard.create(finding, { choose, reveal, goTo, lookAt, look, save, openZip });
+        if (before) {
+          before.card.replaceChildren(...made.card.childNodes);
+          made.card = before.card;
+        }
+        cards.set(id, made);
+        if (id === chosen) { chosen = null; choose(id); }
+      }
       const wanted = now.map(({ id }) => cards.get(id).card);
       if (wanted.length !== stack.children.length || wanted.some((card, i) => card !== stack.children[i])) stack.replaceChildren(...wanted);
       quiet.hidden = !tab.complete || now.length > 0;
     }
 
     function paintChecks() {
-      const lines = checks(tab), bad = lines.filter((line) => line.state === 'bad').length, was = folds.lastElementChild?.classList.contains('open');
+      const lines = checks(tab), bad = lines.filter((line) => line.state === 'bad').length, was = checked.firstChild?.classList.contains('open');
       const { el: section, toggle, inner } = window.pomeloSection.create('Checks', { open: bad > 0 || was });
       toggle.append(el('span', bad ? 'n bad' : 'n', bad ? `${bad} not finished` : String(lines.filter((line) => line.state === 'ok').length)));
       inner.append(...lines.map(({ name, state, result }) => {
@@ -135,10 +100,9 @@
         row.append(el('b', '', name), el('span', '', result));
         return row;
       }));
-      verdict.textContent = bad ? 'Not everything was checked' : 'Nothing found';
-      const eligible = tab.complete && !tab.extracted && !tab.file?.failed && ['jpg', 'bmp'].includes(tab.details?.kind ?? tab.ext);
-      folds.replaceChildren(...(eligible ? [pass.el, section] : [section]));
-      folds.hidden = !tab.done;
+      verdict.textContent = bad ? 'Not everything was checked' : 'Nothing found by the first checks';
+      checked.replaceChildren(section);
+      folds.hidden = !(tab.done || tab.asked);
     }
 
     function line([name, value, cls = ''], wanted) {
@@ -229,25 +193,31 @@
     // to: the tab to show, whose checks are filled in as they finish.
     function paint(to) {
       if (to !== tab) {
-        pass.reset();
-        folds.replaceChildren();
+        checked.replaceChildren();
         tab = to; cards = new Map(); chosen = null; aim = ''; drawn = ''; search.reset(); stack.replaceChildren(); findings.scrollTop = 0; body.scrollTop = 0;
       }
+      hiding.paint(tab);
       if (!tab) return;
       texts.paint(tab);
-      if (revealer) revealer.textContent = tab.whole ? 'Hide' : 'Show';
+      for (const { revealer } of cards.values()) if (revealer) revealer.textContent = tab.whole ? 'Hide' : 'Show';
       if (sample !== tab.picture?.sample) {
         sample = tab.picture?.sample;
         histogram.show(sample?.data ?? null);
       }
-      const known = [tab.token, `${tab.picture?.width} ${tab.picture?.height}`, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.unseen, tab.picture, tab.files, tab.bits, tab.done, tab.complete, tab.extracted].map((one) => (typeof one === 'string' ? one : !!one)).join();
+      const known = [tab.token, `${tab.picture?.width} ${tab.picture?.height}`, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.unseen, tab.picture, tab.files, tab.bits, tab.done, tab.complete, tab.job?.name, String(tab.taken?.length), JSON.stringify([tab.zips, tab.ran])].map((one) => (typeof one === 'string' ? one : !!one)).join();
       // Drawing the same again would fold and scroll back what the user opened.
-      if (known === drawn) return;
+      if (known === drawn) { presentNew(); return; }
       drawn = known;
       paintCards();
       paintRibbon();
       paintChecks();
       paintDetails();
+      presentNew();
+    }
+    function presentNew() {
+      const { shows } = tab;
+      tab.shows = null;
+      if (shows) present(shows);
     }
 
     const mark = el('span');
@@ -257,6 +227,7 @@
     hist.setAttribute('aria-label', 'Histogram');
     ribbon.title = 'The file, from its first byte to its last';
     ribbon.append(wave, words);
+    folds.append(hiding.el, checked);
     findings.append(ribbon, stack, quiet, folds);
     details.append(search.box, body);
     dark.addEventListener('change', paintRibbon);

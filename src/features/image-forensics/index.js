@@ -8,7 +8,8 @@ const { PIECE, pieceOf } = require('#shared/core/pieces');
 const { fileIdentity, sameFile } = require('#shared/node/fs');
 const { inApp } = require('#shared/node/paths');
 const { took, pageTimes } = require('#shared/node/log');
-const { MAX_FILE, createScan } = require('./scan');
+const { savedName } = require('./saved-name');
+const { MAX_FILE, MAX_HANDED, createScan, identify } = require('./scan');
 const { registerForensicsIpc } = require('./forensics.ipc');
 
 const EXAMINED = ['jpg', 'png', 'webp', 'avif', 'tiff', 'bmp', 'heic', 'gif'];
@@ -16,11 +17,8 @@ const MAX_TABS = 10;
 // The longest side of a picture that is shown, the same as in the image editor.
 const MAX_EDGE = 16384;
 const MAX_SMALL = 512 * 512;
-const MAX_COPIED = 8 * 1048576;
 const OPENING_STEPS = ['page', 'scripts', 'file read', 'picture', 'findings', 'checked'];
-const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', unseen: 'pixels looked through', levels: 'error levels drawn', noise: 'noise drawn', spectrum: 'spectrum drawn', files: 'files inside looked for', bits: 'lowest bits looked through', extract: 'extraction finished', 'tab moved': 'tab dragged', frame: 'first frame shown', played: 'frames played', film: 'small frames drawn', faint: 'frames looked through', movie: 'video opened' };
-// What a saved file is called when the name of its kind is not the ending Windows knows. A program gets one that does not start it.
-const ENDINGS = { gzip: 'gz', bzip2: 'bz2', sqlite: 'db', tiff: 'tif', program: 'bin', data: 'bin', text: 'txt', video: 'mp4' };
+const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', unseen: 'pixels looked through', levels: 'error levels drawn', noise: 'noise drawn', spectrum: 'spectrum drawn', files: 'files inside looked for', bits: 'lowest bits looked through', extract: 'extraction finished', unzip: 'ZIP opened', 'tab moved': 'tab dragged', frame: 'first frame shown', played: 'frames played', film: 'small frames drawn', faint: 'frames looked through', movie: 'video opened' };
 const TOOLS = ['binwalk.wasm', 'ruby.wasm', 'ruby.files', 'extract.wasm'];
 const CHANGED = 'The picture has changed. Open it again.';
 // What Windows puts beside a file from the internet, so that it asks before it is opened.
@@ -150,7 +148,7 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     }
   }
 
-  const held = (what) => { if (!['bytes', 'pixels', 'video'].includes(what)) throw new Error('unknown part'); return what; };
+  const held = (what) => { if (!['bytes', 'pixels', 'video', 'found'].includes(what)) throw new Error('unknown part'); return what; };
 
   function done(token, what) {
     const picture = get(token);
@@ -166,11 +164,30 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     return fs.promises.readFile(inApp('native', 'bin', 'forensic', name));
   }
 
-  // Saves something that was found where the user says: by its id in scan.offers, or as scan.handed takes it. Resolves whether it was saved.
+  // Something that was found: by its id in scan.offers, or as scan.handed takes it.
+  async function offerOf(picture, what) {
+    const offer = what && typeof what === 'object' ? scan.handed(picture, what) : (await scan.offers(picture)).get(what);
+    if (!offer) throw new Error('nothing there');
+    return offer;
+  }
+
+  // Resolves { length } of something that was found, for the page to look into.
+  async function found(token, what) {
+    const picture = examined(token);
+    try {
+      picture.found = await scan.extract(picture, await offerOf(picture, what));
+      return { length: picture.found.length };
+    } catch (e) {
+      log('forensic: something found was not read:', e.code || e.name);
+      if (e.code === 'CHANGED') notify({ title: "Can't open this", detail: CHANGED });
+      return { failed: true };
+    }
+  }
+
+  // Saves something that was found where the user says. Resolves whether it was saved.
   async function save(token, what) {
-    const picture = examined(token), offer = what && typeof what === 'object' ? scan.handed(picture, what) : (await scan.offers(picture)).get(what);
-    if (!offer) throw new Error('nothing to save');
-    const target = await (chooseTarget ?? ((file) => require('./forensics.window').chooseTarget(win, file)))(path.join(path.dirname(picture.file), `${path.parse(picture.name).name} (${offer.label}).${ENDINGS[offer.kind] ?? offer.kind}`));
+    const picture = examined(token), offer = await offerOf(picture, what);
+    const target = await (chooseTarget ?? ((file) => require('./forensics.window').chooseTarget(win, file)))(path.join(path.dirname(picture.file), savedName(path.parse(picture.name).name, offer)));
     if (!target) return false;
     const started = Date.now();
     try {
@@ -191,13 +208,13 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
 
   const registerIpc = () => registerForensicsIpc({
     state: () => ({ pictures: [...pictures.values()].map(info), piece: PIECE }),
-    file, pixels, video, done, save, tool,
+    file, pixels, video, found, done, save, tool, identify,
     details: (token) => scan.details(examined(token)),
     carried: (token) => scan.carried(examined(token)),
     piece: (token, what, begin, end) => pieceOf(get(token)[held(what)], begin, end),
     close: (token) => { pictures.delete(get(token).token); },
     openDropped, openDialog,
-    copy: (text) => { if (typeof text === 'string' && text.length <= MAX_COPIED) copyText(text); },
+    copy: (text) => { if (typeof text === 'string' && text.length <= MAX_HANDED) copyText(text); },
     timings: (times) => log('forensic window:', pageTimes(times, OPENING_STEPS, asked)),
     took: (what, ms, count) => { if (Object.hasOwn(TOOK, what) && Number.isFinite(ms) && Number.isFinite(count)) log(`forensic: ${TOOK[what]} in ${Math.round(ms)} ms: ${Math.round(count)}`); },
     isForensics: (sender) => !!win && !win.isDestroyed() && win.webContents === sender,

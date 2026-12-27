@@ -27,7 +27,7 @@ const out = path.join(__dirname, '..', 'shots');
 const root = dir('forensics-shot');
 const asset = (n) => inApp('assets', n);
 const W = 1600, H = 1066;
-const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'done', 'video', 'tool', 'save', 'close', 'drop', 'open', 'copy', 'timings', 'took'].map((c) => `forensics:${c}`);
+const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'done', 'video', 'tool', 'found', 'save', 'identify', 'close', 'drop', 'open', 'copy', 'timings', 'took'].map((c) => `forensics:${c}`);
 
 (async () => {
   await app.whenReady();
@@ -164,7 +164,9 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     check('a key pressed after a click, as for a screenshot, draws no focus ring', (await js(win, `document.querySelectorAll('button:focus-visible').length`)) === 0);
     await shot(`${theme}-open`);
     await press('Tab');
-    check('Tab goes on to what can be done with it', (await js(win, 'document.activeElement.textContent')) === 'Save as…');
+    const first = await js(win, 'document.activeElement.textContent');
+    await press('Tab');
+    check('Tab goes on to what can be done with it', `${first}, ${await js(win, 'document.activeElement.textContent')}` === 'Open, Save as…');
     await press('Tab');
     check('the ring of a card reached with the keys goes round all of it', await js(win, `(() => { const card = document.activeElement.closest('.finding'); return !!card && getComputedStyle(card).outlineStyle === 'solid' && getComputedStyle(document.activeElement).outlineStyle === 'none'; })()`));
     for (const level of ['found', 'worth', 'note']) {
@@ -248,7 +250,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
 
   console.log('saving what was found');
   const save = () => js(win, `[...document.querySelectorAll('.finding.found .btn')].find((n) => n.textContent === 'Save as…')?.click()`).then(() => sleep(300));
-  const told = () => text('.finding.found .btn');
+  const told = () => text('.finding.found .btn.soft');
   await js(win, `document.querySelector('#seg [data-view="findings"]').click()`);
   await sleep(350);
   await save();
@@ -305,7 +307,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   console.log('the other states');
   await start('light', ['plain.jpg']);
   await ready();
-  check('nothing found is said plainly', (await text('.quiet')) === 'Nothing found' && (await cards()) === '');
+  check('nothing found is said plainly', (await text('.quiet')) === 'Nothing found by the first checks' && (await cards()) === '');
   await click('.folds .sec:last-child .tog');
   await sleep(350);
   const all = await lines('.folds');
@@ -948,7 +950,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   target = null;
   check('the log says how long both looks took, and no word of what was found', ['files inside looked for', 'lowest bits looked through'].every((what) => logged.some((line) => new RegExp(`${what} in \\d+ ms`).test(line))) && !logged.some((line) => /whisper|pier|note/.test(line)), logged.join('\n'));
   check('no error in the page', errors.length === 0, errors.join('\n'));
-  await require('./forensics-passphrase')({ at, start, ready, keep, text, shot, readable, logged });
+  await require('./forensics-hidden-content')({ at, start, open: (files) => forensics.open(files.map(at)), ready, keep, text, shot, readable, logged, copied: () => copied, errors: () => errors });
   console.log('a program that never ends');
   await start('light', ['plain.jpg']);
   await ready();

@@ -147,7 +147,7 @@
       files.set(name, bytes);
       const { code, output } = run(new WebAssembly.Module(program), args, files, most, input);
       answer = code ? { failed: true, code } : { output };
-    } catch { answer = { failed: true }; } finally { input?.fill(0); }
+    } catch (e) { answer = { failed: true, flooded: e instanceof Flooded }; } finally { input?.fill(0); }
     self.postMessage({ ...answer, bytes }, answer.output ? [bytes.buffer, answer.output.buffer] : [bytes.buffer]);
   };
 })();

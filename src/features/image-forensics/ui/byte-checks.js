@@ -2,11 +2,11 @@
 // The checks that read the bytes of a file in a worker of their own: layout.js, and the programs in box.js that look for files and for hidden text.
 // A classic script that adds window.forensicsBytes.
 (() => {
-  const LAYOUT_MS = 10000, MOST = 8 * 1048576;
+  const LAYOUT_MS = 10000;
   const TOOLS = {
-    extract: { program: 'extract.wasm', ms: 30000, args: () => ['extract'] },
-    files: { program: 'binwalk.wasm', ms: 20000, args: (name) => ['binwalk', `/${name}`] },
-    bits: { program: 'ruby.wasm', packed: 'ruby.files', ms: 30000, args: (name) => ['ruby', '--disable-gems', '/z/run.rb', `/${name}`] },
+    extract: { program: 'extract.wasm', ms: 30000, most: 16 * 1048576, args: () => ['extract'] },
+    files: { program: 'binwalk.wasm', ms: 20000, most: 8 * 1048576, args: (name) => ['binwalk', `/${name}`] },
+    bits: { program: 'ruby.wasm', packed: 'ruby.files', ms: 30000, most: 8 * 1048576, args: (name) => ['ruby', '--disable-gems', '/z/run.rb', `/${name}`] },
   };
   const WITH_BITS = ['png', 'bmp'];
   // By the name binwalk has for them. The rest of its list is for the insides of devices.
@@ -51,7 +51,7 @@
     return bytes.slice(at, end < 0 ? bytes.length : end);
   }
 
-  function create({ api, bytesOf, pixels, isOpen }) {
+  function create({ api, bytesOf, foundOf, pixels, isOpen }) {
     let turn = Promise.resolve(), running = null;
 
     function layout(bytes, end, kind) {
@@ -69,7 +69,7 @@
     }
 
     async function start(t, tool, { kind, bytes, input, signal }) {
-      const { program, packed, ms, args } = TOOLS[tool], name = kind ? `picture.${kind}` : 'picture';
+      const { program, packed, ms, most, args } = TOOLS[tool], name = kind ? `picture.${kind}` : 'picture';
       if (signal?.aborted) return { failed: true };
       const [module, files] = await Promise.all([api.tool(program), packed ? api.tool(packed) : null]);
       if (!isOpen(t) || signal?.aborted) return { failed: true };
@@ -84,7 +84,7 @@
       try {
         const transfers = [module.buffer, bytes.buffer];
         if (input) transfers.push(input.buffer);
-        worker.postMessage({ program: module, packed: files, name, bytes, args: args(name), most: MOST, input }, transfers);
+        worker.postMessage({ program: module, packed: files, name, bytes, args: args(name), most, input }, transfers);
         const answer = await promise;
         if (!answer.failed && !input) api.took(tool, performance.now() - started, answer.output.length);
         return answer;
@@ -122,24 +122,31 @@
       const started = performance.now();
       const clear = () => { if (input.byteLength) input.fill(0); };
       signal.addEventListener('abort', clear);
-      const { output, code, slow } = await run(t, 'extract', { input, signal });
+      const { output, slow, flooded } = await run(t, 'extract', { input, signal });
       signal.removeEventListener('abort', clear);
       clear();
       api.took('extract', performance.now() - started, output?.length ?? 0);
-      return { output, code, slow };
+      return { output, slow, flooded };
     }
 
-    async function save(t, what) {
-      if (!what.where) return api.save(t.token, what);
+    async function lowBits(t, what) {
       const { data, width, height } = await pixels(t, true, 0);
       if (!data) return null;
       const worker = window.forensicsWorker.open('low-bits.js', async () => [{ pixels: data.buffer, width, height }, [data.buffer]], () => worker.end()), taken = await worker.ask({ where: what.where });
       worker.end();
-      const bytes = taken && partOf(taken, what);
+      return taken && partOf(taken, what);
+    }
+
+    async function save(t, what) {
+      if (!what.where) return api.save(t.token, what);
+      const bytes = await lowBits(t, what);
       return bytes?.length ? api.save(t.token, { kind: what.kind, bytes }) : null;
     }
 
-    return { layout, look, extract, save, close: (t) => { if (running?.t === t) running.end(); } };
+    // The bytes of something that was found, to look into, or null. Like save, it takes what a finding says of it.
+    const take = async (t, what) => (what.bytes ? what.bytes.slice() : what.where ? lowBits(t, what) : foundOf(t, what));
+
+    return { layout, look, extract, save, take, close: (t) => { if (running?.t === t) running.end(); } };
   }
 
   window.forensicsBytes = { create, filesIn, bitsIn, partOf };

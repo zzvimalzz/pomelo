@@ -85,6 +85,7 @@
 .box:is(:hover, :focus-within) { scrollbar-color: var(--thumb) transparent; }
 .views[data-turn] .box:not([hidden]) { animation: turn-in .3s var(--out); }
 
+#findings { padding-right: 3px; }
 .ribbon { position: relative; height: 58px; margin: 0 0 16px; padding: 0 1px; }
 .ribbon canvas { display: block; width: 100%; height: 40px; }
 .ribbon.waiting::before { content: ''; position: absolute; left: 1px; right: 1px; top: 18px; height: 3px; border-radius: 2px; background: var(--off); }
@@ -92,7 +93,7 @@
 .ribbon .hot { color: var(--chosen); }
 .finding { margin: 0 1px 8px; border: 1px solid var(--field-line); border-radius: 13px; background: var(--field); animation: card-in .36s var(--out) backwards; transition: box-shadow .2s, border-color .2s; }
 .finding.open { border-color: transparent; box-shadow: 0 0 0 1.5px var(--ink, var(--muted)); }
-.finding:has(> button:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+.finding:has(> button:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .finding > button:focus-visible { outline: none; }
 .finding > button { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 12px; width: 100%; padding: 11px 12px; border: 0; border-radius: 12px; background: none; text-align: left; cursor: pointer; }
 .finding:not(.open) > button:hover { background: var(--tab-hover); }
@@ -100,6 +101,9 @@
 .finding .tt { font-size: 13.5px; font-weight: 700; }
 .finding .ds { margin-top: 1px; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
 .finding .lv { font-size: 11.5px; font-weight: 700; line-height: 15px; color: var(--ink, var(--muted)); }
+.finding .lv { display: flex; justify-content: space-between; gap: 8px; }
+.finding .lv span { color: var(--muted); font-weight: 600; }
+.finding.payload.open .ds { display: none; }
 .finding.found { --soft: var(--accent-soft); --ink: var(--chosen); }
 .finding.worth { --soft: var(--amber-soft); --ink: var(--amber); }
 .more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s var(--out); }
@@ -107,6 +111,27 @@
 .more > div { overflow: hidden; min-height: 0; }
 .more p { padding: 0 14px 13px 58px; font-size: 12.5px; line-height: 1.45; }
 .more nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 13px 58px; }
+.more .said { padding: 0 14px 13px 58px; overflow-wrap: anywhere; }
+.look { display: grid; gap: 10px; padding: 0 3px 8px; }
+.look .file { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: start; gap: 9px; padding: 0 3px; font-size: 12.5px; }
+.look .file .i { width: 18px; height: 18px; margin-top: 1px; color: var(--muted); }
+.look .file b { display: block; max-height: 51px; line-height: 17px; overflow: hidden auto; font-weight: 700; overflow-wrap: anywhere; user-select: text; }
+.look .file span { color: var(--muted); }
+.look .seg3 button:disabled { opacity: .45; pointer-events: none; }
+.look .part { display: grid; gap: 10px; }
+.look nav { justify-content: flex-end; padding: 0; }
+.look nav .btn[hidden] { display: none; }
+.view { max-height: 164px; overflow: hidden auto; border: 1px solid var(--field-line); border-radius: 9px; background: var(--well); user-select: text; }
+.view:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.view.words { padding: 9px 11px; font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.view.hex { padding: 7px 0 7px 3px; font: 500 11px/17px Consolas, monospace; white-space: pre; }
+.cut { margin-top: -5px; padding: 0 3px; font-size: 12px; font-weight: 600; color: var(--amber); }
+.facts { display: grid; padding: 0 3px; }
+.facts > div { display: grid; grid-template-columns: 82px minmax(0, 1fr) auto; align-items: start; gap: 8px; padding: 4px 0; font-size: 12.5px; line-height: 18px; }
+.facts span { color: var(--muted); }
+.facts b { font-weight: 600; overflow-wrap: anywhere; user-select: text; }
+.facts b.sum { font: 500 11.5px/18px Consolas, monospace; }
+.facts .ib { width: 24px; height: 24px; margin: -3px 0; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 8px; padding: 0 14px 10px 58px; }
 .pair figure { margin: 0; }
 .pair canvas { display: block; max-width: 100%; max-height: 130px; border-radius: 7px; box-shadow: 0 0 0 1px var(--line); }
@@ -118,10 +143,25 @@
 .quiet .i { width: 30px; height: 30px; stroke-width: 1.5; }
 .quiet b { font-size: 15px; font-weight: 700; }
 .folds { margin: 16px 4px 0; border-top: 1px solid var(--line); }
-.passphrase .secin { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 4px 4px 12px; }
-.passphrase .btn { min-width: 80px; justify-content: center; }
-.passphrase .reply { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
-.passphrase .reply:empty { display: none; }
+.hiding .secin { display: grid; gap: 10px; padding: 4px 4px 14px; }
+.hiding :is(.pick, .job, .tfield, .btn)[hidden], .sec.hiding[hidden] { display: none; }
+.hiding .pick { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; font-size: 12.5px; font-weight: 600; }
+.drop { position: relative; display: block; }
+.drop select { appearance: none; width: 100%; height: 32px; padding: 0 30px 0 11px; border: 1px solid var(--field-line); border-radius: 9px; background: var(--field); color: var(--txt); font: 600 12.5px/1 var(--font); outline: none; }
+.drop select:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.drop option { background: var(--solid); color: var(--txt); }
+.drop .i { position: absolute; right: 9px; top: 9px; width: 14px; height: 14px; color: var(--muted); pointer-events: none; }
+.btn.wide { height: 36px; justify-content: center; border-radius: 10px; }
+.said { font-size: 12.5px; font-weight: 600; line-height: 1.4; }
+.said.bad { color: var(--amber); }
+.said:empty { display: none; }
+.hiding .said { transition: opacity .15s; }
+.hiding .said.old { opacity: .5; }
+.fine { font-size: 12px; font-weight: 500; line-height: 1.4; color: var(--muted); }
+.job { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 8px 11px 13px; border-radius: 12px; background: var(--off); overflow: hidden; }
+.job b { display: block; min-height: 18px; font-size: 13px; font-weight: 700; }
+.job small { font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.job .scanline { left: 0; right: 0; bottom: 0; height: 3px; }
 #details .sec { margin: 0 4px; }
 .sechead { height: 42px; }
 .sechead .n { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -153,7 +193,7 @@
 .clear:hover { background: var(--tab-hover); color: var(--txt); }
 .clear .i { width: 14px; height: 14px; }
 .seek .tfield:focus-visible { outline: none; }
-.passphrase .tfield::placeholder, .seek .tfield::placeholder { color: var(--muted); opacity: 1; }
+.hiding .tfield::placeholder, .seek .tfield::placeholder { color: var(--muted); opacity: 1; }
 #details .hist { width: 100%; margin: 0 0 4px; }
 .tables .seg3 { margin: 8px 0 10px; }
 .grid8 { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; margin-top: 6px; border-radius: 9px; overflow: hidden; }

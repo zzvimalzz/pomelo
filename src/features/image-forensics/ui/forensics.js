@@ -14,16 +14,19 @@
   const CHECKS = ['file', 'details', 'carried', 'layout', 'rows', 'strings', 'picture', 'inside', 'unseen', 'files', 'bits'];
   const tabs = [];
   let active = null, reported = false, piece = 0;
+  const isOpen = (t) => tabs.includes(t);
+  const { take, bytes: bytesOf, video, found, pixels } = window.forensicsFetch.create({ api, piece: () => piece });
 
   const strip = window.pomeloTabs.create($('tabs'));
   const picture = window.forensicsPicture.create({ well: $('well'), canvas: $('canvas'), frames: [$('under'), $('video'), $('sweep')], ring: $('ring'), zoomed: (text) => { $('zoomval').textContent = text; }, sharpen: (look, area) => views.sharpen(look, area) });
   const views = window.forensicsViews.create({ tools: $('tools'), strip: $('strip'), lens: $('lens'), what: $('what'), how: $('how'), pic: picture, load: () => exact(active), isJpg: () => !!active && kindOf(active) === 'jpg', opening, took: api.took });
   const side = window.pomeloSidePanel.create($('panel'), { button: $('panelbtn'), shut: () => side.set(false) });
-  const byteChecks = window.forensicsBytes.create({ api, bytesOf, pixels, isOpen: (t) => tabs.includes(t) });
+  const byteChecks = window.forensicsBytes.create({ api, bytesOf, foundOf: found, pixels, isOpen });
+  const extraction = window.forensicsExtraction.create({ api, bytesOf: byteChecks.take, extract: byteChecks.extract, isOpen, changed: (t) => { if (t === active) panel.paint(t); } });
   const pixelChecks = window.forensicsPixels.create({ pixels, bytesOf, took: api.took });
-  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt, save, extract: byteChecks.extract });
+  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt, save, extraction });
   const frames = window.forensicsFrames.create({ panel: $('frames'), play: $('play'), film: $('film'), roll: $('roll'), number: $('number'), many: $('many'), time: $('time'), go: goTo, small: smallOf, rest: () => endReader('small'), took: api.took });
-  const movie = window.forensicsMovie.create({ bar: $('movie'), play: $('run'), seek: $('seek'), count: $('played'), video: $('video'), load: videoOf, starting: conceal, failed: () => views.say("This video can't be played here"), took: api.took });
+  const movie = window.forensicsMovie.create({ bar: $('movie'), play: $('run'), seek: $('seek'), count: $('played'), video: $('video'), load: () => video(active), starting: conceal, failed: () => views.say("This video can't be played here"), took: api.took });
   // To go back, ImageDecoder starts again from the first frame, so the small pictures have a decoder of their own.
   const readers = { shown: null, small: null };
   let shownBefore = null;
@@ -226,34 +229,10 @@
     picture?.full?.close();
   }
 
-  async function take(t, what, length) {
-    const bytes = new Uint8Array(length);
-    for (let at = 0; at < length; at += piece) bytes.set(await api.piece(t.token, what, at, Math.min(at + piece, length)), at);
-    await api.done(t.token, what);
-    return bytes;
-  }
-
-  // The tab keeps only the turn: with the answer it would hold all the bytes for as long as it is open.
-  function inTurn(t, run) {
-    const answer = (t.turn ?? Promise.resolve()).then(run);
-    t.turn = answer.then(() => {}, () => {});
-    return answer;
-  }
-  const fetched = (t, what, ask) => inTurn(t, async () => { const found = await ask(t.token); return found.failed ? null : take(t, what, found.length); });
-  function bytesOf(t) { return fetched(t, 'bytes', api.file); }
-  function videoOf() { return fetched(active, 'video', api.video); }
-
   async function save(what) {
     const t = active, saved = await byteChecks.save(t, what);
     if (saved === null && t === active) views.say("This can't be saved");
     return saved;
-  }
-
-  function pixels(t, exact, page, most) {
-    return inTurn(t, async () => {
-      const found = await api.pixels(t.token, exact, page, most);
-      return found.failed ? found : { ...found, data: await take(t, 'pixels', found.length) };
-    }).catch(() => ({ failed: true }));
   }
 
   async function decode(t, page) {
@@ -342,6 +321,7 @@
     if (at < 0) return;
     const [gone] = tabs.splice(at, 1);
     api.close(token);
+    gone.job?.stop.abort();
     byteChecks.close(gone);
     gone.looking?.end();
     if (gone === active) select(tabs[at] ?? tabs[at - 1] ?? null);

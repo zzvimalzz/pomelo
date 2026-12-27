@@ -2,6 +2,7 @@
 // Finds what a picture file carries that no viewer shows: anything after the end of the picture, such as a ZIP or a second picture, and comments.
 // It reads only how the file is built. A message mixed into the pixels cannot be told from noise without the program that put it there. No Electron.
 const fs = require('fs');
+const { kindOf } = require('#shared/core/file-kind');
 const { gifBlocks } = require('#shared/core/gif');
 
 const MAX_FILE = 512 * 1048576;
@@ -17,12 +18,6 @@ const LETTERS = .7;
 // Comments that programs sign every picture with.
 const SIGNATURES = /^(CREATOR: gd-jpeg|Lavc\d|LEAD Technologies|Created with (The )?GIMP|File written by Adobe|Optimized by|Compressed by|AppleMark|Intel\(R\) JPEG)/i;
 
-// The kind of a file, what it begins with, and what it has from its ninth byte on.
-const STARTS = [
-  ['zip', 'PK\x03\x04'], ['zip', 'PK\x05\x06'], ['rar', 'Rar!\x1a\x07'], ['7z', '7z\xbc\xaf\x27\x1c'], ['pdf', '%PDF-'], ['jpg', '\xff\xd8\xff'], ['png', '\x89PNG\r\n'],
-  ['gif', 'GIF8'], ['program', 'MZ'], ['gzip', '\x1f\x8b\x08'], ['wav', 'RIFF', 'WAVE'], ['webp', 'RIFF', 'WEBP'], ['mp3', 'ID3'], ['mp3', '\xff\xfb'], ['ogg', 'OggS'], ['flac', 'fLaC'],
-  ['bmp', 'BM'], ['tiff', 'II*\0'], ['tiff', 'MM\0*'], ['xz', '\xfd7zXZ\0'], ['bzip2', 'BZh'], ['sqlite', 'SQLite format 3\0'],
-];
 // What a HEIC or AVIF is made of at its outer level, with what phones add (a moving photo's video, Samsung's own data).
 const BOXES = ['ftyp', 'meta', 'mdat', 'moov', 'moof', 'free', 'skip', 'wide', 'uuid', 'idat', 'mpvd', 'sefd'];
 // What the pictures that brighten a photo on an HDR screen are marked with, by Android and by Apple.
@@ -195,7 +190,7 @@ function videoAt(data, samsungs) {
 function describe(all) {
   const at = all.findIndex((byte) => byte !== 0);
   if (at < 0) return null;
-  const data = all.subarray(at), size = data.length, kind = STARTS.find(([, start, inside = '']) => starts(data, 0, start) && starts(data, 8, inside))?.[0];
+  const data = all.subarray(at), size = data.length, kind = kindOf(data);
   if (kind === 'zip') { const { names, locked } = zipParts(data); return { kind, size, at, names: names.slice(0, MAX_NAMES), more: Math.max(0, names.length - MAX_NAMES), locked }; }
   if (kind) return { kind, size, at };
   const samsungs = isSamsungs(all), video = videoAt(all, samsungs);
