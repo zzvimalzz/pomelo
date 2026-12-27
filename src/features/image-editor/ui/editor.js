@@ -91,10 +91,16 @@
   const { follow, forget: forgetSources } = window.editorCollagePaint;
   const { arranged } = window.editorCollageModel;
   const collage = window.editorCollage.create({
-    tabs, tab: () => active, read, isOpen: () => panels.editOpen() && tool === 'collage', show: () => setTool('collage'),
+    tabs, tab: () => active, read, activate, close, isOpen: () => panels.editOpen() && tool === 'collage',
     live: (next) => { active.edit = arranged(active.edit, next); follow(active, false); view.redraw(); },
     commit: (next, key) => { commit(arranged(active.edit, next), key); adjust.edited(); presets.edited(); },
-    open: (info, made, sources) => activate(add({ ...info, sources }, made)),
+    begin: (next) => { active.history = window.editorModel.createHistory(next); view.change(stepped); refresh(); },
+    add,
+    show(one) {
+      turnTo('collage');
+      panels.showEdit();
+      return activate(one);
+    },
   });
   const settleEdits = () => { layers.settle(); crop.settle(); markup.settle(); redact.settle(); cutOut.settle(); backdrop.settle(); adjust.settle(); presets.settle(); collage.settle(); };
 
@@ -109,15 +115,7 @@
     redoButton.disabled = !history?.canRedo();
     compare.disabled = !history || history.isNeutral();
     paintGeometry();
-    markup.paint();
-    redact.paint();
-    cutOut.paint();
-    backdrop.paint();
-    adjust.paint();
-    presets.paint();
-    collage.paint();
-    reader.paint();
-    details.paint();
+    for (const part of [markup, redact, cutOut, backdrop, adjust, presets, collage, reader, details]) part.paint();
     const changed = !!history?.dirty();
     dot.hidden = saveButton.hidden = !changed;
     saveButton.textContent = active && window.editorSaving.onlyCopy(active) ? 'Save a copy' : 'Save';
@@ -153,6 +151,7 @@
   async function activate(tab) {
     settleEdits();
     active = tab;
+    if (tool === 'collage' && !tab.edit.collage) turnTo('adjust');
     $('inner').inert = false;
     tools.begin();
     savedNote.classList.remove('on');
@@ -167,10 +166,7 @@
     adjust.edited();
     presets.edited();
     layers.paint();
-    cutOut.paint();
-    backdrop.paint();
-    collage.paint();
-    reader.paint();
+    for (const part of [cutOut, backdrop, collage, reader]) part.paint();
   }
 
   function close(token) {
@@ -311,6 +307,9 @@
   function setTool(next) {
     tools.end(true);
     panels.showEdit();
+    if (!collage.turned(next)) turnTo(next);
+  }
+  function turnTo(next) {
     if (next === tool) return;
     views.dataset.turn = PANEL_TOOLS.indexOf(next) > PANEL_TOOLS.indexOf(tool) ? 'next' : 'prev';
     tool = next;

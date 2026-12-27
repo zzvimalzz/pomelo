@@ -149,7 +149,7 @@
       canRedo: () => at < entries.length - 1,
       // Whether the picture is drawn as it was: its details do not show in it.
       isNeutral: () => JSON.stringify({ ...shown, details: {}, collage: null }) === JSON.stringify(neutral()),
-      dirty: () => entries[at].json !== saved,
+      dirty: () => entries[at].json !== saved && !(shown.collage?.cells.length < 2),
       // Whether what is on show differs from what was saved in no more than its details, so that the pixels in the file are right.
       onlyDetails: () => bare(entries[at].json) === bare(saved),
       // edit: what the file holds now, which is not what is on show when it was changed during the save. The file has the changed details, and an

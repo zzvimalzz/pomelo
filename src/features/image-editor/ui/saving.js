@@ -34,6 +34,7 @@
     async function save(tab, copy = false) {
       if (tab.saving || !tab.texture || window.pomeloCard.isOpen()) return false;
       settleEdits();
+      tab.motion?.end();
       const { edit } = tab;
       const redacted = edit.redact.length > 0;
       const only = !edit.collage && tab.history.onlyDetails(), changes = edit.details;

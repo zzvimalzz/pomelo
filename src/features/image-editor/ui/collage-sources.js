@@ -3,8 +3,6 @@
 (() => {
   const { prepare, takeFrom } = window.editorCollagePaint;
   const { exportPixels } = window.editorRender;
-  // The longer side of the copy that the tile of an open picture is drawn from, and of the tile, in pixels.
-  const COPY = 320, FACE = 160;
   // The most pixels kept of all the pictures of a collage together, when it is made: for nine photos, each somewhat larger than its cell in the largest collage.
   const KEPT = 32e6;
 
@@ -34,21 +32,7 @@
       return all && prepare(all.cut, { held: all, cut: (box, k) => part({ ...box, k }), quick: all.quick });
     }
 
-    // A small picture of an open tab for its tile, drawn again when its edit has changed.
-    async function faceOf(tab) {
-      await tab.loading;
-      if (!tab.pixels) return null;
-      const key = JSON.stringify(tab.edit);
-      if (tab.face?.key === key) return tab.face.bitmap;
-      tab.copy ??= scaled(tab, COPY / Math.max(tab.width, tab.height));
-      const made = window.editorView.face(tab, await tab.copy, FACE);
-      if (!made) return null;
-      const bitmap = await createImageBitmap(new ImageData(new Uint8ClampedArray(made.rgba.buffer), made.width, made.height));
-      tab.face = { key, bitmap };
-      return bitmap;
-    }
-
-    return { fromTab, fromFile, faceOf };
+    return { fromTab, fromFile };
   }
 
   window.editorCollageSources = { create };

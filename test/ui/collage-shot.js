@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Drives the Collage tab in the real image editor: the tray, making one, dragging pictures and lines, files dropped on it, the other tools, saving and the way in from the wheel.
+// Drives the Collage tab in the real image editor: the empty one, files dragged over it, its board, dragging pictures and lines, the other tools, saving and the way in from the wheel.
 // Saves light and dark screenshots.
 //   npx electron test/ui/collage-shot.js
 const { app, nativeTheme, BrowserWindow } = require('electron');
@@ -53,44 +53,87 @@ const nameOf = (colour) => Object.keys(INKS).find((ink) => near(colour, INKS[ink
     await sleep(400);
   };
   const { drag, press, click, colourAt, mouse } = hand(() => win);
-  const tab = async () => { await click('[data-tool=collage]'); await sleep(500); };
+  const ready = () => until('the collage', () => js(win, `!!document.querySelector('.cells:not([hidden]) .cell[data-at]') && !document.querySelector('.lit')`));
+  const tab = async () => { await click('[data-tool=collage]'); await ready(); await settled(); };
   const layout = () => js(win, `new Promise((resolve) => { let once = false; window.editorView.onDraw((l) => { if (once) return; once = true; const r = document.getElementById('well').getBoundingClientRect(); resolve({ zoom: l.zoom, x: l.x + r.left, y: l.y + r.top }); }); window.editorView.redraw(); })`);
   const boxes = (selector) => js(win, `[...document.querySelectorAll(${JSON.stringify(selector)})].map((n) => { const r = n.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })`);
   const middle = ({ x, y, w, h }) => [x + w / 2, y + h / 2];
   // What is in the cells and on the tiles, by the names of their colours.
   const inks = async (selector) => { const names = []; for (const box of await boxes(selector)) names.push(nameOf(await colourAt(middle(box)))); return names.join(); };
-  const cells = () => inks('.cells:not([hidden]) .cell'), tiles = () => inks('.tray .thumb');
+  const cells = () => inks('.cells:not([hidden]) .cell[data-at]'), tiles = () => inks('.tray .thumb');
   const settled = () => sleep(900);
-  const make = async () => { await click('#view-collage .btn.primary'); await until('the collage', () => js(win, `!!document.querySelector('.cells:not([hidden]) .cell')`)); await settled(); };
   const undo = async () => { await key(win, 'z', true); await settled(); };
   const tabNames = () => js(win, `[...document.querySelectorAll('#tabs .tab')].map((t) => t.textContent.trim()).join()`);
   const saveText = () => js(win, `document.getElementById('savebtn').hidden ? '' : document.getElementById('savebtn').textContent`);
-  const drop = async (files, [x, y]) => {
+  const dragFiles = async (files, [x, y], types = ['dragEnter', 'dragOver', 'dragOver']) => {
     const { debugger: cdp } = win.webContents;
     try { cdp.attach(); } catch { /* attached already */ }
     const data = { items: [], files, dragOperationsMask: 1 };
-    for (const type of ['dragEnter', 'dragOver', 'drop']) await cdp.sendCommand('Input.dispatchDragEvent', { type, x: Math.round(x), y: Math.round(y), data });
+    for (const type of types) await cdp.sendCommand('Input.dispatchDragEvent', { type, x: Math.round(x), y: Math.round(y), data });
+  };
+  const drop = async (files, point) => {
+    await dragFiles(files, point);
+    await dragFiles(files, point, ['drop']);
     await sleep(300);
-    await until('the drop', () => js(win, `!document.querySelector('.addtile.busy')`));
+    await until('the drop', () => js(win, `!document.querySelector('.lit, .reading')`));
     await settled();
   };
+  const leave = async () => { await js(win, `window.dispatchEvent(new DragEvent('dragleave', { dataTransfer: new DataTransfer() })); 0`); await settled(); };
+  const motion = async (value) => {
+    const { debugger: cdp } = win.webContents;
+    try { cdp.attach(); } catch { /* attached already */ }
+    await cdp.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+  };
+  const lift = async (from, to) => {
+    mouse('mouseMove', from);
+    mouse('mouseDown', from);
+    for (const k of [0.3, 0.7, 1]) { mouse('mouseMove', from.map((v, i) => v + (to[i] - v) * k), true); await sleep(30); }
+    await sleep(350);
+  };
+  const count = () => js(win, `document.querySelector('.tray .count').textContent`);
+  const classes = (selector) => js(win, `[...document.querySelectorAll(${JSON.stringify(selector)})].map((n) => n.className).join()`);
+  const swapRing = () => js(win, `document.querySelector('.rings').classList.contains('swap')`);
+  const chip = () => js(win, `document.querySelector('.chipnote.on')?.textContent ?? ''`);
   const onPanel = async () => middle((await boxes('#view-collage'))[0]);
   const shot = async (name) => fs.promises.writeFile(path.join(out, `collage-${name}.png`), (await win.webContents.capturePage()).toPNG());
 
   for (const theme of ['light', 'dark']) {
-    console.log(`the tray, ${theme}`);
-    await start(theme, (e) => e.open([file.red, file.green, file.blue]));
+    console.log(`the first look, ${theme}`);
+    await start(theme, (e) => e.open([file.red]));
     await tab();
+    check(`${theme}: the picture on show is the first, in a tab of its own`, await cells() === 'red' && await tiles() === 'red' && await count() === '1/9' && await tabNames() === 'red.png,Collage', `${await cells()} ${await count()} ${await tabNames()}`);
+    check(`${theme}: beside a free place, with nothing to save or shuffle yet`, await classes('.cells .cell.free') === 'cell free' && await saveText() === '' && await js(win, `document.querySelector('#view-collage .btn').inert`));
+    await shot(`one-${theme}`);
+    await click('[data-tool=adjust]');
     await settled();
-    check(`${theme}: every open picture is there, the one on show first`, await tiles() === 'blue,red,green', await tiles());
-    check(`${theme}: nothing but the tray and Make collage is offered`, await js(win, `[...document.querySelectorAll('#view-collage button, #view-collage [role=slider]')].filter((n) => n.offsetParent && !n.closest('.thumb')).map((n) => n.getAttribute('aria-label') ?? n.textContent).join()`) === 'Add or drop pictures,Make collage');
-    await shot(`tray-${theme}`);
-    await make();
-    check(`${theme}: it is a tab of its own, and can only be saved as a copy`, (await tabNames()).endsWith('Collage') && await saveText() === 'Save a copy', `${await tabNames()} ${await saveText()}`);
+    check(`${theme}: left untouched it gives way to its picture`, await tabNames() === 'red.png' && await js(win, `document.querySelector('.cells').hidden`), await tabNames());
+    await tab();
+    await js(win, `document.querySelector('.thumb').focus()`);
+    await press('Delete');
+    await settled();
+    check(`${theme}: with none left it is a fruit that asks for pictures, and nothing else is offered`, (await boxes('.cells .cell.free')).length === 9 && await count() === '0/9' && await js(win, `document.querySelector('.core.on').innerText.replace(/\\s+/g, ' ') + [...document.querySelectorAll('#view-collage .away')].every((n) => n.inert)`) === 'Drop pictures Choose…true');
+    await shot(`empty-${theme}`);
+    const well = middle((await boxes('#well'))[0]);
+    await dragFiles([file.red, file.green, file.blue], well);
+    await settled();
+    check(`${theme}: files over it light a place each`, (await boxes('.cells .cell.lit')).length === 3 && (await boxes('.slot.lit')).length === 3 && await count() === '3/9', `${await classes('.cells .cell')} ${await count()}`);
+    await shot(`over-${theme}`);
+    const core = await js(win, `(() => { ${SEEN} return ['.core b', '.tray .count span', '.grouphead'].map((s) => ink(document.querySelector(s))); })()`);
+    for (const { text, back } of core) check(`${theme}: its words can be read`, contrast(text, back) >= 4.5, contrast(text, back).toFixed(1));
+    await leave();
+    check(`${theme}: and go out when these leave`, !await classes('.lit') && await count() === '0/9', await count());
+    await drop([file.blue, file.red, file.green], well);
+    check(`${theme}: it can only be saved as a copy`, await saveText() === 'Save a copy', await saveText());
     check(`${theme}: the pictures are in it in that order, with their tiles`, await cells() === 'blue,red,green' && await tiles() === 'blue,red,green', `${await cells()} ${await tiles()}`);
     const { x, y } = await layout();
     check(`${theme}: with a gap round them`, near(await colourAt([x + 2, y + 60]), [255, 255, 255]), String(await colourAt([x + 2, y + 60])));
     await shot(theme);
+    await click('.cells .cell[data-at="1"]');
+    await sleep(300);
+    check(`${theme}: a click chooses one and offers to replace it or take it out`, await js(win, `[...document.querySelectorAll('.cellbar.on button')].map((b) => b.getAttribute('aria-label')).join() + document.querySelector('.thumb.sel').dataset.at`) === 'Replace…,Take out1');
+    await shot(`chosen-${theme}`);
+    await press('Escape');
+    check(`${theme}: Esc lets go of it`, !await classes('.cellbar.on, .thumb.sel'));
     const seen = await js(win, `(() => { ${SEEN} return ['#view-collage .grouphead', '#view-collage .grouphead .btn', '#view-collage .pages button:not(.on)', '#view-collage .pages .on', '#view-collage .srow label', '#tools [aria-checked=true]', '#tools [aria-checked=false]'].map((s) => [s, ink(document.querySelector(s))]); })()`);
     for (const [name, { text, back }] of seen) check(`${theme}: ${name} can be read`, contrast(text, back) >= 4.5, contrast(text, back).toFixed(1));
     check(`${theme}: the parts stand where those of the other tabs do`, await js(win, `[...document.querySelectorAll('#view-collage .grouphead')].filter((n) => n.offsetParent).map((h) => h.firstChild.textContent).join()`) === 'Pictures,Layout,Page,Spacing,Colour');
@@ -99,58 +142,70 @@ const nameOf = (colour) => Object.keys(INKS).find((ink) => near(colour, INKS[ink
     await closeAll(editor);
   }
 
-  console.log('the tray of a new one');
+  console.log('the board');
   await start('light', (e) => e.open([file.red, file.green, file.blue]));
   await tab();
+  check('every open picture is there, the one on show first', await tiles() === 'blue,red,green', await tiles());
   let row = await boxes('.tray .thumb');
   await drag([middle(row[0]), middle(row[2])]);
   await settled();
-  check('a tile dragged to another place stays there', await tiles() === 'red,green,blue', await tiles());
+  check('a tile dragged onto another changes places with it', await tiles() === 'green,red,blue' && await cells() === 'green,red,blue', `${await tiles()} ${await cells()}`);
   await js(win, `document.querySelectorAll('.tray .thumb')[2].focus()`);
   await press('Left');
   await settled();
-  check('an arrow key moves one, keeps the focus on it and says where it is', await tiles() === 'red,blue,green' && await js(win, `[...document.querySelectorAll('.tray .thumb')].indexOf(document.activeElement) === 1 && document.querySelector('.said').textContent`) === '2 of 3', await tiles());
-  await press('Delete');
+  check('an arrow key moves one, keeps the focus on it and says where it is', await tiles() === 'green,blue,red' && await js(win, `[...document.querySelectorAll('.tray .thumb')].indexOf(document.activeElement) === 1 && document.querySelector('.said').textContent`) === '2 of 3', await tiles());
   await press('Delete');
   await settled();
-  check('Delete takes them out, but not the last', await tiles() === 'red' && await js(win, `document.querySelector('.thumb .off').hidden && document.querySelector('#view-collage .btn.primary').disabled`), await tiles());
+  check('Delete takes it out', await tiles() === 'green,red', await tiles());
   chosen = [file.gold];
   await click('.addtile');
-  await sleep(1200);
-  check('Add puts one in from a file, without a tab', await tiles() === 'red,gold' && !(await tabNames()).includes('gold'), `${await tiles()} ${await tabNames()}`);
+  await until('the picture', async () => await count() === '3/9');
+  await settled();
+  check('Add puts one in from a file, without a tab', await tiles() === 'green,red,gold' && !(await tabNames()).includes('gold'), `${await tiles()} ${await tabNames()}`);
   await drop([file.plum, notes], await onPanel());
-  check('so does a drop, which leaves out what is no picture', await tiles() === 'red,gold,plum' && await tabNames() === 'red.png,green.png,blue.png', `${await tiles()} ${await tabNames()}`);
+  check('so does a drop, which leaves out what is no picture', await tiles() === 'green,red,gold,plum' && await tabNames() === 'red.png,green.png,blue.png,Collage', `${await tiles()} ${await tabNames()}`);
+  await dragFiles([file.sand], await onPanel());
+  await dragFiles([file.sand], await onPanel(), ['drop']);
+  await click('#tabs .tab');
+  await until('the picture', async () => await count() === '5/9' && !await classes('.lit'));
+  await settled();
+  check('one that is still being read is not lost when another tab is chosen meanwhile', await tiles() === 'green,red,gold,plum,sand' && (await tabNames()).endsWith('Collage'), `${await tiles()} ${await tabNames()}`);
+  await undo();
   notices.length = 0;
   await drop([notes], await onPanel());
-  check('and says so when there was no picture', await tiles() === 'red,gold,plum' && notices.at(-1)?.title === 'Images only', JSON.stringify(notices));
+  check('and says so when there was no picture', await tiles() === 'green,red,gold,plum' && notices.at(-1)?.title === 'Images only', JSON.stringify(notices));
   await drop([broken], await onPanel());
-  check('one that cannot be read is named', await tiles() === 'red,gold,plum' && notices.length === 2, JSON.stringify(notices));
-  await make();
-  check('all of them are in the collage', await cells() === 'red,gold,plum', await cells());
+  check('one that cannot be read is named', await tiles() === 'green,red,gold,plum' && notices.length === 2, JSON.stringify(notices));
+  await click('.cells .cell[data-at="0"]');
+  await click('.cellbar button:nth-child(2)');
+  await settled();
+  check('Take out does what it says', await cells() === 'red,gold,plum', await cells());
 
   console.log('on the collage');
   let at = await boxes('.cells .cell');
-  mouse('mouseMove', middle(at[0]));
-  mouse('mouseDown', middle(at[0]));
-  for (const k of [0.3, 0.7, 1]) { mouse('mouseMove', middle(at[0]).map((v, i) => v + (middle(at[2])[i] - v) * k), true); await sleep(30); }
-  await sleep(150);
-  check('the one under the pointer is outlined, and the dragged one fades', await js(win, `[...document.querySelectorAll('.cells .cell')].map((c) => c.className).join()`) === 'cell away,cell,cell over');
-  check('along its round corners', await js(win, `(() => { const { borderTopLeftRadius: r, cornerTopLeftShape: shape } = getComputedStyle(document.querySelector('.cell.over')); return parseFloat(r) > 20 && shape.startsWith('superellipse'); })()`), await js(win, `(() => { const s = getComputedStyle(document.querySelector('.cell.over')); return [s.borderTopLeftRadius, s.cornerTopLeftShape].join(' '); })()`));
+  await lift(middle(at[0]), middle(at[2]));
+  check('the one that is held is a card under the pointer, its place fades and the one below is ringed', await classes('.cells .cell') === 'cell away,cell,cell' && await classes('.carry') === 'carry up' && await swapRing(), `${await classes('.cells .cell')} ${await classes('.carry')}`);
+  check('nothing has changed until it is let go', await tiles().then((names) => names.endsWith('gold,plum')));
   await shot('swap');
   mouse('mouseUp', middle(at[2]));
   await settled();
-  check('let go there the two change places, in the tray too', await cells() === 'plum,gold,red' && await tiles() === 'plum,gold,red', `${await cells()} ${await tiles()}`);
+  check('let go there the two change places, on the board too', await cells() === 'plum,gold,red' && await tiles() === 'plum,gold,red' && !await classes('.carry'), `${await cells()} ${await tiles()}`);
   await undo();
   check('one step takes it back', await cells() === 'red,gold,plum', await cells());
-  row = await boxes('.tray .thumb');
-  mouse('mouseMove', middle(row[2]));
-  mouse('mouseDown', middle(row[2]));
-  for (const k of [0.3, 0.7, 1]) { mouse('mouseMove', middle(row[2]).map((v, i) => v + (middle(row[0])[i] - v) * k), true); await sleep(30); }
-  await sleep(300);
-  const during = await cells();
-  mouse('mouseUp', middle(row[0]));
+  const aside = (await boxes('#well')).map(({ x, y }) => [x + 6, y + 6])[0];
+  await lift(middle(at[1]), aside);
+  mouse('mouseUp', aside);
   await settled();
-  check('the collage follows a tile while it is dragged, and keeps the order', during === 'plum,red,gold' && await cells() === 'plum,red,gold' && await tiles() === 'plum,red,gold', `${during} ${await cells()} ${await tiles()}`);
+  check('let go elsewhere it goes home', await cells() === 'red,gold,plum' && !await classes('.carry, .cell.away'), await cells());
+  await lift(middle(at[1]), middle(at[0]));
+  await press('Escape');
+  mouse('mouseUp', middle(at[0]));
+  await settled();
+  check('and so it does with Esc', await cells() === 'red,gold,plum' && !await classes('.carry, .cell.away'), await cells());
+  row = await boxes('.tray .thumb');
+  await drag([middle(row[2]), middle(at[0])]);
+  await settled();
+  check('a tile can be let go on the collage', await cells() === 'plum,gold,red' && await tiles() === 'plum,gold,red', `${await cells()} ${await tiles()}`);
   const seams = await boxes('.seam'), upright = seams.findIndex(({ w, h }) => h > w);
   await drag([middle(seams[upright]), [middle(seams[upright])[0] - 120, middle(seams[upright])[1]]]);
   await settled();
@@ -160,23 +215,59 @@ const nameOf = (colour) => Object.keys(INKS).find((ink) => near(colour, INKS[ink
   await press('Right');
   await settled();
   check('and so does an arrow key', (await boxes('.cells .cell'))[0].w > now[0].w + 3);
-  await click('.lay:nth-child(3)');
+  await click('.lay[aria-label="Layout 3"]');
   await settled();
-  check('a layout puts them in its own places', (await boxes('.cells .cell')).every(({ w }, i, all) => Math.abs(w - all[0].w) < 2) && await js(win, `document.querySelector('.lay:nth-child(3)').getAttribute('aria-checked')`) === 'true');
+  check('a layout puts them in its own places', (await boxes('.cells .cell')).every(({ w }, i, all) => Math.abs(w - all[0].w) < 2) && await js(win, `document.querySelector('.lay[aria-label="Layout 3"]').getAttribute('aria-checked')`) === 'true');
+
+  console.log('moving');
+  const steps_ = (selector) => js(win, `new Promise((resolve) => { const seen = [], began = performance.now(), look = () => { seen.push(document.querySelector('.cell').getBoundingClientRect().width); if (performance.now() - began < 900) requestAnimationFrame(look); else resolve([...new Set(seen.map((v) => v.toFixed(1)))].length); }; document.querySelector(${JSON.stringify(selector)}).click(); look(); })`);
+  await motion('no-preference');
+  const steps = await steps_('.lay[aria-label="Layout 1"]');
+  check('the pictures are seen on their way to another layout', steps > 4, String(steps));
+  await motion('reduce');
+  const jump = await steps_('.lay[aria-label="Layout 3"]');
+  check('and are there at once with reduced motion', jump <= 2, String(jump));
+  for (const name of ['Slices', 'Prints']) {
+    await click(`.lay[aria-label=${name}]`);
+    await settled();
+    check(`${name} shows them all, without lines to drag`, await cells() === 'plum,gold,red' && !(await boxes('.seam')).length, await cells());
+    await shot(name.toLowerCase());
+  }
+  at = await boxes('.cells .cell');
+  await drag([middle(at[0]), middle(at[2])]);
+  await settled();
+  check('and two prints change places like any other', await cells() === 'red,gold,plum', await cells());
+  await undo();
+  await click('.lay[aria-label="Layout 3"]');
+  await settled();
 
   console.log('dropped on the collage');
   at = await boxes('.cells .cell');
-  await drop([file.slate], middle(at[1]));
-  check('on a picture a file takes its place, and the others move along', await cells() === 'plum,slate,red,gold', await cells());
-  await drop([halves], await onPanel());
-  check('on the panel it goes to the end', (await cells()).startsWith('plum,slate,red,gold,') && (await boxes('.tray .thumb')).length === 5, await cells());
+  await dragFiles([file.slate], middle(at[1]));
+  await settled();
+  check('a file over it makes room at the end', await classes('.cells .cell') === 'cell,cell,cell,cell free lit' && await count() === '4/9', await classes('.cells .cell'));
+  await dragFiles([file.slate], middle(at[1]), ['drop']);
+  await until('the drop', () => js(win, `!document.querySelector('.lit, .reading')`));
+  await settled();
+  check('and goes there', await cells() === 'plum,gold,red,slate', await cells());
   await undo();
-  await undo();
-  check('undo takes them out again', await cells() === 'plum,red,gold', await cells());
+  check('undo takes it out again', await cells() === 'plum,gold,red', await cells());
   notices.length = 0;
   await drop([file.teal, file.rose, file.sand, file.slate, file.ink, file.blue, file.green], await onPanel());
-  check('past nine the rest are left out, with a message', await cells() === 'plum,red,gold,teal,rose,sand,slate,ink,blue' && notices.at(-1)?.title === 'A collage holds 9 pictures' && await js(win, `document.querySelector('.addtile').hidden`), `${await cells()} ${JSON.stringify(notices)}`);
+  check('past nine the rest are left out, and it says so', await cells() === 'plum,gold,red,teal,rose,sand,slate,ink,blue' && await chip() === 'A collage holds 9 pictures' && !notices.length && !await classes('.addtile') && await count() === '9/9', `${await cells()} ${await chip()} ${JSON.stringify(notices)}`);
   await shot('nine');
+  at = await boxes('.cells .cell');
+  await dragFiles([file.green, halves], middle(at[4]));
+  await sleep(300);
+  check('a full one takes no more', await js(win, `document.body.classList.contains('refusing')`) && !await swapRing());
+  await shot('full');
+  await leave();
+  check('and is itself again after that', !await js(win, `document.body.classList.contains('refusing')`));
+  await dragFiles([file.green], middle(at[4]));
+  await sleep(300);
+  check('but one may take the place of another', await swapRing());
+  await drop([file.green], middle(at[4]));
+  check('which it does', await cells() === 'plum,gold,red,teal,green,sand,slate,ink,blue', await cells());
   const before = await cells();
   await click('#view-collage .grouphead .btn');
   await settled();
@@ -186,14 +277,14 @@ const nameOf = (colour) => Object.keys(INKS).find((ink) => near(colour, INKS[ink
   await closeAll(editor);
   await start('light', (e) => e.open([halves, file.red]));
   await tab();
-  await make();
   check('the picture on show when it was made is first', (await tiles()).startsWith('red,'), await tiles());
   const ofSecond = async (share) => { const [, { x, y, w, h }] = await boxes('.cells .cell'); return nameOf(await colourAt([x + w * share, y + h / 2])); };
   check('a picture fills its cell from the middle', await ofSecond(0.4) === 'gold' && await ofSecond(0.6) === 'teal');
   at = await boxes('.cells .cell');
+  await click('.cells .cell[data-at="1"]');
   await drag([middle(at[1]), [middle(at[1])[0] + at[1].w * 0.2, middle(at[1])[1]]]);
   await settled();
-  check('dragged where it is, it moves', await ofSecond(0.6) === 'gold' && await ofSecond(0.8) === 'teal', `${await ofSecond(0.6)} ${await ofSecond(0.8)}`);
+  check('one that is chosen moves in its place', await ofSecond(0.6) === 'gold' && await ofSecond(0.8) === 'teal', `${await ofSecond(0.6)} ${await ofSecond(0.8)}`);
   await undo();
   mouse('mouseMove', [at[1].x + 20, middle(at[1])[1]]);
   const zoomText = await js(win, `document.getElementById('zoomval').textContent`);
@@ -220,7 +311,7 @@ const nameOf = (colour) => Object.keys(INKS).find((ink) => near(colour, INKS[ink
   check('Compare is for the edits made on it, and there are none yet', await js(win, `document.getElementById('compare').disabled && !document.querySelector('.cells').hidden`));
   await click('[data-tool=adjust]');
   await sleep(300);
-  check('with another tab of the panel open the picture is left alone', await js(win, `document.querySelector('.cells').hidden`));
+  check('with another tab of the panel open the collage is left alone', await js(win, `document.querySelector('.cells').hidden`));
   await js(win, `(() => { const s = document.querySelector('#view-adjust [role=slider][aria-label=Exposure]'); for (let i = 0; i < 40; i++) s.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true, cancelable: true })); })()`);
   await settled();
   const dark = await colourAt(middle(one));
@@ -249,7 +340,7 @@ const nameOf = (colour) => Object.keys(INKS).find((ink) => near(colour, INKS[ink
   const kept = await sharp(saveTo).metadata(), corner = [...await sharp(saveTo).extract({ left: 60, top: 100, width: 1, height: 1 }).raw().toBuffer()];
   check('it is written at its full size, under its own name', path.basename(saveTo) === 'saved-Collage.jpg' && kept.width === 2400 && kept.height === 1600 && near(corner, INKS.red, 8), `${saveTo} ${kept.width} × ${kept.height} ${corner}`);
   check('the tab stays open with nothing left to save', (await tabNames()).endsWith('Collage') && await saveText() === '', `${await tabNames()} ${await saveText()}`);
-  await click('.lay:nth-child(2)');
+  await click('.lay[aria-label="Layout 2"]');
   await settled();
   check('and can be changed and saved again', await saveText() === 'Save a copy');
   await click('#infobtn');
@@ -281,7 +372,7 @@ const nameOf = (colour) => Object.keys(INKS).find((ink) => near(colour, INKS[ink
   const larges = Object.keys(INKS).slice(0, 9).map((ink) => path.join(many, `${ink}.jpg`));
   await Promise.all(larges.map((name, i) => sharp({ create: { width: 3600, height: 2400, channels: 3, background: `rgb(${Object.values(INKS)[i]})` } }).jpeg({ quality: 100 }).toFile(name)));
   await start('light', (e) => e.openCollage(larges));
-  await until('the collage', () => js(win, `!!document.querySelector('.cells:not([hidden]) .cell')`));
+  await ready();
   await settled();
   check('nine of them are each in their cell', await cells() === Object.keys(INKS).slice(0, 9).join(), await cells());
   fs.rmSync(many, { recursive: true });
@@ -301,22 +392,23 @@ const nameOf = (colour) => Object.keys(INKS).find((ink) => near(colour, INKS[ink
   await drag([[g.x + W * 0.3 * g.zoom, g.y + H * 0.3 * g.zoom], [g.x + W * 0.7 * g.zoom, g.y + H * 0.7 * g.zoom]]);
   await click('#tooldone');
   await tab();
-  await make();
   const [first] = await boxes('.cells .cell');
   check('is covered in the collage as well', !near(await colourAt(middle(first)), INKS.green, 20) && near(await colourAt([first.x + 20, first.y + first.h / 2]), INKS.green), String(await colourAt(middle(first))));
   await closeAll(editor);
 
   console.log('from the wheel');
   await start('dark', async (e) => e.openCollage([file.gold, file.teal, file.rose, file.ink]));
+  await ready();
   await settled();
   check('the window opens with the collage, in the order they were dragged, and no other tab', await cells() === 'gold,teal,rose,ink' && await js(win, `document.getElementById('tabs').hidden && document.getElementById('imgname').textContent`) === 'Collage', await cells());
   editor.openCollage([file.red, broken, file.green]);
   await until('the second one', async () => (await tabNames()).endsWith('Collage 2'));
+  await ready();
   await settled();
   check('another goes in the window that is open, without what cannot be read', await cells() === 'red,green' && notices.length === 1, `${await cells()} ${JSON.stringify(notices)}`);
   await closeAll(editor);
   editor = fresh();
-  editor.openCollage([broken, file.red]);
+  editor.openCollage([broken, broken]);
   check('a window with nothing to show goes away', await until('the window to go', () => BrowserWindow.getAllWindows().length === 0));
 
   finish();

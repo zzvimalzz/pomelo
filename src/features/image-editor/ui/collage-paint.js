@@ -2,10 +2,10 @@
 // Paints the picture of a collage tab from the `collage` of its edit: at once in a small size, so a drag can be followed, as finely as it is seen when it has been left
 // alone for a moment, and in full to save it. A classic script that adds window.editorCollagePaint.
 (() => {
-  const { sizeOf, rectsOf, seenIn } = window.editorCollageModel;
-  const { roundOf } = window.editorBackdropModel;
-  // The longer sides of the smaller size, and of the copy of each picture that it is painted from.
-  const DRAFT = 1280, SMALL = 1280;
+  const { sizeOf, placesOf, seenIn } = window.editorCollageModel;
+  const { paperOf } = window.editorCollageShapes;
+  const { LONG, sceneOf, moves, run } = window.editorCollageMotion;
+  const SMALL = 1280, TINY = 192;
   // The longer side that is painted as long as the view shows no more: nine photos in full take 0.3 s and some 300 MB each time.
   const SCREEN = 2560;
   const SETTLE_MS = 300;
@@ -29,11 +29,12 @@
   }
 
   const wholeOf = ({ width, height }) => ({ x: 0, y: 0, w: width, h: height });
-  // A picture that collages can hold: its size; `held`, the pixels at hand, which show the box `of` of it, at first all of it; and the small copy. cut(box, k): reads
+  // A picture that collages can hold: its size; `held`, the pixels at hand, which show the box `of` of it, at first all of it; and two small copies. cut(box, k): reads
   // a box of it k times as large, and is not needed when `held` has every pixel. quick: whether that takes less than half a second.
   async function prepare({ width, height, pixels }, { held = { width, height, pixels, of: wholeOf({ width, height }) }, cut = null, quick = false } = {}) {
-    const k = Math.min(1, SMALL / Math.max(width, height)), side = (v) => Math.max(1, Math.round(v * k));
-    return { width, height, held, cut, quick, small: await createImageBitmap(imageOf(held), { resizeWidth: side(width), resizeHeight: side(height), resizeQuality: 'high' }) };
+    const copy = (from, most) => { const k = Math.min(1, most / Math.max(width, height)), side = (v) => Math.max(1, Math.round(v * k)); return createImageBitmap(from, { resizeWidth: side(width), resizeHeight: side(height), resizeQuality: 'high' }); };
+    const small = await copy(imageOf(held), SMALL);
+    return { width, height, held, cut, quick, small, tiny: await copy(small, TINY) };
   }
 
   // What to paint the box `seen` of a picture from, as { image, width, height, of }. What is held is read again when it is too coarse or leaves some of the box out. A
@@ -54,54 +55,90 @@
     return shows(held) ? { ...held, image: imageOf(held) } : { image: small, width: small.width, height: small.height, of: wholeOf(source) };
   }
 
-  function fill(ctx, { x, y, w, h }, corners, image, from) {
-    const round = roundOf(corners, w, h);
+  function trace(ctx, points) {
+    ctx.beginPath();
+    for (const [x, y] of points) ctx.lineTo(x, y);
+    ctx.closePath();
+  }
+  function fill(ctx, place, image, from) {
+    const { x, y, w, h, turn, paper, points } = place;
     ctx.save();
-    if (round) {
-      ctx.beginPath();
-      round.forEach(([px, py], i) => (i ? ctx.lineTo(x + px, y + py) : ctx.moveTo(x + px, y + py)));
-      ctx.clip();
+    ctx.translate(x + w / 2, y + h / 2);
+    ctx.rotate(turn * Math.PI / 180);
+    ctx.translate(-w / 2, -h / 2);
+    if (paper > 0) {
+      // The shadow is not scaled with the canvas.
+      const k = paper * Math.hypot(ctx.getTransform().a, ctx.getTransform().b);
+      Object.assign(ctx, { shadowColor: 'rgba(30, 20, 10, .34)', shadowBlur: k * 1.1, shadowOffsetY: k * 0.4, fillStyle: '#fff' });
+      trace(ctx, paperOf(place));
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
     }
-    ctx.drawImage(image, from.x, from.y, from.w, from.h, x, y, w, h);
+    trace(ctx, points);
+    ctx.clip();
+    ctx.drawImage(image, from.x, from.y, from.w, from.h, 0, 0, w, h);
     ctx.restore();
+  }
+  function paint(ctx, { size, page, lead, items, going = items.length }, colour, of) {
+    ctx.globalAlpha = page;
+    ctx.fillStyle = colour;
+    ctx.fillRect(0, 0, ...size);
+    const rank = (item, i) => (i >= going ? 0 : item.cell?.id === lead ? 2 : 1);
+    for (const step of [0, 1, 2]) items.forEach((item, i) => {
+      const { cell, place, alpha } = item;
+      if (!cell || rank(item, i) !== step) return;
+      const image = of(cell.id);
+      ctx.globalAlpha = alpha;
+      fill(ctx, place, image, seenIn(cell, place, image));
+    });
   }
 
   const canvas = new OffscreenCanvas(1, 1), draftInk = canvas.getContext('2d', { willReadFrequently: true });
-  function draftOf(collage, sources) {
-    const size = sizeOf(collage), k = Math.min(1, DRAFT / Math.max(...size)), [width, height] = size.map((side) => Math.round(side * k));
+  function draftOf(scene, { colour }, sources) {
+    const [width, height] = scene.size.map(Math.round);
     if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
-    draftInk.fillStyle = collage.colour;
-    draftInk.fillRect(0, 0, width, height);
-    rectsOf(collage, [width, height]).forEach((rect, i) => {
-      const cell = collage.cells[i], { small } = sources.get(cell.id);
-      fill(draftInk, rect, collage.corners, small, seenIn(cell, rect, small));
-    });
-    return { width, height, pixels: draftInk.getImageData(0, 0, width, height).data };
+    else draftInk.clearRect(0, 0, width, height);
+    paint(draftInk, scene, colour, (id) => sources.get(id).small);
+    return { width, height, canvas, get pixels() { return draftInk.getImageData(0, 0, width, height).data; } };
+  }
+
+  function boundsOf({ x, y, w, h, paper }, [width, height]) {
+    if (!paper) { const left = Math.max(0, Math.floor(x)), top = Math.max(0, Math.floor(y)); return { x: left, y: top, w: Math.min(width, Math.ceil(x + w)) - left, h: Math.min(height, Math.ceil(y + h)) - top }; }
+    const far = Math.hypot(w, h) / 2 + paper * 6, left = Math.max(0, Math.floor(x + w / 2 - far)), top = Math.max(0, Math.floor(y + h / 2 - far));
+    return { x: left, y: top, w: Math.min(width, Math.ceil(x + w / 2 + far)) - left, h: Math.min(height, Math.ceil(y + h / 2 + far)) - top };
+  }
+
+  function rowsOf(pixels, width, { x, y, w }, from, count) {
+    const rows = new ImageData(w, count);
+    for (let row = 0; row < count; row++) { const at = ((y + from + row) * width + x) * 4; rows.data.set(pixels.subarray(at, at + w * 4), row * w * 4); }
+    return rows;
   }
 
   // The pixels of a collage in this size. exact: see painted. wanted(): whether it is still worth going on; null when it is not.
   async function pageOf(collage, sources, [width, height], wanted, exact = false) {
     const started = performance.now(), pixels = new Uint8Array(width * height * 4);
     new Uint32Array(pixels.buffer).fill(parseInt(`ff${collage.colour.slice(5, 7)}${collage.colour.slice(3, 5)}${collage.colour.slice(1, 3)}`, 16));
-    const rects = rectsOf(collage, [width, height]), views = rects.map((rect, i) => seenIn(collage.cells[i], rect, sources.get(collage.cells[i].id))), coming = [];
-    for (const [i, rect] of rects.entries()) {
+    const places = placesOf(collage, [width, height]).slice(0, collage.cells.length), views = places.map((place, i) => seenIn(collage.cells[i], place, sources.get(collage.cells[i].id))), coming = [];
+    for (const [i, place] of places.entries()) {
       if (!wanted()) return null;
-      for (let next = coming.length; next < Math.min(rects.length, i + AHEAD); next++) coming.push(painted(sources.get(collage.cells[next].id), views[next], exact));
+      for (let next = coming.length; next < Math.min(places.length, i + AHEAD); next++) coming.push(painted(sources.get(collage.cells[next].id), views[next], exact));
       const seen = views[i], { image: pixelsOf, width: across, height: down, of } = await coming[i];
       coming[i] = null;
       const [[x, w], [y, h]] = [[seen.x - of.x, seen.w, across / of.w, across], [seen.y - of.y, seen.h, down / of.h, down]].map(([from, long, k, most]) => {
         const some = Math.min(most, Math.max(1, Math.round(long * k)));
         return [Math.min(Math.max(0, Math.round(from * k)), most - some), some];
       });
-      const image = await createImageBitmap(pixelsOf, x, y, w, h, { resizeWidth: rect.w, resizeHeight: rect.h, resizeQuality: 'high' });
-      const ctx = new OffscreenCanvas(rect.w, rect.h).getContext('2d', { willReadFrequently: true });
+      const image = await createImageBitmap(pixelsOf, x, y, w, h, { resizeWidth: Math.max(1, Math.round(place.w)), resizeHeight: Math.max(1, Math.round(place.h)), resizeQuality: 'high' });
+      const box = boundsOf(place, [width, height]), ctx = new OffscreenCanvas(box.w, box.h).getContext('2d', { willReadFrequently: true });
       ctx.fillStyle = collage.colour;
-      ctx.fillRect(0, 0, rect.w, rect.h);
-      fill(ctx, { x: 0, y: 0, w: rect.w, h: rect.h }, collage.corners, image, { x: 0, y: 0, w: rect.w, h: rect.h });
+      ctx.fillRect(0, 0, box.w, box.h);
+      if (!collage.boxes) for (let row = 0; row < box.h; row += BAND) ctx.putImageData(rowsOf(pixels, width, box, row, Math.min(BAND, box.h - row)), 0, row);
+      ctx.translate(-box.x, -box.y);
+      fill(ctx, place, image, { x: 0, y: 0, w: image.width, h: image.height });
       image.close();
-      for (let top = 0; top < rect.h; top += BAND) {
-        const { data, height: tall } = ctx.getImageData(0, top, rect.w, Math.min(BAND, rect.h - top));
-        for (let row = 0; row < tall; row++) pixels.set(data.subarray(row * rect.w * 4, (row + 1) * rect.w * 4), ((rect.y + top + row) * width + rect.x) * 4);
+      for (let top = 0; top < box.h; top += BAND) {
+        const { data, height: tall } = ctx.getImageData(0, top, box.w, Math.min(BAND, box.h - top));
+        for (let row = 0; row < tall; row++) pixels.set(data.subarray(row * box.w * 4, (row + 1) * box.w * 4), ((box.y + top + row) * width + box.x) * 4);
       }
       // Lets a drag that begins meanwhile have its frames.
       await new Promise((resolve) => { setTimeout(resolve, 0); });
@@ -114,15 +151,19 @@
   async function finish(tab, collage, wait) {
     const run = tab.run = (tab.run ?? 0) + 1, wanted = () => tab.run === run;
     await new Promise((resolve) => { setTimeout(resolve, wait); });
+    await tab.motion?.done;
+    if (!collage.cells.length) return undefined;
     const size = sizeOf(collage), k = tab.closeUp ? 1 : Math.min(1, SCREEN / Math.max(...size)), [width, height] = size.map((side) => Math.round(side * k));
     const pixels = wanted() ? await pageOf(collage, tab.sources, [width, height], wanted) : null;
     if (!pixels || !wanted()) return tab.painting;
     if (k === 1) tab.pixels = pixels;
     else tab.still = { width, height, pixels };
-    if (tab.drawn === tab.settled) {
-      tab.draft = tab.still;
-      window.editorView.renew(tab);
-    }
+    rest(tab);
+  }
+  function rest(tab) {
+    if (tab.drawn !== tab.settled || tab.coming || !(tab.pixels || tab.still)) return;
+    tab.draft = tab.still;
+    window.editorView.renew(tab);
   }
 
   // Told of each frame that is drawn. zoom: pixels of the screen for each of the picture. Sharpening, noise reduction and grain work on single pixels.
@@ -144,6 +185,36 @@
     return tab.pixels;
   }
 
+  function show(tab, scene) {
+    tab.scene = scene;
+    tab.draft = draftOf(scene, tab.edit.collage, tab.sources);
+    [tab.width, tab.height] = scene.size.map((side) => Math.round(side * scene.long / LONG));
+    window.editorView.renew(tab);
+  }
+  function arrange(tab, atOnce) {
+    const { collage } = tab.edit, to = sceneOf(collage, tab.coming?.count ?? 0, tab.across), from = tab.scene;
+    const arrive = (scene) => {
+      show(tab, scene);
+      if (scene !== to) return;
+      tab.motion = null;
+      [tab.width, tab.height] = sizeOf(collage);
+      rest(tab);
+    };
+    tab.motion?.stop();
+    if (atOnce || !from || !tab.texture || !moves(from, to) || matchMedia('(prefers-reduced-motion: reduce)').matches) arrive(to);
+    else tab.motion = run(from, to, arrive);
+  }
+  function expect(tab, coming) {
+    const other = coming?.count !== tab.coming?.count;
+    tab.coming = coming;
+    if (other) arrange(tab);
+  }
+  function fit(tab, across) {
+    if (Math.abs(across * LONG - (tab.across ?? 0)) < 1) return;
+    tab.across = across * LONG;
+    if (!tab.edit.collage.cells.length && !tab.motion) arrange(tab, true);
+  }
+
   // Brings the picture of a tab in line with its edit, if it is a collage. settled: the edit is a step of the history, and not on its way to one. What was found in
   // the picture as it was before stays with that, for undo.
   function follow(tab, settled) {
@@ -158,16 +229,19 @@
     }
     if (now === tab.drawn) return;
     tab.drawn = now;
-    tab.draft = now === tab.settled && (tab.pixels || tab.still) ? tab.still : draftOf(collage, tab.sources);
-    window.editorView.renew(tab);
+    arrange(tab, !settled);
   }
 
+  function close({ small, tiny }) {
+    small.close();
+    tiny.close();
+  }
   function forget(tab) {
     tab.run = null;
     tab.painting = null;
-    for (const { small } of tab.sources.values()) small.close();
+    for (const source of tab.sources.values()) close(source);
     tab.sources.clear();
   }
 
-  window.editorCollagePaint = { prepare, takeFrom, follow, look, allOf, forget };
+  window.editorCollagePaint = { prepare, takeFrom, trace, paint, follow, expect, fit, look, allOf, close, forget };
 })();
