@@ -51,8 +51,7 @@
         const cell = cells.get(one), { canvas } = cell, bitmap = await small(one, { width: canvas.width, height: canvas.height }).catch(() => null);
         cell.drawn = true;
         if (!bitmap) continue;
-        const k = Math.min(canvas.width / bitmap.width, canvas.height / bitmap.height), w = bitmap.width * k, h = bitmap.height * k;
-        canvas.getContext('2d').drawImage(bitmap, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+        window.forensicsPictures.contain(canvas, bitmap);
         bitmap.close();
         made++;
       }

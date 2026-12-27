@@ -9,6 +9,8 @@
   const api = window.forensicsApi;
   const $ = (id) => document.getElementById(id), { LOSSLESS } = window.forensicsPixels;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
+  // The room that the bar of the video takes over the tools.
+  const MOVIE = 54;
   const tabs = [];
   let active = null, reported = false, piece = 0, shownBefore = null;
   const isOpen = (t) => tabs.includes(t);
@@ -18,8 +20,8 @@
   const { take, bytes: bytesOf, video, found, pixels } = window.forensicsFetch.create({ api, piece: () => piece });
 
   const strip = window.pomeloTabs.create($('tabs'));
-  const picture = window.forensicsPicture.create({ well: $('well'), canvas: $('canvas'), frames: [$('under'), $('video'), $('sweep')], ring: $('ring'), zoomed: (text) => { $('zoomval').textContent = text; }, sharpen: (look, area) => views.sharpen(look, area) });
-  const views = window.forensicsViews.create({ tools: $('tools'), strip: $('strip'), lens: $('lens'), what: $('what'), how: $('how'), pic: picture, load: () => pictures.exact(active), isJpg: () => !!active && kindOf(active) === 'jpg', opening, took: api.took });
+  const picture = window.forensicsPicture.create({ well: $('stage'), canvas: $('canvas'), frames: [$('under'), $('video'), $('sweep')], ring: $('ring'), zoomed: (text) => { $('zoomval').textContent = text; }, sharpen: (look, area) => views.sharpen(look, area), placed: (at) => compare.placed(at), moved: (at) => compare.moved(at) });
+  const pictures = window.forensicsPictures.create({ pixels, bytesOf, kindOf, timesOf, say: (text) => views.say(text), took: api.took });
   const side = window.pomeloSidePanel.create($('panel'), { button: $('panelbtn'), shut: () => side.set(false) });
   const byteChecks = window.forensicsBytes.create({ api, bytesOf, foundOf: found, pixels, isOpen });
   const extraction = window.forensicsExtraction.create({ api, extract: byteChecks.extract, isOpen });
@@ -28,7 +30,10 @@
   const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt, save, extraction, explorer });
   const frames = window.forensicsFrames.create({ panel: $('frames'), play: $('play'), film: $('film'), roll: $('roll'), number: $('number'), many: $('many'), time: $('time'), go: goTo, small: (frame, size) => pictures.smallOf(active, frame, size), rest: () => pictures.end('small'), took: api.took });
   const movie = window.forensicsMovie.create({ bar: $('movie'), play: $('run'), seek: $('seek'), count: $('played'), video: $('video'), load: () => video(active), starting: conceal, failed: () => views.say("This video can't be played here"), took: api.took });
-  const pictures = window.forensicsPictures.create({ pixels, bytesOf, kindOf, timesOf, say: views.say, took: api.took });
+
+  const more = window.forensicsMore.create({ bytesOf, pictures, kindOf, timesOf, took: api.took });
+  const compare = window.forensicsCompare.create({ panel: $('others'), pile: $('pile'), well: $('well'), twin: $('twin'), canvas: $('second'), under: $('beneath'), empty: $('empty'), names: [...document.querySelectorAll('.whose')], tabs: () => tabs, shown: () => active, pictures, pic: picture, close: (t) => close(t.token), open: () => api.openDialog(), ask: (...what) => views.ask(...what), want: (part) => views.show({ view: 'compare', part }), told: () => views.paint(), took: api.took });
+  const views = window.forensicsViews.create({ tools: $('tools'), strip: $('strip'), lens: $('lens'), what: $('what'), how: $('how'), pic: picture, load: () => pictures.exact(active), isJpg: () => !!active && kindOf(active) === 'jpg', more, compare, shown: () => active, opening, took: api.took });
 
   function turn(name) {
     const views = $('views'), order = [...views.children].map((box) => box.id), was = order.findIndex((id) => !$(id).hidden);
@@ -83,16 +88,18 @@
   function paintFrames(smooth) {
     const t = active, many = manyOf(t);
     picture.setMany(many > 1);
-    frames.paint(many > 1 ? { of: t, many, at: t.frame, times: timesOf(t), shape: t.picture.width / t.picture.height } : null, smooth);
+    frames.paint(many > 1 && !views.isCompared() ? { of: t, many, at: t.frame, times: timesOf(t), shape: t.picture.width / t.picture.height } : null, smooth);
   }
   function paintMovie() {
     const has = hasMovie(active);
-    picture.reserve('movie', has);
+    picture.reserve('movie', has ? MOVIE : 0);
     movie.paint(has ? active : null);
   }
 
   function opening(view) {
     paintMovie();
+    if (view === 'compare') frames.pause();
+    paintFrames(true);
     if (view !== 'picture') conceal();
   }
 
@@ -180,6 +187,7 @@
       if (before?.whole) conceal();
       frames.pause();
       pictures.endAll();
+      if (isOpen(before)) compare.prefer(before);
     }
     active = t;
     paint();
@@ -246,8 +254,11 @@
 
   function add(infos) {
     for (const info of infos) if (!tabs.some((t) => t.token === info.token)) tabs.push({ ...info, frame: 0 });
-    const last = infos.at(-1);
-    if (last) select(tabs.find((t) => t.token === last.token));
+    const opened = infos.map(({ token }) => tabs.find((t) => t.token === token));
+    if (!opened.length) return;
+    if (!views.isCompared()) { select(opened.at(-1)); return; }
+    paint();
+    compare.choose(opened.findLast((t) => !t.tooLarge));
   }
 
   function close(token) {

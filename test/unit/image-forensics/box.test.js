@@ -12,7 +12,7 @@ const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
 const ui = path.join(__dirname, '..', '..', '..', 'src', 'features', 'image-forensics', 'ui');
-const { forensicsBytes: { filesIn, bitsIn, partOf }, forensicsFirstRows } = loadPageScripts(path.join(ui, 'first-rows.js'), path.join(ui, 'byte-checks.js'));
+const { forensicsBytes: { filesIn, bitsIn, partOf }, forensicsFirstRows } = loadPageScripts(path.join(ui, 'png-parts.js'), path.join(ui, 'first-rows.js'), path.join(ui, 'byte-checks.js'));
 const [binwalk, ruby, packed] = ['binwalk.wasm', 'ruby.wasm', 'ruby.files'].map((name) => fs.readFileSync(inApp('native', 'bin', 'forensic', name)));
 const MOST = 8 * 1048576;
 

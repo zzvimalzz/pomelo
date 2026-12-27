@@ -3,11 +3,10 @@
 // only as large as the well, whatever the size of the picture. A classic script that adds window.forensicsPicture.
 (() => {
   const placing = window.forensicsPlacing;
-  // The room kept free under the picture for the tools, and for the video and the strip over those.
-  const FOOT = 84, ROOMS = { movie: 54, strip: 94 };
+  // The room kept free under the picture for the tools.
+  const FOOT = 84;
   const GLIDE_MS = 450, IRIS_MS = 700, FADE_MS = 250;
   const LENS = 120;
-  const CONTROLS = '.pill, .optbar, .how';
   const MAX_ZOOM = 32, STEP = 1.4;
   // From here on each pixel of the picture is drawn as a sharp square.
   const CRISP = 1.5;
@@ -26,8 +25,9 @@
     return k >= 1 ? bitmap : createImageBitmap(bitmap, { resizeWidth: Math.max(1, Math.round(bitmap.width * k)), resizeHeight: Math.max(1, Math.round(bitmap.height * k)), resizeQuality: 'high' });
   }
 
-  // A view is laid over the picture as a layer: { look, small, part }. `small` is a bitmap of the whole view, factorOf() times smaller than
-  // the picture, `part` is { bitmap, area } for what is in the well, or null, and `look` is what views.js draws it by.
+  // A view is laid over the picture as a layer: { look, small, part, most }. `small` is a bitmap of the whole view, factorOf() times smaller than
+  // the picture, `part` is { bitmap, area } for what is in the well, or null, `look` is what views.js draws it by, and `most` says that a point
+  // stands for the furthest pixel under it, which would fade if the layer were made smaller on the screen.
   function free(layer) {
     layer?.small.close();
     layer?.part?.bitmap.close();
@@ -35,12 +35,14 @@
 
   // well: the element it stands in, with canvas. frames: the elements laid over the picture's own place. ring: the edge of the lens.
   // zoomed(text): called with the zoom in words. sharpen(look, area): resolves a bitmap of that area of a view, or null.
-  function create({ well, canvas, frames, ring, zoomed, sharpen }) {
+  // placed({ x, y, w, h }): called with where the picture stands in the well. moved(at): called when it was zoomed or dragged, with what follow()
+  // of another one takes.
+  function create({ well, canvas, frames, ring, zoomed, sharpen, placed = () => {}, moved = () => {} }) {
     // Chromium keeps up to 300 MB of the bitmaps that the graphics card has drawn, also after the window is closed. An animation would fill that,
     // so a frame that takes the place of another is drawn without the card, on `kept`.
     const screen = canvas.getContext('2d'), kept = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
     let ctx = screen, another = false, many = false;
-    let shown = null, view = { scale: 1, x: 0, y: 0 }, fitted = true, glide = 0, drag = null, asked = false, foot = FOOT, rooms = {};
+    let shown = null, view = { scale: 1, x: 0, y: 0 }, fitted = true, glide = 0, drag = null, asked = false, led = false, foot = FOOT, rooms = {};
     let layer = null, iris = null, lens = false, pointed = null, sharpening = false;
     // The picture, and how it was seen, while something with a size of its own stands in its place.
     let behind = null;
@@ -52,9 +54,9 @@
     const inWell = () => placing.inWell(view, shown.full, room());
 
     // The area to draw a view of for this zoom, with room to drag, or null when its small copy is sharp enough.
-    function wanted() {
-      const factor = Math.max(1, Math.floor(1 / view.scale)), { x, y, w, h } = inWell(), { width, height } = shown.full;
-      if (factor >= shown.factor || w < 1 || h < 1) return null;
+    function wanted(most) {
+      const factor = Math.max(1, Math[most ? 'ceil' : 'floor'](1 / view.scale)), { x, y, w, h } = inWell(), { width, height } = shown.full;
+      if ((!most && factor >= shown.factor) || w < 1 || h < 1) return null;
       const left = Math.max(0, Math.floor((x - w / 4) / factor) * factor), top = Math.max(0, Math.floor((y - h / 4) / factor) * factor);
       return { x: left, y: top, w: Math.min(width, Math.ceil(x + w * 1.25)) - left, h: Math.min(height, Math.ceil(y + h * 1.25)) - top, factor };
     }
@@ -62,8 +64,8 @@
     const fillsWell = (area) => placing.covers(area, inWell());
 
     function sharpenPart() {
-      const area = layer && !glide && !sharpening ? wanted() : null, has = layer?.part?.area;
-      if (!area || (has && has.factor <= area.factor && fillsWell(has))) return;
+      const area = layer && !glide && !sharpening ? wanted(layer.most) : null, has = layer?.part?.area;
+      if (!area || (has && (layer.most ? has.factor === area.factor : has.factor <= area.factor) && fillsWell(has))) return;
       const mine = layer;
       sharpening = true;
       sharpen(mine.look, area).then((bitmap) => {
@@ -89,7 +91,7 @@
     function drawView(one) {
       const { full, small, factor } = shown, whole = { x: 0, y: 0, w: full.width, h: full.height };
       if (!one) { put(full.width * view.scale <= small.width ? small : full, whole); return; }
-      const part = view.scale * factor > 1 ? one.part : null;
+      const part = one.most || view.scale * factor > 1 ? one.part : null;
       if (!part || !fillsWell(part.area)) put(one.small, whole);
       if (part) put(part.bitmap, part.area);
     }
@@ -121,11 +123,13 @@
       if (lensed) drawInside(lensAt(), LENS * d);
       else if (iris) drawInside([x + w / 2, y + h / 2], Math.hypot(w, h) / 2 * iris.open);
       if (still) screen.putImageData(kept.getImageData(0, 0, canvas.width, canvas.height), 0, 0);
-      ring.hidden = !lensed;
+      if (ring) ring.hidden = !lensed;
       if (lensed) ring.style.transform = `translate(${lensAt()[0] / d}px, ${lensAt()[1] / d}px)`;
       sharpenPart();
       for (const frame of frames) Object.assign(frame.style, { transform: `translate(${x / d}px, ${y / d}px)`, width: `${w / d}px`, height: `${h / d}px` });
       zoomed(fitted ? 'Fit' : `${Math.round(scale * 100)}%`);
+      placed({ x: x / d, y: y / d, w: w / d, h: h / d });
+      if (!led) moved({ ...placing.relative(view, shown.full, room()), fitted, foot });
     }
     function draw() { if (!asked) { asked = true; requestAnimationFrame(paint); } }
     function drawAnother() { another = many; draw(); }
@@ -168,16 +172,15 @@
     new ResizeObserver(resize).observe(well);
 
     const pointer = (e) => { const box = well.getBoundingClientRect(), d = dpr(); return [(e.clientX - box.left) * d, (e.clientY - box.top) * d]; };
-    const overButtons = (e) => !!e.target.closest(CONTROLS);
     well.addEventListener('pointerdown', (e) => {
-      if (!shown || e.button !== 0 || overButtons(e)) return;
+      if (!shown || e.button !== 0) return;
       const [px, py] = pointer(e);
       stop();
       drag = { x: px - view.x, y: py - view.y };
       well.setPointerCapture(e.pointerId);
     });
     well.addEventListener('pointermove', (e) => {
-      if (!overButtons(e)) pointed = pointer(e);
+      pointed = pointer(e);
       if (lens && layer) draw();
       if (!drag) return;
       const [px, py] = pointer(e), to = held({ scale: view.scale, x: px - drag.x, y: py - drag.y });
@@ -188,9 +191,9 @@
       draw();
     });
     for (const event of ['pointerup', 'pointercancel']) well.addEventListener(event, () => { drag = null; well.classList.remove('panning'); });
-    well.addEventListener('dblclick', (e) => { if (overButtons(e)) return; if (fitted) zoomTo(Math.max(1, view.scale * 2), pointer(e)); else fit(true); });
+    well.addEventListener('dblclick', (e) => { if (fitted) zoomTo(Math.max(1, view.scale * 2), pointer(e)); else fit(true); });
     well.addEventListener('wheel', (e) => {
-      if (!shown || overButtons(e)) return;
+      if (!shown) return;
       e.preventDefault();
       zoomTo(view.scale * Math.exp(-e.deltaY / 500), pointer(e), false);
     }, { passive: false });
@@ -252,10 +255,10 @@
       draw();
     }
 
-    // Whether room is kept free for the video or for the strip.
-    function reserve(what, on) {
+    // How much room is kept free under the picture for the video or for the strip.
+    function reserve(what, height) {
       const was = foot;
-      rooms[what] = on ? ROOMS[what] : 0;
+      rooms[what] = height;
       foot = FOOT + Object.values(rooms).reduce((sum, room) => sum + room);
       if (shown && fitted && foot !== was) go(fitView(), true);
     }
@@ -263,7 +266,8 @@
     // picture: { full, small, factor }, or null for none.
     function show(picture) {
       look(null, false);
-      [shown, lens, rooms, foot, ring.hidden] = [picture, false, {}, FOOT, true];
+      [shown, lens, rooms, foot] = [picture, false, {}, FOOT];
+      if (ring) ring.hidden = true;
       stop();
       screen.clearRect(0, 0, canvas.width, canvas.height);
       if (shown) { resize(); fit(false); }
@@ -291,7 +295,17 @@
       fit(true);
     }
 
-    return { show, setMany: (on) => { many = on; }, swap, grow, look, stand, setLens, reserve, wanted, fit: () => fit(true), closer: () => zoomTo(view.scale * STEP), further: () => zoomTo(view.scale / STEP), toggle: () => { if (fitted) zoomTo(1); else fit(true); } };
+    // Takes the place that another picture, in a well of the same size, has moved to.
+    function follow(at) {
+      if (!shown) return;
+      stop();
+      ({ foot, fitted } = at);
+      [view, led] = [placing.placed(at, shown.full, room()), true];
+      paint();
+      led = false;
+    }
+
+    return { show, follow, redraw: draw, setMany: (on) => { many = on; }, swap, grow, look, stand, setLens, reserve, wanted, fit: () => fit(true), closer: () => zoomTo(view.scale * STEP), further: () => zoomTo(view.scale / STEP), toggle: () => { if (fitted) zoomTo(1); else fit(true); } };
   }
 
   window.forensicsPicture = { create, shrunk, factorOf, free };

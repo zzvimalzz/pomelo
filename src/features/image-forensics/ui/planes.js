@@ -3,14 +3,15 @@
 // changes when it is saved as a JPG again, its grain, or its spectrum (spectrum.js). First it gets { pixels, width, height, factor }, then
 // { id, view, channel, bit } for each drawing, which it answers with { id, answer }, a bitmap, or with { failed: true } when there is no memory
 // for it. The whole picture is drawn `factor` times smaller, or with `thumb` { width, height } in that size. An `area` { x, y, w, h, factor } asks
-// for a part of it. The spectrum has a size of its own and no parts.
-self.importScripts('spectrum.js');
+// for a part of it. The spectrum has a size of its own and no parts. { id, kept } gives it what views under More need besides the pixels, and
+// { id, compare, keep } the pixels of another picture of the same size, which it answers with how many differ; keep: that difference can be drawn.
+self.importScripts('spectrum.js', 'more-planes.js');
 (() => {
   // The bits 0 to 3 of a value, and the bits 4 to 7, each in a byte of its own. Adding these up counts four bits in one pass over the
   // pixels. A count has room for 255, and no box has more than 7 x 7 pixels.
   const SAME = Uint32Array.from({ length: 256 }, (_, value) => value);
   const LOW = SAME.map((value) => (value & 1) | (value & 2) << 7 | (value & 4) << 14 | (value & 8) << 21), HIGH = SAME.map((value) => LOW[value >> 4]);
-  let pixels, width, whole, kept = [];
+  let pixels, width, whole, more, stored = {}, kept = [];
 
   // table[value] of a channel, added up over each box of factor x factor pixels.
   function add(channel, table, { x, y, w, h, factor }) {
@@ -140,7 +141,9 @@ self.importScripts('spectrum.js');
   const CHANGES = { levels, noise: grain };
   function drawn(look) {
     if (look.view === 'spectrum') return self.forensicsSpectrum.draw(width, whole.h, light);
-    return CHANGES[look.view] ? drawChange(CHANGES[look.view], look.area ?? whole) : draw(look);
+    if (look.view === 'compare') return more.difference(look.area ?? whole);
+    const change = look.view === 'more' ? more.views[look.more] : CHANGES[look.view];
+    return change ? drawChange(change, look.area ?? whole) : draw(look);
   }
 
   self.onmessage = async ({ data }) => {
@@ -149,10 +152,20 @@ self.importScripts('spectrum.js');
       pixels = new Uint8Array(data.pixels);
       kept = [];
       whole = { x: 0, y: 0, w: width, h: data.height, factor: data.factor };
+      more = self.forensicsMorePlanes.create({ pixels, width, height: data.height }, stored);
       return;
     }
     const { id, thumb } = data;
     try {
+      if (data.kept) {
+        Object.assign(stored, data.kept);
+        self.postMessage({ id, answer: true });
+        return;
+      }
+      if (data.compare) {
+        self.postMessage({ id, answer: more.compare(data.compare, data.keep) });
+        return;
+      }
       const bitmap = await createImageBitmap(await drawn(data), thumb ? { resizeWidth: thumb.width, resizeHeight: thumb.height, resizeQuality: 'medium' } : {});
       self.postMessage({ id, answer: bitmap }, [bitmap]);
     } catch { self.postMessage({ failed: true }); }

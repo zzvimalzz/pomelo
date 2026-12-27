@@ -25,8 +25,14 @@
         <div class="sidehead"><button class="ib" id="play" type="button"></button><label id="count"><input id="number" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"><span id="many"></span><small id="time"></small></label></div>
         <div class="scrolly" id="film" role="slider" aria-orientation="vertical" tabindex="0" aria-valuemin="1"><div id="roll"></div></div>
       </div></aside>
+      <aside class="panel" id="others"><div class="inner" hidden>
+        <div class="sidehead"><h3>Compare with</h3></div>
+        <div class="scrolly" id="pile" role="radiogroup" aria-label="Compare with"></div>
+      </div></aside>
       <main class="well" id="well">
-        <div id="under" hidden></div><canvas id="canvas" hidden></canvas><video id="video" hidden></video><div id="ring" hidden></div><div id="sweep" hidden></div>
+        <div class="half" id="stage"><div id="under" hidden></div><canvas id="canvas" hidden></canvas><video id="video" hidden></video><div id="ring" hidden></div><div id="sweep" hidden></div></div>
+        <div class="half" id="twin" hidden><div id="beneath" hidden></div><canvas id="second"></canvas></div>
+        <div class="whose" hidden></div><div class="whose" hidden></div><div id="empty" hidden></div>
         <div class="mid" id="mid" hidden></div>
         <div class="optbar" id="movie" hidden><button class="ib" id="run" type="button"></button><input class="range" id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="Video"><span id="played"></span></div>
         <div class="optbar" id="strip" role="radiogroup" hidden></div>
@@ -66,6 +72,8 @@
   <script src="placing.js"></script>
   <script src="picture.js"></script>
   <script src="pictures.js"></script>
+  <script src="more.js"></script>
+  <script src="compare.js"></script>
   <script src="views.js"></script>
   <script src="lines.js"></script>
   <script src="describe.js"></script>
