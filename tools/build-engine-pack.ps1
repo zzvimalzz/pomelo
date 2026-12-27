@@ -43,7 +43,7 @@ try {
     $wheels = Join-Path $pack 'wheels'
     Copy-Item (Join-Path $repo 'python\requirements.txt') $requirements
     Invoke-Tool $python @('-m', 'pip', 'download', '--only-binary=:all:', '--platform', 'win_amd64', '--python-version', '3.12', '--implementation', 'cp',
-        '--no-cache-dir', '--disable-pip-version-check', '-d', $wheels, '-r', $requirements)
+        '--no-cache-dir', '--disable-pip-version-check', '-d', $wheels, '--require-hashes', '-r', (Join-Path $repo 'tools\requirements.lock'))
 
     # Installed here only to see which compiled files and licence files the packages bring.
     $venv = Join-Path $work 'venv'

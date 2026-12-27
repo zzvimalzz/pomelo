@@ -42,13 +42,13 @@ const rejection = async (p) => { try { await p; return null; } catch (e) { retur
     const hourAgo = new Date(Date.now() - 3600 * 1000);
     fs.utimesSync(old, hourAgo, hourAgo);
     fs.utimesSync(other, hourAgo, hourAgo);
-    sweepTempDirs(tag, 1800 * 1000);
-    expect('sweepTempDirs removes an old folder with its contents', !fs.existsSync(old));
-    expect('and leaves a young one alone', fs.existsSync(young));
+    sweepTempDirs(tag, (pid, age) => pid === process.pid && age > 1800 * 1000);
+    expect('sweepTempDirs removes the folder it is told to, by its process and its age, with its contents', !fs.existsSync(old));
+    expect('and leaves the others alone', fs.existsSync(young));
     expect('and an old one with another tag', fs.existsSync(other));
-    sweepTempDirs(tag, -1);
-    expect('with an age of nothing it removes the young one too', !fs.existsSync(young));
-    sweepTempDirs(`${tag}x`, 0);
+    sweepTempDirs(tag, () => true);
+    expect('until they are named too', !fs.existsSync(young));
+    sweepTempDirs(`${tag}x`, () => true);
     expect('and the other tag is swept on its own call', !fs.existsSync(other));
   }
 

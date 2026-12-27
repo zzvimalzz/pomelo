@@ -34,7 +34,7 @@ All of them replace their folder through `replace-folder.js`. The copy in place 
 
 The script installs from the finished zip and reads a sample PDF before it writes `SHA256SUMS.txt`. A tag `pdf-engine-N` runs it in `.github/workflows/engine-pack.yml` and publishes the result as a prerelease, which the app's update check ignores.
 
-To change a package: edit `python/requirements.txt`, update `tools/make-notices.js`, publish the next `pdf-engine-N`, and put its URL, SHA-256, size and the new `requirementsSha256` in `packs.js`. `installer.test.js` fails while the pin and the file disagree.
+To change a package: edit `python/requirements.txt`, make `tools/requirements.lock` again with the `uv` command at its top (it keeps the versions already in the file; `--upgrade-package <name>` moves one), update `tools/make-notices.js`, publish the next `pdf-engine-N`, and put its URL, SHA-256, size and the new `requirementsSha256` in `packs.js`. `installer.test.js` fails while the pin and the file disagree.
 
 ## The LibreOffice pack
 
@@ -77,7 +77,7 @@ The script compares the masks of both models before it writes `SHA256SUMS.txt`, 
 - Command-line switches `--install-engines=`, `--uninstall-engines`, `--progress-file=`, `--engines-from=`; exit code 0 or 1; the progress file format.
 - `manifest.json`: `{ "winget": [{ "id", "name" }], "pyenv": bool, "soffice": bool, "packs": { "<pack id>": "<SHA-256>" } }`. Older versions and the Windows uninstaller read the first three.
 - The engines folder is `%LOCALAPPDATA%\Pomelo\engines` (`pyenv`, with its own Python in `pyenv\python`, `libreoffice`, `pandoc`, `cutout`, `lo-profile-N`, `manifest.json`).
-- The Python packages are in `python/requirements.txt`, also read by `npm run setup:pdf` and checked against `THIRD_PARTY_NOTICES.md` by `tools/make-notices.js`.
+- The Python packages are in `python/requirements.txt`, with their hashes in `tools/requirements.lock`, which `npm run setup:pdf` installs from. Both are checked against `THIRD_PARTY_NOTICES.md` by `tools/make-notices.js`.
 - IPC channels: `engines:install`, `engines:progress`.
 
 ## Testing

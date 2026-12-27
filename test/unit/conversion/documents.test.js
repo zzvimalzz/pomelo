@@ -70,5 +70,75 @@ async function book(name, chapters, { folder = 'OEBPS', body = (i) => `<p>Chapte
   const letter = await convert('letter.docx', 'md');
   expect('so does Word', letter === 'Dear reader\n', JSON.stringify(letter));
 
+  console.log('a web page to text');
+  const sample = `<title>Not this</title><body><style>p { color: red }</style>
+    <h1>Straße &amp; <i>more</i></h1> <p>One  <b>two</b>
+    three<br>four &lt;b&gt; <img src="x.png" alt="no"></p><hr>
+    <ul><!-- note --><li>first <ol type="a" start="26"><li>z</li><li><p>aa</p>more</li></ol></li><li>second</li></ul>
+    <blockquote><p>He said</p><p>this</p></blockquote>
+    <pre>  a\n    b <a href="https://a.b/c">c</a></pre>
+    <a href="mailto:me@a.b">Write</a> <a href="#top">Up</a> <a href="https://a.b/?x=1&amp;y=2"><img src="x.png"></a>
+    <table><tr><th>a</th><th>b c</th><th>d</th></tr><tr><td>1</td> <td></td> <td>2</td></tr></table><script>no()</script>`;
+  fs.writeFileSync(f('sample.html'), sample);
+  const plain = (await convert('sample.html', 'txt')).replace(/ +$/gm, '');
+  expect('keeps headings, lists, quotes, code, links and tables', plain === `STRASSE & MORE
+
+One two three
+four <b>
+
+----------------------------------------
+
+ * first
+   z.  z
+
+   aa. aa
+
+       more
+ * second
+
+> He said
+>
+> this
+
+  a
+    b c [https://a.b/c]
+
+Write [me@a.b] Up https://a.b/?x=1&y=2
+
+a	b c	d
+1		2
+`, JSON.stringify(plain));
+  fs.writeFileSync(f('long.html'), `${'<p>A line of a very long page.</p>\n'.repeat(500000)}<p>The end</p>`);
+  expect('keeps the end of a page over 16 MB', (await convert('long.html', 'txt')).endsWith('page.\n\nThe end\n'));
+
+  fs.writeFileSync(f('large.html'), `<body id="page"><h1>Top</h1>${'<p>A <b>b</b></p>'.repeat(9000)}<p>End</p>`);
+  const large = await convert('large.html', 'md');
+  expect('a page of 18,000 elements to Markdown is whole', large.startsWith('# Top\n\nA **b**\n\n') && large.endsWith('A **b**\n\nEnd\n') && large.length === 7 + 9000 * 9 + 4, `${large.length}`);
+
+  fs.writeFileSync(f('list.html'), '<ul><!-- note --><li>one</li><!-- note --><li>two</li></ul><script>no()</script><p>three</p>');
+  const [docx] = await documents.run({ src: f('list.html'), from: 'html', to: 'docx', dir, base: 'out-list' });
+  const written = [...(await (await JSZip.loadAsync(fs.readFileSync(docx))).file('word/document.xml').async('string')).matchAll(/<w:t[ >][^<]*/g)].map(([t]) => t.replace(/.*>/, ''));
+  expect('Word gets the whole list, and no script', written.join() === 'one,two,three', written.join());
+
+  console.log('elements inside one another');
+  const TOO_DEEP = 'This file is too complicated to convert: too many of its parts sit inside one another';
+  fs.writeFileSync(f('deep.html'), `${'<div>'.repeat(20000)}words`);
+  for (const to of ['txt', 'md', 'docx']) {
+    const why = await reason(convert('deep.html', to));
+    expect(`20,000 of them to ${to.toUpperCase()} are refused with a reason`, why === TOO_DEEP, why || 'converted');
+  }
+  fs.writeFileSync(f('hidden.html'), `${'<div title="</div>"><!--</div>-->'.repeat(20000)}words`);
+  const hidden = await reason(convert('hidden.html', 'md'));
+  expect('closing tags in comments and attributes hide none of them', hidden === TOO_DEEP, hidden || 'converted');
+  fs.writeFileSync(f('nested.html'), `${'<div>'.repeat(490)}words${'</div>'.repeat(490)}`);
+  fs.writeFileSync(f('late.html'), `${'<p>words</p>'.repeat(9000)}${'<div>'.repeat(20000)}words`);
+  const late = await reason(convert('late.html', 'md'));
+  expect('nor does a long page before them', late === TOO_DEEP, late || 'converted');
+  fs.writeFileSync(f('untidy.html'), `<ul>${'<li>item<br>'.repeat(600)}</ul>${'<p>text<img src="x.png">'.repeat(600)}<!-- ${'<div>'.repeat(600)} --><script>"${'<div>'.repeat(600)}"</script><p>words`);
+  for (const [what, name] of [['490 of them', 'nested.html'], ['a long page that leaves its elements open', 'untidy.html']]) {
+    const texts = [await convert(name, 'txt'), await convert(name, 'md')];
+    expect(`${what} convert`, texts.every((text) => text.trim().endsWith('words')) && (await convert(name, 'docx')).startsWith('PK'));
+  }
+
   finish();
 })();

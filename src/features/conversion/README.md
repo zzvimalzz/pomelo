@@ -41,7 +41,7 @@ Turns one file into another format, next to the original or, when `convertFile` 
 | `routing/` | `plans.js`, `run-plan.js` |
 | `engine-kit/` | What every engine uses: `context.js` (cancel signal, password, `CancelledError`, `PasswordError`), `lock.js` (protected files), `seven-zip.js` (7-Zip with a password on stdin), `outputs.js` (`uniquePath`, which also keeps a name it gave out from being given again until that conversion ends, so two files of the same name converted into one folder at once do not overwrite each other; `pagePaths`, the names of the pages of a PDF or a TIFF as a picture each: one file, or a numbered set in a folder of its own; `assertProduced`, `removeOutputs`, `releaseOutputs`), `run.js` (cancellable process run), `python.js` (`findPython`, `forgetPythons`, `runHelper`), `progress.js` (`scaled`) |
 | `engines/<name>/` | One folder per engine; `index.js` exports `{ name, supports, run }` and, if it needs something installed, `detect()` |
-| `lib/` | Code that engines share and that is no engine: `html.js`, `print-pdf.js`, `text-blocks.js`, `pptx.js`, `pdfjs.js`, `epub.js`, `mime.js`, `image-input.js`, `picture-tags.js` |
+| `lib/` | Code that engines share and that is no engine: `html.js`, `html-text.js`, `print-pdf.js`, `text-blocks.js`, `pptx.js`, `pdfjs.js`, `epub.js`, `mime.js`, `image-input.js`, `picture-tags.js` |
 
 Engines and what they do:
 
@@ -83,6 +83,7 @@ Engines and what they do:
 
 - In a CSV or TSV that becomes a spreadsheet or JSON, a cell is a number or TRUE and FALSE only where it still reads the same afterwards (`typeCells` in `builtin/spreadsheets.js`). `007`, `1E5`, a number over 15 digits and every date stay text. `1.50` is a number shown with two decimals in XLSX and XLS, and text in ODS and JSON.
 - A sheet with more than 10 million empty cells between the ones in use is refused (`trimRange`): SheetJS visits each of them, at about a second for a million, and every other conversion waits.
+- The built-in converters refuse a document whose elements sit too deep inside one another on its way to DOCX, Markdown or text. The code that writes the document calls itself for each level, so the stack is full at 1,000 to 5,000 of them, and Domino, the parser of Turndown, needs minutes for 100,000 while every other conversion waits. `htmlToTxt` stops at more than 500. `readPage` in `lib/html.js` looks at the tree now and then while it is read, and only when a page has 8,000 tags or more, because a smaller one cannot hold Domino up for long.
 - An animated WEBP that is stored turned keeps its frames as they are: sharp holds them as one tall strip and cannot turn each.
 - Compress drops the HDR gain map of a HEIC photo, so on an HDR screen its bright parts no longer glow past white; it also drops the EXIF tags of a TIFF and the comments of a GIF. A cut-off JPEG fails with the message libvips gives (`premature end of JPEG image`) rather than a sentence of Pomelo's own.
 - Passwords of zip and 7z archives can only use ASCII: 7-Zip reads standard input in the console's code page, so other characters would not reach it unchanged, and the card says so. Passwords of PDF and Office files can use any character.

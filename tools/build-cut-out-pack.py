@@ -2,7 +2,7 @@
 """Builds pomelo-cut-out.zip, the model Pomelo removes a background with: BiRefNet_lite as published for ONNX Runtime, changed to load faster and to need a quarter
 of the memory and half the disk space. The mask is compared with that of the published model before the archive counts as built, which takes 7 GB of free memory.
 
-usage: python tools/build-cut-out-pack.py <folder>      (with the onnxruntime of python/requirements.txt)
+usage: python tools/build-cut-out-pack.py <folder>      (with the packages of tools/requirements.lock)
 """
 import hashlib
 import math

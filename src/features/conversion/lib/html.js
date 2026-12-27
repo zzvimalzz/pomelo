@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Building and converting HTML for the converters that go through it: a printable page, and HTML to DOCX, Markdown or text.
+// Building and converting HTML for the converters that go through it: a printable page, and HTML to DOCX or Markdown.
 const path = require('path');
 const { escapeHtml: esc } = require('#shared/core/text');
+const { MAX_NESTING, TOO_DEEP } = require('./html-text');
 
 // The page margin has to be here: a CSS @page rule beats the margins passed to printToPDF, and with `margin: 0` the
 // text used to run to the very edge of the sheet.
@@ -27,11 +28,45 @@ function withBase(html, href) {
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + tag) : tag + html;
 }
 
+const outOfStack = (e) => (e instanceof RangeError && /call stack/.test(e.message) ? new Error(TOO_DEEP) : e);
+
 async function htmlToDocx(html) {
   const HTMLtoDOCX = require('html-to-docx');
+  html = html.replace(/<!--[\s\S]*?(?:-->|$)|<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, '');     // html-to-docx drops what follows a comment in a list, and prints scripts
   html = html.replace(/<img\b[^>]*[\s"'/]src\s*=(?!["'\s]*data:)[^>]*>/gi, '');     // html-to-docx would download remote images, and shows only embedded ones
-  const out = await HTMLtoDOCX(html, null, { table: { row: { cantSplit: true } }, footer: false, pageNumber: false });
-  return Buffer.from(out);
+  try {
+    return Buffer.from(await HTMLtoDOCX(html, null, { table: { row: { cantSplit: true } }, footer: false, pageNumber: false }));
+  } catch (e) { throw outOfStack(e); }
+}
+
+const FEW_TAGS = 8000;
+
+function tooDeep(document) {
+  const nodes = [document];
+  const levels = [0];
+  while (nodes.length) {
+    const node = nodes.pop();
+    const level = levels.pop() + 1;
+    if (level > MAX_NESTING) return true;
+    for (let child = (node.content ?? node).firstChild; child; child = child.nextSibling) { nodes.push(child); levels.push(level); }
+  }
+  return false;
+}
+
+// Domino goes through every open element for each new one: 20,000 inside one another take seconds, 100,000 minutes.
+function readPage(html) {
+  if (html.split(/<(?=[a-z])/i, FEW_TAGS).length < FEW_TAGS) return html;
+  const parser = require('@mixmark-io/domino').createIncrementalHTMLParser();
+  parser.end(`<x-turndown id="turndown-root">${html}</x-turndown>`);
+  let steps = 0;
+  let next = FEW_TAGS;
+  while (parser.process(() => ++steps >= next)) {
+    if (tooDeep(parser.document())) throw new Error(TOO_DEEP);
+    next = steps + Math.max(FEW_TAGS, steps / 8);
+  }
+  const page = parser.document().getElementById('turndown-root');
+  page.cloneNode = () => page;     // Turndown works on a copy of what it is given, and nothing else needs this page
+  return page;
 }
 
 function htmlToMd(html) {
@@ -40,14 +75,12 @@ function htmlToMd(html) {
   const td = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced' });
   td.use(gfm);
   td.remove(['title', 'style', 'script']);
-  return td.turndown(html).trim() + '\n';
-}
-
-function htmlToTxt(html) {
-  return require('html-to-text').convert(html, { wordwrap: false, selectors: [{ selector: 'img', format: 'skip' }] }).trim() + '\n';
+  try {
+    return td.turndown(readPage(html)).trim() + '\n';
+  } catch (e) { throw outOfStack(e); }
 }
 
 const txtToHtml = (text, title) => wrapHtml(
   text.replace(/\r\n?/g, '\n').split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join(''), title);
 
-module.exports = { wrapHtml, baseHrefOf, withBase, htmlToDocx, htmlToMd, htmlToTxt, txtToHtml };
+module.exports = { wrapHtml, baseHrefOf, withBase, htmlToDocx, htmlToMd, txtToHtml };

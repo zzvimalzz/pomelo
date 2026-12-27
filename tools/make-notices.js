@@ -86,11 +86,11 @@ const PACK_SOURCES = [
   ['GCC runtime libraries (inside NumPy and pillow-heif)', 'https://gcc.gnu.org/releases.html'],
 ];
 
-// The pinned packages in python/requirements.txt must be listed here at the same version, so the notices cannot drift from what the installer installs.
+// Every package a pack is built from must be listed here at the same version, so the notices cannot drift from what the installer installs.
 const norm = (n) => n.toLowerCase().replace(/[-_. ]/g, '');
-const pins = fs.readFileSync(path.join(root, 'python', 'requirements.txt'), 'utf8').split(/\r?\n/).map((l) => /^([\w.-]+)==([\w.]+)$/.exec(l.trim())).filter(Boolean);
+const pins = ['python/requirements.txt', 'tools/requirements.lock'].flatMap((list) => fs.readFileSync(path.join(root, list), 'utf8').split(/\r?\n/)).map((l) => /^([\w.-]+)==([\w.]+)( \\)?$/.exec(l.trim())).filter(Boolean);
 const drift = pins.filter(([, name, version]) => !PYTHON.some(([n, v]) => norm(n) === norm(name) && v === version));
-if (drift.length) { console.error('python/requirements.txt pins that THIRD_PARTY_NOTICES does not list at that version: ' + drift.map(([, n, v]) => `${n}==${v}`).join(', ')); process.exit(1); }
+if (drift.length) { console.error('python/requirements.txt or tools/requirements.lock pins that THIRD_PARTY_NOTICES does not list at that version: ' + drift.map(([, n, v]) => `${n}==${v}`).join(', ')); process.exit(1); }
 
 // Not allowed: licences that are not open source or that conflict with AGPL-3.0-or-later.
 const FORBIDDEN = /PolyForm|Noncommercial|Commons-Clause|SSPL|BUSL|Proprietary|UNLICENSED|CC-BY-NC/i;
