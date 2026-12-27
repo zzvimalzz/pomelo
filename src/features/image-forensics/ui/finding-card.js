@@ -40,13 +40,18 @@
   function sayOf(says) {
     const made = el('div', 'said bad');
     made.setAttribute('role', 'status');
-    made.append(...says.map((one) => el('div', '', typeof one === 'string' ? one : `${window.forensicsFindings.shownName(one[0])}: ${one[1]}`)));
+    made.append(...says.map((one) => el('div', '', one)));
     return made;
   }
 
-  // choose, reveal, goTo, lookAt, look, save, openZip: what a card can start, see panel.js. Returns { finding, card, shown, revealer }: shown() is
-  // called when the card opens, and revealer is the button that shows what a file leaves out, on the card that has one.
-  function create(finding, { choose, reveal, goTo, lookAt, look, save, openZip }) {
+  function opener(card, one, explore) {
+    const made = starter(card, 'btn primary', one.label, () => explore(one, made));
+    return made;
+  }
+
+  // choose, reveal, goTo, lookAt, look, save, explore: what a card can start, see panel.js. Returns { finding, card, revealer }: revealer is the
+  // button that shows what a file leaves out, on the card that has one.
+  function create(finding, { choose, reveal, goTo, lookAt, look, save, explore }) {
     const card = el('article', `finding ${finding.level}`), mark = el('i'), text = el('span'), more = el('div', 'more'), inner = el('div'), acts = el('nav');
     const head = button('', '', '', () => choose(finding.id)), level = el('div', 'lv', LEVELS[finding.level]);
     mark.innerHTML = icon(finding.icon);
@@ -61,20 +66,15 @@
     if (revealer) acts.append(revealer);
     if (finding.view) acts.append(button('btn soft', '', 'Show', () => lookAt(finding.view, finding.frame ?? 0)));
     else if (finding.frame !== undefined) acts.append(button('btn soft', '', 'Show', () => goTo(finding.frame)));
-    const kept = [...(finding.opens ?? []).map((zip) => starter(card, 'btn primary', zip.label, () => openZip(zip))), ...(finding.saves ?? []).map((one) => saver(card, one, save))];
-    const payload = finding.file && window.forensicsPayload.create(finding.file, kept);
-    if (payload) {
-      card.classList.add('payload');
-      inner.append(payload.el);
-    } else acts.append(...kept);
+    acts.append(...(finding.opens ?? []).map((one) => opener(card, one, explore)), ...(finding.saves ?? []).map((one) => saver(card, one, save)));
     if (finding.find) acts.append(button('btn soft', '', 'Show in Details', () => look(finding.find)));
     if (acts.firstChild) inner.append(acts);
     if (finding.says?.length) inner.append(sayOf(finding.says));
     more.inert = true;
     more.append(inner);
     card.append(head, more);
-    return { finding, card, shown: payload?.show, revealer };
+    return { finding, card, revealer };
   }
 
-  window.forensicsCard = { create };
+  window.forensicsCard = { create, starter, saver };
 })();

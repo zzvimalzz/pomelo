@@ -5,10 +5,10 @@
   const { el, icon } = window.pomeloUi;
   let linkOpen = false;
 
-  // The card is labelled by the element whose id is dialog-title. While it is up everything round it is inert, so nothing behind it
+  // look: its class. The card is labelled by the element whose id is dialog-title. While it is up everything round it is inert, so nothing behind it
   // can be clicked, selected or scrolled, and close() gives that back (a folded dock stays inert).
-  function frame(host) {
-    const box = el('div', 'card');
+  function frame(host, look = 'card') {
+    const box = el('div', look);
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-modal', 'true');
     box.setAttribute('aria-labelledby', 'dialog-title');

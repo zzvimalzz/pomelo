@@ -5,10 +5,10 @@ const { fromWindow } = require('#shared/electron/ipc');
 // Everything here is a function of index.js. state(): the open pictures. file(token), details(token), carried(token),
 // pixels(token, exact, page, most), video(token): the checks, and what is played. found(token, what): something that was found, to look
 // into. piece(token, what, begin, end) and done(token, what): the bytes of one of those, and that the page has them. save(token, what): ask where,
-// and save something that was found. identify(bytes): what kind of file it is, and its hashes. tool(name): the bytes of a program that the page
-// runs. close(token), openDropped(paths), openDialog(), copy(text). timings(times) and took(what, ms, count) are for the log. isForensics(sender):
+// and save something that was found. identify(bytes): what kind of file it is, and its hashes. examine(token, bytes, name): open it in a tab.
+// tool(name): the bytes of a program that the page runs. close(token), openDropped(paths), openDialog(), copy(text). timings(times) and took(what, ms, count) are for the log. isForensics(sender):
 // is this the window's page.
-function registerForensicsIpc({ state, file, details, carried, pixels, video, found, piece, done, save, identify, tool, close, openDropped, openDialog, copy, timings, took, isForensics }) {
+function registerForensicsIpc({ state, file, details, carried, pixels, video, found, piece, done, save, identify, examine, tool, close, openDropped, openDialog, copy, timings, took, isForensics }) {
   const ipcMain = fromWindow(isForensics);
   ipcMain.handle('forensics:state', () => state());
   ipcMain.handle('forensics:file', (_e, token) => file(token));
@@ -21,6 +21,7 @@ function registerForensicsIpc({ state, file, details, carried, pixels, video, fo
   ipcMain.handle('forensics:done', (_e, token, what) => done(token, what));
   ipcMain.handle('forensics:save', (_e, token, what) => save(token, what));
   ipcMain.handle('forensics:identify', (_e, bytes) => identify(bytes));
+  ipcMain.handle('forensics:examine', (_e, token, bytes, name) => examine(token, bytes, name));
   ipcMain.handle('forensics:tool', (_e, name) => tool(name));
   ipcMain.handle('forensics:close', (_e, token) => close(token));
   ipcMain.handle('forensics:drop', (_e, paths) => openDropped(paths));

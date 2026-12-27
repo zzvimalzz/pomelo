@@ -12,8 +12,8 @@
 
   // findings, details, strings: the elements it fills. turn(name): bring that one of them on show. reveal(): resolves when the picture is shown
   // with what its file leaves out, or as it was again, by turns. goTo(frame): bring that frame on show. lookAt(view, frame): show that frame that way.
-  // save(what): resolves whether something that was found is saved. extraction: what extraction.js makes.
-  function create({ findings, details, strings, turn, reveal, goTo, lookAt, save, extraction }) {
+  // save(what): resolves whether something that was found is saved. extraction, explorer: what extraction.js and explorer.js make.
+  function create({ findings, details, strings, turn, reveal, goTo, lookAt, save, extraction, explorer }) {
     let tab = null, cards = new Map(), chosen = null, drawn = '', aim = '', sample;
     const wave = el('canvas'), words = el('div'), ribbon = el('div', 'ribbon'), stack = el('div'), quiet = el('div', 'quiet'), folds = el('div', 'folds');
     const search = seek('Search details', () => { aim = ''; paintDetails(); }), body = el('div', 'scrolly'), texts = window.forensicsStringList.create(strings);
@@ -52,7 +52,6 @@
         card.firstChild.setAttribute('aria-expanded', String(key === chosen));
         card.lastChild.inert = key !== chosen;
       }
-      cards.get(chosen)?.shown?.();
       paintRibbon();
     }
     function present(id) {
@@ -61,14 +60,13 @@
       cards.get(id).card.firstChild.focus();
     }
 
-    async function openZip(zip) {
-      const t = tab, { first, locked } = zip.locked ? zip : await extraction.open(t, zip);
-      if (first) t.shows = first.id;
-      if (t !== tab) return;
-      if (first) paint(t); else if (locked) hiding.ask(zip.id);
+    // Opens what a finding holds in the explorer. pressed: the button on its card, which a card that is made anew has again.
+    async function explore({ file, ...zip }, pressed) {
+      const t = tab, id = chosen, from = () => (pressed.isConnected ? pressed : cards.get(id)?.card.querySelector('.btn.primary'));
+      if (file) explorer.openFile(t, file, from); else await explorer.openZip(t, zip, () => t === tab, from);
     }
 
-    const wordsOf = ({ text, method, says = [], opens = [] }) => [text, method, ...says.flat(), ...opens.map(({ label, locked }) => `${label} ${locked}`)].join();
+    const wordsOf = ({ text, method, says = [], opens = [] }) => [text, method, ...says, ...opens.map(({ label }) => label)].join();
 
     // Cards that are there already stay as they are, so one that is open or being read does not move under the pointer.
     function paintCards() {
@@ -77,7 +75,7 @@
       for (const finding of now) {
         const { id } = finding, before = cards.get(id);
         if (before && wordsOf(before.finding) === wordsOf(finding)) continue;
-        const made = window.forensicsCard.create(finding, { choose, reveal, goTo, lookAt, look, save, openZip });
+        const made = window.forensicsCard.create(finding, { choose, reveal, goTo, lookAt, look, save, explore });
         if (before) {
           before.card.replaceChildren(...made.card.childNodes);
           made.card = before.card;
@@ -102,7 +100,7 @@
       }));
       verdict.textContent = bad ? 'Not everything was checked' : 'Nothing found by the first checks';
       checked.replaceChildren(section);
-      folds.hidden = !(tab.done || tab.asked);
+      folds.hidden = !tab.done;
     }
 
     function line([name, value, cls = ''], wanted) {
@@ -204,7 +202,7 @@
         sample = tab.picture?.sample;
         histogram.show(sample?.data ?? null);
       }
-      const known = [tab.token, `${tab.picture?.width} ${tab.picture?.height}`, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.unseen, tab.picture, tab.files, tab.bits, tab.done, tab.complete, tab.job?.name, String(tab.taken?.length), JSON.stringify([tab.zips, tab.ran])].map((one) => (typeof one === 'string' ? one : !!one)).join();
+      const known = [tab.token, `${tab.picture?.width} ${tab.picture?.height}`, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.unseen, tab.picture, tab.files, tab.bits, tab.done, tab.complete, String(tab.taken?.length), JSON.stringify([tab.zips, tab.ran])].map((one) => (typeof one === 'string' ? one : !!one)).join();
       // Drawing the same again would fold and scroll back what the user opened.
       if (known === drawn) { presentNew(); return; }
       drawn = known;
@@ -217,7 +215,9 @@
     function presentNew() {
       const { shows } = tab;
       tab.shows = null;
-      if (shows) present(shows);
+      if (!shows) return;
+      present(shows);
+      cards.get(shows).card.querySelector('.btn.primary').click();
     }
 
     const mark = el('span');

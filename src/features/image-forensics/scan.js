@@ -10,7 +10,7 @@ const { took } = require('#shared/node/log');
 const { partsIn, partBytes, commentBytes } = require('./parts');
 
 const MAX_FILE = 100 * 1048576;
-const FOUND_BY_PAGE = ['zip', 'rar', '7z', 'gzip', 'bzip2', 'xz', 'tar', 'sqlite', 'pdf', 'program', 'png', 'jpg', 'gif', 'webp', 'bmp', 'tiff', 'wav', 'ogg', 'flac', 'mp3', 'text', 'data'];
+const FOUND_BY_PAGE = ['zip', 'rar', '7z', 'gzip', 'bzip2', 'xz', 'tar', 'sqlite', 'pdf', 'program', 'png', 'jpg', 'gif', 'webp', 'bmp', 'tiff', 'avif', 'wav', 'ogg', 'flac', 'mp3', 'text', 'data'];
 // The most that is taken out of one picture.
 const MAX_HANDED = 16 * 1048576;
 const HASHED_AT_ONCE = 1048576;

@@ -9,7 +9,7 @@
   const article = (word) => (/^[AEIO]/.test(word) ? 'an' : 'a');
   const FILES = {
     zip: 'ZIP file', rar: 'RAR file', '7z': '7Z file', gzip: 'GZIP file', xz: 'XZ file', bzip2: 'BZIP2 file', tar: 'TAR file', sqlite: 'SQLite database', pdf: 'PDF', program: 'Program', text: 'Text', data: 'Unknown data', video: 'Video',
-    ...Object.fromEntries(['jpg', 'png', 'gif', 'webp', 'bmp', 'tiff'].map((kind) => [kind, 'Another picture'])), ...Object.fromEntries(['wav', 'mp3', 'ogg', 'flac'].map((kind) => [kind, 'Sound'])),
+    ...Object.fromEntries(['jpg', 'png', 'gif', 'webp', 'bmp', 'tiff', 'avif'].map((kind) => [kind, 'Another picture'])), ...Object.fromEntries(['wav', 'mp3', 'ogg', 'flac'].map((kind) => [kind, 'Sound'])),
   };
   const CHANNELS = ['Red', 'Green', 'Blue', 'Alpha'];
   const SHORT = { program: 'Program', text: 'Text', data: 'Data', video: 'Video', openstego: 'OpenStego' };
@@ -38,20 +38,27 @@
 
   const counted = (n, what) => `${n.toLocaleString('en')} hidden ${what}${n === 1 ? '' : 's'}`;
 
-  const kindWords = (kind) => ({ text: 'Plain text', data: 'Unknown' })[kind] ?? ({ Sound: `${nameOf(kind)} sound`, 'Another picture': `${nameOf(kind)} picture` })[FILES[kind]] ?? FILES[kind];
+  const REFUSED = { damaged: "This ZIP is damaged and can't be opened.", part: 'This is only one part of a ZIP.', kind: "Pomelo can't open this kind of ZIP.", slow: 'ZIP did not finish in time.' };
+  function zipSays({ why, count, files }) {
+    if (why) return REFUSED[why];
+    if (!count) return 'This ZIP is empty.';
+    return REFUSED[['kind', 'damaged'].find((one) => files.every((file) => file.why === one))] ?? null;
+  }
+  const inZip = (count, { path, size }, locked) => `${count === 1 ? `${cut(shownName(path))}, ${fileSize(size)}` : `${count.toLocaleString('en')} files`}${locked ? ', needs a passphrase' : ''}`;
+  const zipText = ({ count, files }) => inZip(count, files[0], files.some(({ lock }) => lock));
 
-  // What came of the ZIPs that a finding is about, and those that can still be opened. zips: what extraction.js says of them.
+  // What came of the ZIPs that a finding is about, and those that can be opened. zips: what explorer.js says of them.
   function withZips(finding, zips = {}, about) {
-    const seen = about.map(({ id }) => zips[id] ?? {}), { text, locked } = about.length === 1 ? seen[0] : {}, asks = locked && !about[0].locked && ', needs a passphrase';
+    const seen = about.map(({ id }) => zips[id] ?? {});
     return {
-      ...finding, text: text ?? `${finding.text}${asks || ''}`, says: seen.flatMap(({ says = [] }) => says),
-      opens: about.flatMap((one, i) => (seen[i].shut ? [] : [{ label: 'Open', what: one.id, ...one, locked: seen[i].locked ?? one.locked }])),
+      ...finding, text: (about.length === 1 && seen[0].text) || finding.text, says: seen.flatMap(({ says = [] }) => says),
+      opens: about.flatMap((one, i) => (seen[i].shut ? [] : [{ label: 'Open', what: one.id, ...one }])),
     };
   }
 
   // A file that was found in the picture, by where it stands.
   function fileFound(id, one, where, part) {
-    const told = [one.text && quoted(one.text), one.names?.length && cut(shownName(one.names.join(', '))), FILES[one.kind] === 'Sound' && nameOf(one.kind), fileSize(one.size), one.locked && 'needs a passphrase'].filter(Boolean).join(', ');
+    const told = one.kind === 'zip' && one.names?.length ? inZip(one.names.length + one.more, { path: one.names[0], size: one.first }, one.locked) : [one.text && quoted(one.text), one.names?.length && cut(shownName(one.names.join(', '))), FILES[one.kind] === 'Sound' && nameOf(one.kind), fileSize(one.size), one.locked && 'needs a passphrase'].filter(Boolean).join(', ');
     const found = { id, text: told, saves: [{ id, label: 'Save as…' }], part };
     if (one.kind === 'video') return { ...found, level: 'note', icon: 'layers', title: `Video ${where}`, more: 'Phones save a short video with a moving photo.' };
     return { ...found, level: one.kind === 'data' ? 'worth' : 'found', icon: one.locked ? 'lock' : 'box', title: `${FILES[one.kind]} ${where}`, more: 'Photo apps skip it. It can be harmless.' };
@@ -67,7 +74,7 @@
     if (!carried || carried.failed) return out;
     if (!carried.followed && FOLLOWED.includes(kind)) out.push({ id: 'short', level: 'worth', icon: 'ban', title: 'The picture is cut short or damaged', text: 'The file cannot be followed to its end', more: 'A broken download looks the same.', part: 'picture' });
     const after = carried.found.find((one) => one.kind !== 'comment');
-    const placed = (id, one, where, part, place) => { const found = fileFound(id, one, where, part); return one.kind === 'zip' ? withZips(found, zips, [{ id, place, locked: one.locked }]) : found; };
+    const placed = (id, one, where, part, place) => { const found = fileFound(id, one, where, part); return one.kind === 'zip' ? withZips(found, zips, [{ id, place }]) : found; };
     if (after) out.push(placed('after', after, 'after the picture', 'extra', 'After the picture'));
     else if (carried.video) out.push(fileFound('video', { kind: 'video', ...carried.video }, 'inside the file', 'picture'));
     if (carried.live) out.push({ id: 'live', level: 'note', icon: 'layers', title: 'Taken as a Live Photo', text: carried.live.name ? cut(carried.live.name) : 'The video is not beside it', more: 'Apple keeps the video in a file of its own, with the same name and the ending .mov.', part: 'details' });
@@ -153,26 +160,24 @@
     return out;
   }
 
-  // A file that was taken out. A ZIP out of a ZIP is not opened.
-  function takenOut(file, zips) {
-    const { id, name, kind, bytes, ways } = file, what = { kind, bytes, name };
-    const found = { id, level: 'found', icon: 'box', title: 'Hidden file recovered', method: ways.map(({ method }) => method).join(', '), text: `${cut(shownName(name))}, ${fileSize(bytes.length)}`, file, saves: [{ id, label: 'Save as…', what }], part: 'picture' };
-    return kind === 'zip' && ways.some(({ method }) => method !== 'ZIP') ? withZips(found, zips, [{ id, what, place: 'In the hidden file' }]) : found;
+  function takenOut(file) {
+    const { id, name, kind, bytes, method } = file;
+    return { id, level: 'found', icon: 'box', title: 'Hidden file recovered', method, text: `${cut(shownName(name))}, ${fileSize(bytes.length)}`, opens: [{ label: 'Open', file }], saves: [{ id, label: 'Save as…', what: { kind, bytes, name } }], part: 'picture' };
   }
 
   // What is known so far of one picture: { ext, size, details, carried, rows, inside, unseen, files, bits, picture, taken, zips }, each from details on missing until its check is done. The
-  // findings as { id, level, icon, title, text, more, find, saves, whole, frame, view, pair, part, method, file, opens, says }, the plainest first. find: what to look for in Details.
+  // findings as { id, level, icon, title, text, more, find, saves, whole, frame, view, pair, part, method, opens, says }, the plainest first. find: what to look for in Details.
   // saves: what can be saved, as { id, label, what }, what for something the main process does not know by its id. whole: the picture can be shown with what it leaves out. frame: the one it is about, from 0. view: the way to look at the picture that
-  // shows it. pair: two pictures to compare. part: of the ribbon. method, file: how a file was taken out, and the file. opens: the ZIPs that can be
-  // opened. says: why something stayed in one, as a sentence or as [name, reason].
+  // shows it. pair: two pictures to compare. part: of the ribbon. method: how a file was taken out. opens: the ZIPs and the
+  // files that can be opened. says: why a ZIP cannot be.
   function list(known) {
     const all = [...fromFile(known), ...fromPixels(known), ...fromTools(known), ...fromFrames(known), ...fromUnseen(known), ...(known.details && !known.details.failed ? fromDetails(known.details) : [])];
-    all.unshift(...(known.taken ?? []).map((file) => takenOut(file, known.zips)));
+    all.unshift(...(known.taken ?? []).map(takenOut));
     return ORDER.flatMap((level) => all.filter((one) => one.level === level));
   }
 
   // [{ name, state, result }] with state ok, off (does not apply), bad (did not finish) or wait.
-  function checks({ ext, file, details, carried, layout, rows, strings, inside, unseen, files, bits, taken = [], ran = {} }) {
+  function checks({ ext, file, details, carried, layout, rows, strings, inside, unseen, files, bits, taken = [], ran }) {
     const line = (name, from, say) => {
       if (!from) return { name, state: 'wait', result: '' };
       if (from.failed) return { name, state: 'bad', result: from.slow ? 'Took too long' : 'Could not be read' };
@@ -184,11 +189,7 @@
     const after = carried?.found?.find((one) => one.kind !== 'comment');
     const special = () => (rows?.rows || carried.rows || carried.columns ? 'Hidden rows' : carried.unknown.length ? `${carried.unknown.length} unknown` : carried.palettes > 1 ? `${carried.palettes} palettes` : carried.before ? shortOf(carried.before.kind) : 'As expected');
     const built = () => (!BUILT.includes(kind) ? blind : kind === 'jpg' && rows.off ? { off: 'Not for this JPG' } : { text: special() });
-    const tried = ['ZIP', 'Steghide'].flatMap((name) => {
-      const many = taken.filter(({ ways }) => ways.some(({ method }) => method === name)).length;
-      if (many) return [{ name, state: 'ok', result: `${many} file${many > 1 ? 's' : ''}` }];
-      return ran[name] ? [{ name, state: ran[name] === 'Timed out' ? 'bad' : 'off', result: ran[name] }] : [];
-    });
+    const tried = taken.length ? [{ name: 'Steghide', state: 'ok', result: `${taken.length} file${taken.length > 1 ? 's' : ''}` }] : ran ? [{ name: 'Steghide', state: ran === 'Timed out' ? 'bad' : 'off', result: ran }] : [];
     return [
       ...tried,
       line('Bytes of the file', file?.failed ? file : layout, () => ({ text: 'Read' })),
@@ -204,5 +205,5 @@
     ];
   }
 
-  window.forensicsFindings = { CHANNELS, list, checks, nameOf, shownName, kindWords, spoken, seconds, spanOf };
+  window.forensicsFindings = { CHANNELS, list, checks, nameOf, shownName, zipSays, zipText, spoken, seconds, spanOf };
 })();

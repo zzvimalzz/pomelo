@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Forensic: a window that examines pictures, one tab for each. It only reads them: no picture is changed, and nothing found in one is opened.
+// Forensic: a window that examines pictures, one tab for each. It only reads them: no picture is changed, and nothing found in one is run.
 // The rest of the app uses only this file. The window code is loaded the first time a picture is examined.
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { kindOf } = require('#shared/core/file-kind');
 const { PIECE, pieceOf } = require('#shared/core/pieces');
-const { fileIdentity, sameFile } = require('#shared/node/fs');
+const { fileIdentity, sameFile, makeTempDir, removeDirReliably, sweepLeftDirs, dropOwnDirs } = require('#shared/node/fs');
 const { inApp } = require('#shared/node/paths');
 const { took, pageTimes } = require('#shared/node/log');
 const { savedName } = require('./saved-name');
@@ -14,11 +15,12 @@ const { registerForensicsIpc } = require('./forensics.ipc');
 
 const EXAMINED = ['jpg', 'png', 'webp', 'avif', 'tiff', 'bmp', 'heic', 'gif'];
 const MAX_TABS = 10;
+const TEMP_TAG = 'forensic';
 // The longest side of a picture that is shown, the same as in the image editor.
 const MAX_EDGE = 16384;
 const MAX_SMALL = 512 * 512;
 const OPENING_STEPS = ['page', 'scripts', 'file read', 'picture', 'findings', 'checked'];
-const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', unseen: 'pixels looked through', levels: 'error levels drawn', noise: 'noise drawn', spectrum: 'spectrum drawn', files: 'files inside looked for', bits: 'lowest bits looked through', extract: 'extraction finished', unzip: 'ZIP opened', 'tab moved': 'tab dragged', frame: 'first frame shown', played: 'frames played', film: 'small frames drawn', faint: 'frames looked through', movie: 'video opened' };
+const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', unseen: 'pixels looked through', levels: 'error levels drawn', noise: 'noise drawn', spectrum: 'spectrum drawn', files: 'files inside looked for', bits: 'lowest bits looked through', extract: 'extraction finished', unzip: 'ZIP listed', shown: 'file of a ZIP shown', wave: 'wave of a sound drawn', pages: 'first page of a PDF drawn', 'tab moved': 'tab dragged', frame: 'first frame shown', played: 'frames played', film: 'small frames drawn', faint: 'frames looked through', movie: 'video opened' };
 const TOOLS = ['binwalk.wasm', 'ruby.wasm', 'ruby.files', 'extract.wasm'];
 const CHANGED = 'The picture has changed. Open it again.';
 // What Windows puts beside a file from the internet, so that it asks before it is opened.
@@ -52,17 +54,37 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
       onBounds: (bounds) => setSettings({ forensicsView: { window: bounds } }),
       onGone: () => notify({ title: 'Forensic closed unexpectedly', detail: 'Open the picture again to go on.' }),
     });
-    win.on('closed', () => { win = null; pictures.clear(); });
+    win.on('closed', () => { win = null; for (const token of pictures.keys()) close(token); });
+  }
+
+  function close(token) {
+    const { dir } = get(token);
+    pictures.delete(token);
+    if (dir) removeDirReliably(dir);
   }
 
   // Opens each picture as a tab, in the open window or in a new one, and brings the window to the front. Calls are served one at a time.
-  function open(paths) {
-    const turn = queue.then(() => add(paths));
+  const open = (paths) => inTurn(() => add(paths));
+  function inTurn(work) {
+    const turn = queue.then(work);
     queue = turn.catch(() => {});
     return turn;
   }
 
-  async function add(paths) {
+  async function examine(token, bytes, name) {
+    const { folder } = examined(token), kind = bytes instanceof Uint8Array && bytes.length <= MAX_HANDED && kindOf(bytes);
+    if (!EXAMINED.includes(kind) || typeof name !== 'string') throw new Error('not a picture');
+    await inTurn(async () => {
+      const same = crypto.createHash('sha256').update(bytes).digest('hex'), known = [...pictures.values()].find((picture) => picture.same === same);
+      if (known) { await add([known.file]); return; }
+      const dir = makeTempDir(TEMP_TAG), made = path.join(dir, `picture.${kind}`);
+      await fs.promises.writeFile(made, bytes);
+      await add([made], { dir, folder, same, name: savedName('Picture', { kind, label: 'hidden', name }) });
+      if (![...pictures.values()].some((picture) => picture.dir === dir)) await removeDirReliably(dir);
+    });
+  }
+
+  async function add(paths, more) {
     const shown = [];
     let refusal = null;
     for (const file of paths) {
@@ -71,7 +93,7 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
       if (pictures.size >= MAX_TABS) { refusal = { title: 'Too many pictures open', detail: 'Close one to open another.' }; break; }
       const stat = await fs.promises.stat(file).catch(() => null);
       if (!stat?.isFile()) { refusal = { title: "Can't examine this picture", detail: 'The file could not be read.' }; continue; }
-      const picture = { token: crypto.randomBytes(32).toString('hex'), file: path.resolve(file), name: path.basename(file), ext: extOf(file), size: stat.size };
+      const picture = { token: crypto.randomBytes(32).toString('hex'), file: path.resolve(file), folder: path.dirname(path.resolve(file)), name: path.basename(file), ext: extOf(file), size: stat.size, ...more };
       pictures.set(picture.token, picture);
       shown.push(picture);
     }
@@ -187,7 +209,7 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
   // Saves something that was found where the user says. Resolves whether it was saved.
   async function save(token, what) {
     const picture = examined(token), offer = await offerOf(picture, what);
-    const target = await (chooseTarget ?? ((file) => require('./forensics.window').chooseTarget(win, file)))(path.join(path.dirname(picture.file), savedName(path.parse(picture.name).name, offer)));
+    const target = await (chooseTarget ?? ((file) => require('./forensics.window').chooseTarget(win, file)))(path.join(picture.folder, savedName(path.parse(picture.name).name, offer)));
     if (!target) return false;
     const started = Date.now();
     try {
@@ -212,7 +234,7 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     details: (token) => scan.details(examined(token)),
     carried: (token) => scan.carried(examined(token)),
     piece: (token, what, begin, end) => pieceOf(get(token)[held(what)], begin, end),
-    close: (token) => { pictures.delete(get(token).token); },
+    close, examine,
     openDropped, openDialog,
     copy: (text) => { if (typeof text === 'string' && text.length <= MAX_HANDED) copyText(text); },
     timings: (times) => log('forensic window:', pageTimes(times, OPENING_STEPS, asked)),
@@ -220,7 +242,7 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     isForensics: (sender) => !!win && !win.isDestroyed() && win.webContents === sender,
   });
 
-  return { open, registerIpc, examines, closeAll: () => pictures.clear() };
+  return { open, registerIpc, examines, sweep: () => sweepLeftDirs(TEMP_TAG), closeAll: () => { pictures.clear(); dropOwnDirs(TEMP_TAG); } };
 }
 
 module.exports = { createForensics };

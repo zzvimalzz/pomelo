@@ -181,6 +181,7 @@ app.whenReady().then(async () => {
   workspace.sweepSessions();
   editor.registerIpc();
   forensics.registerIpc();
+  forensics.sweep();
   setup = engineSetup.registerEngineSetupIpc({ installer, getEngines: conversion.getEngines, sendToSettings, allowed: fromSettings, log });
   let justUpdated = updates.updatedStart(process.argv, app.getVersion());      // Settings says so the first time it opens, not every time
   registerSettingsIpc({

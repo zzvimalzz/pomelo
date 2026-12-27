@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('forensicsApi', {
   done: (token, what) => ipcRenderer.invoke('forensics:done', token, what),
   save: (token, what) => ipcRenderer.invoke('forensics:save', token, what),
   identify: (bytes) => ipcRenderer.invoke('forensics:identify', bytes),
+  examine: (token, bytes, name) => ipcRenderer.invoke('forensics:examine', token, bytes, name),
   close: (token) => ipcRenderer.invoke('forensics:close', token),
   openDialog: () => ipcRenderer.invoke('forensics:open'),
   copy: (text) => ipcRenderer.invoke('forensics:copy', text),

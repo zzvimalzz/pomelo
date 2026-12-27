@@ -14,10 +14,10 @@ const ui = path.join(src, 'features', 'image-forensics', 'ui');
 const { forensicsFindings: { list, checks }, forensicsStrings, forensicsJpg, forensicsInside } = loadPageScripts(path.join(src, 'ui-shared', 'dom.js'), ...['strings.js', 'findings.js', 'jpg-rows.js', 'inside.js'].map((name) => path.join(ui, name)));
 const { decoded } = forensicsStrings;
 
-const layoutCode = fs.readFileSync(path.join(ui, 'layout.js'), 'utf8');
+const [mixedCode, layoutCode] = ['mixed.js', 'layout.js'].map((name) => fs.readFileSync(path.join(ui, name), 'utf8'));
 function layout(bytes, end, kind) {
   const answer = {}, self = { forensicsStrings, forensicsJpg, importScripts: () => {}, postMessage: ({ name, found }) => { answer[name] = found; } };
-  vm.runInNewContext(layoutCode, { self, Uint8Array, Uint32Array });
+  vm.runInNewContext(mixedCode + layoutCode, { self, Uint8Array, Uint32Array });
   self.onmessage({ data: { bytes: Uint8Array.from(bytes).buffer, end, kind } });
   return answer;
 }
@@ -52,8 +52,8 @@ const titles = (one) => list(one).map(({ level, title }) => `${level}: ${title}`
   expect('with the right article', titles(known({ details: details({ kind: 'avif' }) })) === 'worth: Named JPG, but it is an AVIF');
   expect('a file that is no picture says so', titles(known({ details: details({ kind: null }), carried: carried({ followed: false }) })) === 'worth: Not a known kind of picture');
   expect('an empty file is only called empty', titles(known({ size: 0, details: details({ kind: null }) })) === 'worth: The file is empty');
-  const zip = list(known({ carried: carried({ found: [{ kind: 'zip', size: 38000, names: ['notes.txt'], more: 0, locked: true }] }) }))[0];
-  expect('a ZIP after the picture is found, with its names, size and lock', zip.level === 'found' && zip.title === 'ZIP file after the picture' && zip.text === 'notes.txt, 38 KB, needs a passphrase' && zip.part === 'extra', JSON.stringify(zip));
+  const zip = list(known({ carried: carried({ found: [{ kind: 'zip', size: 38000, first: 52000, names: ['notes.txt'], more: 0, locked: true }] }) }))[0];
+  expect('a ZIP after the picture is found, with its names, size and lock', zip.level === 'found' && zip.title === 'ZIP file after the picture' && zip.text === 'notes.txt, 52 KB, needs a passphrase' && zip.part === 'extra', JSON.stringify(zip));
   expect('unknown data is worth a look, the video of a moving photo a note', titles(known({ carried: carried({ found: [{ kind: 'data', size: 90 }] }) })) === 'worth: Unknown data after the picture' && titles(known({ carried: carried({ found: [{ kind: 'video', size: 90 }] }) })) === 'note: Video after the picture');
   expect('a file that ends too early is worth a look', titles(known({ carried: carried({ followed: false }) })) === 'worth: The picture is cut short or damaged');
   expect('but not a format whose parts are not read', list(known({ ext: 'tiff', details: details({ kind: 'tiff' }), carried: carried({ followed: false }) })).length === 0);
@@ -78,8 +78,10 @@ const titles = (one) => list(one).map(({ level, title }) => `${level}: ${title}`
   const saves = (patch) => list(known({ carried: carried(patch) }))[0].saves.map(({ id, label }) => `${id}: ${label}`).join(' | ');
   expect('what follows the picture can be saved, and so can each unknown part that holds anything', saves({ found: [{ kind: 'zip', size: 90 }] }) === 'after: Save as…' && saves({ found: [{ kind: 'video', size: 90 }] }) === 'after: Save as…' && saves({ unknown: [{ name: 'noTe', size: 212 }] }) === 'part noTe: Save as…' && saves({ unknown: [{ name: 'noTe', size: 212 }, { name: 'abCd', size: 0 }, { name: 'maPs', size: 9 }] }) === 'part noTe: Save “noTe”… | part maPs: Save “maPs”…');
   expect('a sound says which kind it is', first({ carried: carried({ found: [{ kind: 'wav', size: 320000 }] }) }) === 'found: Sound after the picture: WAV, 320 KB', first({ carried: carried({ found: [{ kind: 'wav', size: 320000 }] }) }));
-  const room = carried({ before: { kind: 'zip', size: 138, at: 0, names: ['vault.txt'], more: 0, locked: false, from: 54 } });
-  expect('a file before the pixels is found as well, and can be saved', first({ carried: room }) === 'found: ZIP file before the pixels: vault.txt, 138 B' && list(known({ carried: room }))[0].saves[0].id === 'before', first({ carried: room }));
+  const many = { kind: 'zip', size: 9000, first: 12, names: ['a.txt', 'b.txt'], more: 8, locked: true };
+  expect('a ZIP of several files says how many', first({ carried: carried({ found: [many] }) }) === 'found: ZIP file after the picture: 10 files, needs a passphrase');
+  const room = carried({ before: { kind: 'zip', size: 138, first: 12, at: 0, names: ['vault.txt'], more: 0, locked: false, from: 54 } });
+  expect('a file before the pixels is found as well, and can be saved', first({ carried: room }) === 'found: ZIP file before the pixels: vault.txt, 12 B' && list(known({ carried: room }))[0].saves[0].id === 'before', first({ carried: room }));
   const second = carried({ stored: [{ at: 1, size: 17011, width: 700, height: 1300 }] });
   expect('so is another picture that a phone lists', first({ carried: second }) === 'worth: Another picture stored with it: 700 × 1,300, 17 KB' && list(known({ carried: second }))[0].saves[0].id === 'stored 0', first({ carried: second }));
   expect('hidden rows of a JPG and of a frame are found, and can be shown', first({ rows: { rows: 160, at: 9 } }) === 'found: More picture than is shown: 160 hidden rows' && list(known({ rows: { rows: 160 } }))[0].whole && first({ carried: carried({ rows: 80, columns: 0, frame: 10 }) }) === 'found: More picture than is shown: Frame 10, 80 hidden rows' && first({ carried: carried({ columns: 1, frame: 2 }) }) === 'found: More picture than is shown: Frame 2, 1 hidden column');
