@@ -13,6 +13,10 @@ function track(child) {
 }
 const anyRunning = () => children.size > 0;
 
+function isRunning(pid) {
+  try { return process.kill(pid, 0); } catch (e) { return e.code === 'EPERM'; }
+}
+
 // Kill a helper and everything it started (soffice.exe starts soffice.bin).
 const killTree = (child) => execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
 
@@ -110,4 +114,4 @@ function runStatus(cmd, args, { onLine, timeout = 45 * 60 * 1000, env, cwd, inpu
   });
 }
 
-module.exports = { track, anyRunning, killTreeNow, killAll, killOnAbort, lastMeaningfulLine, parsePercent, runCapture, runStatus };
+module.exports = { track, anyRunning, isRunning, killTreeNow, killAll, killOnAbort, lastMeaningfulLine, parsePercent, runCapture, runStatus };
