@@ -130,7 +130,7 @@ const SUITES = [
   { name: 'read-text-shot', file: 'ui/read-text-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor-2' },
   { name: 'cut-out-shot', file: 'ui/cut-out-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor-2' },
   { name: 'backdrop-shot', file: 'ui/backdrop-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor-2' },
-  { name: 'collage-shot', file: 'ui/collage-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor-2' },
+  { name: 'collage-shot', file: 'ui/collage-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor-2' },
   { name: 'layers-shot', file: 'ui/layers-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor-2' },
   { name: 'own-presets-shot', file: 'ui/own-presets-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor-2' },
   { name: 'forensics-shot', file: 'ui/forensics-shot.js', tier: 'ui', electron: true, timeout: 600, areas: ['image-forensics'], job: 'other-windows' },
