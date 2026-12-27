@@ -3,7 +3,7 @@
 // own while another is on show. Adds window.forensicsHiddenContent.
 (() => {
   const { el, icon } = window.pomeloUi, { button } = window.forensicsLines;
-  const TICK_MS = 250;
+  const TICK_MS = 250, PATIENCE_MS = 1000;
 
   // extraction: what extraction.js makes. changed(t): its job began, ended or moved on.
   function create({ extraction, changed }) {
@@ -32,13 +32,20 @@
     }
 
     async function extract() {
+      if (tab.job) return;
       const t = tab, input = new TextEncoder().encode(field.value);
       field.value = '';
-      t.reply = null;
-      t.job = { name: '', since: performance.now(), stop: new AbortController() };
+      field.focus();
+      t.job = { name: '', since: performance.now(), stop: new AbortController(), long: false };
       paint(t);
-      stop.focus();
+      const long = setTimeout(() => {
+        const held = t === tab && document.activeElement === field;
+        t.job.long = true;
+        changed(t);
+        if (held) stop.focus();
+      }, PATIENCE_MS);
       const { first, say, bad } = await extraction.run(t, t.method ?? 'Automatic', input, t.job.stop.signal, (what) => { t.job.name = what; changed(t); });
+      clearTimeout(long);
       const here = t === tab && section.el.contains(document.activeElement);
       t.job = null;
       t.reply = say ? { say, bad } : null;
@@ -57,16 +64,18 @@
         if (section.isOpen() !== !!t?.job) section.toggle.click();
       }
       if (!t) return;
-      const busy = !!t.job, able = extraction.fits(t);
+      const busy = !!t.job, long = busy && t.job.long, able = extraction.fits(t);
       section.el.hidden = !(busy || t.asked || (t.complete && (able || extraction.locked(t).length)));
       pick.hidden = !able;
       list.value = t.method ?? 'Automatic';
       list.disabled = busy;
-      job.hidden = !busy;
-      field.hidden = go.hidden = busy;
-      said.textContent = t.reply?.say ?? '';
+      job.hidden = !long;
+      field.hidden = go.hidden = long;
+      field.readOnly = go.disabled = busy;
+      said.classList.toggle('old', busy);
+      said.textContent = long ? '' : t.reply?.say ?? '';
       said.classList.toggle('bad', !!t.reply?.bad);
-      if (!busy) return;
+      if (!long) return;
       name.textContent = t.job.name;
       tick();
       clock = setInterval(tick, TICK_MS);

@@ -44,8 +44,10 @@ module.exports = async function hiddenContent({ at, start, open, ready, keep, te
     await until('the section', () => page(`document.querySelector('.hiding .fine').getBoundingClientRect().bottom < innerHeight && !document.getAnimations().length`));
     await shot(`${theme}-hidden-content`);
     await type('wrong phrase');
+    await page(`(() => { const look = () => [...document.querySelector('.hiding .secin').children].filter((n) => !n.matches('.said, .fine') && n.checkVisibility()).map((n) => n.className + n.getBoundingClientRect().top).join(), was = look(); window.moved = 0; (function watch() { if (look() !== was) window.moved++; window.watched = requestAnimationFrame(watch); })(); })()`);
     await press('Enter');
     check('a wrong passphrase says so, and empties the field for the next', await until('the reply', async () => await said() === 'Could not extract with this passphrase.') && await page(`document.activeElement.type === 'password' && document.activeElement.value === ''`));
+    check('nothing else is shown for the moment that takes', await page(`(() => { cancelAnimationFrame(window.watched); return window.moved === 0 && !document.querySelector('.hiding input').readOnly; })()`));
     await shot(`${theme}-wrong-passphrase`);
     await legible(theme, '.hiding .said', '.hiding .fine', '.hiding .pick span', '.hiding select', '.hiding .btn.wide');
     await type(phrase);
@@ -54,10 +56,15 @@ module.exports = async function hiddenContent({ at, start, open, ready, keep, te
       window.Worker = class extends Plain {
         postMessage(...sent) {
           window.Worker = Plain;
-          const job = document.querySelector('.job'), stop = job.querySelector('button'), busy = job.checkVisibility() && document.activeElement === stop && stop.title === 'Stop' && !document.querySelector('.hiding input').checkVisibility(), start = performance.now();
-          stop.click();
-          const wait = () => (document.querySelector('.hiding .said').textContent === 'Cancelled.' ? resolve(busy && performance.now() - start < 1000) : setTimeout(wait, 5));
-          wait();
+          const job = document.querySelector('.job'), stop = job.querySelector('button');
+          const shown = () => {
+            if (!job.checkVisibility()) return setTimeout(shown, 5);
+            const busy = document.activeElement === stop && stop.title === 'Stop' && !document.querySelector('.hiding input').checkVisibility(), start = performance.now();
+            stop.click();
+            const wait = () => (document.querySelector('.hiding .said').textContent === 'Cancelled.' ? resolve(busy && performance.now() - start < 1000) : setTimeout(wait, 5));
+            wait();
+          };
+          shown();
         }
       };
       [...document.querySelectorAll('.hiding button')].find((n) => n.textContent === 'Extract').click();
