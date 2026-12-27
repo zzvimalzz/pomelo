@@ -9,9 +9,10 @@
   const palette = ({ kind, rows = [] }) => rows.some(({ name, value }) => (/^(Color Type|Photometric Interpretation)$/.test(name) && /palette/i.test(value)) || (kind === 'bmp' && name === 'Bit Depth' && Number(value) <= 8));
 
   function create({ pixels, bytesOf, took }) {
-    async function answerOf(file, ms, message, buffer) {
+    async function answerOf(t, file, ms, message, buffer) {
       let slow = false;
       const worker = window.forensicsWorker.open(file, async () => [message, [buffer]], () => worker.end());
+      t.looking = worker;
       const late = setTimeout(() => { slow = true; worker.end(); }, ms), seen = await worker.ask({});
       clearTimeout(late);
       worker.end();
@@ -23,16 +24,16 @@
       if (t.picture.failed) return { off: 'Not looked through' };
       const { data, width, height } = await own ?? await pixels(t, true, 0), started = performance.now(), listed = palette(t.details);
       if (!data) return { failed: true };
-      const seen = await answerOf('pixel-findings.js', STILL_MS, { pixels: data.buffer, width, height, palette: listed }, data.buffer);
+      const seen = await answerOf(t, 'pixel-findings.js', STILL_MS, { pixels: data.buffer, width, height, palette: listed }, data.buffer);
       if (seen.failed) return seen;
       took('unseen', performance.now() - started, width * height);
       return listed ? { ...seen, off: 'Not for a palette' } : seen;
     }
 
-    async function moving(t, kind) {
-      const bytes = await bytesOf(t), started = performance.now();
+    async function moving(t, kind, left) {
+      const bytes = left ?? await bytesOf(t), started = performance.now();
       if (!bytes) return { failed: true };
-      const seen = await answerOf('frame-findings.js', MOVING_MS, { bytes: bytes.buffer, kind }, bytes.buffer);
+      const seen = await answerOf(t, 'frame-findings.js', MOVING_MS, { bytes: bytes.buffer, kind }, bytes.buffer);
       if (!seen.failed) took('faint', performance.now() - started, t.carried.times.length);
       return seen;
     }

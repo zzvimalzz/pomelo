@@ -91,7 +91,7 @@
       return answer;
     }
 
-    async function look(t, kind, bytes, check) {
+    async function look(t, kind, bytes, check, faint) {
       let all = bytes;
       const use = async (tool, read, cut) => {
         const whole = all ?? await bytesOf(t), given = whole && cut ? await cut(kind, whole).catch(() => null) : whole;
@@ -102,7 +102,9 @@
         return failed ? { failed, slow } : { list: read(output) };
       };
       await check('files', () => use('files', (output) => filesIn(output, kind, t.carried)));
-      if (isOpen(t)) await check('bits', async () => (WITH_BITS.includes(kind) ? use('bits', bitsIn, window.forensicsFirstRows) : { list: [], none: true }));
+      if (!isOpen(t)) return;
+      const withBits = WITH_BITS.includes(kind);
+      await Promise.all([faint(withBits ? null : all), check('bits', async () => (withBits ? use('bits', bitsIn, window.forensicsFirstRows) : { list: [], none: true }))]);
     }
 
     async function save(t, what) {

@@ -15,15 +15,15 @@ const HASHES = ['md5', 'sha1', 'sha256'];
 const SPELLINGS = { jpeg: 'jpg', jpe: 'jpg', tif: 'tiff', heif: 'heic', hif: 'heic', dib: 'bmp' };
 
 // Resolves { data, hashes }. The file is read piece by piece, so that hashing a large one does not hold up the wheel.
-async function readFile(file, size) {
-  const hashes = HASHES.map((name) => crypto.createHash(name)), data = Buffer.allocUnsafe(size);
+async function readFile(file, size, names) {
+  const hashes = names.map((name) => crypto.createHash(name)), data = Buffer.allocUnsafe(size);
   let at = 0;
   for await (const chunk of fs.createReadStream(file, { highWaterMark: 1048576 })) {
     if (at + chunk.length > size) throw Object.assign(new Error('the file changed'), { code: 'CHANGED' });
     for (const hash of hashes) hash.update(chunk);
     at += chunk.copy(data, at);
   }
-  return { data: data.subarray(0, at), hashes: Object.fromEntries(HASHES.map((name, i) => [name, hashes[i].digest('hex')])) };
+  return { data: data.subarray(0, at), hashes: Object.fromEntries(names.map((name, i) => [name, hashes[i].digest('hex')])) };
 }
 
 // readDetails(file, more) and findHidden(file, format): what the image editor reads of a file, handed in by the app. log(...).
@@ -43,7 +43,7 @@ function createScan({ readDetails, findHidden, log }) {
 
   // The bytes are kept until release(), for the page and for carried(). Read again after that, a file that is no longer the same is a failure.
   const read = (picture) => (picture.reading ??= check('file read', async () => {
-    const found = await readFile(picture.file, picture.size);
+    const found = await readFile(picture.file, picture.size, picture.sha256 ? ['sha256'] : HASHES);
     picture.sha256 ??= found.hashes.sha256;
     if (found.hashes.sha256 !== picture.sha256) throw Object.assign(new Error('the file changed'), { code: 'CHANGED' });
     return found;
