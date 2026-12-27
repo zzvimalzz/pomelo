@@ -8,7 +8,7 @@ const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
 const src = path.join(__dirname, '..', '..', '..', 'src'), ui = path.join(src, 'features', 'image-forensics', 'ui');
-const { forensicsFindings: { zipSays, zipText, shownName }, forensicsDescribe: { READ, describe, groupByName, signOf }, forensicsStrip: { barsOf } } = loadPageScripts(path.join(src, 'ui-shared', 'dom.js'), ...['strings.js', 'findings.js', 'describe.js', 'explorer-strip.js'].map((name) => path.join(ui, name)));
+const { forensicsFindings: { zipSays, zipText, shownName }, forensicsDescribe: { describe, groupByName, signOf }, forensicsStrip: { barsOf } } = loadPageScripts(path.join(src, 'ui-shared', 'dom.js'), ...['strings.js', 'findings.js', 'describe.js', 'explorer-strip.js'].map((name) => path.join(ui, name)));
 
 console.log('what a file is');
 const of = (data) => { const bytes = Uint8Array.from(Buffer.from(data, typeof data === 'string' ? 'latin1' : undefined)), { kind, group, words } = describe(bytes, kindOf(bytes)); return `${kind} ${group}: ${words}`; };
@@ -19,7 +19,7 @@ expect('a picture, a sound and a program by their first bytes', of('\x89PNG\r\n\
 expect('an AVIF picture, and not a text that has the word there', of('\0\0\0\x20ftypavif') === 'avif picture: AVIF picture' && of('my holidavif') === 'text text: Plain text');
 expect('a PDF is one even when all of it is letters', of('%PDF-1.4\n') === 'pdf pdf: PDF document');
 expect('bytes that are nothing known', of([0, 1, 2, 255]) === 'data data: Data');
-expect('a text that is cut in the middle of a letter is still a text', describe(new TextEncoder().encode(`${'a'.repeat(READ - 1)}é and more`), null).text.length === READ - 1);
+expect('a text that is cut in the middle of a letter is still a text', describe(new TextEncoder().encode(`${'a'.repeat(999999)}é and more`), null).text.length === 999999);
 expect('the name tells the sign until then', ['a.JPG', 'a.txt', 'x.tar.zip', 'noending', 'folder.zip/readme', '.html'].map((name) => signOf(groupByName(name))).join() === 'image,file,box,bits,bits,globe', ['a.JPG', 'a.txt', 'x.tar.zip', 'noending', 'folder.zip/readme', '.html'].map((name) => signOf(groupByName(name))).join());
 
 console.log('what the card says');

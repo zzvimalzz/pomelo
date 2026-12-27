@@ -31,5 +31,5 @@
     return { kind, group, text, words: WORDS[kind] ?? `${nameOf(kind)} ${['picture', 'sound'].includes(group) ? group : 'file'}` };
   }
 
-  window.forensicsDescribe = { READ, describe, groupByName, signOf };
+  window.forensicsDescribe = { describe, groupByName, signOf };
 })();

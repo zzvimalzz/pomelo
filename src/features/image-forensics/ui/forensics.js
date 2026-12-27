@@ -22,7 +22,7 @@
   const side = window.pomeloSidePanel.create($('panel'), { button: $('panelbtn'), shut: () => side.set(false) });
   const byteChecks = window.forensicsBytes.create({ api, bytesOf, foundOf: found, pixels, isOpen });
   const extraction = window.forensicsExtraction.create({ api, extract: byteChecks.extract, isOpen });
-  const explorer = window.forensicsExplorer.create({ host: document.querySelector('.window'), api, bytesOf: byteChecks.take, save, changed: (t) => { if (t === active) panel.paint(t); }, small: () => active.picture?.small });
+  const explorer = window.forensicsExplorer.create({ host: document.querySelector('.window'), api, bytesOf: byteChecks.take, changed: (t) => { if (t === active) panel.paint(t); }, small: () => active.picture?.small });
   const pixelChecks = window.forensicsPixels.create({ pixels, bytesOf, took: api.took });
   const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt, save, extraction, explorer });
   const frames = window.forensicsFrames.create({ panel: $('frames'), play: $('play'), film: $('film'), roll: $('roll'), number: $('number'), many: $('many'), time: $('time'), go: goTo, small: smallOf, rest: () => endReader('small'), took: api.took });

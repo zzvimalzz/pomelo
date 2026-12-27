@@ -66,8 +66,10 @@
     function folderRow({ folder, folded, many }) {
       const made = el('div', 'item folder');
       made.innerHTML = icon('down');
-      made.append(el('span', 'nm', shownName(folder)), el('small', '', many.toLocaleString('en')));
-      made.title = shownName(folder);
+      const name = shownName(folder), at = name.lastIndexOf('/') + 1, words = el('span', 'nm');
+      words.append(el('span', '', name.slice(0, at)), el('em', '', name.slice(at)));
+      made.append(words, el('small', '', many.toLocaleString('en')));
+      made.title = name;
       made.setAttribute('aria-expanded', String(!folded));
       return made;
     }

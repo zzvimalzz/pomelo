@@ -5,18 +5,18 @@
   const { el, icon } = window.pomeloUi, { button } = window.forensicsLines;
   const MIME = { jpg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', avif: 'image/avif', wav: 'audio/wav', mp3: 'audio/mpeg', ogg: 'audio/ogg', flac: 'audio/flac' };
   const PIXELS = 50e6, STILL = ['jpg', 'png', 'bmp'];
-  const WAVE_S = 180, WAVE_BARS = 220, WAVE_RATE = 8000, SLICE = 524288, TILE_BARS = 44, TILE_SIDE = 240, STEP = .05;
-  // The start of a WAV: the name of its first part, whole numbers and fractions, and the long form, which says the same further on.
-  const FMT = 0x666d7420, PLAIN = [1, 3], LONG_FORM = 0xfffe;
+  const WAVE_BARS = 220, WAVE_RATE = 8000, LEVEL = 80, SLICE = 524288, SAMPLE = 32768, REDRAWN = 8, TILE_BARS = 44, TILE_SIDE = 240, STEP = .05;
+  // The start of a WAV: the names of its parts, whole numbers and fractions, and the long form, which says the same further on.
+  const FMT = 0x666d7420, DATA = 0x64617461, PLAIN = [1, 3], LONG_FORM = 0xfffe;
   const PAGE_W = 720, PAGE_GAP = 20, PAGE_SIDE = 56, TALLEST = 3;
   const say = (words, large) => ({ say: words, large });
-  const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  const clock = (s) => [...(s >= 3600 ? [Math.floor(s / 3600)] : []), String(Math.floor(s / 60) % 60).padStart(s >= 3600 ? 2 : 1, '0'), String(Math.floor(s % 60)).padStart(2, '0')].join(':');
 
   // took(what, ms, count): for the log.
   function create({ took }) {
     // Its size is known from its first bytes, before any of it is unpacked.
-    async function loaded(bytes, kind) {
-      const url = URL.createObjectURL(new Blob([bytes], { type: MIME[kind] ?? '' })), img = el('img'), end = () => { img.removeAttribute('src'); URL.revokeObjectURL(url); };
+    async function loaded(contents, kind) {
+      const url = URL.createObjectURL(await contents.blob(MIME[kind] ?? '') ?? new Blob()), img = el('img'), end = () => { img.removeAttribute('src'); URL.revokeObjectURL(url); };
       const fine = await new Promise((resolve) => { img.onload = () => resolve(true); img.onerror = () => resolve(false); img.src = url; });
       const large = img.naturalWidth * img.naturalHeight > PIXELS;
       if (!fine || large) end();
@@ -30,8 +30,8 @@
       canvas.getContext('bitmaprenderer').transferFromImageBitmap(bitmap);
       return canvas;
     }
-    async function picture({ bytes, kind, name }) {
-      const { img, end, fine, large } = await loaded(bytes, kind);
+    async function picture({ contents, kind, name }) {
+      const { img, end, fine, large } = await loaded(contents, kind);
       if (large) return say('Too large to show here', true);
       const d = window.devicePixelRatio, k = Math.min(screen.width * d / img.naturalWidth, screen.height * d / img.naturalHeight);
       // Chromium keeps every large <img> that was shown, up to 300 MB of them, long after it is gone from the page.
@@ -60,36 +60,46 @@
       });
     }
 
-    // Whether a WAV is short and not packed. It can hold an MP3 as well, and its header can be wrong about how long that is.
-    function isPlain(bytes) {
-      const head = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-      if (bytes.length < 44 || head.getUint32(12) !== FMT) return false;
-      const [tag, sides, bits] = [20, 22, 34].map((at) => head.getUint16(at, true));
-      return (PLAIN.includes(tag) || (tag === LONG_FORM && bytes.length > 45 && PLAIN.includes(head.getUint16(44, true)))) && bytes.length / (sides * bits / 8) / head.getUint32(24, true) <= WAVE_S;
+    // How to unpack a part of a sound by itself: what has to stand before it, where the sound begins, how long it is and what it may not be cut into. Null
+    // for all but an MP3 and a plain WAV: a few bytes of the others can stand for hours.
+    function partsOf(head, size, kind) {
+      if (kind === 'mp3') return { lead: [], from: 0, size, unit: 1 };
+      const view = new DataView(head.buffer, head.byteOffset, head.length);
+      if (kind !== 'wav' || head.length < 46 || view.getUint32(12) !== FMT) return null;
+      const tag = view.getUint16(20, true), unit = view.getUint16(32, true);
+      if (!unit || !PLAIN.includes(tag === LONG_FORM ? view.getUint16(44, true) : tag)) return null;
+      let at = 12;
+      while (at + 8 < head.length && view.getUint32(at) !== DATA) at += 8 + view.getUint32(at + 4, true) + view.getUint32(at + 4, true) % 2;
+      const from = at + 8, said = from < head.length ? view.getUint32(at + 4, true) : 0;
+      return from < head.length ? { lead: [head.slice(0, from)], from, size: Math.min(said || Infinity, size - from), unit } : null;
     }
-
-    // How loud a sound is from its start to its end, or null. Only a WAV and an MP3: a few bytes of the others can stand for hours, whatever they
-    // say of their length. An MP3 is unpacked in slices for the same reason.
-    async function waveOf(bytes, kind, many) {
-      if (kind !== 'mp3' && !(kind === 'wav' && isPlain(bytes))) return null;
-      const ctx = new OfflineAudioContext(1, 1, WAVE_RATE), size = kind === 'mp3' ? SLICE : bytes.length, loud = [];
-      for (let at = 0; at < bytes.length; at += size) {
-        const part = await ctx.decodeAudioData(bytes.slice(at, at + size).buffer).catch(() => null), data = part?.getChannelData(0) ?? [];
-        for (let i = 0; i < data.length; i += 80) { let top = 0; for (let k = i; k < i + 80 && k < data.length; k++) top = Math.max(top, Math.abs(data[k])); loud.push(top); }
-        if (loud.length > WAVE_S * WAVE_RATE / 80) return null;
+    // loud: how loud it is, a hundredth of a second for each, of the `total` that there will be. The loudest bar is as high as can be.
+    function barsOf(loud, total, many) {
+      const bars = Array.from({ length: many }, (_, i) => loud.slice(Math.floor(i * total / many), Math.max(Math.floor(i * total / many) + 1, Math.ceil((i + 1) * total / many))).reduce((a, b) => Math.max(a, b), 0)), top = Math.max(.05, ...bars);
+      return bars.map((bar) => bar / top);
+    }
+    // grown(bars): there is more of it. Resolves the bars, or null when there are none or stopped() says that nobody waits for them.
+    async function waveOf(blob, { lead, from, size, unit }, many, grown = () => {}, stopped = () => false) {
+      const whole = size <= many * SAMPLE, length = Math.max(unit, Math.floor((whole ? SLICE : SAMPLE) / unit) * unit), step = whole ? length : size / many, count = Math.ceil(size / step);
+      const ctx = new OfflineAudioContext(1, 1, WAVE_RATE), loud = [];
+      for (let k = 0; k < count; k++) {
+        const at = from + Math.floor(k * step / unit) * unit, bytes = await new Blob([...lead, blob.slice(at, Math.min(at + length, from + size))]).arrayBuffer();
+        const data = (await ctx.decodeAudioData(bytes).catch(() => null))?.getChannelData(0) ?? [];
+        if (stopped()) return null;
+        for (let i = 0; i < data.length; i += LEVEL) { let top = 0; for (let j = i; j < i + LEVEL && j < data.length; j++) top = Math.max(top, Math.abs(data[j])); loud.push(top); }
+        if (k % REDRAWN === REDRAWN - 1) grown(barsOf(loud, loud.length / (k + 1) * count, many));
       }
-      if (!loud.length) return null;
-      const top = Math.max(.05, loud.reduce((a, b) => Math.max(a, b), 0));
-      return Array.from({ length: many }, (_, i) => loud.slice(Math.floor(i * loud.length / many), Math.max(1, Math.ceil((i + 1) * loud.length / many))).reduce((a, b) => Math.max(a, b), 0) / top);
+      return loud.length ? barsOf(loud, loud.length, many) : null;
     }
 
-    async function sound({ bytes, kind }) {
-      const url = URL.createObjectURL(new Blob([bytes], { type: MIME[kind] })), audio = new Audio(), started = performance.now();
+    async function sound({ contents, kind }) {
+      const blob = await contents.blob(MIME[kind]) ?? new Blob(), url = URL.createObjectURL(blob), audio = new Audio(), started = performance.now();
       const known = await new Promise((resolve) => { audio.onloadedmetadata = () => resolve(true); audio.onerror = () => resolve(false); audio.src = url; });
-      const end = () => { audio.pause(); audio.removeAttribute('src'); audio.load(); URL.revokeObjectURL(url); };
+      let ended = false;
+      const end = () => { ended = true; audio.pause(); audio.removeAttribute('src'); audio.load(); URL.revokeObjectURL(url); };
       if (!known) { end(); return say("This sound can't be played"); }
-      const wave = audio.duration <= WAVE_S ? await waveOf(bytes, kind, WAVE_BARS) : null;
-      if (wave) took('wave', performance.now() - started, audio.duration);
+      const parts = partsOf(contents.now(0), contents.size, kind);
+      let wave = parts && Array(WAVE_BARS).fill(0);
       const box = el('div', 'sight sound'), line = wave ? el('canvas') : Object.assign(el('input', 'range'), { type: 'range', min: 0, max: 1, step: 'any', value: 0 }), bar = el('div'), time = el('span');
       const toggle = () => { if (audio.paused) audio.play().catch(() => {}); else audio.pause(); }, go = button('go', 'play', 'Play', toggle), length = Number.isFinite(audio.duration) ? audio.duration : 0;
       function paint() {
@@ -106,6 +116,8 @@
       } else { line.oninput = () => seek(line.valueAsNumber); line.setAttribute('aria-label', 'Sound'); }
       audio.onplay = audio.onpause = audio.onended = paint;
       audio.onerror = () => { audio.pause(); };
+      const waved = (bars) => { wave = bars ?? wave; paint(); };
+      if (wave) waveOf(blob, parts, WAVE_BARS, waved, () => ended).then((bars) => { if (ended) return; waved(bars); took('wave', performance.now() - started, audio.duration); });
       box.classList.toggle('plain', !wave);
       bar.append(go, time);
       box.append(line, bar);
@@ -119,8 +131,8 @@
       return { el: box };
     }
 
-    async function pages({ bytes }) {
-      const started = performance.now(), lib = await window.pomeloPdf.load(), task = lib.getDocument(window.pomeloPdf.options({ data: bytes.slice() })), end = () => { task.destroy().catch(() => {}); };
+    async function pages({ contents }) {
+      const started = performance.now(), lib = await window.pomeloPdf.load(), task = lib.getDocument(window.pomeloPdf.options({ data: await contents.whole() ?? new Uint8Array(0) })), end = () => { task.destroy().catch(() => {}); };
       let first;
       const doc = await task.promise.then(async (made) => { first = (await made.getPage(1)).getViewport({ scale: 1 }); return made; }).catch((e) => { end(); return say(e?.name === 'PasswordException' ? 'This PDF is password-protected' : "This PDF can't be shown"); });
       if (doc.say) return doc;
@@ -157,17 +169,17 @@
       return { el: box, end };
     }
 
-    async function face({ bytes, kind, group, text }) {
+    async function face({ contents, kind, group, text }) {
       if (group === 'text') return el('p', '', text.slice(0, 400));
       if (group === 'picture') {
-        const { img, end, fine, large } = await loaded(bytes, kind);
+        const { img, end, fine, large } = await loaded(contents, kind);
         if (!fine || large) return null;
         const small = await shrunk(img, Math.min(1, TILE_SIDE / Math.min(img.naturalWidth, img.naturalHeight)), 'medium');
         end();
         small?.classList.add('small');
         return small;
       }
-      const wave = group === 'sound' && await waveOf(bytes, kind, TILE_BARS);
+      const parts = group === 'sound' && partsOf(contents.now(0), contents.size, kind), wave = parts && await waveOf(await contents.blob(), parts, TILE_BARS);
       if (!wave) return null;
       const canvas = el('canvas', 'wave');
       new ResizeObserver(() => draw(canvas, wave, 0)).observe(canvas);

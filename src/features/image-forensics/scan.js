@@ -141,4 +141,4 @@ function createScan({ readDetails, findHidden, log }) {
   return { read, release, details, carried, offers, handed, extract, video };
 }
 
-module.exports = { MAX_FILE, MAX_HANDED, createScan, identify };
+module.exports = { MAX_FILE, MAX_HANDED, HASHES, createScan, identify };

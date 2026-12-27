@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// What the file explorer of the Forensic window makes of each kind of file, hostile ones above all: web pages, pictures, PDFs, sounds, texts and
-// bytes, and a picture that is examined in a tab of its own.
+// What the file explorer of the Forensic window makes of each kind of file, hostile ones above all: web pages, pictures, PDFs and sounds, and a
+// picture that is examined in a tab of its own.
 const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
@@ -14,9 +14,9 @@ const { expect: check } = require('../support/expect');
 const { until, windowOf, pixelsOf } = require('../support/editor-window');
 const { zipOf, wavOf, page, press, can, push, text, saved, isOpen, rows, shown, views, turn, open, choose } = require('../support/forensics-explorer');
 
-const MB = 1048576, SHOWN = 1000000;
+const MB = 1048576;
 
-module.exports = async function explorerFiles({ at, start, open: openPictures, ready, shot, logged, copied, errors, notices, forensics, offered, saveTo }) {
+module.exports = async function explorerFiles({ at, start, open: openPictures, ready, shot, logged, errors, notices, forensics, offered, saveTo }) {
   const small = await sharp({ create: { width: 90, height: 60, channels: 3, background: '#c83c5a' } }).png().toBuffer();
   const opened = async (files, more) => {
     fs.writeFileSync(at('files.png'), Buffer.concat([small, await zipOf(files, more)]));
@@ -142,7 +142,11 @@ module.exports = async function explorerFiles({ at, start, open: openPictures, r
   check('asked for again, its tab is shown and none is added', await page(`document.querySelectorAll('.tab').length`) === 2 && mine().length === 1);
   await press('W', ['control']);
   check('its file goes with the tab', await until('the folder', () => mine().length === 0));
-  check('what is no picture is refused, whatever its name', await page(`(async () => { const { pictures } = await forensicsApi.state(), tried = [[new TextEncoder().encode('MZ not a photo'), 'photo.png'], [new Uint8Array(17 * 1048576).fill(255), 'a.jpg'], ['text', 'a.jpg'], [Uint8Array.from([255, 216, 255]), null]]; const said = await Promise.all(tried.map((one) => forensicsApi.examine(pictures[0].token, ...one).then(() => 'opened', () => 'refused'))); return said.join(); })()`) === 'refused,refused,refused,refused' && mine().length === 0);
+  const outcome = (tried) => page(`(async () => { const { pictures: [{ token }] } = await forensicsApi.state(); return (await Promise.all(${tried}.map((one) => one().then((got) => String(got), () => 'refused')))).join(); })()`);
+  const poured = `async (bytes) => { const id = await forensicsApi.pour(token, 'examine', { kind: 'png', name: 'photo.png' }); await forensicsApi.pourPiece(id, bytes); return forensicsApi.pourEnd(id, true); }`;
+  check('what is no picture is not opened, whatever its name', await outcome(`[() => (${poured})(new TextEncoder().encode('MZ not a photo'))]`) === 'undefined' && await page(`document.querySelectorAll('.tab').length`) === 1 && mine().length === 0);
+  const wrong = `['x', 'hashes', { kind: 'png' }], [token, 'run', { kind: 'png' }], [token, 'examine', null], [token, 'examine', { kind: 'exe' }], [token, 'save', { kind: 'png', name: 5 }], [token, 'hashes', { kind: 'png', sum: '1' }]`;
+  check('and what is asked for in another way is refused', await outcome(`[${wrong}].map((one) => () => forensicsApi.pour(...one))`) === 'refused,refused,refused,refused,refused,refused' && await outcome(`[() => forensicsApi.pourPiece('x', new Uint8Array(1)), () => forensicsApi.pourEnd('x', true)]`) === 'refused,refused');
   fs.writeFileSync(at('holds.png'), Buffer.concat([small, await zipOf({ 'both.jpg': fs.readFileSync(at('both.jpg')) })]));
   await start('light', ['holds.png']);
   await ready();
@@ -193,9 +197,10 @@ module.exports = async function explorerFiles({ at, start, open: openPictures, r
   check('the log has the time of the first page', logged.some((line) => /first page of a PDF drawn in \d+ ms: 500/.test(line)));
 
   console.log('sounds');
-  const packed = wavOf(1);
+  const packed = wavOf(1), hushed = wavOf(3600);
+  hushed.fill(0, Math.floor(hushed.length * .95));
   for (const [value, at, size] of [[7, 20, 2], [8000, 28, 4], [1, 32, 2], [8, 34, 2]]) packed.writeUIntLE(value, at, size);
-  await opened({ 'short.wav': wavOf(2), 'packed.wav': packed, 'long.wav': wavOf(240), 'torn.mp3': Buffer.concat([Buffer.from('ID3'), crypto.randomBytes(4000)]) });
+  await opened({ 'short.wav': wavOf(2), 'packed.wav': packed, 'long.wav': hushed, 'torn.mp3': Buffer.concat([Buffer.from('ID3'), crypto.randomBytes(4000)]) });
   await push('Play');
   await until('it plays', () => can('Pause'));
   await page(`(() => { const c = document.querySelector('.sound canvas'), r = c.getBoundingClientRect(); c.dispatchEvent(new MouseEvent('click', { clientX: r.left + r.width * .75, clientY: r.top + 20 })); })()`);
@@ -204,40 +209,15 @@ module.exports = async function explorerFiles({ at, start, open: openPictures, r
   await page(`(() => { document.querySelector('.sight.sound').focus(); document.querySelector('.sound canvas').dispatchEvent(new MouseEvent('click', { clientX: 0 })); })()`);
   for (let i = 0; i < 12; i++) await press('Right');
   check('and the arrow keys move along it', await text('.sound div span') === '0:01 / 0:02', await text('.sound div span'));
-  await choose('long.wav');
+  const waves = () => page(`(() => { const c = document.querySelector('.sound canvas'), { width: w, height: h } = c, d = c.getContext('2d').getImageData(0, 0, w, h).data, tall = (x) => { let n = 0; for (let y = 0; y < h; y++) if (d[(y * w + Math.floor(x * w)) * 4 + 3] > 99) n++; return n / h; }; let last = 0; for (let x = .96; x < 1; x += 1 / w) last = Math.max(last, tall(x)); let top = 0; for (let x = 0; x < .9; x += 1 / w) top = Math.max(top, tall(x)); return [top, last]; })()`);
   const plain = () => page(`!!document.querySelector('.sound input[type=range]') && !document.querySelector('.sound canvas')`);
-  check('one of 4 minutes has a plain line', await plain() && await text('.sound div span') === '0:00 / 4:00', await text('.sound div span'));
-  await shot('light-explorer-plain-sound');
+  await choose('long.wav');
+  check('one of an hour that falls silent at its end has a wave that does so too', await until('its wave', () => logged.some((line) => /wave of a sound drawn in \d+ ms: 3600/.test(line))) && await text('.sound div span') === '0:00 / 1:00:00' && await waves().then(([top, last]) => top > .2 && last < .05), `${await waves()} ${await text('.sound div span')}`);
+  await shot('light-explorer-long-sound');
   await choose('packed.wav');
   check('and so has a WAV that is packed, which can stand for hours', await plain() && await text('.sound div span') === '0:00 / 0:02', await text('.sound div span'));
   await choose('torn.mp3');
   check('a damaged one says so', await said() === "This sound can't be played", await said());
-
-  console.log('texts and bytes');
-  const exact = 'é'.repeat(SHOWN / 2), over = `${exact}!`, line = 'x'.repeat(3 * MB);
-  await opened({ 'empty.txt': '', 'one.txt': 'a', 'exact.txt': exact, 'over.txt': over, 'line.txt': line, 'full.bin': Buffer.alloc(16 * MB, crypto.randomBytes(1000)), 'swell.bin': Buffer.alloc(16 * MB + 1) });
-  check('an empty file is an empty text', await page(`document.querySelector('.words').textContent === ''`));
-  await turn('Hex');
-  check('and has no bytes', await page(`document.querySelectorAll('.bytes s').length === 0`));
-  await choose('one.txt');
-  await turn('Hex');
-  check('one letter is one line', await text('.bytes') === '0000 61 a', await text('.bytes'));
-  await choose('exact.txt');
-  check('1 MB is shown whole', await page(`document.querySelector('.words').textContent.length === ${SHOWN / 2} && !document.querySelector('.cut')`));
-  await choose('over.txt');
-  check('and one byte more says how much is shown', await text('.cut') === 'The first 1 MB of 1.0 MB' && await page(`document.querySelector('.words').textContent.length`) === SHOWN / 2, await text('.cut'));
-  const clicked = Date.now();
-  await choose('line.txt');
-  check(`a line of 3 MB holds nothing up (${Date.now() - clicked} ms)`, await text('.cut') === 'The first 1 MB of 3.1 MB', await text('.cut'));
-  await push('Copy text');
-  check('copying takes all of it', copied().at(-1) === line);
-  await choose('full.bin');
-  await page(`document.querySelector('.bytes').scrollTop = 1e9`);
-  check('the last line of 16 MB is reached', await until('the last line', async () => (await page(`[...document.querySelectorAll('.bytes .roll > div')].at(-1)?.firstChild.textContent`)) === 'fffff0') && await page(`document.querySelectorAll('.bytes .roll > div').length < 80`));
-  await page(`document.querySelector('.bytes .roll > div s').dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))`);
-  check('pointing at a byte lights it on both sides', await page(`document.querySelectorAll('.bytes .lit').length`) === 2);
-  await choose('swell.bin').catch(() => {});
-  check('a file over 16 MB is not opened', await text('.middle h3') === 'Over 16 MB, too large to open' && await views() === '', await text('.middle h3'));
 
   console.log('chosen quickly, and passphrases that differ');
   const quick = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`${i}.txt`, `file ${i}`]));

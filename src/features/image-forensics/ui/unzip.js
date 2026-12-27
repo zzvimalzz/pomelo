@@ -3,7 +3,7 @@
 // ANSWERS. The ZIP is hostile input: a number in it is used only after it was compared with its length.
 self.importScripts('aes.js', 'mixed.js');
 (() => {
-  const FILES = 10000, LETTERS = 1000, MOST = 16 * 1048576, SAMPLE = 16384;
+  const FILES = 10000, LETTERS = 1000, WHOLE = 16 * 1048576, LARGEST = 1073741824, PIECE = 1048576, SAMPLE = 16384, READERS = 3, FED = 65536;
   const [LOCAL, ENTRY, END, SPLIT, WIDE_END, WIDE_PLACE] = [0x04034b50, 0x02014b50, 0x06054b50, 0x08074b50, 0x06064b50, 0x07064b50];
   const LOCKED = 1, LATE_SUM = 8, UTF8 = 2048, OTHER_LOCKS = 64 | 8192;
   const STORED = 0, DEFLATED = 8, AES = 99;
@@ -12,9 +12,9 @@ self.importScripts('aes.js', 'mixed.js');
   // The letters from 128 on in a name that is not UTF-8: code page 437, as Windows and DOS write them.
   const OLD_LETTERS = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0';
 
-  // The ZIP, how many files it holds, the first of them as `look` gives them, and the passphrases that opened one.
+  // The ZIP, how many files it holds, the first of them as `look` gives them, the passphrases that opened one, and how far large files are read.
   let data, view, count, files;
-  const keys = [];
+  const keys = [], readers = [];
 
   // Why a ZIP or a file in it does not open: part, damaged, kind, large or locked.
   class Refused extends Error {}
@@ -22,7 +22,10 @@ self.importScripts('aes.js', 'mixed.js');
 
   const SUMS = Uint32Array.from({ length: 256 }, (_, i) => { for (let k = 0; k < 8; k++) i = i & 1 ? 0xedb88320 ^ i >>> 1 : i >>> 1; return i; });
   const added = (sum, byte) => (SUMS[(sum ^ byte) & 255] ^ sum >>> 8) >>> 0;
-  const sumOf = (bytes) => { let sum = FULL; for (const byte of bytes) sum = added(sum, byte); return ~sum >>> 0; };
+  function sumOn(sum, bytes) {
+    for (let i = 0; i < bytes.length; i++) sum = added(sum, bytes[i]);
+    return sum;
+  }
 
   // Where the list of the files begins, and what the places in it are off by: they can count from the start of the picture the ZIP was in.
   function listIn() {
@@ -72,20 +75,21 @@ self.importScripts('aes.js', 'mixed.js');
     return told.map((one) => { if (one !== FULL) return one; from += 8; return Number(view.getBigUint64(from - 8, true)); });
   }
 
-  async function inflate(body) {
-    const reader = new Blob([body]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), parts = [];
-    let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read().catch(() => refuse('damaged'));
-      if (done) break;
-      size += value.length;
-      if (size > MOST) { reader.cancel().catch(() => {}); refuse('large'); }
-      parts.push(value);
-    }
-    const all = new Uint8Array(size);
-    let at = 0;
-    for (const part of parts) { all.set(part, at); at += part.length; }
-    return all;
+  function* cut(body, size) {
+    for (let at = 0; at < body.length; at += size) yield body.subarray(at, at + size);
+  }
+
+  async function* partsOf({ way }, body) {
+    if (way.method === STORED) { yield* cut(body, PIECE); return; }
+    const packed = cut(body, FED), source = new ReadableStream({ pull(to) { const { done, value } = packed.next(); if (done) to.close(); else to.enqueue(value); } });
+    const reader = source.pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read().catch(() => refuse('damaged'));
+        if (done) return;
+        yield value;
+      }
+    } finally { reader.cancel().catch(() => {}); }
   }
 
   function openOld(locked, passphrase) {
@@ -118,9 +122,10 @@ self.importScripts('aes.js', 'mixed.js');
     const { at, names, extras } = entry, [flags, listed, time] = [8, 10, 12].map((from) => view.getUint16(at + from, true)), sum = view.getUint32(at + 16, true);
     const aes = listed === AES ? extraAt(entry, AES_EXTRA, 7) : -1, method = aes < 0 ? listed : view.getUint16(aes + 5, true), strength = aes < 0 ? 0 : data[aes + 4];
     const lock = !(flags & LOCKED) ? '' : strength ? `AES-${64 + strength * 64}` : 'ZipCrypto';
-    const file = { path: nameOf(data.subarray(names, extras), flags).slice(0, LETTERS), lock, size: view.getUint32(at + 24, true), packed: 0, place: 0, mixed: 0 };
+    const file = { path: nameOf(data.subarray(names, extras), flags).slice(0, LETTERS), lock, size: view.getUint32(at + 24, true), packed: 0, place: 0, mixed: 0, sum: null };
     // The newer of the two kinds of AES has no sum of the contents, because its code is enough.
     const way = { from: 0, method, strength, sum, unsummed: aes >= 0 && view.getUint16(aes, true) === 2, check: flags & LATE_SUM ? time >>> 8 : sum >>> 24 };
+    if (!way.unsummed) file.sum = sum;
     try {
       if (flags & OTHER_LOCKS || ![STORED, DEFLATED].includes(method) || strength > 3 || (aes >= 0 && !(strength && lock))) refuse('kind');
       const [size, packed, place] = placesOf(entry), head = place + off;
@@ -129,7 +134,7 @@ self.importScripts('aes.js', 'mixed.js');
       if (from + packed > data.length) refuse('damaged');
       way.from = from;
       Object.assign(file, { size, packed, place: head, mixed: self.forensicsMixed(data, from, from + Math.min(packed, SAMPLE)) });
-      if (Math.max(size, packed) > MOST) refuse('large');
+      if (Math.max(size, packed) > LARGEST) refuse('large');
     } catch (e) {
       if (!(e instanceof Refused)) throw e;
       file.why = e.message;
@@ -137,30 +142,83 @@ self.importScripts('aes.js', 'mixed.js');
     return { file, way };
   }
 
-  // The contents of one file. passphrase: what opens it when it is locked.
-  async function unpack({ file, way }, passphrase) {
+  const isLarge = ({ file }) => file.size > WHOLE, wrongIn = ({ file, way }) => (file.lock && !way.strength ? 'locked' : 'damaged');
+
+  // The bytes of one file as they were packed. passphrase: what opens it when it is locked.
+  async function bodyOf({ file, way }, passphrase) {
     if (file.why) refuse(file.why);
-    let body = data.subarray(way.from, way.from + file.packed);
-    if (way.strength) body = await openAes(body, passphrase, way.strength);
-    else if (file.lock) {
-      if (body.length < OLD_HEAD) refuse('damaged');
-      body = openOld(body, passphrase);
-      if (body[OLD_HEAD - 1] !== way.check) refuse('locked');
-      body = body.subarray(OLD_HEAD);
-    }
-    const wrong = file.lock && !way.strength ? 'locked' : 'damaged';
-    const bytes = way.method === STORED ? body.slice() : await inflate(body).catch((e) => refuse(e.message === 'large' ? 'large' : wrong));
-    if (!way.unsummed && sumOf(bytes) !== way.sum) refuse(wrong);
-    return bytes;
+    const body = data.subarray(way.from, way.from + file.packed);
+    if (way.strength) return openAes(body, passphrase, way.strength);
+    if (!file.lock) return body;
+    if (body.length < OLD_HEAD) refuse('damaged');
+    const opened = openOld(body, passphrase);
+    if (opened[OLD_HEAD - 1] !== way.check) refuse('locked');
+    return opened.subarray(OLD_HEAD);
   }
 
-  async function take(one) {
-    if (!one.file.lock) return unpack(one);
+  // Unpacks a file to its end and hands each part to `use`. Its size and its sum have to be what the list says.
+  async function through(one, body, use) {
+    let size = 0, sum = FULL;
+    try {
+      for await (const part of partsOf(one, body)) {
+        size += part.length;
+        if (size > one.file.size) break;
+        if (!one.way.unsummed) sum = sumOn(sum, part);
+        use(part);
+      }
+    } catch (e) { if (!(e instanceof Refused)) throw e; refuse(e.message === 'damaged' ? wrongIn(one) : e.message); }
+    if (size !== one.file.size || (!one.way.unsummed && ~sum >>> 0 !== one.way.sum)) refuse(wrongIn(one));
+  }
+
+  async function unpack(one, passphrase) {
+    const all = new Uint8Array(one.file.why ? 0 : one.file.size);
+    let at = 0;
+    await through(one, await bodyOf(one, passphrase), (part) => { all.set(part, at); at += part.length; });
+    return all;
+  }
+  // The old lock tells a wrong passphrase by one byte only, so a large file is read to its end once.
+  async function openLarge(one, passphrase) {
+    const body = await bodyOf(one, passphrase);
+    if (one.file.lock && !one.way.strength) await through(one, body, () => {});
+    return body;
+  }
+  const tried = (one, passphrase) => (isLarge(one) ? openLarge : unpack)(one, passphrase);
+
+  async function opened(one) {
+    if (!one.file.lock) return tried(one);
+    if (one.key && isLarge(one)) return bodyOf(one, one.key);
     for (const passphrase of keys) {
-      const bytes = await unpack(one, passphrase).catch((e) => { if (e.message !== 'locked') throw e; });
-      if (bytes) return bytes;
+      const found = await tried(one, passphrase).catch((e) => { if (e.message !== 'locked') throw e; });
+      if (found) { one.key = passphrase; return found; }
     }
     return refuse('locked');
+  }
+
+  // A packed file can only be read from its start, so a reader goes on where it stopped, and what lies before that needs another one.
+  async function readerAt(one, from) {
+    const mine = readers.filter((reader) => reader.one === one), near = mine.filter(({ at }) => at <= from).sort((a, b) => b.at - a.at)[0];
+    if (near) { readers.push(...readers.splice(readers.indexOf(near), 1)); return near; }
+    const body = mine[0]?.body ?? await opened(one), made = { one, body, parts: partsOf(one, body), left: new Uint8Array(0), at: 0 };
+    readers.push(made);
+    if (readers.length > READERS) readers.shift().parts.return();
+    return made;
+  }
+  async function pieceOf(one, n) {
+    const from = n * PIECE, piece = new Uint8Array(Math.min(PIECE, one.file.size - from)), reader = await readerAt(one, from);
+    let filled = 0;
+    while (filled < piece.length) {
+      if (!reader.left.length) {
+        const { done, value } = await reader.parts.next();
+        if (done) refuse('damaged');
+        reader.left = value;
+      }
+      const skip = Math.min(reader.left.length, from + filled - reader.at), some = reader.left.subarray(skip, skip + piece.length - filled);
+      piece.set(some, filled);
+      filled += some.length;
+      reader.at += skip + some.length;
+      reader.left = reader.left.subarray(skip + some.length);
+    }
+    return piece;
   }
 
   function readList() {
@@ -175,27 +233,35 @@ self.importScripts('aes.js', 'mixed.js');
 
   const ANSWERS = {
     list: () => ({ count, files: files.map(({ file }) => file) }),
-    take: async ({ n }) => ({ bytes: await take(files[n]) }),
+    // All of a file, or the first piece of a large one.
+    take: async ({ n }) => (isLarge(files[n]) ? { bytes: await pieceOf(files[n], 0), more: true } : { bytes: await opened(files[n]) }),
+    piece: async ({ n, at }) => ({ bytes: await pieceOf(files[n], at) }),
     // Tries a passphrase on file `n`, or on the smallest locked one when `n` cannot tell whether it is right. why: locked when it is wrong, or
     // what is the matter with `n` when no file could tell.
     async unlock({ n, passphrase }) {
       const others = files.filter(({ file }) => file.lock && !file.why).sort((a, b) => a.file.packed - b.file.packed);
       let stuck;
       for (const one of [files[n], ...others]) {
-        const why = await unpack(one, passphrase).then(() => 'right', (e) => { if (!(e instanceof Refused)) throw e; return e.message; });
-        if (why === 'right') { keys.push(passphrase); return {}; }
+        const why = await tried(one, passphrase).then(() => 'right', (e) => { if (!(e instanceof Refused)) throw e; return e.message; });
+        if (why === 'right') { keys.push(passphrase); one.key = passphrase; return {}; }
         stuck = why === 'locked' ? why : stuck ?? why;
         if (why === 'locked') break;
       }
       passphrase.fill(0);
       return { why: stuck };
     },
-    forget() { for (const passphrase of keys.splice(0)) passphrase.fill(0); return {}; },
+    back: () => ({ bytes: data, keys }),
+    forget() {
+      for (const passphrase of keys.splice(0)) passphrase.fill(0);
+      for (const one of files ?? []) one.key = null;
+      return {};
+    },
   };
 
-  self.onmessage = async ({ data: { id, bytes, what, ...more } }) => {
+  self.onmessage = async ({ data: { id, bytes, keys: known = [], what, ...more } }) => {
     if (bytes) {
       data = bytes;
+      keys.push(...known);
       view = new DataView(data.buffer, data.byteOffset, data.length);
       files = null;
       return;

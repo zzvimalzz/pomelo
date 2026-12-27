@@ -21,10 +21,13 @@ module.exports = async function explorer({ at, start, open: openPictures, ready,
   const pink = () => page(`(() => { const c = document.querySelector('.map canvas'), d = c.getContext('2d').getImageData(0, c.height / 2, c.width, 1).data; let first = -1, last = -1; for (let x = 0; x < c.width; x++) if (d[x * 4] > 200 && d[x * 4 + 1] < 110 && d[x * 4 + 3] > 200) { if (first < 0) first = x; last = x; } return [first / c.width, last / c.width]; })()`);
 
   let deep = await zipOf({ 'end.txt': 'the end' });
-  for (let i = 6; i > 1; i--) deep = await zipOf({ [`level ${i}.zip`]: deep, 'note.txt': `level ${i}` });
+  for (let i = 9; i > 1; i--) deep = await zipOf({ [`level ${i}.zip`]: deep, 'note.txt': `level ${i}` });
   const inner = await zipOf({ 'one.txt': 'first', 'two.txt': 'second' });
   await put('market.png', await zipOf({ 'letter.txt': LETTER, 'sound.wav': wavOf(4), 'older.zip': inner, 'setup.exe': Buffer.from('MZ\x90\0\x03', 'latin1'), 'data.bin': crypto.randomBytes(3000), 'pictures/map.png': small, [`pictures/${LONG}`]: photo, 'pictures\\old\\note.txt': 'an old note', 'empty/': '' }));
   await put('deep.png', deep);
+  let chain = await zipOf({ 'letter.txt': LETTER });
+  for (let i = 60; i > 0; i--) chain = await zipOf({ [`${i}.zip`]: chain });
+  await put('chain.png', chain);
   await put('single.png', await zipOf({ 'letter.txt': LETTER }));
   await put('sealed.png', locked.aes256);
   await put('many.png', await zipOf(Object.fromEntries(Array.from({ length: 240 }, (_, i) => [`${i % 3 ? `folder ${i % 3}/` : ''}file ${String(i).padStart(3, '0')}.txt`, `this is file ${i}`]))));
@@ -173,19 +176,42 @@ module.exports = async function explorer({ at, start, open: openPictures, ready,
   await push('Close');
   check('the cross closes it', !(await isOpen()));
 
-  console.log('five deep');
+  console.log('nine deep');
   await start('light', ['deep.png'], {}, [900, 600]);
   await ready();
   await open();
-  for (let i = 2; i <= 5; i++) { await shown(`level ${i}.zip`); await page(`(() => { const go = document.querySelector('.middle .btn.primary'); go.click(); go.click(); })()`); await until('one further', () => page(`document.querySelectorAll('.crumbs button').length === ${i + 1}`)); }
-  await shown('level 6.zip');
-  check('the sixth can only be saved', !(await can('Open')) && await can('Save as…') && await text('.middle h3') === 'ZIP file', await text('.middle h3'));
-  check('a path of five fits', await fits());
+  const here = () => text('#dialog-title'), path = () => page(`[...document.querySelectorAll('.crumbs button')].map((n) => n.textContent).join(' > ')`);
+  for (let i = 2; i <= 9; i++) { await shown(`level ${i}.zip`); await page(`(() => { const go = document.querySelector('.middle .btn.primary'); go.click(); go.click(); })()`); await until('one further', async () => await here() === `level ${i}.zip`); }
+  await shown('end.txt');
+  check('the last is as far as it goes, and the middle of the path is left out', await path() === 'deep.png > ZIP after the picture > … > level 8.zip > level 9.zip', await path());
+  check('the path fits', await fits());
   await shot('light-explorer-deep');
-  await push('level 2.zip');
-  check('one step on the path goes back three', await until('the path', () => page(`document.querySelectorAll('.crumbs button').length === 3`)) && await shown('level 3.zip'));
+  await push('level 8.zip');
+  check('one step on the path goes back one', await shown('level 9.zip') && await here() === 'level 8.zip');
+  await push('…');
+  check('the dots go back to the last one they stand for', await shown('level 7.zip') && await here() === 'level 6.zip', await here());
+  await push('ZIP after the picture');
+  await shown('level 2.zip');
+  await until('it is opened again', () => can('Open'));
+  await push('Open', '.read');
+  check('and one that was left long ago opens as before', await shown('level 3.zip') && await page(`document.querySelectorAll('.crumbs button').length === 3`));
   await push('deep.png');
   check('and the picture closes all of it', !(await isOpen()));
+
+  console.log('ZIPs that hold nothing but a ZIP');
+  await start('light', ['chain.png']);
+  await ready();
+  await open();
+  await shown('1.zip');
+  await push('Open', '.read');
+  check('fifty of them are gone through at once', await shown('52.zip') && await here() === '51.zip', await here());
+  await push('Open', '.read');
+  check('and the rest with the next press, down to the letter', await shown('letter.txt') && await page(`document.querySelector('.words').textContent`) === LETTER);
+  await push('…');
+  check('the way back stops at each', await shown('59.zip') && await can('Open'));
+  await push('Open', '.read');
+  await page(`document.querySelector('.crumbs button').click()`);
+  check('it can be closed on the way', !(await isOpen()) && errors().length === 0, errors().join());
 
   console.log('ten thousand files');
   await start('light', ['crowd.png'], {}, [1200, 800]);

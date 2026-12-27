@@ -4,13 +4,13 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { kindOf } = require('#shared/core/file-kind');
 const { PIECE, pieceOf } = require('#shared/core/pieces');
 const { fileIdentity, sameFile, makeTempDir, removeDirReliably, sweepLeftDirs, dropOwnDirs } = require('#shared/node/fs');
 const { inApp } = require('#shared/node/paths');
 const { took, pageTimes } = require('#shared/node/log');
 const { savedName } = require('./saved-name');
-const { MAX_FILE, MAX_HANDED, createScan, identify } = require('./scan');
+const { MAX_FILE, MAX_HANDED, HASHES, createScan, identify } = require('./scan');
+const { createPours } = require('./pour');
 const { registerForensicsIpc } = require('./forensics.ipc');
 
 const EXAMINED = ['jpg', 'png', 'webp', 'avif', 'tiff', 'bmp', 'heic', 'gif'];
@@ -34,6 +34,7 @@ const DOWNLOADED = '[ZoneTransfer]\r\nZoneId=3\r\n';
 function createForensics({ asset, getSettings, setSettings, notify, log, readImage, extOf, readDetails, findHidden, copyText, solid, choosePictures, chooseTarget }) {
   const pictures = new Map();
   const scan = createScan({ readDetails, findHidden, log });
+  const pours = createPours(HASHES);
   let win = null;
   let asked = 0;
   let queue = Promise.resolve();
@@ -54,7 +55,7 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
       onBounds: (bounds) => setSettings({ forensicsView: { window: bounds } }),
       onGone: () => notify({ title: 'Forensic closed unexpectedly', detail: 'Open the picture again to go on.' }),
     });
-    win.on('closed', () => { win = null; for (const token of pictures.keys()) close(token); });
+    win.on('closed', () => { win = null; for (const token of pictures.keys()) close(token); pours.endAll().catch(() => {}); });
   }
 
   function close(token) {
@@ -71,17 +72,38 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     return turn;
   }
 
-  async function examine(token, bytes, name) {
-    const { folder } = examined(token), kind = bytes instanceof Uint8Array && bytes.length <= MAX_HANDED && kindOf(bytes);
-    if (!EXAMINED.includes(kind) || typeof name !== 'string') throw new Error('not a picture');
-    await inTurn(async () => {
-      const same = crypto.createHash('sha256').update(bytes).digest('hex'), known = [...pictures.values()].find((picture) => picture.same === same);
-      if (known) { await add([known.file]); return; }
-      const dir = makeTempDir(TEMP_TAG), made = path.join(dir, `picture.${kind}`);
-      await fs.promises.writeFile(made, bytes);
-      await add([made], { dir, folder, same, name: savedName('Picture', { kind, label: 'hidden', name }) });
-      if (![...pictures.values()].some((picture) => picture.dir === dir)) await removeDirReliably(dir);
-    });
+  // Opens the picture that lies in `poured` in a tab of its own. got: see pour.js.
+  const examine = (folder, dir, poured, name, got) => inTurn(async () => {
+    const { kind, hashes } = got ?? {}, known = got && [...pictures.values()].find((picture) => picture.same === hashes.sha256);
+    if (known) await add([known.file]);
+    else if (EXAMINED.includes(kind)) {
+      const made = path.join(dir, `picture.${kind}`);
+      await fs.promises.rename(poured, made);
+      await add([made], { dir, folder, same: hashes.sha256, name: savedName('Picture', { kind, label: 'hidden', name }) });
+    }
+    if (!got) notify({ title: "Can't examine this picture", detail: 'Not all of it could be read.' });
+    if (![...pictures.values()].some((picture) => picture.dir === dir)) await removeDirReliably(dir);
+  });
+
+  // The page hands over a file that it opened, piece by piece: for its hashes, to save it or to examine it. Resolves an id for the pieces, or null when
+  // the user does not say where to save it.
+  async function pour(token, purpose, { sum, ...what } = {}) {
+    const picture = examined(token), offer = scan.handed(picture, { ...what, bytes: new Uint8Array(0) });
+    if (!offer || !(sum === undefined || sum === null || Number.isInteger(sum))) throw new Error('unknown file');
+    if (purpose === 'hashes') return pours.begin({ sum, done: (got) => got?.hashes ?? null });
+    if (purpose === 'examine') {
+      const dir = makeTempDir(TEMP_TAG), file = path.join(dir, 'picture');
+      return pours.begin({ file, sum, most: MAX_FILE, done: (got) => examine(picture.folder, dir, file, offer.name, got) });
+    }
+    if (purpose !== 'save') throw new Error('unknown purpose');
+    const target = await targetFor(picture, offer), file = target && path.join(path.dirname(target), `.${crypto.randomUUID()}.pomelo.tmp`);
+    if (!target || !win) return null;
+    const done = (got, failed) => write(picture, target, async () => {
+      if (!got) throw failed ?? Object.assign(new Error('not whole'), { code: 'PART' });
+      await fs.promises.rename(file, target);
+      return got.size;
+    }).finally(() => fs.promises.rm(file, { force: true }));
+    return pours.begin({ file, sum, done }).catch(async (e) => { await done(null, e); return null; });
   }
 
   async function add(paths, more) {
@@ -206,24 +228,27 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     }
   }
 
+  const targetFor = (picture, offer) => (chooseTarget ?? ((file) => require('./forensics.window').chooseTarget(win, file)))(path.join(picture.folder, savedName(path.parse(picture.name).name, offer)));
+
   // Saves something that was found where the user says. Resolves whether it was saved.
   async function save(token, what) {
-    const picture = examined(token), offer = await offerOf(picture, what);
-    const target = await (chooseTarget ?? ((file) => require('./forensics.window').chooseTarget(win, file)))(path.join(picture.folder, savedName(path.parse(picture.name).name, offer)));
-    if (!target) return false;
+    const picture = examined(token), offer = await offerOf(picture, what), target = await targetFor(picture, offer);
+    return !!target && write(picture, target, async () => { const bytes = await scan.extract(picture, offer); await fs.promises.writeFile(target, bytes); return bytes.length; });
+  }
+  // put(): writes the target and resolves its size.
+  async function write(picture, target, put) {
     const started = Date.now();
     try {
       const there = await fileIdentity(target).catch(() => null);
       if (there && sameFile(there, await fileIdentity(picture.file))) throw Object.assign(new Error('the picture itself'), { code: 'SAME' });
-      const bytes = await scan.extract(picture, offer);
-      await fs.promises.writeFile(target, bytes);
+      const size = await put();
       // A USB stick with FAT cannot hold the mark.
       await fs.promises.writeFile(`${target}:Zone.Identifier`, DOWNLOADED).catch((e) => log('forensic: saved without the downloaded-file mark:', e.code));
-      log(`forensic: something found was saved in ${took(started)}: ${bytes.length} bytes`);
+      log(`forensic: something found was saved in ${took(started)}: ${size} bytes`);
       return true;
     } catch (e) {
       log(`forensic: nothing saved after ${took(started)}:`, e.code || e.name);
-      notify({ title: "Can't save this", detail: { CHANGED, SAME: 'That is the picture itself. Choose another name.' }[e.code] ?? 'The file could not be written.' });
+      notify({ title: "Can't save this", detail: { CHANGED, SAME: 'That is the picture itself. Choose another name.', PART: 'Not all of it could be read.' }[e.code] ?? 'The file could not be written.' });
       return false;
     }
   }
@@ -234,7 +259,9 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     details: (token) => scan.details(examined(token)),
     carried: (token) => scan.carried(examined(token)),
     piece: (token, what, begin, end) => pieceOf(get(token)[held(what)], begin, end),
-    close, examine,
+    close, pour,
+    pourPiece: pours.add,
+    pourEnd: (id, whole) => pours.end(id, whole === true),
     openDropped, openDialog,
     copy: (text) => { if (typeof text === 'string' && text.length <= MAX_HANDED) copyText(text); },
     timings: (times) => log('forensic window:', pageTimes(times, OPENING_STEPS, asked)),

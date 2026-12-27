@@ -44,6 +44,26 @@ function patched(zip, sign, change) {
   for (let at = out.indexOf(sign, 0, 'latin1'); at >= 0; at = out.indexOf(sign, at + 4, 'latin1')) change(out, at);
   return out;
 }
+// A ZIP of one stored file, locked in the old way.
+function oldLock(name, data, phrase) {
+  let [a, b, c] = [0x12345678, 0x23456789, 0x34567890];
+  const table = Uint32Array.from({ length: 256 }, (_, i) => ~zlib.crc32(Buffer.of(i), 0xffffffff)), step = (sum, byte) => (table[(sum ^ byte) & 255] ^ sum >>> 8) >>> 0, mix = (byte) => { a = step(a, byte); b = Math.imul(b + (a & 255), 134775813) + 1 >>> 0; c = step(c, b >>> 24); };
+  for (const byte of Buffer.from(phrase)) mix(byte);
+  const sum = zlib.crc32(data), plain = Buffer.concat([Buffer.alloc(11), Buffer.of(sum >>> 24), data]), body = Buffer.alloc(plain.length);
+  for (let i = 0; i < plain.length; i++) { const t = (c | 2) & 0xffff; body[i] = plain[i] ^ Math.imul(t, t ^ 1) >>> 8; mix(plain[i]); }
+  const facts = Buffer.alloc(26), end = Buffer.alloc(22);
+  facts.writeUInt16LE(20, 0);
+  facts.writeUInt16LE(1, 2);
+  [sum, body.length, data.length].forEach((value, i) => facts.writeUInt32LE(value, 10 + i * 4));
+  facts.writeUInt16LE(name.length, 22);
+  const start = Buffer.concat([Buffer.from(LOCAL, 'latin1'), facts, Buffer.from(name), body]), list = Buffer.concat([Buffer.from(ENTRY, 'latin1'), Buffer.of(20, 0), facts, Buffer.alloc(14), Buffer.from(name)]);
+  end.write(END, 'latin1');
+  end.writeUInt16LE(1, 8);
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(list.length, 12);
+  end.writeUInt32LE(start.length, 16);
+  return Buffer.concat([start, list, end]);
+}
 // One ZIP with the files of several, each as it stands in its own.
 function joined(...zips) {
   const bodies = [], lists = [];
@@ -136,7 +156,7 @@ const [LOCAL, ENTRY, END] = ['PK\x03\x04', 'PK\x01\x02', 'PK\x05\x06'];
   expect('with both every file opens', !(await ask('unlock', { n: 3, passphrase: encoded(oldPhrase) })).why && (await ask('take', { n: 3 })).bytes && (await ask('take', { n: 0 })).bytes);
   await ask('forget');
   expect('once they are forgotten none does', (await ask('take', { n: 0 })).why === 'locked' && (await ask('take', { n: 3 })).why === 'locked');
-  const heavy = patched(aes256, ENTRY, (data, at) => { if (at < 400) data.writeUInt32LE(20 * MB, at + 24); });
+  const heavy = patched(aes256, ENTRY, (data, at) => { if (at < 400) data.writeUInt32LE(2048 * MB, at + 24); });
   await open(heavy);
   expect('one that is too large leaves the smallest locked one to tell whether it is right', (await ask('unlock', { n: 0, passphrase: encoded('no') })).why === 'locked' && !(await ask('unlock', { n: 0, passphrase: encoded(phrase) })).why && (await ask('take', { n: 0 })).why === 'large' && (await ask('take', { n: 1 })).bytes, JSON.stringify((await ask('list')).files.map(({ why }) => why)));
 
@@ -153,14 +173,16 @@ const [LOCAL, ENTRY, END] = ['PK\x03\x04', 'PK\x01\x02', 'PK\x05\x06'];
   const names = ['../../up.txt', 'C:\\Windows\\up.txt', 'con', '<img src=x onerror=alert(1)>', 'n'.repeat(60000)], strange = await open(await zipOf(names.map((name, i) => [name, `${i}`])));
   expect('its names come as they are, only to be shown, the first thousand letters of them', strange.files.map((one) => one.path).join('|') === names.map((name) => name.slice(0, 1000)).join('|'));
   const bomb = await zipOf([['swell.bin', Buffer.alloc(300 * MB)], ['note.txt', 'small']], { compressionOptions: { level: 9 } }), started = performance.now(), swelled = await open(bomb);
-  expect('what unpacks to more than is taken out is left, and the rest is not', said(swelled) === '2 swell.bin!large note.txt:5', said(swelled));
+  expect('what unpacks to a lot gives its first piece only', said(swelled) === '2 swell.bin:1048576 note.txt:5' && swelled.files[0].more && !swelled.files[1].more, said(swelled));
   within('and soon', performance.now() - started, 3000, 'ms');
   const lying = patched(bomb, ENTRY, (data, at) => data.writeUInt32LE(5, at + 24));
-  expect('also when its list says it is small', said(await open(lying)) === '2 swell.bin!large note.txt:5');
+  expect('one that is larger than its list says is damaged', said(await open(lying)) === '2 swell.bin!damaged note.txt:5');
+  const flood = patched(bomb, ENTRY, (data, at) => { if (data.readUInt32LE(at + 24) > MB) data.writeUInt32LE(1025 * MB, at + 24); });
+  expect('one of over 1 GB is left', said(await open(flood)) === '2 swell.bin!large note.txt:5');
   const far = patched(small, ENTRY, (data, at) => { data.writeUInt32LE(0xfffffff0, at + 20); data.writeUInt32LE(0xfffffff0, at + 42); });
   expect('sizes and places beyond its end', said(await open(far)) === '2 note.txt!damaged map/noise.bin!damaged');
   const half = [...'abc'].map((name) => [name, Buffer.concat([Buffer.from(name), Buffer.alloc(9 * MB)])]);
-  expect('16 MB for each file, not for all of them', said(await open(await zipOf(half))) === [3, ...[...'abc'].map((name) => `${name}:${9 * MB + 1}`)].join(' '));
+  expect('files of 9 MB come whole', said(await open(await zipOf(half))) === [3, ...[...'abc'].map((name) => `${name}:${9 * MB + 1}`)].join(' '));
   const crowd = manyFiles(65000);
   worker.postMessage({ bytes: Uint8Array.from(crowd) });
   const since = performance.now(), listed = await ask('list');
@@ -184,6 +206,20 @@ const [LOCAL, ENTRY, END] = ['PK\x03\x04', 'PK\x01\x02', 'PK\x05\x06'];
   expect('damage anywhere ends in an answer', failed === 0, failed);
   const likeness = said(await open(Buffer.alloc(MB, LOCAL + END, 'latin1')));
   expect('and so does data that only looks like one', ['damaged', 'part'].includes(likeness), likeness);
+
+  console.log('a large one, in pieces');
+  const large = Buffer.alloc(20 * MB + 100, 'the same words again. ');
+  for (let at = 0; at < large.length; at += MB) large.writeUInt32LE(at, at);
+  const pieceOf = async (n, at) => Buffer.from((await ask('piece', { n, at })).bytes ?? []), same = async (n, at) => (await pieceOf(n, at)).equals(large.subarray(at * MB, (at + 1) * MB));
+  for (const [how, zip, key] of [['packed', await zipOf([['a', large], ['b', 'b']])], ['stored', await zipOf([['a', large], ['b', 'b']], { compression: 'STORE' })], ['locked in the old way', oldLock('a', large, 'low tide'), 'low tide']]) {
+    const [one] = (await open(zip, key)).files;
+    expect(`${how}: its first piece comes first`, one.more === true && Buffer.from(one.bytes).equals(large.subarray(0, MB)));
+    expect(`${how}: any other, forwards, backwards and the short last one`, await same(0, 3) && await same(0, 4) && await same(0, 20) && await same(0, 1) && await same(0, 19) && (await pieceOf(0, 20)).length === 100);
+  }
+  await open(oldLock('a', large, 'low tide'));
+  expect('a wrong passphrase for it is told', (await ask('unlock', { n: 0, passphrase: encoded('high tide') })).why === 'locked' && (await ask('take', { n: 0 })).why === 'locked');
+  await open(patched(await zipOf([['a', large]]), ENTRY, (data, at) => data.writeUInt32LE(30 * MB, at + 24)));
+  expect('one that ends too soon is damaged', (await ask('piece', { n: 0, at: 25 })).why === 'damaged');
   await worker.terminate();
 
   console.log('one that is kept open');
@@ -207,6 +243,12 @@ const [LOCAL, ENTRY, END] = ['PK\x03\x04', 'PK\x01\x02', 'PK\x05\x06'];
   const slow = await zip.take(0);
   limit = 30000;
   expect('one that takes too long is ended, and the next question starts afresh', slow.why === 'slow' && (await zip.take(1)).bytes.length === 9 * MB + 1 && loads === 1, slow.why);
+  zip.end();
+  zip = kept(aes256);
+  await zip.unlock(1, encoded(phrase));
+  loads = 0;
+  zip.rest();
+  expect('one that rests comes back with its bytes and its passphrase', Buffer.from((await zip.take(1)).bytes).toString() === letter && loads === 0);
   const ending = zip.take(1);
   zip.end();
   expect('nothing comes out of one that was closed', await ending === null && await zip.list() === null);

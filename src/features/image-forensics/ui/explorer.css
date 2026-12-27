@@ -40,7 +40,7 @@
 .item small { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .item small .i { width: 13px; height: 13px; }
 .item.folder { color: var(--muted); }
-.item.folder .nm { display: block; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.item.folder .nm > em { max-width: 80%; }
 .item.folder[aria-expanded="false"] > .i { rotate: -90deg; }
 :is(.item, .tile):not(.on):hover { background: var(--tab-hover); }
 :is(.item, .tile).on { background: var(--accent-soft); color: var(--chosen); }
@@ -74,7 +74,7 @@
 .read > .sight { border-top: 1px solid var(--line); }
 .words { padding: 22px 64px 32px 28px; font-size: 14px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .grab { position: absolute; z-index: 1; right: 16px; top: 12px; }
-.cut { flex: none; padding: 9px 28px 11px; border-top: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--amber); }
+.turner { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 28px; border-top: 1px solid var(--line); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .bytes { padding: 16px 0; font: 500 13px/22px Consolas, monospace; user-select: text; }
 .bytes .roll > div { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: 58px repeat(16, 24px) 18px repeat(16, 8.4px); justify-content: center; height: 22px; }
 .bytes i { font-style: normal; color: var(--muted); }
