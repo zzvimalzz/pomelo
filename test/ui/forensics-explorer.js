@@ -7,7 +7,7 @@ const sharp = require('sharp');
 const locked = require('../support/locked-zip');
 const { expect: check } = require('../support/expect');
 const { until, windowOf } = require('../support/editor-window');
-const { zipOf, wavOf, page, press, can, push, text, isOpen, rows, chosen, shown, views, turn, open, choose } = require('../support/forensics-explorer');
+const { zipOf, wavOf, page, press, can, push, text, saved, isOpen, rows, chosen, shown, views, turn, open, choose } = require('../support/forensics-explorer');
 
 const LETTER = 'Dear Mara,\nthe map shows both paths to the boathouse.', LONG = `${'the boathouse in spring '.repeat(6)}.jpg`;
 
@@ -93,7 +93,7 @@ module.exports = async function explorer({ at, start, open: openPictures, ready,
     saveTo(target);
     await choose('setup.exe');
     await push('Save as…');
-    await until('the saved file', () => fs.existsSync(target));
+    await saved(target);
     check('a program is saved under a name that does not start it', offered() === at('setup.exe.bin') && fs.readFileSync(target, 'latin1') === 'MZ\x90\0\x03', offered());
 
     console.log(`${theme}: a ZIP in the ZIP`);

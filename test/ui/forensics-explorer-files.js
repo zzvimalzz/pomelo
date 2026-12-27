@@ -12,7 +12,7 @@ const locked = require('../support/locked-zip');
 const { encryptedPdf } = require('../support/encrypted-pdf');
 const { expect: check } = require('../support/expect');
 const { until, windowOf, pixelsOf } = require('../support/editor-window');
-const { zipOf, wavOf, page, press, can, push, text, isOpen, rows, shown, views, turn, open, choose } = require('../support/forensics-explorer');
+const { zipOf, wavOf, page, press, can, push, text, saved, isOpen, rows, shown, views, turn, open, choose } = require('../support/forensics-explorer');
 
 const MB = 1048576, SHOWN = 1000000;
 
@@ -155,7 +155,7 @@ module.exports = async function explorerFiles({ at, start, open: openPictures, r
   saveTo(target);
   await page(`document.querySelector('.finding > button').getAttribute('aria-expanded') === 'true' || document.querySelector('.finding > button').click()`);
   await push('Save as…', '.finding.open');
-  await until('the saved file', () => fs.existsSync(target));
+  await saved(target);
   check('Save as starts where the first picture lies', offered() === at('both (hidden).zip'), offered());
   for (let i = 0; i < 8; i++) fs.copyFileSync(at('files.png'), at(`copy ${i}.png`));
   await openPictures(Array.from({ length: 8 }, (_, i) => `copy ${i}.png`));

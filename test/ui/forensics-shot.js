@@ -20,6 +20,7 @@ const { contrast, SEEN } = require('../support/contrast');
 const { dir } = require('../support/tmp');
 const { pagedTiff } = require('../support/paged-tiff');
 const { closeAll, windowOf, js, until, sleep, hand } = require('../support/editor-window');
+const { saved } = require('../support/forensics-explorer');
 
 app.on('window-all-closed', () => {});
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -944,7 +945,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     await sleep(350);
     await shot(`${theme}-lowest-bits`);
   }
-  const keep = async (card, name) => { target = at(name); await js(win, `[...document.querySelectorAll('.finding')[${card}].querySelectorAll('.btn')].find((n) => n.textContent === 'Save as…').click()`); await until('the saved file', () => fs.existsSync(target)); return fs.readFileSync(target); };
+  const keep = async (card, name) => { target = at(name); await js(win, `[...document.querySelectorAll('.finding')[${card}].querySelectorAll('.btn')].find((n) => n.textContent === 'Save as…').click()`); await saved(target); return fs.readFileSync(target); };
   check('the file is saved byte for byte', (await keep(0, 'held.zip')).equals(held) && offered === at('whisper (inside).zip'), offered);
   check('and so are the words', (await keep(1, 'words.txt')).toString() === words && offered === at('whisper (hidden).txt'), offered);
   target = null;

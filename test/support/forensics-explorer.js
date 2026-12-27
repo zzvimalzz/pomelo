@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Finding one's way in the file explorer of the Forensic window, for the suites that drive it, and files to put in a ZIP.
+const fs = require('fs');
 const JSZip = require('jszip');
 const { js, until, windowOf, hand } = require('./editor-window');
 
@@ -24,6 +25,8 @@ const named = (words, from) => `[...document.querySelectorAll('${from} button')]
 const can = (words, from = '.case') => page(`!!${named(words, from)}`);
 const push = (words, from = '.case') => page(`(() => { const one = ${named(words, from)}; one.focus(); one.click(); })()`);
 const text = (selector) => page(`document.querySelector(${JSON.stringify(selector)})?.innerText.replace(/\\s*\\n\\s*/g, ' ') ?? null`);
+// A file is there before its contents are, and its downloaded-file mark comes after them.
+const saved = (file) => until('the saved file', () => fs.existsSync(`${file}:Zone.Identifier`));
 const isOpen = () => page(`!!document.querySelector('.case')`);
 const rows = () => page(`[...document.querySelectorAll('.rows [role=treeitem]')].map((n) => (n.title || n.textContent) + (n.classList.contains('on') ? '*' : ''))`);
 const chosen = () => page(`document.querySelector('.rows .on')?.title ?? null`);
@@ -42,4 +45,4 @@ async function choose(name) {
   return shown(name.split('/').at(-1));
 }
 
-module.exports = { zipOf, wavOf, page, press, can, push, text, isOpen, rows, chosen, shown, views, turn, open, choose };
+module.exports = { zipOf, wavOf, page, press, can, push, text, saved, isOpen, rows, chosen, shown, views, turn, open, choose };
