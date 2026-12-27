@@ -27,6 +27,16 @@ STAMP = pymupdf.PDF_ANNOT_STAMP
 NOTE_LEAD = re.compile(r"(\d{1,2}|[*\u2020\u2021\u00a7\u00b6])\s+(?=\S)")
 
 
+def without_foot(row):
+    """The lines of each cell of the last row of a tagged table, without those far below the rest: MuPDF gives the foot of the page the tag of the text before it."""
+    end = None
+    for l in sorted((l for ls in row for l in ls), key=lambda l: l.y0):
+        if end is not None and l.y0 - end > 4 * l.size:
+            break
+        end = max(end or l.y1, l.y1)
+    return [near for near in ([l for l in ls if l.y0 < end] for ls in row) if near]
+
+
 class Page:
     def __init__(self, doc, work_all, work_keep, page, pno, meter, body):
         self.doc, self.page, self.pno, self.meter, self.body = doc, page, pno, meter, body
@@ -678,7 +688,7 @@ class Page:
     def tagged_tables(self):
         """The tables a tagged PDF marks (a Table of rows TR of cells TD or TH): a table with no rules, or with only its cells shaded, and one the grid finder read wrong. A grid
         found where the tags put a table is kept when all the text in it is that table's, but for a heading without tags, as LibreOffice repeats one after a page break. It
-        gives way when it takes in other text. The k-th cell of a row with the most cells is the k-th column; an edge lies halfway between the text on either side of it, or on a
+        gives way when it takes in other text. The k-th cell of a row with the most cells is the k-th column, after a column of labels that such rows leave empty; an edge lies halfway between the text on either side of it, or on a
         rule drawn near it."""
         found = {}
         for l in self.upright:
@@ -691,15 +701,20 @@ class Page:
         out = []
         for rows in found.values():
             mine = {id(l) for r in rows.values() for ls in r.values() for l in ls}
-            rows = sorted((sorted(map(box, r.values())) for r in rows.values()), key=lambda r: min(c[1] for c in r))
+            rows = sorted((list(r.values()) for r in rows.values()), key=lambda r: min(l.y0 for ls in r for l in ls))
+            rows[-1] = without_foot(rows[-1])
+            bbox = box([l for r in rows for ls in r for l in ls])
+            rows = [sorted(map(box, r)) for r in rows]
             n = max(len(r) for r in rows)
-            bbox = box([l for l in self.upright if id(l) in mine])
             agrees = lambda t: overlap(bbox, t.bbox) > 0 and all(id(l) in mine or not l.tags and l.y1 <= bbox[1] for l in self.upright if inside(l.bbox, t.bbox, 0.5))     # its empty cells have no tagged text
             if len(rows) < 2 or n < 2 or any(map(agrees, self.tbls)) or any(id(l) not in mine and overlap(l.bbox, bbox) > 0 for l in self.upright):
                 continue
             full = [r for r in rows if len(r) == n]
             lo = [min(r[k][0] for r in full) for k in range(n)]
             hi = [max(r[k][2] for r in full) for k in range(n)]
+            labels = [c for r in rows for c in r if c[2] < lo[0]]
+            if labels:
+                n, lo, hi = n + 1, [min(c[0] for c in labels)] + lo, [max(c[2] for c in labels)] + hi
             xs = [lo[0] - 4] + [(hi[k - 1] + lo[k]) / 2 if hi[k - 1] < lo[k] else lo[k] - 1 for k in range(1, n)] + [hi[-1] + 4]
             tops, bottoms = [min(c[1] for c in r) for r in rows], [max(c[3] for c in r) for r in rows]
             ys = [tops[0] - 3] + [(b + t) / 2 for b, t in zip(bottoms, tops[1:])] + [bottoms[-1] + 3]
@@ -719,6 +734,8 @@ class Page:
                     c0 = min(n - 1, max(0, sum(e <= c[0] + 1 for e in xs) - 1))
                     c1 = min(n, max(c0 + 1, sum(e < c[2] - 1 for e in xs)))
                     cells.append(dict(c0=c0, c1=c1, r0=i, r1=i + 1, bbox=(xs[c0], ys[i], xs[c1], ys[i + 1]), raw=(xs[c0], ys[i], xs[c1], ys[i + 1]), items=[], fill=None, borders={}))
+            if any(a["r0"] == b["r0"] and b["c0"] < a["c1"] for a, b in zip(cells, cells[1:])):
+                continue                                   # the PDF holds nothing for an empty cell, so the texts of a row can land in one column
             out.append(Tbl((xs[0], ys[0], xs[-1], ys[-1]), xs, ys, cells))
         self.tbls = [t for t in self.tbls if not any(overlap(t.bbox, o.bbox) > 0 for o in out)] + out
 
