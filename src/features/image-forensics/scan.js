@@ -4,12 +4,16 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { setImmediate } = require('timers/promises');
+const { kindOf } = require('#shared/core/file-kind');
 const { took } = require('#shared/node/log');
 const { partsIn, partBytes, commentBytes } = require('./parts');
 
 const MAX_FILE = 100 * 1048576;
-const FOUND_BY_PAGE = ['zip', 'rar', '7z', 'gzip', 'bzip2', 'xz', 'tar', 'sqlite', 'pdf', 'program', 'png', 'jpg', 'gif', 'ogg', 'flac', 'mp3', 'text', 'data'];
-const MAX_HANDED = 8 * 1048576;
+const FOUND_BY_PAGE = ['zip', 'rar', '7z', 'gzip', 'bzip2', 'xz', 'tar', 'sqlite', 'pdf', 'program', 'png', 'jpg', 'gif', 'webp', 'bmp', 'tiff', 'wav', 'ogg', 'flac', 'mp3', 'text', 'data'];
+// The most that is taken out of one picture.
+const MAX_HANDED = 16 * 1048576;
+const HASHED_AT_ONCE = 1048576;
 const HASHES = ['md5', 'sha1', 'sha256'];
 // ExifTool's spellings of a format that Pomelo calls something else.
 const SPELLINGS = { jpeg: 'jpg', jpe: 'jpg', tif: 'tiff', heif: 'heic', hif: 'heic', dib: 'bmp' };
@@ -24,6 +28,17 @@ async function readFile(file, size, names) {
     at += chunk.copy(data, at);
   }
   return { data: data.subarray(0, at), hashes: Object.fromEntries(names.map((name, i) => [name, hashes[i].digest('hex')])) };
+}
+
+// Resolves { kind, hashes } of a file that the page took out: kindOf, and its hashes, made piece by piece for the same reason.
+async function identify(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length > MAX_HANDED) throw new Error('unknown file');
+  const hashes = HASHES.map((name) => crypto.createHash(name));
+  for (let at = 0; at < bytes.length; at += HASHED_AT_ONCE) {
+    for (const hash of hashes) hash.update(bytes.subarray(at, at + HASHED_AT_ONCE));
+    await setImmediate();
+  }
+  return { kind: kindOf(bytes), hashes: Object.fromEntries(HASHES.map((name, i) => [name, hashes[i].digest('hex')])) };
 }
 
 // readDetails(file, more) and findHidden(file, format): what the image editor reads of a file, handed in by the app. log(...).
@@ -97,13 +112,13 @@ function createScan({ readDetails, findHidden, log }) {
     stored.forEach(({ at, size }, i) => add(`stored ${i}`, 'jpg', 'stored', at, size));
     if (thumbnail) add('thumbnail', 'jpg', 'inside', thumbnail.at, thumbnail.size);
     if (raw.length) all.set('comment', { kind: 'data', label: 'comment', bytes: (data) => Buffer.concat(raw.map((one) => commentBytes(data, kind, one))) });
-    for (const { name } of unknown) all.set(`part ${name}`, { kind: 'data', label: name.replace(/[^\w-]/g, '_'), bytes: (data) => partBytes(data, kind, name) });
+    for (const { name, kind: type = 'data' } of unknown) all.set(`part ${name}`, { kind: type, label: name.replace(/[^\w-]/g, '_'), bytes: (data) => partBytes(data, kind, name) });
     return all;
   }
 
-  function handed({ size: most }, { kind, at, size, bytes }) {
-    if (!FOUND_BY_PAGE.includes(kind)) return null;
-    if (bytes instanceof Uint8Array && bytes.length && bytes.length <= MAX_HANDED) return { kind, label: 'hidden', bytes: () => bytes };
+  function handed({ size: most }, { kind, at, size, bytes, name }) {
+    if (!FOUND_BY_PAGE.includes(kind) || !['string', 'undefined'].includes(typeof name)) return null;
+    if (bytes instanceof Uint8Array && bytes.length <= MAX_HANDED) return { kind, label: 'hidden', name, bytes: () => bytes };
     const inside = Number.isInteger(at) && Number.isInteger(size) && at >= 0 && size > 0 && at + size <= most;
     return inside ? { kind, label: 'inside', bytes: (data) => data.subarray(at, at + size) } : null;
   }
@@ -126,4 +141,4 @@ function createScan({ readDetails, findHidden, log }) {
   return { read, release, details, carried, offers, handed, extract, video };
 }
 
-module.exports = { MAX_FILE, createScan };
+module.exports = { MAX_FILE, MAX_HANDED, createScan, identify };

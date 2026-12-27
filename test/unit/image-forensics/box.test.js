@@ -4,11 +4,10 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const { Worker } = require('worker_threads');
 const JSZip = require('jszip');
 const sharp = require('sharp');
 const { inApp } = require('../../../src/shared/node/paths');
-const { loadPageScripts } = require('../../support/page-script');
+const { loadPageScripts, askWorker } = require('../../support/page-script');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
@@ -17,16 +16,7 @@ const { forensicsBytes: { filesIn, bitsIn, partOf }, forensicsFirstRows } = load
 const [binwalk, ruby, packed] = ['binwalk.wasm', 'ruby.wasm', 'ruby.files'].map((name) => fs.readFileSync(inApp('native', 'bin', 'forensic', name)));
 const MOST = 8 * 1048576;
 
-function ask(script, messages, ms = 60000) {
-  const worker = new Worker(`const { parentPort } = require('worker_threads'); globalThis.self = { postMessage: (m) => parentPort.postMessage(m) }; parentPort.on('message', (data) => self.onmessage({ data })); ${fs.readFileSync(path.join(ui, script), 'utf8')}`, { eval: true });
-  return new Promise((resolve, reject) => {
-    const late = setTimeout(() => resolve('late'), ms);
-    worker.on('message', (answer) => { clearTimeout(late); resolve(answer); });
-    worker.on('error', reject);
-    for (const message of messages) worker.postMessage(message);
-  }).finally(() => worker.terminate());
-}
-const run = (program, files, name, bytes, args, ms) => ask('box.js', [{ program: new Uint8Array(program), packed: files && new Uint8Array(files), name, bytes: Uint8Array.from(bytes), args, most: MOST }], ms);
+const run = (program, files, name, bytes, args, ms) => askWorker([path.join(ui, 'box.js')], [{ program: new Uint8Array(program), packed: files && new Uint8Array(files), name, bytes: Uint8Array.from(bytes), args, most: MOST }], ms);
 const words = ({ output, failed }) => (failed ? 'failed' : Buffer.from(output).toString('latin1').trim());
 const script = (code, ms) => run(ruby, packed, 'picture.png', Buffer.from('the picture'), ['ruby', '--disable-gems', '-e', code], ms);
 const files = async (bytes, kind, known = {}) => JSON.stringify(filesIn((await run(binwalk, null, `picture.${kind}`, bytes, ['binwalk', `/picture.${kind}`])).output, kind, known));
@@ -47,7 +37,7 @@ const sample = (rows, height = H) => bmp(rows, W, height);
 
 async function extract() {
   const program = fs.readFileSync(inApp('native', 'bin', 'forensic', 'extract.wasm'));
-  const read = (bytes, value, most = MOST) => ask('box.js', [{ program, name: 'picture', bytes, args: ['extract'], input: new TextEncoder().encode(value), most }]);
+  const read = (bytes, value, most = MOST) => askWorker([path.join(ui, 'box.js')], [{ program, name: 'picture', bytes, args: ['extract'], input: new TextEncoder().encode(value), most }]);
   expect('a passphrase with non-Latin letters and spaces at both ends', Buffer.from((await read(protectedBmp, phrase)).output).equals(payload));
   expect('spaces are significant', (await read(protectedBmp, phrase.trim())).failed === true);
   expect('an empty passphrase', Buffer.from((await read(emptyBmp, '')).output).equals(payload));
@@ -106,7 +96,7 @@ async function lowest() {
   for (const [what, channels, depth, where] of [['all three colours', [0, 1, 2], 1, 'b1,rgb,lsb,xy'], ['green', [1], 1, 'b1,g,lsb,xy'], ['two bits of blue', [2], 2, 'b2,b,lsb,xy']]) {
     const pixels = hide(values(), Buffer.concat([message, Buffer.from([0, 200, 0])]), channels, depth), [one] = await bits(await png(pixels));
     expect(`a text in ${what} is found`, one?.kind === 'text' && one.where === where && one.text === message.toString(), JSON.stringify(one));
-    const { answer } = await ask('low-bits.js', [{ pixels: (await sharp(pixels, { raw: { width: W, height: H, channels: 3 } }).ensureAlpha().raw().toBuffer().then((data) => Uint8Array.from(data))).buffer, width: W, height: H }, { id: 1, where }]);
+    const { answer } = await askWorker([path.join(ui, 'low-bits.js')], [{ pixels: (await sharp(pixels, { raw: { width: W, height: H, channels: 3 } }).ensureAlpha().raw().toBuffer().then((data) => Uint8Array.from(data))).buffer, width: W, height: H }, { id: 1, where }]);
     expect('and is taken out whole', Buffer.from(partOf(answer, one)).equals(message));
     expect('but not from other pixels', partOf(answer.map((byte) => byte ^ 1), one) === null);
   }

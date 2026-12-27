@@ -8,7 +8,8 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const sharp = require('sharp');
-const { createScan } = require('../../../src/features/image-forensics/scan');
+const { MAX_HANDED, createScan, identify } = require('../../../src/features/image-forensics/scan');
+const { savedName } = require('../../../src/features/image-forensics/saved-name');
 const { partsIn } = require('../../../src/features/image-forensics/parts');
 const { describe } = require('../../../src/features/image-editor/details');
 const { examine } = require('../../../src/features/image-editor/hidden');
@@ -89,6 +90,8 @@ function png(rows, said, { extra = [], interlaced = 0, width = 40 } = {}) {
   expect('an interlaced picture is not counted', (await partsIn(png(30, 20, { interlaced: 1 }), 'png')).rows === 0);
   const odd = await partsIn(png(8, 8, { extra: [part('noTe', Buffer.alloc(12)), part('noTe', Buffer.alloc(30)), part('tEXt', Buffer.from('Title\0Hello'))] }), 'png');
   expect('a part that no standard knows is named, with the bytes of all of them', JSON.stringify(odd.unknown) === '[{"name":"noTe","size":42}]', JSON.stringify(odd));
+  const packed = await partsIn(png(8, 8, { extra: [part('noTe', Buffer.from('PK\x03\x04 and more')), part('maPs', Buffer.from('some PK\x03\x04'))] }), 'png');
+  expect('one that begins like a ZIP is known as one', JSON.stringify(packed.unknown) === '[{"name":"noTe","size":13,"kind":"zip"},{"name":"maPs","size":9}]', JSON.stringify(packed.unknown));
   const many = await partsIn(png(8, 8, { extra: Array.from({ length: 60 }, (_, i) => part(`q${String.fromCharCode(97 + (i % 26))}Q${i < 26 ? 'a' : i < 52 ? 'b' : 'c'}`, Buffer.alloc(1))) }), 'png');
   expect('a file full of made-up parts does not fill the list', many.unknown.length === 20, many.unknown.length);
   const palettes = async (...sizes) => (await partsIn(png(8, 8, { extra: sizes.map((size) => part('PLTE', Buffer.alloc(size * 3))) }), 'png')).palettes;
@@ -166,6 +169,20 @@ function png(rows, said, { extra = [], interlaced = 0, width = 40 } = {}) {
   expect('a file that was changed since then is refused, also at the same size', (await offered(both, 'after').catch((e) => e.code)) === 'CHANGED');
   fs.rmSync(both.file);
   expect('and so is one that is gone', (await offered(both, 'after').catch((e) => e.code)) === 'CHANGED');
+
+  console.log('what the page took out');
+  const mine = (what) => scan.handed({ size: 1000 }, what), held = Uint8Array.from([1, 2, 3]);
+  expect('its bytes or a place in the file can be asked for', mine({ kind: 'data', bytes: held }).bytes() === held && mine({ kind: 'zip', at: 10, size: 5 }).label === 'inside' && mine({ kind: 'data', bytes: new Uint8Array() }) !== null);
+  expect('and nothing else', [{ kind: 'exe', bytes: held }, { kind: 'data', bytes: held, name: 5 }, { kind: 'data', bytes: [1] }, { kind: 'data', bytes: new Uint8Array(MAX_HANDED + 1) }, { kind: 'zip', at: 999, size: 5 }, { kind: 'zip', at: -1, size: 5 }, {}].every((what) => mine(what) === null));
+  const large = crypto.randomBytes(3 * 1048576 + 5), sums = (data) => Object.fromEntries(['md5', 'sha1', 'sha256'].map((name) => [name, crypto.createHash(name).update(data).digest('hex')]));
+  expect('its sums are right, also of one that is empty or read in pieces', (await Promise.all([large, Buffer.alloc(0)].map(async (data) => JSON.stringify((await identify(data)).hashes) === JSON.stringify(sums(data))))).every(Boolean));
+  expect('its kind is told from how it begins', (await Promise.all(['PK\x03\x04', '%PDF-1.7', 'MZ\x90', 'words'].map((start) => identify(Buffer.from(start, 'latin1'))))).map(({ kind }) => kind).join() === 'zip,pdf,program,');
+  expect('and what is no file or too large is refused', (await Promise.all(['words', null, new Uint8Array(MAX_HANDED + 1)].map((data) => identify(data).then(() => false, () => true)))).every(Boolean));
+  const called = (name, kind = 'data') => savedName('beach', { kind, label: 'hidden', name });
+  expect('it keeps the last part of its name', called('a/b/map.png') === 'map.png' && called('..\\..\\up.txt') === 'up.txt' && called('C:\\Windows\\x.dll') === 'x.dll' && called('市場.txt') === '市場.txt');
+  expect('without what Windows refuses or what turns letters round', called('a:b?.txt') === 'a_b_.txt' && called('x\u202etxt.exe') === 'x_txt.exe.bin' && called('dots.. ') === 'dots');
+  expect('a name that will not do is not used', ['', undefined, '..', 'con', 'nul.txt', 'dir/', 'n'.repeat(60000)].every((name) => called(name) === 'beach (hidden).bin') && called('', 'text') === 'beach (hidden).txt');
+  expect('and a program gets an ending that does not start it', called('up.exe', 'program') === 'up.exe.bin' && called('run.CMD') === 'run.CMD.bin' && called('photo.png', 'program') === 'photo.png.bin');
 
   console.log('the video of a photo');
   const box = (name, ...data) => { const body = Buffer.concat(data), head = Buffer.alloc(8); head.writeUInt32BE(body.length + 8); head.write(name, 4); return Buffer.concat([head, body]); };

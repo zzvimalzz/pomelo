@@ -14,8 +14,8 @@
     return made;
   }
 
-  const copier = (value) => {
-    const made = button('cp', 'copy', 'Copy', () => { api.copy(value); made.innerHTML = icon('check'); setTimeout(() => { made.innerHTML = icon('copy'); }, COPIED_MS); });
+  const copier = (value, text = 'Copy', cls = 'cp') => {
+    const made = button(cls, 'copy', text, () => { api.copy(value); made.innerHTML = icon('check'); setTimeout(() => { made.innerHTML = icon('copy'); }, COPIED_MS); });
     return made;
   };
   // A long text is cut, but never before the words that were searched for.

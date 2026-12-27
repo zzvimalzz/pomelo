@@ -53,7 +53,7 @@ const titles = (one) => list(one).map(({ level, title }) => `${level}: ${title}`
   expect('a file that is no picture says so', titles(known({ details: details({ kind: null }), carried: carried({ followed: false }) })) === 'worth: Not a known kind of picture');
   expect('an empty file is only called empty', titles(known({ size: 0, details: details({ kind: null }) })) === 'worth: The file is empty');
   const zip = list(known({ carried: carried({ found: [{ kind: 'zip', size: 38000, names: ['notes.txt'], more: 0, locked: true }] }) }))[0];
-  expect('a ZIP after the picture is found, with its names, size and lock', zip.level === 'found' && zip.title === 'ZIP file after the picture' && zip.text === 'notes.txt, 38 KB, needs a password' && zip.part === 'extra', JSON.stringify(zip));
+  expect('a ZIP after the picture is found, with its names, size and lock', zip.level === 'found' && zip.title === 'ZIP file after the picture' && zip.text === 'notes.txt, 38 KB, needs a passphrase' && zip.part === 'extra', JSON.stringify(zip));
   expect('unknown data is worth a look, the video of a moving photo a note', titles(known({ carried: carried({ found: [{ kind: 'data', size: 90 }] }) })) === 'worth: Unknown data after the picture' && titles(known({ carried: carried({ found: [{ kind: 'video', size: 90 }] }) })) === 'note: Video after the picture');
   expect('a file that ends too early is worth a look', titles(known({ carried: carried({ followed: false }) })) === 'worth: The picture is cut short or damaged');
   expect('but not a format whose parts are not read', list(known({ ext: 'tiff', details: details({ kind: 'tiff' }), carried: carried({ followed: false }) })).length === 0);

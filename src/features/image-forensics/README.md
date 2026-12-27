@@ -1,6 +1,6 @@
 # Forensic
 
-A window that examines pictures, one tab for each. It says what a file holds besides its picture, whether its name fits what it is, and what its details give away. It never changes a picture, never opens what it finds, sends nothing over the network and keeps nothing after the window closes. It writes a file only when the user chooses **Save as…**. It is off until the user switches on **Forensic** in **Settings > Customise**. Then Shift on a picture shows it between Edit and Compress.
+A window that examines pictures, one tab for each. It says what a file holds besides its picture, whether its name fits what it is, and what its details give away. It never changes a picture, never starts what it finds, sends nothing over the network and keeps nothing after the window closes. It writes a file only when the user chooses **Save as…**. It is off until the user switches on **Forensic** in **Settings > Customise**. Then Shift on a picture shows it between Edit and Compress.
 
 ## How it works
 
@@ -24,7 +24,7 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 | Small picture | `ui/inside.js` | Whether the small picture in the EXIF data shows the same as the picture on show |
 
 4. The bytes and the pixels go to the page in pieces of 16 MiB (`pieceOf` in `src/shared/core/pieces.js`), and the main process lets go of its copy when the page has them. The bytes go on to the two programs, then for a GIF or WebP to the check of its frames, and end there, so a tab keeps what was found and not the file.
-5. `ui/findings.js` turns the answers into words. A finding is **Found**, **Worth a look** or **Note**, and says what is in the file, never what that proves. `list` gives the findings and `checks` what each check said. "Nothing found" is shown only when every check finished.
+5. `ui/findings.js` turns the answers into words. A finding is **Found**, **Worth a look** or **Note**, and says what is in the file, never what that proves. `list` gives the findings and `checks` what each check said. "Nothing found by the first checks" is shown only when every check finished.
 
 **The ribbon** is the whole file in 96 bars, from its first byte to its last. The height is the entropy of the bytes under the bar. The colour says whether they are details, the picture, or something after it. Each part gets at least six bars, so a few bytes after a large picture can still be seen. Choosing a finding dims the other parts.
 
@@ -38,11 +38,15 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 **The pixels** are looked through once the details and the contents are read. The values of a still picture have to be those in the file. Without a colour profile the ones that came for the picture are, and `pixels` in `index.js` says so (`exact`). With one they are read a second time. They go to the worker, and nothing else keeps them. **Show** opens **Bit planes** or **Channels** where there is something to see, for a TIFF on its first page, the only one looked at. 12 megapixels take 0.25 s on an i7-10700K.
 
-**Passphrase** in Findings is for JPGs and BMPs you own or have permission to examine. Enter the passphrase used by steghide, including any spaces, then press **Extract** or Enter. An empty field tries an empty passphrase. **Stop**, folding the section or changing tabs cancels the request. The field clears on submission. A successful extraction opens a finding with **Save as…**. The suggested name ends in `.bin` and ignores any name in the hidden file.
+**Open** on the card of a ZIP takes out what is in it, wherever the ZIP was found: after the picture, before its pixels, in an unknown part, in the lowest bits, anywhere in the file, or hidden with steghide. `take` in `ui/byte-checks.js` gets its bytes, for a place in the file through `found` in `index.js`, which reads and checks the file as **Save as…** does. `ui/unzip.js`, a worker, reads the list at the end of the ZIP and unpacks with Chromium's `DecompressionStream`: stored and deflated files, not locked, locked in the old way (ZipCrypto) or with AES. The ZIP is hostile input, so each size and place in it is compared with its length, and unpacking stops at the limit whatever the list says. When a ZIP cannot be opened its card says why, and **Save as…** still gives the ZIP. A ZIP that was in another ZIP can only be saved.
 
-The extractor runs only on request. `ui/byte-checks.js` reads the picture again and transfers the UTF-8 passphrase to the worker as standard input. It stays out of the command line, IPC, logs and files. The worker exits after one attempt. Only the recovered bytes stay with the tab, up to 8 MiB.
+**Hidden content** asks for a passphrase, for pictures you own or have permission to examine. It is there for a JPG or BMP, which steghide can hide a file in, and when a ZIP is locked, and nothing in it runs until **Extract** or Enter. **Automatic** tries the locked ZIPs, first the one whose **Open** was pressed, then steghide, and stops at the first that opens. Only what was typed is tried, spaces and an empty field included. **Stop** or closing the tab ends it. Showing another tab does not, and the card is there when the user comes back.
 
-**The box** (`ui/box.js`) runs binwalk, zsteg and the extraction part of stegseek as WebAssembly, in a worker of the sandboxed page. A program gets the picture, for zsteg also Ruby's own files, in memory and can only read them. It has no way to a file of the PC, the network or another program, because `box.js` answers only the calls for files, a clock, random numbers and an end. It is stopped at 1 GB of memory, which `tools/build-forensic-tools.py` writes into the program, at 8 MB of output, and after 20 s (binwalk) or 30 s (zsteg or extraction). Closing the tab stops it as well. The two automatic tools run one after the other once the other checks are done (`look` in `ui/byte-checks.js`), and the picture can be used meanwhile. binwalk takes about 10 ms for most pictures, zsteg about 0.7 s.
+The passphrase goes to a worker, for steghide as the program's standard input. It stays out of the command line, IPC, logs and files, the field is emptied when the work starts, and its bytes are overwritten after it.
+
+**What came out** is a card of its own for each file (`ui/payload.js`), with its text, its bytes and its details, so it can be read without being saved. `identify` in `scan.js` says what kind of file it is and makes the sums. Text is shown when the first 64 KB are UTF-8 without control characters, and always as text, never as a page. **Hex** shows the first 16 KB. At most 16 files and 16 MB are kept for one picture (`ui/extraction.js`), in memory, until its tab is closed. The same contents twice are one card that names both ways. steghide gives no name, so its file is called "hidden file".
+
+**The box** (`ui/box.js`) runs binwalk, zsteg and the extraction part of stegseek as WebAssembly, in a worker of the sandboxed page. A program gets the picture, for zsteg also Ruby's own files, in memory and can only read them. It has no way to a file of the PC, the network or another program, because `box.js` answers only the calls for files, a clock, random numbers and an end. It is stopped at 1 GB of memory, which `tools/build-forensic-tools.py` writes into the program, at 8 MB of output (16 MB for an extraction), and after 20 s (binwalk) or 30 s (zsteg or extraction). Closing the tab stops it as well. The two automatic tools run one after the other once the other checks are done (`look` in `ui/byte-checks.js`), and the picture can be used meanwhile. binwalk takes about 10 ms for most pictures, zsteg about 0.7 s.
 
 zsteg looks at the first 256 bytes of each kind of bits, which are in the first 2,048 pixels, but would load the whole picture for them: 345 MB for 12 megapixels. `ui/first-rows.js` therefore makes it a small picture of those rows, from the same bytes and with the same colours, and zsteg needs about 60 MB for a picture of any size. The rows of an interlaced PNG are spread over the whole file, so that one is unpacked piece by piece.
 
@@ -50,7 +54,7 @@ What the programs print is filtered in `ui/byte-checks.js`. Of binwalk's answers
 
 `tools/build-forensic-tools.py` makes the programs on Linux from pinned sources and compares their answers with those of the originals. `tools/fetch-tools.js` puts them in `native/bin/forensic`.
 
-**Save as…** on a finding saves what follows the picture or stands before its pixels, a second picture stored with it, the small picture inside, or an unknown part. The page sends the token and the `id` of what to save, or for what the sandboxed programs found its place in the file or the bytes themselves (at most 8 MB, of a kind in `FOUND_BY_PAGE`). `save` in `index.js` checks that `offers` or `handed` in `scan.js` has it, asks where with a Save dialog, and `extract` in `scan.js` reads the file again and refuses it when its SHA-256 is no longer the one that was examined. What follows the picture is saved from where it begins (`at` in `hidden.js`): a Samsung phone puts labels before the video of a moving photo, and with them no player opens it. The bytes are written as they are, with the mark that Windows gives a downloaded file (`Zone.Identifier`). The picture itself is refused as the place to save to. A program is offered with the ending `.bin`, so that a double click does not start it.
+**Save as…** on a finding saves what follows the picture or stands before its pixels, a second picture stored with it, the small picture inside, or an unknown part. The page sends the token and the `id` of what to save, or for what the sandboxed programs found its place in the file or the bytes themselves (at most 16 MB, of a kind in `FOUND_BY_PAGE`). `save` in `index.js` checks that `offers` or `handed` in `scan.js` has it, asks where with a Save dialog, and `extract` in `scan.js` reads the file again and refuses it when its SHA-256 is no longer the one that was examined. What follows the picture is saved from where it begins (`at` in `hidden.js`): a Samsung phone puts labels before the video of a moving photo, and with them no player opens it. The bytes are written as they are, with the mark that Windows gives a downloaded file (`Zone.Identifier`). The picture itself is refused as the place to save to. A file out of a ZIP is offered under the last part of its own name, without the characters that Windows refuses or that turn letters round (`saved-name.js`). A program gets the ending `.bin`, so that a double click does not start it.
 
 **The picture** (`ui/picture.js`) is drawn on a canvas as large as the well, not as large as the picture. A copy of at most 2560 pixels is used when the picture is shown smaller than it is. From 150% each pixel is a sharp square. A frame that takes the place of another is drawn without the graphics card (`drawAnother`), because Chromium keeps up to 300 MB of the bitmaps the card has drawn, also after the window is closed.
 
@@ -115,7 +119,8 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | File | Role |
 |---|---|
 | `index.js` | The open pictures, their tokens, the window, what the page may ask, and saving |
-| `scan.js` | The checks that need the file, and taking something out of it. Each check logs how long it took. No Electron |
+| `saved-name.js` | What a file is called when it is saved. No Electron |
+| `scan.js` | The checks that need the file, taking something out of it, and what kind of file came out. Each check logs how long it took. No Electron |
 | `parts.js` | Unknown parts of a PNG, WebP or GIF, what they hold, for how long each frame is shown, and the rows or columns that a PNG or a GIF leaves out. No Electron |
 | `forensics.window.js`, `forensics.ipc.js` | The window with its Open and Save dialogs; the channels `forensics:*`, which refuse any other page |
 | `ui/forensics.js` | The tabs, the checks of a tab, the keys |
@@ -132,7 +137,12 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/whole.js` | Decoding a picture with what its file leaves out |
 | `ui/strings.js` | Finding and decoding text. The worker and `ui/findings.js` use it |
 | `ui/panel.js`, `ui/lines.js`, `ui/string-list.js` | The panel with Findings and Details, a line of it, and its list of strings |
-| `ui/passphrase.js` | The Passphrase section: the field, Stop and what it answers |
+| `ui/finding-card.js` | The card of one finding and its buttons |
+| `ui/extraction.js` | Taking files out: which way is tried when, the limits, and what the cards say of it. No DOM |
+| `ui/hidden-content.js` | The Hidden content section: the method, the field, Stop and what it answers |
+| `ui/payload.js` | What the card of a file that was taken out holds |
+| `ui/unzip.js`, `ui/aes.js` | The worker that opens a ZIP, and AES, which Chromium has only in a counting order that ZIPs do not use |
+| `ui/fetch.js` | Getting the bytes, the pixels and what was found from the main process, piece by piece |
 | `ui/picture.js` | The picture with its zoom, the view laid over it and the lens |
 | `ui/views.js` | The tools, the strip and the words of the views |
 | `ui/frames.js`, `frame-reader.js` | The panel with the frames and pages, with playing them, and the worker that decodes a frame |
@@ -150,7 +160,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 
 ## Testing
 
-- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes,forensics-pixel-findings,forensics-frame-findings,forensics-box` takes about 30 s. `forensics-scan` needs `native/bin/exiftool`, `forensics-box` `native/bin/forensic`.
+- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes,forensics-pixel-findings,forensics-frame-findings,forensics-unzip,forensics-extraction,forensics-box` takes about 30 s. `forensics-scan` needs `native/bin/exiftool`, `forensics-box` `native/bin/forensic`.
 - `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about four minutes.
 
 ## Known limits
@@ -167,6 +177,9 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - binwalk does not look inside a picture that is whole, so a file in an unknown part of a PNG is shown only as that part. A cut-off BZIP2 file at the very end keeps it busy until it is stopped.
 - What was found in the lowest bits column by column from the bottom, or in a PNG with 16 bits a channel, cannot be saved.
 - Hidden rows can be shown and not saved.
+- A ZIP that is packed with something else than Deflate, such as Deflate64, BZIP2 or LZMA, is not opened, nor is one in several parts.
+- In a ZIP that is locked in the old way, a wrong passphrase looks the same as a file that is damaged.
+- The name and the kind of lock of a file hidden with steghide are not shown.
 - The rows of a progressive JPG and of an interlaced PNG are not counted. **Parts of the file** says "Not for this JPG".
 - A damaged JPG can seem to hold more rows than it says, because its pixels are read wrongly after the damage.
 - A first frame of a GIF that is larger than the picture makes no finding, because programs that show it make the picture larger for it.
