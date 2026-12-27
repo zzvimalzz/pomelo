@@ -102,7 +102,7 @@ const nameOf = (colour) => Object.keys(INKS).find((ink) => near(colour, INKS[ink
     await start(theme, (e) => e.open([file.red]));
     await tab();
     check(`${theme}: the picture on show is the first, in a tab of its own`, await cells() === 'red' && await tiles() === 'red' && await count() === '1/9' && await tabNames() === 'red.png,Collage', `${await cells()} ${await count()} ${await tabNames()}`);
-    check(`${theme}: beside a free place, with nothing to save or shuffle yet`, await classes('.cells .cell.free') === 'cell free' && await saveText() === '' && await js(win, `document.querySelector('#view-collage .btn').inert`));
+    check(`${theme}: beside a free place, with nothing to save or shuffle yet`, await classes('.cells .cell.free') === 'cell free' && await saveText() === '' && await js(win, `document.querySelector('#view-collage [aria-label=Shuffle]').inert`));
     await shot(`one-${theme}`);
     await click('[data-tool=adjust]');
     await settled();
@@ -134,7 +134,7 @@ const nameOf = (colour) => Object.keys(INKS).find((ink) => near(colour, INKS[ink
     await shot(`chosen-${theme}`);
     await press('Escape');
     check(`${theme}: Esc lets go of it`, !await classes('.cellbar.on, .thumb.sel'));
-    const seen = await js(win, `(() => { ${SEEN} return ['#view-collage .grouphead', '#view-collage .grouphead .btn', '#view-collage .pages button:not(.on)', '#view-collage .pages .on', '#view-collage .srow label', '#tools [aria-checked=true]', '#tools [aria-checked=false]'].map((s) => [s, ink(document.querySelector(s))]); })()`);
+    const seen = await js(win, `(() => { ${SEEN} return ['#view-collage .grouphead', '#view-collage .grouphead .sm', '#view-collage .pages button:not(.on)', '#view-collage .pages .on', '#view-collage .srow label', '#tools [aria-checked=true]', '#tools [aria-checked=false]'].map((s) => [s, ink(document.querySelector(s))]); })()`);
     for (const [name, { text, back }] of seen) check(`${theme}: ${name} can be read`, contrast(text, back) >= 4.5, contrast(text, back).toFixed(1));
     check(`${theme}: the parts stand where those of the other tabs do`, await js(win, `[...document.querySelectorAll('#view-collage .grouphead')].filter((n) => n.offsetParent).map((h) => h.firstChild.textContent).join()`) === 'Pictures,Layout,Frame,Page,Spacing');
     check(`${theme}: and none is cut off or scrolls sideways`, await js(win, `(() => { const v = document.getElementById('view-collage'); return v.scrollWidth <= v.clientWidth && [...v.querySelectorAll('button')].every((b) => b.scrollWidth <= b.clientWidth + 1); })()`));
@@ -241,17 +241,17 @@ const nameOf = (colour) => Object.keys(INKS).find((ink) => near(colour, INKS[ink
 
   console.log('layouts, frames and pages');
   const names = (row) => js(win, `[...document.querySelectorAll('[aria-label="${row}"] .lay')].map((t) => t.title).join()`), chosenOf = (row) => js(win, `document.querySelector('[aria-label="${row}"] [aria-checked=true]').title`);
-  const all = '#view-collage .grouphead .btn[aria-expanded]', shown = (selector) => js(win, `(() => { const n = document.querySelector(${JSON.stringify(selector)}); return !!n && n.offsetParent !== null; })()`);
+  const all = '#view-collage .grouphead [aria-expanded]', shown = (selector) => js(win, `(() => { const n = document.querySelector(${JSON.stringify(selector)}); return !!n && n.offsetParent !== null; })()`);
   check('eight layouts are in sight', (await names('Layout')).split(',').length === 8, await names('Layout'));
   await click(all);
-  check('All shows the rest', (await names('Layout')).endsWith('Slices,Prints,Slants,Rays,Waves,Shards,Hexagons,Diamonds,Bubbles,Puzzle,Heart,Petals,Spiral,Fan') && await js(win, `document.querySelector(${JSON.stringify(all)}).textContent`) === 'Fewer', await names('Layout'));
+  check('the arrow shows the rest', (await names('Layout')).endsWith('Slices,Prints,Slants,Rays,Waves,Shards,Hexagons,Diamonds,Bubbles,Puzzle,Heart,Petals,Spiral,Fan') && await js(win, `document.querySelector(${JSON.stringify(all)}).title`) === 'Fewer layouts', await names('Layout'));
   for (const name of ['Heart', 'Puzzle']) {
     await click(`.lay[title=${name}]`);
     await settled();
     check(`${name} shows them all`, await cells() === 'plum,gold,red' && await chosenOf('Layout') === name, await cells());
   }
   await click(all);
-  check('Fewer keeps the chosen one in sight', (await names('Layout')).split(',').length === 8 && await chosenOf('Layout') === 'Puzzle', await names('Layout'));
+  check('and hides them again, with the chosen one in sight', (await names('Layout')).split(',').length === 8 && await chosenOf('Layout') === 'Puzzle', await names('Layout'));
   check('without a frame there is no width or colour to set', !await shown('#view-collage .srow [aria-label=Width]') && !await shown('[title="Frame colour"]'));
   await click('.lay[title=Scallop]');
   await settled();
@@ -264,6 +264,12 @@ const nameOf = (colour) => Object.keys(INKS).find((ink) => near(colour, INKS[ink
   await press('Escape');
   await settled();
   check('its colour is chosen on the card', await js(win, `getComputedStyle(document.querySelector('[title="Frame colour"]')).backgroundColor`) === 'rgb(0, 176, 80)' && !await cardUp(), await js(win, `getComputedStyle(document.querySelector('[title="Frame colour"]')).background`));
+  await click('[title="Frame colour"]');
+  await until('the card', cardUp);
+  check('the kind of code stands in the middle of its button', await js(win, `(() => { const b = document.querySelector('.colourrow .btn'), text = document.createRange(); text.selectNodeContents(b); const [r, t] = [b.getBoundingClientRect(), text.getBoundingClientRect()]; return Math.abs(r.left + r.right - t.left - t.right) < 2; })()`));
+  await js(win, `(() => { let n = document.querySelector('[title="Frame colour"]'); while (n.scrollHeight <= n.clientHeight + 1 || getComputedStyle(n).overflowY === 'visible') n = n.parentElement; n.scrollBy(0, n.scrollTop > 40 ? -40 : 40); })()`);
+  await until('the card to go', async () => !await cardUp());
+  check('the card goes when its button is scrolled away', !await cardUp());
   await undo();
   check('and is one step to undo', await js(win, `getComputedStyle(document.querySelector('[title="Frame colour"]')).backgroundColor`) === 'rgb(255, 255, 255)');
   await click('.lay[title=Film]');
@@ -322,7 +328,7 @@ const nameOf = (colour) => Object.keys(INKS).find((ink) => near(colour, INKS[ink
   await drop([file.green], middle(at[4]));
   check('which it does', await cells() === 'plum,gold,red,teal,green,sand,slate,ink,blue', await cells());
   const before = await cells();
-  await click('#view-collage .grouphead .btn');
+  await click('#view-collage [aria-label=Shuffle]');
   await settled();
   check('Shuffle puts the same ones in another order', await cells() !== before && (await cells()).split(',').sort().join() === before.split(',').sort().join(), await cells());
 
@@ -488,10 +494,12 @@ const nameOf = (colour) => Object.keys(INKS).find((ink) => near(colour, INKS[ink
   await ready();
   await settled();
   check('the window opens with the collage, in the order they were dragged, and no other tab', await cells() === 'gold,teal,rose,ink' && await js(win, `document.getElementById('tabs').hidden && document.getElementById('imgname').textContent`) === 'Collage', await cells());
+  await js(win, `window.fruit = 0; window.waited = 0; window.watching = setInterval(() => { fruit += !!document.querySelector('.core.on, .cellsheet.empty'); waited += !!document.querySelector('.cellsheet.due .cell.lit'); }, 5); 0`);
   editor.openCollage([file.red, broken, file.green]);
   await until('the second one', async () => (await tabNames()).endsWith('Collage 2'));
   await ready();
   await settled();
+  check('its places wait for the pictures on the page, and the empty fruit is never shown', await js(win, `clearInterval(watching), waited > 0 && fruit === 0`), await js(win, `[waited, fruit].join()`));
   check('another goes in the window that is open, without what cannot be read', await cells() === 'red,green' && notices.length === 1, `${await cells()} ${JSON.stringify(notices)}`);
   await closeAll(editor);
   editor = fresh();

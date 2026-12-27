@@ -3,7 +3,7 @@
 // the fruit, which an empty one shows, ask for more. A classic script that adds window.editorCollagePlace.
 (() => {
   const { el, icon } = window.pomeloUi;
-  const { LEAST, sizeOf, placesOf, moved, zoomed } = window.editorCollageModel;
+  const { LEAST, hasPage, sizeOf, placesOf, moved, zoomed } = window.editorCollageModel;
   const { edgeOf, resized } = window.editorCollageShapes;
   const { places, outputSize } = window.editorGeometry;
   const view = window.editorView;
@@ -180,7 +180,7 @@
     }
 
     function position() {
-      const t = tab(), collage = t?.edit.collage, empty = !!collage && !collage.cells.length;
+      const t = tab(), collage = t?.edit.collage, empty = !!collage && !hasPage(collage);
       const shown = !!collage && (isOpen() || empty) && !!t.texture && !!layout && !layout.on && !layout.comparing;
       clip.hidden = !shown;
       const { x, y, zoom: k } = layout ?? {}, [w, h] = shown ? outputSize(t.edit.geometry, t.width, t.height) : [];
@@ -198,6 +198,7 @@
       sheet.style.setProperty('--scale', px);
       sheet.style.setProperty('--page', collage.colour);
       sheet.classList.toggle('empty', empty);
+      sheet.classList.toggle('due', !!collage.due);
       paintCells(scene, collage, t.coming);
       paintRing();
       lines.paint(isOpen() && !framing && collage.cells.length >= LEAST && !t.coming, scene.size, px, Math.abs(a[0]) < Math.abs(a[1]));

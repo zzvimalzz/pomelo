@@ -304,8 +304,7 @@
   }
 
   const PANEL_TOOLS = ['adjust', 'presets', 'collage'];
-  const switcher = $('tools');
-  const views = $('views');
+  const switcher = $('tools'), views = $('views');
   let tool = 'adjust';
   function setTool(next) {
     tools.end(true);
@@ -328,6 +327,7 @@
   panels.start(state.view, { leave: () => tools.end(true), placed: () => { layers.paint(); cutOut.paint(); backdrop.paint(); collage.paint(); reader.paint(); details.paint(); } });
   // A new window comes up before its first picture has been read, so there may be none yet, and the panel has nothing to change.
   $('inner').inert = !state.images.length;
+  if (state.collages.length) turnTo('collage');
   refresh();
   open(state.images);
   api.onOpened(open);

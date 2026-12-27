@@ -6,11 +6,12 @@
 #view-collage { padding: 2px 8px 20px; }
 #view-collage .grouphead:has(button) { display: flex; align-items: center; justify-content: space-between; }
 #view-collage > div > .grouphead { margin-top: 24px; }
-#view-collage .grouphead .btn { transition: opacity .18s; }
-#view-collage .grouphead .btn .i { width: 13px; height: 13px; }
+#view-collage .grouphead .sm { margin-right: -7px; transition: opacity .18s, background .15s, color .15s; }
+#view-collage .grouphead .sm .i { transition: rotate .28s var(--out); }
+#view-collage .grouphead .sm[aria-expanded="true"] .i { rotate: 180deg; }
 #view-collage .pages { grid-template-columns: repeat(5, 1fr); }
 .settings { transition: opacity .26s var(--out); }
-#view-collage :is(.settings, .btn).away { opacity: 0; visibility: hidden; }
+#view-collage :is(.settings, .sm).away { opacity: 0; visibility: hidden; }
 .said { position: absolute; margin: 0; opacity: 0; pointer-events: none; }
 
 .tray { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
@@ -65,7 +66,7 @@
 .cell:active { cursor: grabbing; }
 .cell:focus { outline: none; }
 .cell[aria-hidden="true"] { pointer-events: none; }
-.cell::before { content: ''; position: absolute; inset: calc(-1 * var(--paper)) calc(-1 * var(--paper)) calc(-3.2 * var(--paper)); background: var(--page); opacity: 0; transition: opacity .18s; }
+.cell::before { content: ''; position: absolute; inset: calc(-1 * var(--paper)) calc(-1 * var(--paper)) calc(-3.2 * var(--paper)); background: var(--page); opacity: 0; transition: opacity .18s, background .18s; }
 .cell.away::before { opacity: .72; }
 .cell.free { cursor: pointer; }
 .cell.free::before { background: rgba(120, 112, 106, .24); opacity: 1; transition: background .18s; }
@@ -75,6 +76,10 @@
 .plus { position: absolute; left: 50%; top: 50%; display: none; place-items: center; width: 34px; height: 34px; margin: -17px; border-radius: 50%; background: #fff; color: #1c1c1e; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); scale: var(--scale); }
 .cellsheet:not(.empty) .cell:is(.free, .reading) .plus { display: grid; }
 .lit .plus { color: #c22b4f; }
+.due .cell.free.lit::before { background: rgba(120, 112, 106, .24); }
+.due .plus { animation: due .2s .4s backwards; }
+.due .cell:not(.lit) .plus { visibility: hidden; }
+@keyframes due { from { opacity: 0; } }
 .plus .i { width: 18px; height: 18px; }
 .plus .spin { margin: 0; border-color: rgba(194, 43, 79, .25); border-top-color: #c22b4f; }
 .framing .cell { cursor: move; }
@@ -118,4 +123,4 @@ body:has(.carry.up) * { cursor: grabbing; }
 .chipnote.on { opacity: 1; visibility: visible; translate: -50% 0; }
 #canvas { transition: opacity .2s; }
 .refusing #canvas { opacity: .45; }
-@media (prefers-reduced-motion: reduce) { .settings, .reframe, #view-collage .grouphead .btn, .thumb canvas, .thumb .off, .slot, .count path, .cell::before, .seam::after, .carry, .core, .chipnote, #canvas { transition: none; } .cellbar { transition-duration: 0s; } }
+@media (prefers-reduced-motion: reduce) { .settings, .reframe, #view-collage .grouphead .sm, #view-collage .grouphead .sm .i, .thumb canvas, .thumb .off, .slot, .count path, .cell::before, .seam::after, .carry, .core, .chipnote, #canvas { transition: none; } .cellbar { transition-duration: 0s; } }

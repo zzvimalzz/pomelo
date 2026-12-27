@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What follows from a collage without drawing it: its layouts, its size, where each picture is on the page and which part of it is seen, and the lines between
-// them. A collage is { cells, layout, boxes, page, gap, corners, colour, pattern, frame, width, tint, long }, a part of the edit; layout is the number of a grid, whose boxes
+// them. A collage is { cells, layout, boxes, page, gap, corners, colour, pattern, frame, width, tint, long, due }, a part of the edit; layout is the number of a grid, whose boxes
 // it has, or one of KINDS. frame and pattern are names of collage-frames.js and collage-patterns.js, and ownFrame and ownPage the pictures of the user's for those.
 (() => {
   const { traced } = window.editorBackdropModel;
@@ -41,12 +41,14 @@
 
   // pictures: [{ id, width, height }]. Small ones make a small collage, for a larger one would only be blurred.
   const longOf = (pictures) => clamp(Math.max(0, ...pictures.flatMap(({ width, height }) => [width, height])) * Math.ceil(Math.sqrt(roomFor(pictures.length))), SHORTEST, LONGEST);
-  function start(pictures) {
-    return laidOut({ cells: pictures.map(({ id }) => cell(id)), page: '3:2', gap: 14, corners: 18, colour: '#ffffff', pattern: 'plain', frame: 'none', width: 14, tint: '#ffffff', long: longOf(pictures) }, 0);
+  // due: how many are still being read, when none is there yet. Their places are shown meanwhile.
+  function start(pictures, due = 0) {
+    return laidOut({ ...(due && { due }), cells: pictures.map(({ id }) => cell(id)), page: '3:2', gap: 14, corners: 18, colour: '#ffffff', pattern: 'plain', frame: 'none', width: 14, tint: '#ffffff', long: longOf(pictures) }, 0, pictures.length || due);
   }
 
-  function sizeOf({ cells, page, long }) {
-    const ratio = cells.length ? PAGES[page] : 1;
+  const hasPage = ({ cells, due }) => cells.length > 0 || !!due;
+  function sizeOf({ cells, due, page, long }) {
+    const ratio = hasPage({ cells, due }) ? PAGES[page] : 1;
     return ratio > 1 ? [long, Math.round(long / ratio)] : [Math.round(long * ratio), long];
   }
 
@@ -127,5 +129,5 @@
     return { ...edit, collage, cutout: null, redact: carry(edit.redact), marks: carry(edit.marks) };
   }
 
-  window.editorCollageModel = { PAGES, RANGES, LAYOUTS, KINDS, LEAST, MOST, cell, laidOut, withCells, longOf, start, sizeOf, placesOf, seenIn, moved, zoomed, swapped, linesOf, pulled, arranged };
+  window.editorCollageModel = { PAGES, RANGES, LAYOUTS, KINDS, LEAST, MOST, cell, laidOut, withCells, longOf, start, hasPage, sizeOf, placesOf, seenIn, moved, zoomed, swapped, linesOf, pulled, arranged };
 })();

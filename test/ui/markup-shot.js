@@ -238,12 +238,14 @@ const RED = [229, 32, 43];
   await js(win, `document.querySelector('.huerail').focus()`);
   await press('Escape');
   check('Esc closes them and goes back to the wheel, and the shape stays chosen', !(await opened()) && await js(win, `document.activeElement === document.querySelector('${wheel}')`) && await frame() !== null);
-  await pressOn('#shapes [aria-label="Hide panel"]');
-  await sleep(500);
-  check('the cross closes the panel and leaves the focus on Shapes', await panelShows() === '' && await js(win, `document.activeElement.getAttribute('aria-label')`) === 'Shapes');
-  await pressOn('#markupdock [aria-label="Shapes"]');
-  await sleep(500);
-  check('Shapes opens it again', await panelShows() === 'shapes');
+  const shapesTool = '#markupdock [aria-label="Shapes"]';
+  await tool('Shapes');
+  await pressOn(shapesTool);
+  await until('the panel to go', async () => await panelShows() === '');
+  check('the panel has no cross: a press on Shapes in use hides it, and the tool stays on', await panelShows() === '' && await js(win, `!document.querySelector('#shapes .sidehead button') && document.querySelector('${shapesTool}').getAttribute('aria-checked') === 'true'`));
+  await pressOn(shapesTool);
+  await until('the panel to come back', async () => await panelShows() === 'shapes');
+  check('and another shows it again', await panelShows() === 'shapes');
   await tool('Select');
   { const spot = await at(600, 450); mouse('mouseDown', spot); mouse('mouseUp', spot); await sleep(600); }
 

@@ -4,13 +4,13 @@
 (() => {
   const { el, icon } = window.pomeloUi;
   const { FORMATS, toHsv, fromHsv, write, read } = window.pomeloColour;
-  const AIR = 8, AWAY = 12;
+  const AIR = 8, AWAY = 22;
   const hold = (v) => Math.max(0, Math.min(1, v));
 
   const card = el('div', 'colourcard'), field = el('div', 'shadefield'), ring = el('i', 'knob'), hue = el('div', 'huerail'), knob = el('i', 'knob');
   const screen = el('button', 'ib'), chip = el('i', 'chosen'), format = el('button', 'btn soft'), code = el('input', 'tfield'), near = el('div', 'colourset'), last = el('div', 'colourset');
   let kept = { recent: async () => [], shades: () => null };
-  let now = [0, 0, 1], first = '', asked = null, kind = 0;
+  let now = [0, 0, 1], first = '', asked = null, kind = 0, stood = 0;
 
   function button(node, name) { node.type = 'button'; node.title = name; node.setAttribute('aria-label', name); }
   function slider(node, name) { node.tabIndex = 0; node.setAttribute('role', 'slider'); node.setAttribute('aria-label', name); }
@@ -84,7 +84,9 @@
 
   function place(anchor) {
     const at = anchor.getBoundingClientRect(), [w, h] = [card.offsetWidth, card.offsetHeight], above = at.top - h - AWAY, below = at.bottom + AWAY;
-    const top = above >= AIR ? above : Math.max(AIR, Math.min(innerHeight - h - AIR, below)), left = Math.max(AIR, Math.min(innerWidth - w - AIR, at.left + (at.width - w) / 2));
+    stood = at.top;
+    const low = innerHeight - h - AIR, beside = above < AIR && below > low && at.left - w - AWAY >= AIR;
+    const top = above >= AIR ? above : Math.max(AIR, Math.min(low, below)), left = beside ? at.left - w - AWAY : Math.max(AIR, Math.min(innerWidth - w - AIR, at.left + (at.width - w) / 2));
     Object.assign(card.style, { left: `${left}px`, top: `${top}px`, transformOrigin: `${at.left + at.width / 2 - left}px ${above >= AIR ? '100%' : '0'}` });
   }
 
@@ -166,6 +168,8 @@
     close();
   }, true);
   window.addEventListener('resize', close);
+  // The event of a scroll that was over before the card opened comes after it, so only a button that has moved counts.
+  window.addEventListener('scroll', () => { if (asked && !card.hidden && Math.abs(asked.back().getBoundingClientRect().top - stood) > 1) close(); }, true);
 
   window.pomeloColourCard = {
     open, close,

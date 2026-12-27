@@ -2,7 +2,7 @@
 // How a collage gets from one arrangement to the next: each picture moves, turns and changes shape on its way, new ones come up and those taken out fade. A classic script that
 // adds window.editorCollageMotion.
 (() => {
-  const { MOST, PAGES, placesOf } = window.editorCollageModel;
+  const { MOST, PAGES, hasPage, placesOf } = window.editorCollageModel;
   const { fruit, resized } = window.editorCollageShapes;
   const LONG = 1280;
   const MOVE_MS = 460;
@@ -15,9 +15,9 @@
   const mixed = (a, b, t) => Object.fromEntries(Object.keys(b).map((key) => [key, typeof b[key] === 'number' ? mix(a[key], b[key], t) : b[key]]));
 
   function sceneOf(collage, coming, across = LONG * 0.9) {
-    const { cells, page, long } = collage, ratio = cells.length ? PAGES[page] : 1, size = ratio > 1 ? [LONG, LONG / ratio] : [LONG * ratio, LONG];
-    const places = cells.length ? placesOf(collage, size, cells.length + coming) : fruit(MOST, size, across);
-    return { size, long, page: cells.length ? 1 : 0, items: places.map((place, i) => ({ cell: cells[i] ?? null, place, alpha: 1 })) };
+    const { cells, due = 0, page, long } = collage, full = hasPage(collage), ratio = full ? PAGES[page] : 1, size = ratio > 1 ? [LONG, LONG / ratio] : [LONG * ratio, LONG];
+    const places = full ? placesOf(collage, size, cells.length + Math.max(coming, due)) : fruit(MOST, size, across);
+    return { size, long, page: full ? 1 : 0, items: places.map((place, i) => ({ cell: cells[i] ?? null, place, alpha: 1 })) };
   }
 
   function walked({ points, w, h }) {

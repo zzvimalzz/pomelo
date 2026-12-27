@@ -83,6 +83,10 @@ expect('a print in a frame is as large as its paper was, and stands where that d
 console.log('on the way');
 const sceneOf = (collage, coming = 0) => motion.sceneOf(collage, coming);
 const reach = ({ x, y, points }) => json(points.map(([px, py]) => [x + px, y + py]).reduce(([l, t, r, b], [px, py]) => [Math.min(l, px), Math.min(t, py), Math.max(r, px), Math.max(b, py)], [1e9, 1e9, -1e9, -1e9]).map(Math.round));
+for (const n of [1, 3, 9]) {
+  const waiting = sceneOf(C.start([], n), n), there = sceneOf(C.start(photos(n)));
+  expect(`the places that wait for ${n} are those the pictures come to`, json([waiting.size, waiting.page, waiting.items.slice(0, n).map(({ place }) => place)]) === json([there.size, there.page, there.items.slice(0, n).map(({ place }) => place)]) && waiting.items.every(({ cell: held }) => !held));
+}
 const nine = C.start(photos(9)), ways = [[none, nine], [nine, C.laidOut(nine, 'slices')], [C.laidOut(nine, 'slices'), C.laidOut(nine, 'prints')], [nine, C.withCells(nine, C.swapped(nine.cells, 0, 8))], [made, five], ...Object.keys(C.KINDS).slice(2).map((kind) => [C.laidOut(nine, 'slices'), C.laidOut(nine, kind)])];
 const off = ways.flatMap(([a, b], way) => {
   const [from, to] = [sceneOf(a), sceneOf(b)], at = motion.between(from, to);

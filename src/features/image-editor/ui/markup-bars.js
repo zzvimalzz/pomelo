@@ -3,7 +3,7 @@
 // of fonts and the emoji picker. Shapes have a panel instead (shape-panel.js). A classic script that adds window.editorMarkupBars.
 (() => {
   const { el, icon } = window.pomeloUi;
-  const bar = window.pomeloMarkupBar, card = window.pomeloColourCard;
+  const bar = window.pomeloMarkupBar, card = window.pomeloColourCard, panels = window.editorPanel;
   const { FONTS } = window.editorMarks;
   const TOOLS = [['select', 'cursor', 'Select'], [], ['pen', 'pen', 'Pen'], ['marker', 'highlight', 'Highlighter'], ['shapes', 'shapes', 'Shapes'], ['text', 'type', 'Text'], ['emoji', 'smile', 'Emoji'], [], ['eraser', 'eraser', 'Eraser']];
   // tool(): the tool in use. look(): what the options show, a mark or what the next one will be, or null for none. pick(tool, again): a tool
@@ -65,7 +65,9 @@
     dock.append(...TOOLS.map(([id, glyph, name]) => {
       if (!id) return sep();
       const button = bar.radio('tool', name, false, (e) => {
-        if (id !== 'emoji') { close(); pick(id, tool() === id && e.detail === 0); return; }
+        const again = tool() === id, byKey = e.detail === 0;
+        if (id === 'shapes' && again && !byKey && panels.shapesOpen()) { close(); panels.setShapes(false); return; }
+        if (id !== 'emoji') { close(); pick(id, again && byKey); return; }
         if (close()) return;
         pick('select');
         emojiMenu(button, e);

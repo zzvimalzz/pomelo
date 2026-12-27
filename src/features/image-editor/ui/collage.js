@@ -88,10 +88,9 @@
     async function make(count, readAll, from = null) {
       const began = performance.now(), info = await api.createCollage();
       if (!info) return;
-      const t = add({ ...info, from, sources: new Map() }, start([]));
-      await show(t);
+      const t = add({ ...info, from, sources: new Map() }, start([], count));
       expect(t, { count, reading: true });
-      paint();
+      await show(t);
       const made = await working(readAll);
       if (!tabs.includes(t)) { for (const [, source] of made) closeSource(source); return; }
       if (tab() !== t) await show(t);
@@ -126,12 +125,13 @@
     const waits = (t) => !!t?.from && tabs.includes(t.from) && !t.coming && t.edit.collage.cells.length < LEAST && !t.history.canUndo();
 
     const heading = (text) => el('h3', 'grouphead', text);
-    const shuffle = el('button', 'btn soft');
+    const shuffle = el('button', 'sm away');
     shuffle.type = 'button';
+    shuffle.title = 'Shuffle';
+    shuffle.setAttribute('aria-label', shuffle.title);
     shuffle.innerHTML = icon('shuffle');
-    shuffle.append('Shuffle');
     shuffle.onclick = () => change({ ...now(), cells: shuffled(cells()) });
-    const top = heading('Pictures'), settings = el('div', 'settings');
+    const top = heading('Pictures'), settings = el('div', 'settings away');
     top.append(shuffle);
     const tray = window.editorCollageTray.create({ press: (e, ...more) => { settle(); carry.press(e, ...more); }, move: swap, take, select, add: choose });
     // One of the user's own is asked for each time its tile is pressed.

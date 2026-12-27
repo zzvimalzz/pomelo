@@ -65,16 +65,18 @@
   }
 
   function layouts(choose) {
-    const tiles = board('Layout'), all = el('button', 'btn soft');
+    const tiles = board('Layout'), all = el('button', 'sm');
     let open = false, last = null;
     all.type = 'button';
+    all.innerHTML = icon('down');
     all.onclick = () => { open = !open; paint(...last); };
 
     function paint(collage, sources) {
       last = [collage, sources];
       const count = Math.max(LEAST, collage.cells.length), keys = [...LAYOUTS[count].keys(), ...Object.keys(KINDS)], few = keys.slice(0, FEW);
       if (!few.includes(collage.layout)) few.splice(-1, 1, collage.layout);
-      all.textContent = open ? 'Fewer' : 'All';
+      all.title = open ? 'Fewer layouts' : 'All layouts';
+      all.setAttribute('aria-label', all.title);
       all.setAttribute('aria-expanded', String(open));
       const of = (key) => (key in KINDS ? key : Number(key));
       tiles.show(Object.fromEntries((open ? keys : few).map((key, i) => [key, key in KINDS ? named(key) : `Layout ${i + 1}`])), (key) => choose(of(key)));

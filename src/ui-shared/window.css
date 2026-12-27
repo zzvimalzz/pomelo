@@ -185,8 +185,11 @@ button.sw { width: 26px; height: 26px; padding: 0; border: 2px solid transparent
 .btn.soft:hover:not(:disabled) { background: var(--chip-hover); }
 
 /* The card of colour-card.js. */
-.colourcard { position: fixed; z-index: 60; width: 248px; box-sizing: border-box; padding: 12px; border-radius: 16px; background: var(--menu); box-shadow: 0 0 0 1px var(--bar-line), 0 1px 2px rgba(0, 0, 0, .1), 0 16px 44px rgba(0, 0, 0, .28); -webkit-app-region: no-drag; animation: card-up .3s var(--spring); }
+.colourcard { position: fixed; z-index: 60; width: 248px; box-sizing: border-box; padding: 12px; border-radius: 16px; background: var(--menu); box-shadow: 0 0 0 1px var(--field-line), 0 4px 12px rgba(0, 0, 0, .16), 0 24px 64px rgba(0, 0, 0, .38); -webkit-app-region: no-drag; animation: card-up .3s var(--spring); }
 .colourcard[hidden], .colourset[hidden] { display: none; }
+@media (prefers-color-scheme: dark) {
+  .colourcard { --menu: #38383d; box-shadow: 0 0 0 1px var(--field-line), 0 4px 14px rgba(0, 0, 0, .4), 0 24px 64px rgba(0, 0, 0, .7); }
+}
 @keyframes card-up { from { scale: .94; opacity: 0; } }
 .shadefield { position: relative; height: 148px; border-radius: 10px; background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), var(--hue); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1); cursor: crosshair; touch-action: none; }
 .huerail { position: relative; flex: 1; height: 12px; margin-right: 6px; border-radius: 6px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1); cursor: pointer; touch-action: none; }
@@ -197,7 +200,7 @@ button.sw { width: 26px; height: 26px; padding: 0; border: 2px solid transparent
 .colourrow .ib { flex: none; margin-left: -4px; }
 .colourrow .ib .i { width: 17px; height: 17px; }
 .colourrow .ib:hover { background: var(--tab-hover); color: var(--txt); }
-.colourrow .btn { flex: none; width: 48px; padding: 0; font-size: 12px; }
+.colourrow .btn { flex: none; justify-content: center; width: 48px; padding: 0; font-size: 12px; }
 .colourrow .tfield { flex: 1; min-width: 0; height: 30px; padding: 0 9px; border-radius: 9px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .chosen { flex: none; width: 30px; height: 30px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--field-line); }
 .colourset { margin-top: 12px; }
