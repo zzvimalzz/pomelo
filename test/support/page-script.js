@@ -20,6 +20,16 @@ function pageWorker(...files) {
   return new Worker([start, ...files.map((file) => fs.readFileSync(path.resolve(file), 'utf8'))].join('\n'), { eval: true });
 }
 
+// The page's Worker, on a thread of Node, whatever file it is asked for.
+const PageWorker = (...files) => class {
+  constructor() {
+    this.thread = pageWorker(...files);
+    this.thread.on('message', (data) => this.onmessage({ data }));
+  }
+  postMessage(...sent) { this.thread.postMessage(...sent); }
+  terminate() { this.thread.terminate(); }
+};
+
 // Resolves its first answer to the messages, or 'late'.
 function askWorker(files, messages, ms = 60000) {
   const worker = pageWorker(...files);
@@ -31,4 +41,4 @@ function askWorker(files, messages, ms = 60000) {
   }).finally(() => worker.terminate());
 }
 
-module.exports = { loadPageScripts, loadPageScriptsWith, pageWorker, askWorker };
+module.exports = { loadPageScripts, loadPageScriptsWith, pageWorker, PageWorker, askWorker };

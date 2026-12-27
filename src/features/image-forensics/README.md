@@ -6,7 +6,7 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 1. `src/app/drop-flow.js` offers the tool when the setting `forensics` is on and `examines(file)` holds for every dragged file. A drop calls `open(paths)`. A drop after the setting was switched off does nothing. An open window stays until it is closed.
 2. `open(paths)` in `index.js` is served one call at a time. It looks only at the size of each file, gives it a random 32-byte token and shows the window at once. At most ten pictures are open. The page is told the name, the format and the size, never the path.
-3. A tab is examined when it is first shown (`examine` in `ui/forensics.js`). The checks run side by side, and each fills in its part of the panel when it is done. One that fails or takes too long is named under **Checks**, which then opens by itself. A file over 100 MB (`MAX_FILE`) is not read at all.
+3. A tab is examined when it is first shown (`examine` in `ui/forensics.js`). The checks run side by side, and each fills in its part of the panel when it is done. **Checks** is open from the start: a check has a turning ring until its answer is there, then a tick, a dash when it is not for this kind of file, or a red cross when it failed or took too long. The answers come one after the other over the three seconds that the ribbon moves at least, but at once with `prefers-reduced-motion`. A file over 100 MB (`MAX_FILE`) is not read at all.
 
 | Check | Where | What it gives |
 |---|---|---|
@@ -26,7 +26,7 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 4. The bytes and the pixels go to the page in pieces of 16 MiB (`pieceOf` in `src/shared/core/pieces.js`), and the main process lets go of its copy when the page has them. The bytes go on to the two programs, then for a GIF or WebP to the check of its frames, and end there, so a tab keeps what was found and not the file.
 5. `ui/findings.js` turns the answers into words. A finding is **Found**, **Worth a look** or **Note**, and says what is in the file, never what that proves. `list` gives the findings and `checks` what each check said. "Nothing found by the first checks" is shown only when every check finished.
 
-**The ribbon** is the whole file in 96 bars, from its first byte to its last. The height is the entropy of the bytes under the bar. The colour says whether they are details, the picture, or something after it. Each part gets at least six bars, so a few bytes after a large picture can still be seen. Choosing a finding dims the other parts.
+**The ribbon** is the whole file in 96 bars, from its first byte to its last. The height is the entropy of the bytes under the bar. The colour says whether they are details, the picture, or something after it. Each part gets at least six bars, so a few bytes after a large picture can still be seen. Choosing a finding dims the other parts. While the picture is examined the ribbon is the progress (`ui/ribbon.js`): its bars move and turn pink up to the share of the checks that are done. That takes at least three seconds, however soon the checks end, and the findings are shown as they come. With `prefers-reduced-motion` nothing moves and there is no such minimum.
 
 **Show in Details** marks the lines a finding is about and scrolls to the first. All the others stay on show. Only the search leaves lines out, and its cross or `Esc` brings them back.
 
@@ -38,13 +38,11 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 **The pixels** are looked through once the details and the contents are read. The values of a still picture have to be those in the file. Without a colour profile the ones that came for the picture are, and `pixels` in `index.js` says so (`exact`). With one they are read a second time. They go to the worker, and nothing else keeps them. **Show** opens **Bit planes** or **Channels** where there is something to see, for a TIFF on its first page, the only one looked at. 12 megapixels take 0.25 s on an i7-10700K.
 
-**Open** on the card of a ZIP takes out what is in it, wherever the ZIP was found: after the picture, before its pixels, in an unknown part, in the lowest bits, anywhere in the file, or hidden with steghide. `take` in `ui/byte-checks.js` gets its bytes, for a place in the file through `found` in `index.js`, which reads and checks the file as **Save as…** does. `ui/unzip.js`, a worker, reads the list at the end of the ZIP and unpacks with Chromium's `DecompressionStream`: stored and deflated files, not locked, locked in the old way (ZipCrypto) or with AES. The ZIP is hostile input, so each size and place in it is compared with its length, and unpacking stops at the limit whatever the list says. When a ZIP cannot be opened its card says why, and **Save as…** still gives the ZIP. A ZIP that was in another ZIP can only be saved.
+**Hidden content** asks for a passphrase, for pictures you own or have permission to examine. It is there for a JPG or BMP, which steghide can hide a file in, and nothing in it runs until **Extract** or Enter. Only what was typed is tried, spaces and an empty field included. When it takes over a second, what is running, the time and **Stop** take the place of the field. **Stop** or closing the tab ends it. Showing another tab does not, and the card of the file is there when the user comes back. With its tab still on show, the file opens in the explorer by itself. The files are kept in memory until the tab is closed, 16 MB for one picture (`ui/extraction.js`). steghide gives no name, so its file is called "hidden file". It is the only method, so **Automatic** and **Steghide** under **Method** do the same.
 
-**Hidden content** asks for a passphrase, for pictures you own or have permission to examine. It is there for a JPG or BMP, which steghide can hide a file in, and when a ZIP is locked, and nothing in it runs until **Extract** or Enter. **Automatic** tries the locked ZIPs, first the one whose **Open** was pressed, then steghide, and stops at the first that opens. Only what was typed is tried, spaces and an empty field included. When it takes over a second, what is running, the time and **Stop** take the place of the field. **Stop** or closing the tab ends it. Showing another tab does not, and the card is there when the user comes back.
+A passphrase goes to a worker, for steghide as the program's standard input. It stays out of the command line, IPC, logs and files, the field is emptied when the work starts, and its bytes are overwritten after it.
 
-The passphrase goes to a worker, for steghide as the program's standard input. It stays out of the command line, IPC, logs and files, the field is emptied when the work starts, and its bytes are overwritten after it.
-
-**What came out** is a card of its own for each file (`ui/payload.js`), with its text, its bytes and its details, so it can be read without being saved. `identify` in `scan.js` says what kind of file it is and makes the sums. Text is shown when the first 64 KB are UTF-8 without control characters, and always as text, never as a page. **Hex** shows the first 16 KB. At most 16 files and 16 MB are kept for one picture (`ui/extraction.js`), in memory, until its tab is closed. The same contents twice are one card that names both ways. steghide gives no name, so its file is called "hidden file".
+**Open** on a card shows what is in a ZIP, or the file that came out of the pixels, in the explorer below.
 
 **The box** (`ui/box.js`) runs binwalk, zsteg and the extraction part of stegseek as WebAssembly, in a worker of the sandboxed page. A program gets the picture, for zsteg also Ruby's own files, in memory and can only read them. It has no way to a file of the PC, the network or another program, because `box.js` answers only the calls for files, a clock, random numbers and an end. It is stopped at 1 GB of memory, which `tools/build-forensic-tools.py` writes into the program, at 8 MB of output (16 MB for an extraction), and after 20 s (binwalk) or 30 s (zsteg or extraction). Closing the tab stops it as well. The two automatic tools run one after the other once the other checks are done (`look` in `ui/byte-checks.js`), and the picture can be used meanwhile. binwalk takes about 10 ms for most pictures, zsteg about 0.7 s.
 
@@ -57,6 +55,35 @@ What the programs print is filtered in `ui/byte-checks.js`. Of binwalk's answers
 **Save as…** on a finding saves what follows the picture or stands before its pixels, a second picture stored with it, the small picture inside, or an unknown part. The page sends the token and the `id` of what to save, or for what the sandboxed programs found its place in the file or the bytes themselves (at most 16 MB, of a kind in `FOUND_BY_PAGE`). `save` in `index.js` checks that `offers` or `handed` in `scan.js` has it, asks where with a Save dialog, and `extract` in `scan.js` reads the file again and refuses it when its SHA-256 is no longer the one that was examined. What follows the picture is saved from where it begins (`at` in `hidden.js`): a Samsung phone puts labels before the video of a moving photo, and with them no player opens it. The bytes are written as they are, with the mark that Windows gives a downloaded file (`Zone.Identifier`). The picture itself is refused as the place to save to. A file out of a ZIP is offered under the last part of its own name, without the characters that Windows refuses or that turn letters round (`saved-name.js`). A program gets the ending `.bin`, so that a double click does not start it.
 
 **The picture** (`ui/picture.js`) is drawn on a canvas as large as the well, not as large as the picture. A copy of at most 2560 pixels is used when the picture is shown smaller than it is. From 150% each pixel is a sharp square. A frame that takes the place of another is drawn without the graphics card (`drawAnother`), because Chromium keeps up to 300 MB of the bitmaps the card has drawn, also after the window is closed.
+
+## The file explorer
+
+**Open** puts a card over the window (`ui/explorer.js`) with the files at the left and the chosen one at the right, so they can be read without being saved. It works for a ZIP wherever it was found: after the picture, before its pixels, in an unknown part, in the lowest bits or anywhere in the file. `take` in `ui/byte-checks.js` gets its bytes, for a place in the file through `found` in `index.js`, which reads and checks the file as **Save as…** does.
+
+1. `ui/unzip.js`, a worker, reads the list at the end of the ZIP and stays until the card is closed. It takes out one file at a time, when it is chosen, with Chromium's `DecompressionStream`: stored and deflated files, not locked, locked in the old way (ZipCrypto) or with AES. The ZIP is hostile input, so each size and place in it is compared with its length, and unpacking stops at the size the list gives. A file of up to 16 MB comes whole, and its checksum is compared before anything is shown. Of a larger one, up to 1 GB, the page asks for pieces of 1 MB (`piece`). A packed file can only be read from its start, so a reader goes on where it stopped, and going back starts again. `ui/contents.js` keeps the last eight pieces, so a file of 700 MB takes no more memory than one of 16 MB. `ui/opened-zip.js` is the page's side of that worker. When a ZIP cannot be opened its card says why, and **Save as…** still gives the ZIP.
+2. `ui/explorer-list.js` shows the files in their folders, as a list or as tiles with a small picture of each. Over 12 files there is a search. At most 10,000 files are listed. `ui/roll.js` makes only the rows near the part on show. The strip over them (`ui/explorer-strip.js`) is the ZIP from its first byte to its last, with the place of the chosen file in pink and the entropy of its bytes as the height.
+3. `ui/explorer-file.js` shows the chosen file. `ui/describe.js` says what it is by its first bytes, not by its name. The last file that was chosen wins when an earlier one is still being unpacked.
+4. A locked file has a field for its passphrase, and nowhere else is a ZIP's passphrase asked for. One that opens a file is tried on the others, so a ZIP with one passphrase asks once. It is let go when the card is closed.
+5. A ZIP in the ZIP opens in the same card, however deep it is. The list shows the files of the ZIP one is in. Opening another ZIP closes those below it. The path at the top leads back to each, and the button beside it copies the path down to the chosen file. A ZIP that holds nothing but another ZIP is passed through, fifty at a time, and such a chain is listed as one tree with lines (`tree` in `ui/explorer.js`, `ties` in `ui/explorer-list.js`). A deep tree moves to the left as it is scrolled down, so its names stay readable. The one on show and its neighbours keep their worker. The others give it up and hold only their bytes and passphrases until they are needed (`rest` in `ui/opened-zip.js`). Together they may take 256 MB.
+
+| Kind | What is shown |
+|---|---|
+| Text | Always as text, 256 KB a page, with the page number under it. **Copy text** takes all of it, or the page on show when the file is over 16 MB |
+| Web page | The page without anything that runs, loads or leads away, and its source under **Text** |
+| Picture | The picture, up to 50 megapixels. A JPG, PNG or BMP larger than the screen is drawn from a copy of that size, because Chromium keeps large pictures in memory after they are closed. **Examine** opens it in a tab of its own |
+| PDF | Its pages, drawn by pdf.js, those in view only. Links and forms do nothing |
+| Sound | A player. A WAV or MP3 shows its wave, however long it is |
+| Anything else | Its bytes. A program is marked **Never run** |
+
+Every file but a ZIP also has **Hex**, which is the whole file,
+
+**A web page** (`ui/sealed-page.js`) is parsed without running, and only the elements and attributes on a list are copied into a sealed frame. The frame has no `allow-scripts`, and a rule of its own that allows nothing but styles and pictures that are in the page itself. An address in a link is dropped, so a click leads nowhere. What gets past the copying is stopped by the frame, and what gets past the frame by the window's session, which is offline. Chromium writes "Applying inline style violates" to the console for each style that is parsed. The styles are applied afterwards.
+
+**A sound** gets a wave only when it is a WAV or MP3, because the length that another format claims need not be true: a FLAC of 10 KB that claimed one second unpacked to 700 MB. For the same reason a WAV that holds compressed sound gets none. The sound is unpacked in slices one after the other, and the wave grows in from its start as they come, behind a low ripple. Over 7 MB each of its 220 bars is a sample of 32 KB (`whole` in `ui/sound-wave.js`), so two hours take about a second. An MP3 with a changing bit rate says in its `Xing` header where each hundredth of its time begins, and the bars follow that. The wave is dragged to move through the sound. Over 90 seconds there is a second wave under it, of the part that is played, which is dragged like a tape (`ui/sound.js`).
+
+**A large file** that is saved, examined or hashed goes to the main process piece by piece (`pour` in `index.js`, `pour.js`) and is never whole in memory. **Save as…** writes it under another name in the same folder and puts it in place once its checksum is right, so a file that was there survives a damaged one. A long one shows how far it is on its button, which stops it (`ui/explorer-save.js`), and goes on while other files are looked at. Closing the explorer ends it. A file over 1 GB is not opened, but it can be saved in this way. Before anything is written the drive must have room for the size the ZIP gives. **Details** makes the hashes of a large file when it is opened. A picture, sound, PDF or ZIP over 100 MB is not shown as what it is, because Chromium needs all of it at once.
+
+**Examine** hands the picture over in the same way, at most 100 MB, and the main process checks by the first bytes that it is one. It is written to a folder in the temp folder, because ExifTool and the tools work on files, and the picture gets a tab like any other. The folder goes when its tab or the window is closed. `sweep`, called at the start of Pomelo, removes those that a crash left behind. The same picture twice shows the tab that is there.
 
 ## Frames and pages
 
@@ -125,6 +152,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `forensics.window.js`, `forensics.ipc.js` | The window with its Open and Save dialogs; the channels `forensics:*`, which refuse any other page |
 | `ui/forensics.js` | The tabs, the checks of a tab, the keys |
 | `ui/findings.js` | The words. No DOM, so it runs under plain Node in tests |
+| `ui/ribbon.js` | The ribbon, also as the progress of the checks |
 | `ui/layout.js` | The worker that reads the bytes. It answers bit by bit, so the rows and the strings do not hold up the ribbon, and hands the bytes back last |
 | `ui/jpg-rows.js` | How a JPG is built, and counting its rows. For the worker |
 | `ui/inside.js` | Comparing the small picture inside with the one on show |
@@ -138,10 +166,19 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/strings.js` | Finding and decoding text. The worker and `ui/findings.js` use it |
 | `ui/panel.js`, `ui/lines.js`, `ui/string-list.js` | The panel with Findings and Details, a line of it, and its list of strings |
 | `ui/finding-card.js` | The card of one finding and its buttons |
-| `ui/extraction.js` | Taking files out: which way is tried when, the limits, and what the cards say of it. No DOM |
-| `ui/hidden-content.js` | The Hidden content section: the method, the field, Stop and what it answers |
-| `ui/payload.js` | What the card of a file that was taken out holds |
-| `ui/unzip.js`, `ui/aes.js` | The worker that opens a ZIP, and AES, which Chromium has only in a counting order that ZIPs do not use |
+| `ui/extraction.js` | Taking a file out with steghide, and the files that are kept. No DOM |
+| `ui/hidden-content.js` | The Hidden content section: the field, Stop and what it answers |
+| `ui/explorer.js`, `ui/explorer.css` | The card of the explorer, the path into ZIPs in ZIPs, and closing it |
+| `ui/explorer-list.js`, `ui/explorer-strip.js` | The files as a list or tiles with the search, and the strip over them |
+| `ui/explorer-file.js`, `ui/previews.js` | The chosen file with its views, and its picture or pages |
+| `ui/sound.js`, `ui/sound-wave.js` | Playing a sound, and its wave with the time line |
+| `ui/explorer-save.js` | The button that saves a file, shows how far it is and stops it |
+| `ui/sealed-page.js` | A web page without anything that could run, load or lead away |
+| `ui/describe.js` | What kind a file is and which views fit it |
+| `ui/roll.js` | A list of any length that makes only the rows near the part on show |
+| `ui/opened-zip.js`, `ui/mixed.js` | The page's side of the worker with a ZIP, and the entropy of bytes |
+| `ui/contents.js`, `pour.js` | The contents of a file of a ZIP, in pieces when it is large, and what takes those pieces in the main process |
+| `ui/unzip.js`, `ui/aes.js` | The worker that lists a ZIP and takes out its files, and AES, which Chromium has only in a counting order that ZIPs do not use |
 | `ui/fetch.js` | Getting the bytes, the pixels and what was found from the main process, piece by piece |
 | `ui/picture.js` | The picture with its zoom, the view laid over it and the lens |
 | `ui/views.js` | The tools, the strip and the words of the views |
@@ -156,12 +193,14 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - A tab is dragged to another place in the row (`src/ui-shared/reorder.js`).
 - Keys: `1` to `6` choose the view, `L` the lens, the left and right arrows the bit. `0` fits the picture, `+` and `-` zoom, `Space` plays the frames or the video, `,` and `.` go to the frame before and the next, `Ctrl+O` opens, `Ctrl+W` closes the tab.
 - The debug log gets times, sizes and counts. It never gets a file name or text from a file.
-- Text from a file goes into the page only as `textContent`.
+- Text from a file goes into the page only as `textContent`. The one exception is a web page, in its sealed frame.
+- In the explorer the arrow keys, `Home` and `End` choose a file, left and right fold a folder, `Enter` opens a ZIP, `Space` plays a sound and `Esc` closes. In a sound left and right move by five seconds, or a twentieth of a short one, `Page Up` and `Page Down` by a minute, and `Home` and `End` to its ends.
+- Pictures that were opened with **Examine** are in `pomelo-*.forensic.d` in the temp folder while their tab is open.
 
 ## Testing
 
-- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes,forensics-pixel-findings,forensics-frame-findings,forensics-unzip,forensics-extraction,forensics-box` takes about 30 s. `forensics-scan` needs `native/bin/exiftool`, `forensics-box` `native/bin/forensic`.
-- `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about four minutes.
+- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes,forensics-pixel-findings,forensics-frame-findings,forensics-unzip,forensics-pour,forensics-explorer,forensics-extraction,forensics-box` takes about 30 s. `forensics-scan` needs `native/bin/exiftool`, `forensics-box` `native/bin/forensic`.
+- `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about six minutes.
 
 ## Known limits
 
@@ -177,6 +216,9 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - binwalk does not look inside a picture that is whole, so a file in an unknown part of a PNG is shown only as that part. A cut-off BZIP2 file at the very end keeps it busy until it is stopped.
 - What was found in the lowest bits column by column from the bottom, or in a PNG with 16 bits a channel, cannot be saved.
 - Hidden rows can be shown and not saved.
+- A file over 1 GB in a ZIP can be saved, not opened.
+- A TIFF or HEIC in a ZIP is not shown by the explorer, because Chromium does not decode it. **Examine** opens it.
+- A web page in the explorer has no pictures from other files of its ZIP.
 - A ZIP that is packed with something else than Deflate, such as Deflate64, BZIP2 or LZMA, is not opened, nor is one in several parts.
 - binwalk does not know a ZIP that is locked with AES. One that comes right after the picture or in an unknown part is found without it. With other bytes before it, it is shown as unknown data and can only be saved.
 - In a ZIP that is locked in the old way, a wrong passphrase looks the same as a file that is damaged.

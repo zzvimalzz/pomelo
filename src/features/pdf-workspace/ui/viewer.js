@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// pdf.js in this page: the options every open uses, the transport that fetches bytes from the main process by range, and the viewer.
-// A classic script that adds window.workspaceViewer. pdf.js ships as ES modules only, so it is loaded with import().
+// pdf.js in this page: the transport that fetches bytes from the main process by range, and the viewer. How pdf.js is loaded is in
+// ui-shared/pdf-lib.js. A classic script that adds window.workspaceViewer.
 (() => {
   const SPAN = 4 * 1048576;
   const WHOLE_LIMIT = 128 * 1048576;
-  const MAX_PICTURE_PIXELS = 2 ** 28;
   const PICTURE_PAGE_BYTES = 524288;
   const PRESETS = ['page-fit', 'page-width'];
   const LAYOUTS = { continuous: 0, spread: 1 };
-  const root = new URL('../../../../node_modules/pdfjs-dist/', location.href).href;
-
-  const loading = import(`${root}build/pdf.min.mjs`).then(async (lib) => {
-    lib.GlobalWorkerOptions.workerSrc = `${root}build/pdf.worker.min.mjs`;
-    const viewerLib = await import(`${root}web/pdf_viewer.mjs`);
+  const loading = window.pomeloPdf.load().then(async (lib) => {
+    const viewerLib = await import(`${window.pomeloPdf.root}web/pdf_viewer.mjs`);
     performance.mark('pdf.js');
     return { lib, viewerLib };
   });
@@ -39,20 +35,9 @@
     return { range, rebuilt };
   }
 
-  // Every getDocument option Pomelo sets, in one place. A file reached by URL would be read whole, so bytes only come through
-  // `range`; with the chunk at 64 KiB opening the first page of a 1 GB file reads 7 MB. disableAutoFetch stops the idle worker
-  // reading the rest. useWorkerFetch is what lets the worker load the colour profiles and fonts from the local files below. A picture that
-  // claims more than maxImageSize pixels is left out, so a small file that says its picture is 60 000 pixels square cannot fill the memory.
-  // One over canvasMaxAreaInBytes / 4 pixels (8192 square) is drawn at half size or less: a 12 000 pixel square photo filling an A4 page
-  // took this page to 2.9 GB at full size and 1 GB at half, and half is still sharp at 700 % zoom.
-  function loadOptions(range, extra) {
-    return {
-      ...extra,
-      range, rangeChunkSize: 65536, disableAutoFetch: true, disableStream: true, disableRange: false,
-      enableScripting: false, isEvalSupported: false, useWorkerFetch: true, maxImageSize: MAX_PICTURE_PIXELS, canvasMaxAreaInBytes: 2 ** 28,
-      cMapUrl: `${root}cmaps/`, cMapPacked: true, standardFontDataUrl: `${root}standard_fonts/`, wasmUrl: `${root}wasm/`, iccUrl: `${root}iccs/`,
-    };
-  }
+  // A file reached by URL would be read whole, so bytes only come through `range`; with the chunk at 64 KiB opening the first page of a 1 GB
+  // file reads 7 MB. disableAutoFetch stops the idle worker reading the rest.
+  const loadOptions = (range, extra) => window.pomeloPdf.options({ ...extra, range, rangeChunkSize: 65536, disableAutoFetch: true, disableStream: true, disableRange: false });
 
   // A password is asked for until pdf.js accepts one, five wrong ones in all. The main process hears of it only after pdf.js has
   // accepted it, and the page forgets it. pdf.js calls every password wrong when the file's encryption is itself damaged, so after the

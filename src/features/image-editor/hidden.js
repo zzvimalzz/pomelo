@@ -152,19 +152,22 @@ const WALKERS = {
   webp: (data) => ({ end: 8 + data.readUInt32LE(4) + (data.readUInt32LE(4) & 1) }),
 };
 
-// The names in a ZIP, and whether a password is needed, from the list at its end. A zip that is cut off has none.
+// The names of the files in a ZIP, how large the first is, and whether a password is needed, from the list at its end. A ZIP that is cut off has none.
 function zipParts(data) {
   const names = [];
-  let locked = false;
+  let locked = false, first = 0;
   const end = data.lastIndexOf('PK\x05\x06', undefined, 'latin1');
-  if (end < 0 || end + 22 > data.length) return { names, locked };
+  if (end < 0 || end + 22 > data.length) return { names, first, locked };
   for (let at = end - data.readUInt32LE(end + 12); names.length < MAX_COUNTED && at >= 0 && at + 46 <= end && starts(data, at, 'PK\x01\x02');) {
-    const length = data.readUInt16LE(at + 28);
-    names.push(clean(data.subarray(at + 46, at + 46 + length)));
+    const length = data.readUInt16LE(at + 28), size = data.readUInt32LE(at + 24);
+    if (size || !'/\\'.includes(String.fromCharCode(data[at + 45 + length]))) {
+      if (!names.length) first = size;
+      names.push(clean(data.subarray(at + 46, at + 46 + length)));
+    }
     locked ||= (data.readUInt16LE(at + 8) & 1) === 1;
     at += 46 + length + data.readUInt16LE(at + 30) + data.readUInt16LE(at + 32);
   }
-  return { names, locked };
+  return { names, first, locked };
 }
 
 // Samsung ends a photo with a list of the parts it put after it. Whether that list accounts for every byte.
@@ -191,7 +194,7 @@ function describe(all) {
   const at = all.findIndex((byte) => byte !== 0);
   if (at < 0) return null;
   const data = all.subarray(at), size = data.length, kind = kindOf(data);
-  if (kind === 'zip') { const { names, locked } = zipParts(data); return { kind, size, at, names: names.slice(0, MAX_NAMES), more: Math.max(0, names.length - MAX_NAMES), locked }; }
+  if (kind === 'zip') { const { names, first, locked } = zipParts(data); return { kind, size, at, first, names: names.slice(0, MAX_NAMES), more: Math.max(0, names.length - MAX_NAMES), locked }; }
   if (kind) return { kind, size, at };
   const samsungs = isSamsungs(all), video = videoAt(all, samsungs);
   if (video >= 0) return { kind: 'video', size: all.length - video, at: video };

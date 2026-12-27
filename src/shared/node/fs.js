@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { SYSTEM32 } = require('./paths');
-const { runStatus } = require('./process');
+const { isRunning, runStatus } = require('./process');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -93,6 +93,9 @@ function dirBytes(dir) {
 // Windows can hold a folder for a moment after it is emptied (the virus scanner, the search indexer), so remove it, check
 // that it is really gone, and try again for a few seconds if not. Resolves whether it is gone.
 // Not rmSync: a folder the size of LibreOffice's froze the app for most of a second on a fast disk.
+const sweepLeftDirs = (tag) => sweepTempDirs(tag, (pid, age) => !isRunning(pid) || age > 24 * 3600 * 1000);
+const dropOwnDirs = (tag) => sweepTempDirs(tag, (pid) => pid === process.pid);
+
 async function removeDirReliably(dir) {
   for (let attempt = 0; attempt < 14; attempt++) {
     try { await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* try again below */ }
@@ -207,4 +210,4 @@ async function replaceFile(src, target, expected, { complete = PDF_END, prepare 
   }
 }
 
-module.exports = { sleep, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, readJson, writeWhole, dirBytes, removeDirReliably, renameReliably, fileIdentity, sameFile, keepDownloadMark, replaceFile };
+module.exports = { sleep, withTempFile, withTempDir, makeTempDir, sweepTempDirs, sweepLeftDirs, dropOwnDirs, readText, readJson, writeWhole, dirBytes, removeDirReliably, renameReliably, fileIdentity, sameFile, keepDownloadMark, replaceFile };

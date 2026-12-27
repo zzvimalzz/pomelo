@@ -7,13 +7,12 @@
   const { el, icon, times } = window.pomeloUi;
   const { shrunk, factorOf } = window.forensicsPicture;
   const api = window.forensicsApi;
-  const $ = (id) => document.getElementById(id);
-  const { LOSSLESS } = window.forensicsPixels;
+  const $ = (id) => document.getElementById(id), { LOSSLESS } = window.forensicsPixels;
   // The longest side of the copy the histogram counts.
   const SAMPLE = 512;
-  const CHECKS = ['file', 'details', 'carried', 'layout', 'rows', 'strings', 'picture', 'inside', 'unseen', 'files', 'bits'];
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
   const tabs = [];
-  let active = null, reported = false, piece = 0;
+  let active = null, reported = false, piece = 0, shownBefore = null;
   const isOpen = (t) => tabs.includes(t);
   const { take, bytes: bytesOf, video, found, pixels } = window.forensicsFetch.create({ api, piece: () => piece });
 
@@ -22,14 +21,14 @@
   const views = window.forensicsViews.create({ tools: $('tools'), strip: $('strip'), lens: $('lens'), what: $('what'), how: $('how'), pic: picture, load: () => exact(active), isJpg: () => !!active && kindOf(active) === 'jpg', opening, took: api.took });
   const side = window.pomeloSidePanel.create($('panel'), { button: $('panelbtn'), shut: () => side.set(false) });
   const byteChecks = window.forensicsBytes.create({ api, bytesOf, foundOf: found, pixels, isOpen });
-  const extraction = window.forensicsExtraction.create({ api, bytesOf: byteChecks.take, extract: byteChecks.extract, isOpen, changed: (t) => { if (t === active) panel.paint(t); } });
+  const extraction = window.forensicsExtraction.create({ api, extract: byteChecks.extract, isOpen });
+  const explorer = window.forensicsExplorer.create({ host: document.querySelector('.window'), api, bytesOf: byteChecks.take, changed: (t) => { if (t === active) panel.paint(t); }, small: () => active.picture?.small });
   const pixelChecks = window.forensicsPixels.create({ pixels, bytesOf, took: api.took });
-  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt, save, extraction });
+  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt, save, extraction, explorer });
   const frames = window.forensicsFrames.create({ panel: $('frames'), play: $('play'), film: $('film'), roll: $('roll'), number: $('number'), many: $('many'), time: $('time'), go: goTo, small: smallOf, rest: () => endReader('small'), took: api.took });
   const movie = window.forensicsMovie.create({ bar: $('movie'), play: $('run'), seek: $('seek'), count: $('played'), video: $('video'), load: () => video(active), starting: conceal, failed: () => views.say("This video can't be played here"), took: api.took });
   // To go back, ImageDecoder starts again from the first frame, so the small pictures have a decoder of their own.
   const readers = { shown: null, small: null };
-  let shownBefore = null;
 
   function turn(name) {
     const views = $('views'), order = [...views.children].map((box) => box.id), was = order.findIndex((id) => !$(id).hidden);
@@ -64,8 +63,7 @@
     $('pill').hidden = $('under').hidden = $('canvas').hidden = !shown;
     $('pill').classList.toggle('plain', !own);
     $('under').classList.toggle('clear', own && t.picture.alpha);
-    $('sweep').hidden = !shown || t.done;
-    $('busy').hidden = lone || t.complete;
+    $('sweep').hidden = !shown || (t.done && t.played);
     views.paint();
     paintFrames(shownBefore === t);
     paintMovie();
@@ -75,7 +73,6 @@
     else if (t.tooLarge) middle('image', 'Over 100 MB, too large to examine');
     else if (t.picture?.failed && !shown) middle('image', "This picture can't be shown");
     if (lone) return panel.paint(null);
-    $('busy').style.setProperty('--done', `${CHECKS.filter((name) => t[name]).length * 100 / CHECKS.length}%`);
     panel.paint(t);
   }
 
@@ -210,6 +207,7 @@
   function select(t) {
     const before = active;
     if (before !== t) {
+      explorer.close();
       if (before?.whole) conceal();
       frames.pause();
       for (const name of Object.keys(readers)) endReader(name);
@@ -221,7 +219,7 @@
       side.still(() => side.set(!!t && !t.tooLarge));
       turn('findings');
     }
-    if (t && !t.tooLarge && !t.started) { t.started = true; t.examined = examine(t); }
+    if (t && !t.tooLarge && !t.started) { t.started = true; t.since = performance.now(); t.examined = examine(t); }
   }
 
   function free(picture) {
@@ -269,6 +267,7 @@
       const found = await run().catch(() => ({ failed: true }));
       if (!tabs.includes(t)) { if (name === 'picture') free(found); return found; }
       t[name] = found;
+      if (name === 'picture') setTimeout(() => { t.played = true; if (t === active) paint(); }, still.matches ? 0 : window.forensicsRibbon.LEAST_MS);
       if (t === active) {
         if (name === 'picture' && found.full) display(found);
         paint();
@@ -353,7 +352,7 @@
   document.addEventListener('click', (e) => { if (e.detail) e.target.closest('button, #film, #seek')?.blur(); });
   document.addEventListener('keydown', (e) => {
     const key = e.key.toLowerCase();
-    if (e.altKey || e.metaKey || e.defaultPrevented) return;
+    if (e.altKey || e.metaKey || e.defaultPrevented || window.pomeloCard.isOpen()) return;
     if (e.ctrlKey && key === 'w') { if (active) close(active.token); }
     else if (e.ctrlKey && key === 'o') api.openDialog();
     else if (e.ctrlKey || e.target.matches('input') || !(active?.whole ?? active?.picture?.full)) return;

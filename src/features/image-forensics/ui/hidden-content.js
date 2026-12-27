@@ -9,11 +9,10 @@
   function create({ extraction, changed }) {
     let tab = null, clock = null;
     const pick = el('label', 'pick'), drop = el('span', 'drop'), list = el('select'), field = el('input', 'tfield'), go = button('btn primary wide', '', 'Extract', extract), said = el('div', 'said');
-    const job = el('div', 'job'), name = el('b'), time = el('small'), told = el('div'), stop = button('btn soft', 'stop', 'Stop', () => tab.job.stop.abort());
+    const job = el('div', 'job'), name = el('b', '', 'Steghide'), time = el('small'), told = el('div'), stop = button('btn soft', 'stop', 'Stop', () => tab.job.stop.abort());
     const section = window.pomeloSection.create('Hidden content', { toggled: (on) => { if (on) field.focus(); else field.value = ''; } });
     section.el.classList.add('hiding');
     list.append(...['Automatic', 'Steghide'].map((one) => new Option(one)));
-    list.onchange = () => { tab.method = list.value; tab.reply = null; paint(tab); };
     drop.append(list);
     drop.insertAdjacentHTML('beforeend', icon('down'));
     pick.append(el('span', '', 'Method'), drop);
@@ -36,7 +35,7 @@
       const t = tab, input = new TextEncoder().encode(field.value);
       field.value = '';
       field.focus();
-      t.job = { name: '', since: performance.now(), stop: new AbortController(), long: false };
+      t.job = { since: performance.now(), stop: new AbortController(), long: false };
       paint(t);
       const long = setTimeout(() => {
         const held = t === tab && document.activeElement === field;
@@ -44,7 +43,7 @@
         changed(t);
         if (held) stop.focus();
       }, PATIENCE_MS);
-      const { first, say, bad } = await extraction.run(t, t.method ?? 'Automatic', input, t.job.stop.signal, (what) => { t.job.name = what; changed(t); });
+      const { first, say, bad } = await extraction.run(t, input, t.job.stop.signal);
       clearTimeout(long);
       const here = t === tab && section.el.contains(document.activeElement);
       t.job = null;
@@ -64,34 +63,20 @@
         if (section.isOpen() !== !!t?.job) section.toggle.click();
       }
       if (!t) return;
-      const busy = !!t.job, long = busy && t.job.long, able = extraction.fits(t);
-      section.el.hidden = !(busy || t.asked || (t.complete && (able || extraction.locked(t).length)));
-      pick.hidden = !able;
-      list.value = t.method ?? 'Automatic';
-      list.disabled = busy;
+      const busy = !!t.job, long = busy && t.job.long;
+      section.el.hidden = !(busy || (t.complete && extraction.fits(t)));
       job.hidden = !long;
       field.hidden = go.hidden = long;
-      field.readOnly = go.disabled = busy;
+      field.readOnly = go.disabled = list.disabled = busy;
       said.classList.toggle('old', busy);
       said.textContent = long ? '' : t.reply?.say ?? '';
       said.classList.toggle('bad', !!t.reply?.bad);
       if (!long) return;
-      name.textContent = t.job.name;
       tick();
       clock = setInterval(tick, TICK_MS);
     }
 
-    function ask(id) {
-      tab.asked = id;
-      tab.method = 'Automatic';
-      tab.reply = null;
-      paint(tab);
-      if (!section.isOpen()) section.toggle.click();
-      field.focus();
-      section.el.scrollIntoView({ block: 'nearest' });
-    }
-
-    return { el: section.el, paint, ask };
+    return { el: section.el, paint };
   }
 
   window.forensicsHiddenContent = { create };

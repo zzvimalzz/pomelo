@@ -20,6 +20,7 @@ const { contrast, SEEN } = require('../support/contrast');
 const { dir } = require('../support/tmp');
 const { pagedTiff } = require('../support/paged-tiff');
 const { closeAll, windowOf, js, until, sleep, hand } = require('../support/editor-window');
+const { saved } = require('../support/forensics-explorer');
 
 app.on('window-all-closed', () => {});
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -27,7 +28,7 @@ const out = path.join(__dirname, '..', 'shots');
 const root = dir('forensics-shot');
 const asset = (n) => inApp('assets', n);
 const W = 1600, H = 1066;
-const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'done', 'video', 'tool', 'found', 'save', 'identify', 'close', 'drop', 'open', 'copy', 'timings', 'took'].map((c) => `forensics:${c}`);
+const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'done', 'video', 'tool', 'found', 'save', 'identify', 'pour', 'pour-piece', 'pour-end', 'close', 'drop', 'open', 'copy', 'timings', 'took'].map((c) => `forensics:${c}`);
 
 (async () => {
   await app.whenReady();
@@ -134,7 +135,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     win.webContents.on('console-message', (e) => { if (e.level === 'error') errors.push(e.message); });
     win.setSize(...size);
   };
-  const ready = () => until('the checks', () => js(win, `document.getElementById('busy').hidden && (!!document.querySelector('#findings .folds:not([hidden])') || !document.getElementById('mid').hidden)`)).then(() => sleep(500));
+  const ready = () => until('the checks', () => js(win, `(({ ariaBusy }) => ariaBusy === 'false' || (!ariaBusy && !document.getElementById('mid').hidden))(document.querySelector('.ribbon'))`)).then(() => sleep(500));
   const { press, click, mouse } = hand(() => win);
   const text = (selector) => js(win, `document.querySelector(${JSON.stringify(selector)})?.innerText ?? null`);
   const seen = (selector) => js(win, `!!document.querySelector(${JSON.stringify(selector)})?.checkVisibility()`);
@@ -155,7 +156,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     const found = await cards();
     check('the findings, the plainest first', found === 'Found: ZIP file after the picture | Worth a look: Saved again after it was taken | Note: Says where it was taken', found);
     check('the ribbon names the three parts of the file', (await text('.ribbon div')).replace(/\s+/g, ' ') === 'Details Picture ZIP', await text('.ribbon div'));
-    check('the light over the picture and the progress are gone', !(await seen('#sweep')) && !(await seen('#busy')));
+    check('the light over the picture and the progress are gone', !(await seen('#sweep')) && (await js(win, `document.querySelector('.ribbon').ariaBusy`)) === 'false');
     await shot(`${theme}-findings`);
     await tap('.finding button');
     await sleep(350);
@@ -944,13 +945,32 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     await sleep(350);
     await shot(`${theme}-lowest-bits`);
   }
-  const keep = async (card, name) => { target = at(name); await js(win, `[...document.querySelectorAll('.finding')[${card}].querySelectorAll('.btn')].find((n) => n.textContent === 'Save as…').click()`); await until('the saved file', () => fs.existsSync(target)); return fs.readFileSync(target); };
+  const keep = async (card, name) => { target = at(name); await js(win, `[...document.querySelectorAll('.finding')[${card}].querySelectorAll('.btn')].find((n) => n.textContent === 'Save as…').click()`); await saved(target); return fs.readFileSync(target); };
   check('the file is saved byte for byte', (await keep(0, 'held.zip')).equals(held) && offered === at('whisper (inside).zip'), offered);
   check('and so are the words', (await keep(1, 'words.txt')).toString() === words && offered === at('whisper (hidden).txt'), offered);
   target = null;
   check('the log says how long both looks took, and no word of what was found', ['files inside looked for', 'lowest bits looked through'].every((what) => logged.some((line) => new RegExp(`${what} in \\d+ ms`).test(line))) && !logged.some((line) => /whisper|pier|note/.test(line)), logged.join('\n'));
   check('no error in the page', errors.length === 0, errors.join('\n'));
-  await require('./forensics-hidden-content')({ at, start, open: (files) => forensics.open(files.map(at)), ready, keep, text, shot, readable, logged, copied: () => copied, errors: () => errors });
+  const shared = { at, start, open: (files) => forensics.open(files.map(at)), ready, keep, shot, readable, logged, notices, copied: () => copied, errors: () => errors, forensics: () => forensics, offered: () => offered, saveTo: (file) => { target = file; } };
+  console.log('while it is examined');
+  await start('light', ['plain.jpg']);
+  win.webContents.debugger.attach();
+  await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await forensics.open([at('harbour.jpg')]);
+  await until('the picture', () => js(win, `document.querySelector('.tab.on').textContent.includes('harbour') && !document.getElementById('canvas').hidden`));
+  const seenAt = Date.now(), pink = () => js(win, `(() => { const c = document.querySelector('.ribbon canvas'), d = c.getContext('2d').getImageData(0, c.height / 2, c.width, 1).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i] > 180 && d[i + 1] < 110) n++; return n / c.width; })()`);
+  check('the checks are open from the start', await js(win, `document.querySelector('.folds .sec:last-child').classList.contains('open') && document.querySelector('.folds .sec:last-child .line').checkVisibility()`));
+  const early = await pink();
+  check('its wave fills up', await until('more of it', async () => await pink() > early + .2));
+  check('the light is over the picture meanwhile', await seen('#sweep') && await js(win, `document.querySelector('.ribbon').ariaBusy`) === 'true');
+  const kinds = () => js(win, `['wait', 'ok', 'off', 'bad'].map((kind) => document.querySelectorAll('.folds .line.' + kind).length)`);
+  check('a check that waits turns a ring, and its answer comes in its turn', await until('some of them', async () => { const [wait, ok] = await kinds(); return wait > 2 && ok > 1; }) && await js(win, `getComputedStyle(document.querySelector('.line.wait .spin')).animationName`) === 'rot', JSON.stringify(await kinds()));
+  await js(win, `document.querySelector('.line.ok').kept = true`);
+  await shot('light-examining');
+  await ready();
+  check(`that is to be seen for three seconds, however soon it is done (${Date.now() - seenAt} ms)`, Date.now() - seenAt > 2500 && !(await seen('#sweep')));
+  check('then none waits, and an answer that was there was left alone', (await kinds())[0] === 0 && await js(win, `document.querySelector('.line.ok').kept === true`), JSON.stringify(await kinds()));
+  for (const part of ['hidden-content', 'explorer', 'explorer-files', 'explorer-large']) await require(`./forensics-${part}`)(shared);
   console.log('a program that never ends');
   await start('light', ['plain.jpg']);
   await ready();
@@ -1007,6 +1027,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   check('the smallest window holds it all', await js(win, `document.documentElement.scrollWidth <= innerWidth && document.getElementById('panel').getBoundingClientRect().right <= innerWidth`));
   await shot('dark-stopped');
   check('its words can be read', (await readable('.line.bad span')) >= 4.5);
+  check('it has a cross, in red', await js(win, `(() => { const mark = document.querySelector('.line.bad .i'), [r, g, b] = getComputedStyle(mark).color.match(/[\\d.]+/g).map(Number); const cross = document.createElement('div'); cross.innerHTML = pomeloUi.icon('close'); return mark.outerHTML === cross.innerHTML && r > g * 1.3 && r > b * 1.3; })()`));
 
   await closeAll(forensics);
   await forensics.open([at('gone.jpg')]);

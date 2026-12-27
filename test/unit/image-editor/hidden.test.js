@@ -17,7 +17,7 @@ function zip(names, flag = 0) {
   const u16 = (...v) => Buffer.from(Uint16Array.from(v).buffer), u32 = (...v) => Buffer.from(Uint32Array.from(v).buffer), parts = [], list = [];
   let at = 0;
   for (const name of names) {
-    const body = Buffer.from('words'), head = Buffer.concat([u16(20, flag, 0, 0, 0), u32(zlib.crc32(body), body.length, body.length), u16(Buffer.byteLength(name), 0)]);
+    const body = Buffer.from(/[/\\]$/.test(name) ? '' : 'words'), head = Buffer.concat([u16(20, flag, 0, 0, 0), u32(zlib.crc32(body), body.length, body.length), u16(Buffer.byteLength(name), 0)]);
     const file = Buffer.concat([Buffer.from('PK\x03\x04'), head, Buffer.from(name), body]);
     list.push(Buffer.concat([Buffer.from('PK\x01\x02'), u16(20), head, u16(0, 0, 0), u32(0, at), Buffer.from(name)]));
     parts.push(file);
@@ -47,6 +47,8 @@ const noise = (width, height) => sharp(Buffer.from(Uint8Array.from({ length: wid
   const after = async (extra) => (await look('c.jpg', Buffer.concat([plain.jpg, extra])))[0];
   const locked = await after(zip(Array.from({ length: 8 }, (_, i) => `${i}.txt`), 1));
   expect('a ZIP with a password says so, and of many names five are told', locked.locked && locked.names.length === 5 && locked.more === 3);
+  const nested = await after(zip(['folder/', 'folder\\old\\', 'folder/note.txt']));
+  expect('a folder in it is not counted as a file, and the first file has its own size', nested.names.join() === 'folder/note.txt' && nested.first === 5, JSON.stringify(nested));
   expect('a second picture', (await after(plain.jpg)).kind === 'jpg' && (await after(plain.png)).kind === 'png');
   expect('plain words, without control characters', (await after(Buffer.from('meet me\nat noon'))).text === 'meet me at noon');
   expect('bytes that are nothing known', JSON.stringify(await after(Buffer.from([1, 200, 3, 255]))) === '{"kind":"data","size":4}');

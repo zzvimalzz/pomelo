@@ -5,7 +5,7 @@
 const STARTS = [
   ['zip', 'PK\x03\x04'], ['zip', 'PK\x05\x06'], ['zip', 'PK\x07\x08'], ['rar', 'Rar!\x1a\x07'], ['7z', '7z\xbc\xaf\x27\x1c'], ['pdf', '%PDF-'], ['jpg', '\xff\xd8\xff'], ['png', '\x89PNG\r\n'],
   ['gif', 'GIF8'], ['program', 'MZ'], ['gzip', '\x1f\x8b\x08'], ['wav', 'RIFF', 'WAVE'], ['webp', 'RIFF', 'WEBP'], ['mp3', 'ID3'], ['mp3', '\xff\xfb'], ['ogg', 'OggS'], ['flac', 'fLaC'],
-  ['bmp', 'BM'], ['tiff', 'II*\0'], ['tiff', 'MM\0*'], ['xz', '\xfd7zXZ\0'], ['bzip2', 'BZh'], ['sqlite', 'SQLite format 3\0'],
+  ['bmp', 'BM'], ['tiff', 'II*\0'], ['tiff', 'MM\0*'], ['xz', '\xfd7zXZ\0'], ['bzip2', 'BZh'], ['sqlite', 'SQLite format 3\0'], ['avif', '\0\0\0', 'avif'],
 ];
 const has = (data, at, text) => [...text].every((letter, i) => data[at + i] === letter.charCodeAt(0));
 
