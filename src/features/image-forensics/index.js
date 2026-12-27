@@ -18,10 +18,10 @@ const MAX_EDGE = 16384;
 const MAX_SMALL = 512 * 512;
 const MAX_COPIED = 8 * 1048576;
 const OPENING_STEPS = ['page', 'scripts', 'file read', 'picture', 'findings', 'checked'];
-const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', unseen: 'pixels looked through', levels: 'error levels drawn', noise: 'noise drawn', spectrum: 'spectrum drawn', files: 'files inside looked for', bits: 'lowest bits looked through', 'tab moved': 'tab dragged', frame: 'first frame shown', played: 'frames played', film: 'small frames drawn', faint: 'frames looked through', movie: 'video opened' };
+const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', unseen: 'pixels looked through', levels: 'error levels drawn', noise: 'noise drawn', spectrum: 'spectrum drawn', files: 'files inside looked for', bits: 'lowest bits looked through', extract: 'extraction finished', 'tab moved': 'tab dragged', frame: 'first frame shown', played: 'frames played', film: 'small frames drawn', faint: 'frames looked through', movie: 'video opened' };
 // What a saved file is called when the name of its kind is not the ending Windows knows. A program gets one that does not start it.
 const ENDINGS = { gzip: 'gz', bzip2: 'bz2', sqlite: 'db', tiff: 'tif', program: 'bin', data: 'bin', text: 'txt', video: 'mp4' };
-const TOOLS = ['binwalk.wasm', 'ruby.wasm', 'ruby.files'];
+const TOOLS = ['binwalk.wasm', 'ruby.wasm', 'ruby.files', 'extract.wasm'];
 const CHANGED = 'The picture has changed. Open it again.';
 // What Windows puts beside a file from the internet, so that it asks before it is opened.
 const DOWNLOADED = '[ZoneTransfer]\r\nZoneId=3\r\n';

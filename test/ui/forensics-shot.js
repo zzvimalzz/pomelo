@@ -306,7 +306,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await start('light', ['plain.jpg']);
   await ready();
   check('nothing found is said plainly', (await text('.quiet')) === 'Nothing found' && (await cards()) === '');
-  await click('.folds .tog');
+  await click('.folds .sec:last-child .tog');
   await sleep(350);
   const all = await lines('.folds');
   check('the checks say what each one said', all['After the picture'] === 'Nothing' && all['Parts of the file'] === 'As expected' && all['Small picture inside'] === 'None' && all['Kind of file'] === 'Matches', JSON.stringify(all));
@@ -948,7 +948,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   target = null;
   check('the log says how long both looks took, and no word of what was found', ['files inside looked for', 'lowest bits looked through'].every((what) => logged.some((line) => new RegExp(`${what} in \\d+ ms`).test(line))) && !logged.some((line) => /whisper|pier|note/.test(line)), logged.join('\n'));
   check('no error in the page', errors.length === 0, errors.join('\n'));
-
+  await require('./forensics-passphrase')({ at, start, ready, keep, text, shot, readable, logged });
   console.log('a program that never ends');
   await start('light', ['plain.jpg']);
   await ready();
@@ -1000,7 +1000,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await start('dark', ['plain.jpg'], { findHidden: async () => { throw Object.assign(new Error('late'), { code: 'SLOW' }); } }, [900, 600]);
   await ready();
   const late = await lines('.folds');
-  check('Checks opens by itself and names it, and the others are not affected', (await js(win, `document.querySelector('.folds .sec').classList.contains('open')`)) && late['After the picture'] === 'Took too long' && late['Kind of file'] === 'Matches', JSON.stringify(late));
+  check('Checks opens by itself and names it, and the others are not affected', (await js(win, `document.querySelector('.folds .sec:last-child').classList.contains('open')`)) && late['After the picture'] === 'Took too long' && late['Kind of file'] === 'Matches', JSON.stringify(late));
   check('and it does not claim that nothing was found', (await text('.quiet')) === 'Not everything was checked', await text('.quiet'));
   check('the smallest window holds it all', await js(win, `document.documentElement.scrollWidth <= innerWidth && document.getElementById('panel').getBoundingClientRect().right <= innerWidth`));
   await shot('dark-stopped');

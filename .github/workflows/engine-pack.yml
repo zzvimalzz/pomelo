@@ -144,6 +144,6 @@ jobs:
               notes="The model Pomelo removes a picture's background with: BiRefNet_lite (MIT), changed to need less memory. Pomelo downloads it by itself; there is nothing here to run. Its licence is in the archive, and tools/build-cut-out-pack.py shows how it was made." ;;
             forensic-engine-*)
               title="Forensic tools"
-              notes="binwalk and zsteg as WebAssembly, which Pomelo's Forensic window runs in its sandboxed page. They come with Pomelo; there is nothing here to run. Their licences are in the archive, and tools/build-forensic-tools.py shows how they were made." ;;
+              notes="binwalk, zsteg and the stegseek extractor as WebAssembly, which Pomelo's Forensic window runs in its sandboxed page. They come with Pomelo; there is nothing here to run. Their licences are in the archive, and tools/build-forensic-tools.py shows how they were made." ;;
           esac
           gh release create "$GITHUB_REF_NAME" *.zip SHA256SUMS.txt --prerelease --latest=false --title "$title ${GITHUB_REF_NAME##*-}" --notes "$notes"

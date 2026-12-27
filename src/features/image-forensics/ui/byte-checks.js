@@ -4,6 +4,7 @@
 (() => {
   const LAYOUT_MS = 10000, MOST = 8 * 1048576;
   const TOOLS = {
+    extract: { program: 'extract.wasm', ms: 30000, args: () => ['extract'] },
     files: { program: 'binwalk.wasm', ms: 20000, args: (name) => ['binwalk', `/${name}`] },
     bits: { program: 'ruby.wasm', packed: 'ruby.files', ms: 30000, args: (name) => ['ruby', '--disable-gems', '/z/run.rb', `/${name}`] },
   };
@@ -67,22 +68,32 @@
       return Object.fromEntries(Object.entries(answers).map(([name, { promise }]) => [name, promise]));
     }
 
-    async function start(t, tool, kind, bytes) {
-      const { program, packed, ms, args } = TOOLS[tool], name = `picture.${kind}`;
+    async function start(t, tool, { kind, bytes, input, signal }) {
+      const { program, packed, ms, args } = TOOLS[tool], name = kind ? `picture.${kind}` : 'picture';
+      if (signal?.aborted) return { failed: true };
       const [module, files] = await Promise.all([api.tool(program), packed ? api.tool(packed) : null]);
-      if (!isOpen(t)) return { failed: true };
+      if (!isOpen(t) || signal?.aborted) return { failed: true };
+      if (input) bytes = await bytesOf(t);
+      if (!bytes || !isOpen(t) || signal?.aborted) return { failed: true };
       const started = performance.now(), worker = new Worker('box.js'), { promise, resolve } = Promise.withResolvers();
       running = { t, end: () => resolve({ failed: true }) };
       const late = setTimeout(() => resolve({ failed: true, slow: true }), ms);
       worker.onmessage = ({ data }) => resolve(data);
       worker.onerror = () => resolve({ failed: true });
-      worker.postMessage({ program: module, packed: files, name, bytes, args: args(name), most: MOST }, [module.buffer, bytes.buffer]);
-      const answer = await promise;
-      clearTimeout(late);
-      worker.terminate();
-      running = null;
-      if (!answer.failed) api.took(tool, performance.now() - started, answer.output.length);
-      return answer;
+      signal?.addEventListener('abort', running.end);
+      try {
+        const transfers = [module.buffer, bytes.buffer];
+        if (input) transfers.push(input.buffer);
+        worker.postMessage({ program: module, packed: files, name, bytes, args: args(name), most: MOST, input }, transfers);
+        const answer = await promise;
+        if (!answer.failed && !input) api.took(tool, performance.now() - started, answer.output.length);
+        return answer;
+      } finally {
+        clearTimeout(late);
+        signal?.removeEventListener('abort', running.end);
+        worker.terminate();
+        running = null;
+      }
     }
     // One at a time, because each can take 1 GB.
     function run(...what) {
@@ -97,7 +108,7 @@
         const whole = all ?? await bytesOf(t), given = whole && cut ? await cut(kind, whole).catch(() => null) : whole;
         all = null;
         if (!given) return { failed: true };
-        const { output, bytes: back, failed, slow } = await run(t, tool, kind, given);
+        const { output, bytes: back, failed, slow } = await run(t, tool, { kind, bytes: given });
         all = back;
         return failed ? { failed, slow } : { list: read(output) };
       };
@@ -105,6 +116,17 @@
       if (!isOpen(t)) return;
       const withBits = WITH_BITS.includes(kind);
       await Promise.all([faint(withBits ? null : all), check('bits', async () => (withBits ? use('bits', bitsIn, window.forensicsFirstRows) : { list: [], none: true }))]);
+    }
+
+    async function extract(t, input, signal) {
+      const started = performance.now();
+      const clear = () => { if (input.byteLength) input.fill(0); };
+      signal.addEventListener('abort', clear);
+      const { output, code, slow } = await run(t, 'extract', { input, signal });
+      signal.removeEventListener('abort', clear);
+      clear();
+      api.took('extract', performance.now() - started, output?.length ?? 0);
+      return { output, code, slow };
     }
 
     async function save(t, what) {
@@ -117,7 +139,7 @@
       return bytes?.length ? api.save(t.token, { kind: what.kind, bytes }) : null;
     }
 
-    return { layout, look, save, close: (t) => { if (running?.t === t) running.end(); } };
+    return { layout, look, extract, save, close: (t) => { if (running?.t === t) running.end(); } };
   }
 
   window.forensicsBytes = { create, filesIn, bitsIn, partOf };

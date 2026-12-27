@@ -15,11 +15,19 @@
   // findings, details, strings: the elements it fills. turn(name): bring that one of them on show. reveal(): resolves when the picture is shown
   // with what its file leaves out, or as it was again, by turns. goTo(frame): bring that frame on show. lookAt(view, frame): show that frame that way.
   // save(what): resolves whether something that was found is saved.
-  function create({ findings, details, strings, turn, reveal, goTo, lookAt, save }) {
-    let tab = null, cards = new Map(), chosen = null, listed = null, drawn = '', aim = '', revealer = null, sample;
+  function create({ findings, details, strings, turn, reveal, goTo, lookAt, save, extract }) {
+    let tab = null, cards = new Map(), chosen = null, drawn = '', aim = '', revealer = null, sample;
     const wave = el('canvas'), words = el('div'), ribbon = el('div', 'ribbon'), stack = el('div'), quiet = el('div', 'quiet'), folds = el('div', 'folds');
     const search = seek('Search details', () => { aim = ''; paintDetails(); }), body = el('div', 'scrolly'), texts = window.forensicsStringList.create(strings);
     const hist = el('canvas', 'hist'), histogram = window.pomeloHistogram.create(hist), verdict = el('b');
+
+    const pass = window.forensicsPassphrase.create((input, signal) => extract(tab, input, signal), (output) => {
+      tab.extracted = output;
+      paint(tab);
+      choose('extracted');
+      findings.scrollTop = 0;
+      cards.get('extracted').card.firstChild.focus();
+    });
 
     function paintRibbon() {
       const bars = tab?.layout?.bars, d = window.devicePixelRatio || 1, ctx = wave.getContext('2d'), css = getComputedStyle(document.documentElement);
@@ -118,8 +126,8 @@
     }
 
     function paintChecks() {
-      const lines = checks(tab), bad = lines.filter((line) => line.state === 'bad').length, was = folds.querySelector('.sec.open') !== null;
-      const { el: section, toggle, inner } = window.pomeloSection.create('Checks', { open: bad > 0 || (was && listed === tab) });
+      const lines = checks(tab), bad = lines.filter((line) => line.state === 'bad').length, was = folds.lastElementChild?.classList.contains('open');
+      const { el: section, toggle, inner } = window.pomeloSection.create('Checks', { open: bad > 0 || was });
       toggle.append(el('span', bad ? 'n bad' : 'n', bad ? `${bad} not finished` : String(lines.filter((line) => line.state === 'ok').length)));
       inner.append(...lines.map(({ name, state, result }) => {
         const row = el('div', `line done ${state}`);
@@ -128,9 +136,9 @@
         return row;
       }));
       verdict.textContent = bad ? 'Not everything was checked' : 'Nothing found';
-      folds.replaceChildren(section);
+      const eligible = tab.complete && !tab.extracted && !tab.file?.failed && ['jpg', 'bmp'].includes(tab.details?.kind ?? tab.ext);
+      folds.replaceChildren(...(eligible ? [pass.el, section] : [section]));
       folds.hidden = !tab.done;
-      listed = tab;
     }
 
     function line([name, value, cls = ''], wanted) {
@@ -220,7 +228,11 @@
 
     // to: the tab to show, whose checks are filled in as they finish.
     function paint(to) {
-      if (to !== tab) { tab = to; cards = new Map(); chosen = null; aim = ''; search.reset(); stack.replaceChildren(); findings.scrollTop = 0; body.scrollTop = 0; }
+      if (to !== tab) {
+        pass.reset();
+        folds.replaceChildren();
+        tab = to; cards = new Map(); chosen = null; aim = ''; drawn = ''; search.reset(); stack.replaceChildren(); findings.scrollTop = 0; body.scrollTop = 0;
+      }
       if (!tab) return;
       texts.paint(tab);
       if (revealer) revealer.textContent = tab.whole ? 'Hide' : 'Show';
@@ -228,7 +240,7 @@
         sample = tab.picture?.sample;
         histogram.show(sample?.data ?? null);
       }
-      const known = [tab.token, `${tab.picture?.width} ${tab.picture?.height}`, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.unseen, tab.picture, tab.files, tab.bits, tab.done, tab.complete].map((one) => (typeof one === 'string' ? one : !!one)).join();
+      const known = [tab.token, `${tab.picture?.width} ${tab.picture?.height}`, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.unseen, tab.picture, tab.files, tab.bits, tab.done, tab.complete, tab.extracted].map((one) => (typeof one === 'string' ? one : !!one)).join();
       // Drawing the same again would fold and scroll back what the user opened.
       if (known === drawn) return;
       drawn = known;
