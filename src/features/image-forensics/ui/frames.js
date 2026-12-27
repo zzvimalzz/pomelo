@@ -6,13 +6,13 @@
   const { seconds } = window.forensicsFindings;
   const WIDE = 104, LOWEST = 32, HIGHEST = 112;
   const EDGE = 5, UNDER = 36;
-  const KEPT = 30;
+  const KEPT = 30, SHORT = 120;
   const DRAGGED = 4;
   // Chromium, and other browsers, show a frame that asks for less than this for a tenth of a second.
   const TOO_SHORT = 10, INSTEAD = 100;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-  function create({ panel, play, film, roll, number, many: total, time, go, small, took }) {
+  function create({ panel, play, film, roll, number, many: total, time, go, small, rest, took }) {
     let of = null, many = 0, at = 0, times = null, playing = null, dragged = null, filling = false, told = false, high = 0;
     const cells = new Map(), side = window.pomeloSidePanel.create(panel);
 
@@ -33,10 +33,13 @@
       return { box, canvas, drawn: false };
     }
 
+    const isShort = () => !!times && many <= SHORT;
+    const reach = (more) => (isShort() ? [0, many - 1] : [Math.max(0, first() - more), Math.min(many - 1, last() + more)]);
+
     function missing() {
-      const from = first(), page = last() - from + 1;
-      for (let one = from; one < Math.min(many, from + 2 * page); one++) if (cells.get(one)?.drawn === false) return one;
-      return -1;
+      const from = first(), [, to] = reach(last() - from + 1);
+      for (let one = from; one <= to; one++) if (cells.get(one)?.drawn === false) return one;
+      return isShort() ? [...cells.values()].findIndex(({ drawn }) => !drawn) : -1;
     }
 
     async function fill() {
@@ -54,6 +57,7 @@
         made++;
       }
       filling = false;
+      if (isShort()) rest();
       if (told || !made || mine !== of) return;
       told = true;
       took('film', performance.now() - started, made);
@@ -61,9 +65,9 @@
 
     function unroll() {
       if (!many || !film.clientHeight) return;
-      const from = first(), to = last(), page = to - from + 1;
-      for (const [one, { box }] of cells) if (one < from - KEPT || one > to + KEPT) { box.remove(); cells.delete(one); }
-      for (let one = Math.max(0, from - page); one <= Math.min(many - 1, to + page); one++) if (!cells.has(one)) cells.set(one, cellOf(one));
+      const [low, top] = reach(KEPT), [from, to] = reach(last() - first() + 1);
+      for (const [one, { box }] of cells) if (one < low || one > top) { box.remove(); cells.delete(one); }
+      for (let one = from; one <= to; one++) if (!cells.has(one)) cells.set(one, cellOf(one));
       fill();
     }
 
