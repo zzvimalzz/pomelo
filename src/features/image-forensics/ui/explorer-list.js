@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The left side of the file explorer: the files of each ZIP on the way in their folders, as a list or as tiles, with a search. A classic script that adds
-// window.forensicsExplorerList.
+// The left side of the file explorer: the files of a ZIP in their folders, as a list or as tiles, with a search. ZIPs that hold nothing but the next one
+// are a tree. A classic script that adds window.forensicsExplorerList.
 (() => {
   const { el, icon, fileSize } = window.pomeloUi, { button, seek } = window.forensicsLines, { shownName } = window.forensicsFindings, { groupByName, signOf } = window.forensicsDescribe;
   const ROW_H = 34, TILE_H = 129, FOLDER_END = 6;
   const MANY = 12;
+  // STEP: how far in a level of the tree stands, or less when that leaves no more than NAME_W for the deepest row on show.
+  const STEP = 16, NAME_W = 140;
   const FACE_MOST = 2e6, FACES = 100, FACELESS = ['zip', 'pdf', 'program', 'web'];
   const files = (n) => `${n.toLocaleString('en')} file${n === 1 ? '' : 's'}`;
 
@@ -16,38 +18,50 @@
     const box = el('aside', 'shelf'), head = el('div', 'head'), foot = el('footer'), told = el('span', 'told'), rows = el('div', 'rows slimbar'), none = el('div', 'nope', 'No match'), looks = el('div', 'seg3 looks');
     const search = seek('Search files', () => { rows.scrollTop = 0; lay(); });
     const roll = window.forensicsRoll.create(rows, { draw, drew: () => fill() });
-    let levels = [], level = null, tiles = false, items = [], at = 0, filling = false;
+    let levels = [], level = null, tiles = false, items = [], at = 0, filling = false, tree = false, step = STEP;
     const faces = new Map();
 
     function lay() {
       const wanted = search.wanted();
       let top = 0, many = 0;
       items = [];
-      for (const of of levels) [top, many] = layLevel(of, wanted, top, many);
+      tree = !tiles && !wanted && levels.length > 1;
+      let base = 0;
+      for (const of of tiles ? [level] : levels) {
+        [top, many] = layLevel(of, base, wanted, top, many);
+        if (tree) base += of.files[0].folder ? 2 : 1;
+        if (of.files.length === 1 && of.folded.has(of.files[0].folder) && !wanted) break;
+      }
+      step = tree ? Math.min(STEP, Math.max(0, rows.clientWidth - NAME_W) / Math.min(base, rows.clientHeight / ROW_H)) : STEP;
+      rows.style.setProperty('--step', `${step}px`);
       const chosen = items.findIndex(({ file, level: of }) => of === level && file === level.chosen), listed = levels.reduce((sum, { files }) => sum + files.length, 0), all = levels.reduce((sum, { count }) => sum + count, 0);
       at = chosen < 0 ? 0 : chosen;
       none.hidden = many > 0;
       told.textContent = wanted ? `${many.toLocaleString('en')} of ${listed.toLocaleString('en')}` : all > listed ? `${listed.toLocaleString('en')} of ${files(all)}` : levels.length > 1 ? files(all) : `${files(all)}, ${fileSize(level.files.reduce((sum, { size }) => sum + size, 0))}`;
       roll.show(items.length, (i) => items[i].top, top);
+      slide();
       point();
     }
+    // A deep tree moves to the left as it is scrolled down, so that the first row on show stands at the edge.
+    function slide() {
+      const row = rows.scrollTop / ROW_H, i = Math.floor(row), base = items[i]?.base ?? 0;
+      rows.style.setProperty('--slid', `${tree ? (base + ((items[i + 1]?.base ?? base) - base) * (row - i)) * step : 0}px`);
+    }
     // Adds the rows of one level from `top` on. Returns where they end, and how many files there are by then.
-    function layLevel(of, wanted, top, many) {
-      const folders = new Map([['', []]]), before = many;
+    function layLevel(of, base, wanted, top, many) {
+      const folders = new Map([['', []]]);
       for (const file of of.files) {
         if (wanted && !file.path.toLowerCase().includes(wanted)) continue;
         if (!folders.has(file.folder)) folders.set(file.folder, []);
         folders.get(file.folder).push(file);
         many++;
       }
-      const named = levels.length > 1;
-      if (named && wanted && many === before) return [top, many];
+      const last = [...folders.keys()].at(-1);
       for (const [folder, some] of folders) {
         const folded = of.folded.has(folder) && !wanted;
-        if (folder || named) { items.push({ folder, level: of, folded, many: folder ? some.length : many - before, top, side: 0 }); top += ROW_H; }
-        if (folded && !folder) break;
+        if (folder) { items.push({ folder, level: of, base, deep: base, folded, many: some.length, top, side: 0 }); top += ROW_H; }
         if (folded) continue;
-        some.forEach((file, i) => items.push({ file, level: of, i, of: some.length, top: top + (tiles ? Math.floor(i / 2) * TILE_H : i * ROW_H), side: tiles ? i % 2 : 0 }));
+        some.forEach((file, i) => items.push({ file, level: of, base, deep: base + (folder ? 1 : 0), more: !!folder && folder !== last, i, of: some.length, top: top + (tiles ? Math.floor(i / 2) * TILE_H : i * ROW_H), side: tiles ? i % 2 : 0 }));
         if (some.length) top += tiles ? Math.ceil(some.length / 2) * TILE_H + FOLDER_END : some.length * ROW_H;
       }
       return [top, many];
@@ -73,18 +87,23 @@
       return made;
     }
 
-    function folderRow({ folder, level: of, folded, many }) {
-      const made = el('div', `item folder${folder ? '' : ' zip'}`);
+    function folderRow({ folder, folded, many }) {
+      const made = el('div', 'item folder');
       made.innerHTML = icon('down');
-      const name = shownName(folder || of.name), at = name.lastIndexOf('/') + 1, words = el('span', 'nm');
+      const name = shownName(folder), at = name.lastIndexOf('/') + 1, words = el('span', 'nm');
       words.append(el('span', '', name.slice(0, at)), el('em', '', name.slice(at)));
       made.append(words, el('small', '', many.toLocaleString('en')));
       made.title = name;
       made.setAttribute('aria-expanded', String(!folded));
       return made;
     }
+    // The lines from row i to the one it lies in, and past it to the next folder of its ZIP.
+    function ties(i) {
+      const { deep, base, more } = items[i];
+      return [...(deep ? [el('i', items[i - 1].deep < deep ? 'tie first' : 'tie')] : []), ...(base && more ? [el('i', 'tie past')] : [])];
+    }
     function fileRow(file, of) {
-      const made = el('div', `item${file.folder ? ' in' : ''}`), end = el('small');
+      const made = el('div', 'item'), end = el('small');
       made.innerHTML = icon(signOf(groupByName(file.path)));
       if (shut(of, file) || (of.just && file.lock)) end.innerHTML = icon('lock');
       end.append(fileSize(file.size));
@@ -99,11 +118,13 @@
       return made;
     }
     function draw(i) {
-      const { file, level: of, side, i: place, of: many, folder } = items[i], made = !file ? folderRow(items[i]) : tiles ? fileTile(file, of, side) : fileRow(file, of), on = file && of === level && file === level.chosen;
+      const { file, level: of, deep, side, i: place, of: many } = items[i], made = !file ? folderRow(items[i]) : tiles ? fileTile(file, of, side) : fileRow(file, of), on = file && of === level && file === level.chosen;
       made.id = `file-${i}`;
       made.dataset.at = i;
       made.setAttribute('role', 'treeitem');
-      made.setAttribute('aria-level', (levels.length > 1 && (file || folder) ? 2 : 1) + (file?.folder ? 1 : 0));
+      made.setAttribute('aria-level', deep + 1);
+      made.style.setProperty('--deep', deep);
+      if (tree) made.append(...ties(i));
       if (!file) return made;
       made.title = shownName(file.path);
       made.classList.toggle('on', on);
@@ -139,6 +160,8 @@
       point();
     }
     const headOf = (of, folder) => items.findIndex((one) => one.level === of && one.folder === folder);
+    // The row that row i lies in: its folder, or the ZIP before it.
+    const outOf = ({ level: of, file }) => (file?.folder ? headOf(of, file.folder) : items.findIndex((one) => one.file && one.file === of.of));
     function moveTo(i) {
       if (!items[i]) return;
       at = i;
@@ -161,7 +184,8 @@
       else if (key === 'Enter') { if (here?.file) enter(); else if (here) fold(at, !here.folded); } else if (key !== 'ArrowLeft' && key !== 'ArrowRight') return false;
       else if (tiles) moveTo(at + (key === 'ArrowLeft' ? -1 : 1));
       else if (here && !here.file) fold(at, key === 'ArrowLeft');
-      else if (key === 'ArrowLeft' && here) moveTo(headOf(here.level, here.file.folder));
+      else if (key === 'ArrowLeft') moveTo(outOf(here));
+      else if (items[at + 1]?.deep > here.deep) moveTo(at + 1);
       return true;
     }
 
@@ -169,6 +193,7 @@
     rows.onclick = (e) => { const i = itemAt(e); if (i < 0) return; if (items[i].file) moveTo(i); else fold(i, !items[i].folded); };
     rows.ondblclick = (e) => { const i = itemAt(e); if (items[i]?.file) enter(); };
     rows.onkeydown = (e) => { if (!e.ctrlKey && press(e)) e.preventDefault(); };
+    rows.addEventListener('scroll', slide);
     rows.tabIndex = 0;
     rows.setAttribute('role', 'tree');
     rows.setAttribute('aria-label', 'Files');
@@ -205,7 +230,7 @@
       },
       renew(of) {
         level = of;
-        if (level.chosen !== items[at]?.file) for (const folder of ['', level.chosen.folder]) level.folded.delete(folder);
+        if (level.chosen !== items[at]?.file) level.folded.delete(level.chosen.folder);
         rows.classList.toggle('freed', !!level.just);
         lay();
         if (items[at]?.file === level.chosen) roll.reveal(at, highOf(items[at]));

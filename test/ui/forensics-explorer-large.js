@@ -125,8 +125,10 @@ module.exports = async function explorerLarge({ at, start, ready, shot, copied, 
   const stopper = () => page(`document.querySelector('.read .keep').textContent`), begun = Date.now(), left = () => fs.readdirSync(at('.')).filter((name) => name.endsWith('.tmp') || name === 'huge.bin').join();
   await push('Save as…');
   check('how far it is stands on its button', await until('how far', async () => /^Stop \d+%$/.test(await stopper())), await stopper());
-  await choose('log.txt');
-  await choose('huge.bin');
+  await push('ZIP after the picture');
+  await shown('inner.zip');
+  await push('Open', '.read');
+  await shown('huge.bin');
   check('also after another file was looked at', /^Stop \d+%$/.test(await stopper()), await stopper());
   await page(`document.querySelector('.read .keep').click()`);
   check('Stop leaves nothing behind and says nothing more', await until('it stopped', async () => await stopper() === 'Save as…') && !left() && !notices.length, `${left()} ${JSON.stringify(notices)}`);

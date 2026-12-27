@@ -204,8 +204,9 @@ module.exports = async function explorerFiles({ at, start, open: openPictures, r
   await push('Play');
   await until('it plays', () => can('Pause'));
   // Presses at one part of a wave, from 0 to 1, moves to each of the others and lets go. Resolves the time that was shown at each.
+  const PAD = 28;
   const drag = (selector, ...parts) => page(`(() => {
-    const c = document.querySelector('${selector}'), r = c.getBoundingClientRect(), told = [], send = (type, part) => c.dispatchEvent(new PointerEvent(type, { clientX: r.left + r.width * part, clientY: r.top + 40, bubbles: true }));
+    const c = document.querySelector('${selector}'), r = c.getBoundingClientRect(), told = [], send = (type, part) => c.dispatchEvent(new PointerEvent(type, { clientX: r.left + ${PAD} + (r.width - ${PAD * 2}) * part, clientY: r.top + 40, bubbles: true }));
     c.setPointerCapture = () => {};
     [${parts}].forEach((part, i) => { send(i ? 'pointermove' : 'pointerdown', part); told.push(document.querySelector('.sound div span').textContent.split(' ')[0]); });
     send('pointerup', ${parts.at(-1)});
@@ -216,6 +217,10 @@ module.exports = async function explorerFiles({ at, start, open: openPictures, r
   await push('Pause');
   check('a short one has no part close up', await page(`!document.querySelector('.near')`));
   await drag('.sound canvas', 0);
+  // Where the first ink is at so many pixels from the top of the wave.
+  const inked = (y) => page(`(() => { const c = document.querySelector('.sound canvas'), d = devicePixelRatio, row = c.getContext('2d').getImageData(0, Math.round(${y} * d), c.width, 1).data; return row.findIndex((n, i) => i % 4 === 3 && n > 99) / 4 / d; })()`);
+  const [handle, first] = [await inked(30), await inked(await page(`(document.querySelector('.sound canvas').clientHeight - 26) / 2`))];
+  check('at 0 the handle stands at the first bar', Math.abs(handle - PAD) < 3 && Math.abs(first - PAD) < 3, `${handle} ${first}`);
   await page(`document.querySelector('.sight.sound').focus()`);
   for (let i = 0; i < 12; i++) await press('Right');
   check('and the arrow keys move along it', await text('.sound div span') === '0:01 / 0:02', await text('.sound div span'));
@@ -224,13 +229,21 @@ module.exports = async function explorerFiles({ at, start, open: openPictures, r
   await choose('long.wav');
   check('one of an hour that falls silent at its end has a wave that does so too', await until('its wave', () => logged.some((line) => /wave of a sound drawn in \d+ ms: 3600/.test(line))) && await text('.sound div span') === '0:00 / 1:00:00' && await waves().then(([top, last]) => top > .2 && last < .05), `${await waves()} ${await text('.sound div span')}`);
   check('dragging along it goes through the hour', await drag('.sound canvas', .25, .5, .75) === '15:00,30:00,45:00', await text('.sound div span'));
-  const near = await page(`document.querySelector('.near').clientWidth`);
+  const near = await page(`document.querySelector('.near').clientWidth`) - PAD * 2;
   check('dragging the part close up goes on by seconds', await drag('.near', .5, .5 - 240 / near) === '45:00,45:10', await text('.sound div span'));
   await page(`document.querySelector('.sight.sound').focus()`);
   await press('Right');
   check('and a key by five', await text('.sound div span') === '45:15 / 1:00:00', await text('.sound div span'));
   check('that part has its own wave', await until('its wave', () => page(`(() => { const c = document.querySelector('.near'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height - 30).data, y = Math.floor(c.height * .22), row = d.subarray(y * c.width * 4, (y + 1) * c.width * 4); return row.filter((n, i) => i % 4 === 3 && n > 99).length > 20; })()`)));
   await shot('light-explorer-long-sound');
+  // How strong the darkest ink is in the last quarter of the wave: what is still to come is faint.
+  const strongest = () => page(`(() => { const c = document.querySelector('.sound canvas'), from = Math.round(c.width * .75), y = Math.round((c.height - 26 * devicePixelRatio) / 2); return c.getContext('2d').getImageData(from, y, c.width - from, 1).data.reduce((most, n, i) => (i % 4 === 3 && n > most ? n : most), 0); })()`);
+  const motion = (value) => windowOf().webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+  windowOf().webContents.debugger.attach();
+  await motion('no-preference');
+  await choose('short.wav');
+  check('a wave that is read comes in from its start', await until('the part to come', async () => { const ink = await strongest(); return ink > 60 && ink < 150; }) && await until('all of it', async () => await strongest() > 230), `${await strongest()}`);
+  await motion('reduce');
   await choose('packed.wav');
   check('and so has a WAV that is packed, which can stand for hours', await plain() && await text('.sound div span') === '0:00 / 0:02', await text('.sound div span'));
   await choose('torn.mp3');

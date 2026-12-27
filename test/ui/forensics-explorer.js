@@ -105,19 +105,12 @@ module.exports = async function explorer({ at, start, open: openPictures, ready,
     await legible(theme, '.middle h3');
     await page(`document.querySelector('.rows').focus()`);
     await press('Enter');
-    check('Enter opens it, one step further on the path', await shown('one.txt') === 'Plain text · 5 B' && await text('.crumbs') === 'market.png ZIP after the picture older.zip' && (await rows()).slice(-3).join() === 'older.zip,one.txt*,two.txt', (await rows()).join());
-    check('the files of the ZIP it lies in stay beside its own', (await rows()).slice(0, 4).join() === 'ZIP after the picture,letter.txt,sound.wav,older.zip', (await rows()).join());
-    await legible(theme, '.item.zip .nm', '.item.zip small');
+    check('Enter opens it, one step further on the path', await shown('one.txt') === 'Plain text · 5 B' && await text('.crumbs') === 'market.png ZIP after the picture older.zip' && (await rows()).join() === 'one.txt*,two.txt', (await rows()).join());
     await push('Copy path');
     check('the path can be copied, down to the file', copied().at(-1) === 'market.png > ZIP after the picture > older.zip > one.txt', copied().at(-1));
-    await choose('letter.txt');
-    check('a file further up is a click away, and the path follows', await text('.crumbs') === 'market.png ZIP after the picture' && (await rows()).at(-1) === 'two.txt');
-    await choose('older.zip');
-    await choose('two.txt');
-    check('and so is the way back down', await text('.crumbs') === 'market.png ZIP after the picture older.zip' && await text('.who span') !== null);
     await shot(`${theme}-explorer-inner`);
     await push('ZIP after the picture');
-    check('the path leads back to where one was', await shown('older.zip') && await chosen() === 'older.zip' && await text('.crumbs') === 'market.png ZIP after the picture');
+    check('the path leads back to where one was', await shown('older.zip') && await chosen() === 'older.zip' && await text('.crumbs') === 'market.png ZIP after the picture' && (await rows())[0] === 'letter.txt');
     await press('Escape');
     check('Esc closes it, and the button it was opened with has the keyboard', !(await isOpen()) && await page(`document.activeElement.textContent === 'Open' && !document.querySelector('.well').closest('[inert]')`));
 
@@ -201,7 +194,7 @@ module.exports = async function explorer({ at, start, open: openPictures, ready,
   check('the dots go back to the last one they stand for', await shown('level 7.zip') && await here() === 'level 6.zip', await here());
   await push('ZIP after the picture');
   await shown('level 2.zip');
-  check('every ZIP on the way is still listed, with its files', (await rows()).includes('level 6.zip') && await text('.told') === '17 files', `${await rows()} ${await text('.told')}`);
+  check('only the files of the ZIP one is in are listed', (await rows()).join() === 'level 2.zip*,note.txt' && await page(`!document.querySelector('.tie')`), (await rows()).join());
   await until('it is opened again', () => can('Open'));
   await push('Open', '.read');
   check('and one that was left long ago opens as before', await shown('level 3.zip') && await page(`document.querySelectorAll('.crumbs button').length === 3`));
@@ -217,12 +210,36 @@ module.exports = async function explorer({ at, start, open: openPictures, ready,
   check('fifty of them are gone through at once', await shown('52.zip') && await here() === '51.zip', await here());
   await push('Open', '.read');
   check('and the rest with the next press, down to the letter', await shown('letter.txt') && await page(`document.querySelector('.words').textContent`) === LETTER);
+  const steps = () => page(`[...document.querySelectorAll('.rows [role=treeitem]')].filter((n) => n.getBoundingClientRect().top >= document.querySelector('.rows').getBoundingClientRect().top).map((n) => [n.ariaLevel, Math.round(n.querySelector('.i').getBoundingClientRect().left)])`);
+  const deepest = await steps();
   check('each of them is in the list, down to the last', (await rows()).slice(-2).join() === '60.zip,letter.txt*' && await text('.told') === '61 files', `${(await rows()).slice(-3)} ${await text('.told')}`);
+  check('as a tree, in which each stands further in than the one it lies in', deepest.length > 9 && deepest.at(-1)[0] === '61' && deepest.every(([level, left], i) => !i || (Number(level) === Number(deepest[i - 1][0]) + 1 && left > deepest[i - 1][1])), JSON.stringify(deepest));
+  // Whether each row but the first is joined to the one it lies in: a line from under the icon of that one to the middle of the row.
+  const joined = () => page(`(() => { const all = [...document.querySelectorAll('.rows [role=treeitem]')], mid = (n) => { const r = n.getBoundingClientRect(); return r.top + r.height / 2; }; return all.slice(1).every((row, i) => { const line = row.querySelector('.tie:not(.past)').getBoundingClientRect(), out = all.slice(0, i + 1).findLast((n) => n.ariaLevel < row.ariaLevel || n.ariaLevel.length < row.ariaLevel.length), icon = out?.querySelector('.i').getBoundingClientRect(); return !out || (Math.abs(line.bottom - mid(row)) < 2 && line.width > 3 && (out.style.top < 0 || line.left < icon.right)); }); })()`);
+  check('and a line joins it to that one', await joined());
+  await shot('light-explorer-tree');
+  await choose('58.zip');
+  check('one further up can be chosen, and those in it stay', await here() === '57.zip' && (await rows()).at(-1) === 'letter.txt', `${await here()} ${(await rows()).at(-1)}`);
+  await press('Right');
+  await shown('59.zip');
+  await press('Left');
+  check('the arrow keys go in and out of them', await shown('58.zip') && await here() === '57.zip', await here());
+  await choose('letter.txt');
+  await page(`document.querySelector('.rows').scrollTop = 0`);
+  check('the first stands at the edge', await until('the first row', async () => (await rows())[0] === '1.zip') && await steps().then(([[level, left]]) => level === '1' && left < deepest.at(-1)[1]));
   await push('…');
   check('the way back stops at each', await shown('59.zip') && await can('Open'));
   await push('Open', '.read');
   await page(`document.querySelector('.crumbs button').click()`);
   check('it can be closed on the way', !(await isOpen()) && errors().length === 0, errors().join());
+  await put('mixed.png', await zipOf({ 'outer.zip': await zipOf({ 'inside/deeper.zip': await zipOf({ 'letter.txt': 'a', 'pictures/one.txt': 'b', 'pictures/two.txt': 'c', 'end/three.txt': 'd' }) }) }));
+  await start('light', ['mixed.png']);
+  await ready();
+  await open();
+  await push('Open', '.read');
+  await shown('letter.txt');
+  const ties = () => page(`[...document.querySelectorAll('.rows [role=treeitem]')].map((n) => n.ariaLevel + ' ' + n.querySelectorAll('.tie').length).join()`);
+  check('folders are part of the tree', await ties() === '1 0,2 1,3 1,4 1,4 1,5 2,5 2,4 1,5 1' && await joined(), await ties());
 
   console.log('ten thousand files');
   await start('light', ['crowd.png'], {}, [1200, 800]);

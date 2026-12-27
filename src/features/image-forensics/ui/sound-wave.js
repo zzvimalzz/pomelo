@@ -8,7 +8,8 @@
   const FMT = 0x666d7420, DATA = 0x64617461, PLAIN = [1, 3], LONG_FORM = 0xfffe;
   // An MP3 whose quality varies says after how many of its bytes each hundredth of its time begins, in 256ths.
   const ID3 = 0x494433, VARIES = 'Xing', HEAD = 4096;
-  const RULER_H = 26, LABEL_ROOM = 84, STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 36000];
+  // PAD: the room at both ends of a wave with a time line, for half of the first and the last time.
+  const RULER_H = 26, LABEL_ROOM = 84, PAD = 28, HIGH = 200, FAINT = .45, STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 36000];
 
   const clock = (s) => [...(s >= 3600 ? [Math.floor(s / 3600)] : []), String(Math.floor(s / 60) % 60).padStart(s >= 3600 ? 2 : 1, '0'), String(Math.floor(s % 60)).padStart(2, '0')].join(':');
 
@@ -54,14 +55,14 @@
       return (table[i] + (table[i + 1] - table[i]) * (k * 100 - i)) / 256 * size;
     }
 
-    // grown(bars): there is more of it. Resolves `many` bars, or null when there are none or stopped() says that nobody waits for them.
+    // grown(bars, part): that part of it is there, from 0 to 1. Resolves `many` bars, or null when there are none or stopped() says that nobody waits for them.
     async function whole(many, grown = () => {}, stopped = () => false) {
       const small = size <= many * SAMPLE, count = small ? Math.ceil(size / SLICE) : many, loud = [], tops = [];
       for (let k = 0; k < count; k++) {
         const some = await loudIn(small ? k * SLICE : placeOf(k / many), small ? SLICE : SAMPLE);
         if (stopped()) return null;
         if (small) loud.push(...some); else tops.push(some.reduce((a, b) => Math.max(a, b), 0));
-        if (k % REDRAWN === REDRAWN - 1) grown(small ? barsOf(loud, loud.length / (k + 1) * count, many) : [...tops, ...Array(many - tops.length).fill(0)]);
+        if (k % REDRAWN === REDRAWN - 1) grown(small ? barsOf(loud, loud.length / (k + 1) * count, many) : [...tops, ...Array(many - tops.length).fill(0)], (k + 1) / count);
       }
       if (small && loud.length) all = loud;
       const bars = small ? barsOf(loud, loud.length, many) : tops;
@@ -83,47 +84,40 @@
   }
 
   // Draws the bars of the time from `from` on, `span` seconds of it, each bar `each` seconds long. at(i): how high bar i is, from 0 to 1. now: up to where it
-  // was played. length: how long the sound is, when it has a time line. told: that time stands in a label over it.
-  function draw(canvas, { from = 0, span, each, at, now = 0, length = 0, told = null }) {
-    const { clientWidth: w, clientHeight: h } = canvas, d = window.devicePixelRatio || 1, ctx = canvas.getContext('2d'), css = getComputedStyle(document.documentElement), ink = (name) => css.getPropertyValue(name).trim();
-    if (!w) return;
-    canvas.width = w * d;
-    canvas.height = h * d;
-    ctx.scale(d, d);
-    const xOf = (s) => (s - from) / span * w, high = h - (length ? RULER_H : 0), step = each / span * w;
+  // was played. length: how long the sound is, when it has a time line. told: that time stands in a label over it. waits(i): bar i is not there yet.
+  function draw(canvas, { from = 0, span, each, at, now = 0, length = 0, told = null, waits = () => false }) {
+    const { clientWidth, clientHeight: h } = canvas, pad = length ? PAD : 0, w = clientWidth - pad * 2;
+    if (!clientWidth) return;
+    const { ctx, ink, bar, fill } = window.forensicsRibbon.sheet(canvas, clientWidth, h), xOf = (s) => pad + (s - from) / span * w, high = h - (length ? RULER_H : 0), wide = Math.max(1, each / span * w * .6);
     for (let i = Math.max(0, Math.floor(from / each)); i * each < Math.min(from + span, length || span); i++) {
-      const tall = Math.max(3, at(i) * Math.min(high - 8, 200));
-      ctx.fillStyle = ink((i + .5) * each < now ? '--accent' : '--wave');
-      ctx.beginPath();
-      ctx.roundRect(xOf(i * each), (high - tall) / 2, Math.max(1, step * .6), tall, 2);
-      ctx.fill();
+      bar(xOf(i * each), high / 2, wide, Math.max(3, at(i) * Math.min(high - 8, HIGH)), 2, (i + .5) * each < now ? '--accent' : '--wave', waits(i) ? FAINT : 1);
     }
+    fill();
     if (!length) return;
     const tick = STEPS.find((one) => one / span * w >= LABEL_ROOM) ?? STEPS.at(-1);
     ctx.font = `600 12px ${ink('--font')}`;
     ctx.textBaseline = 'bottom';
     ctx.fillStyle = ink('--muted');
     for (let s = Math.max(0, Math.ceil(from / tick) * tick); s <= Math.min(length, from + span); s += tick) {
-      const x = xOf(s), words = clock(s), wide = ctx.measureText(words).width;
-      if (x + wide / 2 > w) break;
-      ctx.fillRect(x, high, 1, 6);
-      ctx.fillText(words, Math.max(0, x - wide / 2), h);
+      const x = xOf(s), words = clock(s);
+      ctx.fillRect(x - .5, high, 1, 6);
+      ctx.fillText(words, x - ctx.measureText(words).width / 2, h);
     }
-    const x = Math.min(w - 5, Math.max(5, xOf(now)));
+    const x = xOf(now);
     ctx.fillStyle = ink('--accent');
     ctx.fillRect(x - 1, 0, 2, high);
     ctx.beginPath();
     ctx.arc(x, high, 5, 0, 7);
     ctx.fill();
     if (told === null) return;
-    const words = clock(told), wide = ctx.measureText(words).width + 16, left = Math.min(w - wide, Math.max(0, xOf(told) - wide / 2));
+    const words = clock(told), room = ctx.measureText(words).width + 16, left = Math.min(clientWidth - room, Math.max(0, xOf(told) - room / 2));
     ctx.fillStyle = ink('--txt');
     ctx.beginPath();
-    ctx.roundRect(left, 0, wide, 24, 7);
+    ctx.roundRect(left, 0, room, 24, 7);
     ctx.fill();
     ctx.fillStyle = ink('--menu');
     ctx.fillText(words, left + 8, 19);
   }
 
-  window.forensicsWave = { NEAR_S, clock, partsOf, topOf, create, draw };
+  window.forensicsWave = { NEAR_S, PAD, HIGH, clock, partsOf, topOf, create, draw };
 })();

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The file explorer: a ZIP that was found in a picture, or a file that was hidden in it, opened over the window. Its files are on the left, with
-// those of each ZIP in it that was opened, and the chosen one is on the right. A classic script that adds window.forensicsExplorer.
+// The file explorer: a ZIP that was found in a picture, or a file that was hidden in it, opened over the window. Its files are on the left,
+// the chosen one is on the right, and a ZIP in the ZIP is a level further in. A classic script that adds window.forensicsExplorer.
 (() => {
   const { el, icon } = window.pomeloUi, { button, copier } = window.forensicsLines, { shownName, zipSays, zipText } = window.forensicsFindings, { groupByName } = window.forensicsDescribe;
   const { WHOLE, create: contentsOf } = window.forensicsContents;
@@ -50,6 +50,14 @@
       go(level.at);
     }
     const openedOf = (level, one) => { const next = now.levels[level.at + 1]; return next?.of === one ? next : null; };
+    // The levels that are one tree with the one on show: all of them but the last hold nothing but the next.
+    function tree() {
+      const { levels, at } = now;
+      let from = at, to = at;
+      while (levels[from - 1]?.files.length === 1) from--;
+      while (levels[to].files.length === 1 && levels[to + 1]) to++;
+      return levels.slice(from, to + 1);
+    }
     // Goes on through ZIPs that hold nothing but another ZIP. Resolves whether the last of them is still the one to show.
     async function onward() {
       for (let i = 0; i < PASSED; i++) {
@@ -142,7 +150,7 @@
       box.replaceChildren(now.head, strip.el, list.el, file.el);
       place();
       strip.mark(level.chosen);
-      list.show(now.levels, level, first);
+      list.show(tree(), level, first);
       rest();
       await file.show(level, level.chosen);
       if (now?.box === box && here() === level && (alone() || file.asks())) file.focus();

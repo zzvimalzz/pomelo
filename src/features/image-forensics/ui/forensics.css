@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The Forensic window's own rules: the picture in its well, its tools and views, the ribbon and the findings, the details and the strings. The shared window rules are in ui-shared/window.css. */
-:root { --amber: #8a5a00; --amber-soft: rgba(214, 145, 0, .16); --chosen: #a82243; --wave: #a9a5ad; --wave-text: #4b86d8; --good: #1a7f47; --check-a: rgba(255, 255, 255, .55); --check-b: rgba(0, 0, 0, .06); }
-@media (prefers-color-scheme: dark) { :root { --amber: #ffc83d; --amber-soft: rgba(255, 200, 61, .16); --chosen: #ff94ad; --wave: #77757e; --wave-text: #6ea4f2; --good: #6fdc99; --check-a: rgba(255, 255, 255, .04); --check-b: rgba(255, 255, 255, .08); } }
+:root { --amber: #8a5a00; --amber-soft: rgba(214, 145, 0, .16); --chosen: #a82243; --wave: #a9a5ad; --wave-text: #4b86d8; --good: #1a7f47; --failed: color-mix(in srgb, var(--err) 82%, #000); --check-a: rgba(255, 255, 255, .55); --check-b: rgba(0, 0, 0, .06); }
+@media (prefers-color-scheme: dark) { :root { --amber: #ffc83d; --amber-soft: rgba(255, 200, 61, .16); --chosen: #ff94ad; --wave: #77757e; --wave-text: #6ea4f2; --good: #6fdc99; --failed: color-mix(in srgb, var(--err) 60%, #fff); --check-a: rgba(255, 255, 255, .04); --check-b: rgba(255, 255, 255, .08); } }
 .name { min-width: 0; padding: 3px 0; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .titlerow .ib:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--accent-soft); color: var(--chosen); }
 
@@ -140,7 +140,7 @@
 #details .sec { margin: 0 4px; }
 .sechead { height: 42px; }
 .sechead .n { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.sechead .n.bad { color: var(--amber); }
+.sechead .n.bad { color: var(--failed); }
 
 .line { position: relative; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; padding: 5px 0; font-size: 12.5px; line-height: 19px; }
 .line.aimed { padding: 5px 6px; border-radius: 8px; background: color-mix(in srgb, #ffc400 22%, transparent); }
@@ -149,8 +149,11 @@
 .line > b { overflow-wrap: anywhere; user-select: text; }
 .line.done { grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; }
 .line.done .i { width: 14px; height: 14px; color: var(--good); }
-.line.done:is(.off, .wait) .i { color: var(--muted); }
-.line.done.bad :is(.i, span) { color: var(--amber); }
+.line.done > .i { animation: told .3s var(--spring) backwards; }
+.line.done.off .i { color: var(--muted); }
+.line.done.bad :is(.i, span) { color: var(--failed); }
+.line.done .spin { box-sizing: border-box; border-color: var(--off); border-top-color: var(--accent); }
+@keyframes told { from { scale: .2; opacity: 0; } }
 .mono b, .str b { font: 500 11.5px/18px "Cascadia Mono", Consolas, monospace; }
 .cp { position: absolute; right: 0; top: 3px; display: grid; place-items: center; width: 24px; height: 23px; padding: 0; border: 0; border-radius: 7px; background: var(--solid); color: var(--muted); opacity: 0; cursor: pointer; }
 .cp .i { width: 13px; height: 13px; }
@@ -188,4 +191,4 @@
 .nope { padding: 26px 0; text-align: center; color: var(--muted); }
 mark { border-radius: 3px; background: color-mix(in srgb, #ffc400 40%, transparent); color: inherit; }
 @media (max-width: 1000px) { #panel { --rail: 292px; } .th canvas { width: 40px; height: 27px; border-radius: 6px; } .th.wide canvas { width: 70px; height: 47px; } #strip { gap: 4px; } .pill .sep { margin: 0 3px; } }
-@media (prefers-reduced-motion: reduce) { #sweep::after, #ring, .how, .th canvas, .mid, .quiet, .finding, .more, .grid8 i, .views[data-turn] .box:not([hidden]) { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { #sweep::after, #ring, .line.done > .i, .how, .th canvas, .mid, .quiet, .finding, .more, .grid8 i, .views[data-turn] .box:not([hidden]) { animation: none; transition: none; } }

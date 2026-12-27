@@ -963,9 +963,13 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   const early = await pink();
   check('its wave fills up', await until('more of it', async () => await pink() > early + .2));
   check('the light is over the picture meanwhile', await seen('#sweep') && await js(win, `document.querySelector('.ribbon').ariaBusy`) === 'true');
+  const kinds = () => js(win, `['wait', 'ok', 'off', 'bad'].map((kind) => document.querySelectorAll('.folds .line.' + kind).length)`);
+  check('a check that waits turns a ring, and its answer comes in its turn', await until('some of them', async () => { const [wait, ok] = await kinds(); return wait > 2 && ok > 1; }) && await js(win, `getComputedStyle(document.querySelector('.line.wait .spin')).animationName`) === 'rot', JSON.stringify(await kinds()));
+  await js(win, `document.querySelector('.line.ok').kept = true`);
   await shot('light-examining');
   await ready();
   check(`that is to be seen for three seconds, however soon it is done (${Date.now() - seenAt} ms)`, Date.now() - seenAt > 2500 && !(await seen('#sweep')));
+  check('then none waits, and an answer that was there was left alone', (await kinds())[0] === 0 && await js(win, `document.querySelector('.line.ok').kept === true`), JSON.stringify(await kinds()));
   for (const part of ['hidden-content', 'explorer', 'explorer-files', 'explorer-large']) await require(`./forensics-${part}`)(shared);
   console.log('a program that never ends');
   await start('light', ['plain.jpg']);
@@ -1023,6 +1027,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   check('the smallest window holds it all', await js(win, `document.documentElement.scrollWidth <= innerWidth && document.getElementById('panel').getBoundingClientRect().right <= innerWidth`));
   await shot('dark-stopped');
   check('its words can be read', (await readable('.line.bad span')) >= 4.5);
+  check('it has a cross, in red', await js(win, `(() => { const mark = document.querySelector('.line.bad .i'), [r, g, b] = getComputedStyle(mark).color.match(/[\\d.]+/g).map(Number); const cross = document.createElement('div'); cross.innerHTML = pomeloUi.icon('close'); return mark.outerHTML === cross.innerHTML && r > g * 1.3 && r > b * 1.3; })()`));
 
   await closeAll(forensics);
   await forensics.open([at('gone.jpg')]);

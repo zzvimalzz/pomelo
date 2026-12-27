@@ -11,6 +11,27 @@
 
   const isOver = (t) => !!t.complete && !!t.played;
 
+  // How much higher a bar is while its wave is made. away: how many bars it is ahead of what is there already, or less than 0 behind that.
+  const ripple = (away, i, now) => SWELL * Math.exp(-((away / WIDE) ** 2)) + (away > 0 ? 4 * (1 + Math.sin(now / 170 - i / 3)) : 0);
+
+  // An empty canvas for bars. They are filled together, one colour at a time: one by one they take longer to draw than a frame lasts without a graphics card.
+  function sheet(canvas, w, h) {
+    const d = window.devicePixelRatio || 1, ctx = canvas.getContext('2d'), css = getComputedStyle(document.documentElement), kinds = new Map(), ink = (name) => css.getPropertyValue(name).trim();
+    if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    function bar(x, middle, wide, tall, round, colour, alpha = 1) {
+      const kind = `${colour} ${alpha}`;
+      if (!kinds.has(kind)) kinds.set(kind, { colour, alpha, path: new Path2D() });
+      kinds.get(kind).path.roundRect(x, middle - tall / 2, wide, tall, round);
+    }
+    function fill() {
+      for (const { colour, alpha, path } of kinds.values()) { ctx.fillStyle = ink(colour); ctx.globalAlpha = alpha; ctx.fill(path); }
+      ctx.globalAlpha = 1;
+    }
+    return { ctx, ink, bar, fill };
+  }
+
   function create() {
     const canvas = el('canvas'), words = el('div'), box = el('div', 'ribbon');
     let tab = null, part = null, front = 0, calm = 0, heights = [], last = 0, frame = 0;
@@ -26,7 +47,7 @@
       heights = Array.from({ length: many }, (_, i) => {
         // Compressed data is close to 1 everywhere, so the differences are only seen when they are stretched.
         const own = Math.max(LOW, (bars[i]?.height ?? 0) ** 3 * H), away = (i / many - front) * many;
-        const moving = still.matches || calm === 1 ? 0 : (1 - calm) * (SWELL * Math.exp(-((away / WIDE) ** 2)) + (away > 0 ? 4 * (1 + Math.sin(now / 170 - i / 3)) : 0));
+        const moving = still.matches || calm === 1 ? 0 : (1 - calm) * ripple(away, i, now);
         const goal = Math.min(H, own * (away > 0 ? AHEAD : 1) + moving);
         return calm === 1 ? goal : near(heights[i] ?? LOW, goal, RISE_MS);
       });
@@ -35,21 +56,12 @@
     }
 
     function draw(bars, many) {
-      const d = window.devicePixelRatio || 1, ctx = canvas.getContext('2d'), css = getComputedStyle(document.documentElement), wide = W / many;
-      canvas.width = W * d;
-      canvas.height = H * d;
-      ctx.scale(d, d);
-      const bar = (i, colour, alpha) => {
-        ctx.fillStyle = css.getPropertyValue(colour).trim();
-        ctx.globalAlpha = alpha;
-        ctx.beginPath();
-        ctx.roundRect(i * wide, (H - heights[i]) / 2, wide - GAP, heights[i], 1);
-        ctx.fill();
-      };
+      const { bar, fill } = sheet(canvas, W, H), wide = W / many, one = (i, colour, alpha) => bar(i * wide, H / 2, wide - GAP, heights[i], 1, colour, alpha);
       for (let i = 0; i < many; i++) {
-        if (calm < 1) bar(i, i / many < front ? '--accent' : '--wave', (1 - calm) * (i / many < front ? 1 : AHEAD));
-        if (calm > 0) bar(i, PARTS[bars[i]?.part] ?? '--wave', calm * (part && part !== bars[i]?.part ? DIM : 1));
+        if (calm < 1) one(i, i / many < front ? '--accent' : '--wave', (1 - calm) * (i / many < front ? 1 : AHEAD));
+        if (calm > 0) one(i, PARTS[bars[i]?.part] ?? '--wave', calm * (part && part !== bars[i]?.part ? DIM : 1));
       }
+      fill();
     }
 
     // t: the tab on show, or null. chosen: the part of the file that the open card is about.
@@ -70,5 +82,5 @@
     return { el: box, paint };
   }
 
-  window.forensicsRibbon = { LEAST_MS, isOver, create };
+  window.forensicsRibbon = { LEAST_MS, isOver, ripple, sheet, create };
 })();
