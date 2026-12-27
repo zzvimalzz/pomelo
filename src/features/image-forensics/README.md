@@ -44,7 +44,7 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 The passphrase goes to a worker, for steghide as the program's standard input. It stays out of the command line, IPC, logs and files, the field is emptied when the work starts, and its bytes are overwritten after it.
 
-**What came out** is a card of its own for each file (`ui/payload.js`), with its text, its bytes and its details, so it can be read without being saved. `identify` in `scan.js` says what kind of file it is and makes the sums. Text is shown when the first 64 KB are UTF-8 without control characters, and always as text, never as a page. **Hex** shows the first 16 KB. At most 16 files and 16 MB are kept for one picture (`ui/extraction.js`), in memory, until its tab is closed. The same contents twice are one card that names both ways. steghide gives no name, so its file is called "hidden file".
+**What came out** is a card of its own for each file (`ui/explorer-file.js`), with its text, its bytes and its details, so it can be read without being saved. `identify` in `scan.js` says what kind of file it is and makes the sums. Text is shown when the first 64 KB are UTF-8 without control characters, and always as text, never as a page. **Hex** shows the first 16 KB. At most 16 files and 16 MB are kept for one picture (`ui/extraction.js`), in memory, until its tab is closed. The same contents twice are one card that names both ways. steghide gives no name, so its file is called "hidden file".
 
 **The box** (`ui/box.js`) runs binwalk, zsteg and the extraction part of stegseek as WebAssembly, in a worker of the sandboxed page. A program gets the picture, for zsteg also Ruby's own files, in memory and can only read them. It has no way to a file of the PC, the network or another program, because `box.js` answers only the calls for files, a clock, random numbers and an end. It is stopped at 1 GB of memory, which `tools/build-forensic-tools.py` writes into the program, at 8 MB of output (16 MB for an extraction), and after 20 s (binwalk) or 30 s (zsteg or extraction). Closing the tab stops it as well. The two automatic tools run one after the other once the other checks are done (`look` in `ui/byte-checks.js`), and the picture can be used meanwhile. binwalk takes about 10 ms for most pictures, zsteg about 0.7 s.
 
@@ -140,7 +140,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/finding-card.js` | The card of one finding and its buttons |
 | `ui/extraction.js` | Taking files out: which way is tried when, the limits, and what the cards say of it. No DOM |
 | `ui/hidden-content.js` | The Hidden content section: the method, the field, Stop and what it answers |
-| `ui/payload.js` | What the card of a file that was taken out holds |
+| `ui/explorer-file.js` | What the card of a file that was taken out holds |
 | `ui/unzip.js`, `ui/aes.js` | The worker that opens a ZIP, and AES, which Chromium has only in a counting order that ZIPs do not use |
 | `ui/fetch.js` | Getting the bytes, the pixels and what was found from the main process, piece by piece |
 | `ui/picture.js` | The picture with its zoom, the view laid over it and the lens |
