@@ -98,9 +98,10 @@ module.exports = async function explorerFiles({ at, start, open: openPictures, r
   const draw = (format, options) => sharp({ create: { width: 120, height: 80, channels: 3, background: '#2040c0' } }).toFormat(format, options).toBuffer();
   const frames = await sharp(Buffer.concat([0, 120, 240].map((v) => Buffer.alloc(40 * 30 * 3, v))), { raw: { width: 40, height: 90, channels: 3, pageHeight: 30 } }).gif({ delay: [50, 50, 50] }).toBuffer();
   const huge = await sharp({ create: { width: 12000, height: 12000, channels: 3, background: '#808080' } }).png({ compressionLevel: 3 }).toBuffer();
+  const wide = await sharp({ create: { width: 9000, height: 3000, channels: 3, background: '#2040c0' } }).jpeg().toBuffer();
   const [jpg, png] = [await draw('jpeg'), await draw('png')];
   const kinds = { 'a.jpg': jpg, 'a.png': png, 'a.webp': await draw('webp'), 'a.avif': await draw('avif'), 'a.gif': frames, 'really a png.txt': png };
-  await opened({ ...kinds, 'photo.png': Buffer.from('MZ\x90\0\x03 not a photo', 'latin1'), 'torn.jpg': jpg.subarray(0, 60), 'huge.png': huge, 'a.tif': await draw('tiff') });
+  await opened({ ...kinds, 'photo.png': Buffer.from('MZ\x90\0\x03 not a photo', 'latin1'), 'torn.jpg': jpg.subarray(0, 60), 'wide.jpg': wide, 'torn wide.jpg': wide.subarray(0, 300), 'huge.png': huge, 'a.tif': await draw('tiff') });
   for (const name of Object.keys(kinds)) {
     const kind = await choose(name);
     check(`${name} is shown as the ${kind}`, / picture · /.test(kind) && await sight() === 'sight pic' && await page(`document.querySelector('.pic img').naturalWidth`) === (name === 'a.gif' ? 40 : 120) && await can('Examine'), kind);
@@ -108,14 +109,18 @@ module.exports = async function explorerFiles({ at, start, open: openPictures, r
   check('a program called photo.png is a program', await choose('photo.png') === 'Program · 17 B · Never run' && !(await can('Examine')) && await views() === 'Hex,Details');
   await choose('torn.jpg');
   check('one that is damaged says so, and its bytes can still be read', await said() === "This picture can't be shown" && await views() === 'Picture,Hex,Details');
+  await choose('wide.jpg');
+  check('one that is larger than the screen is kept no larger than the screen, in its own shape, with its name', await page(`(({ tagName, width, height, ariaLabel }) => tagName === 'CANVAS' && width <= Math.ceil(screen.width * devicePixelRatio) && Math.abs(width / height - 3) < .02 && ariaLabel === 'wide.jpg')(document.querySelector('.pic > [role=img]'))`));
+  await choose('torn wide.jpg');
+  check('and a damaged one of that size says so', await said() === "This picture can't be shown");
   await choose('huge.png');
   check('one of 144 megapixels is not unpacked, but can be examined', await said() === 'Too large to show here' && await can('Examine'));
   await shot('light-explorer-huge');
   await choose('a.tif');
   check('a TIFF is a picture that Chromium cannot show', await said() === "This picture can't be shown" && await can('Examine'));
   await push('Tiles');
-  await until('the faces', () => page(`document.querySelectorAll('.tile canvas.small').length >= 6`));
-  check('in tiles a program and a damaged picture keep their sign', await page(`[...document.querySelectorAll('.tile')].filter((n) => ['photo.png', 'torn.jpg'].includes(n.title)).every((n) => n.querySelector('.face svg'))`));
+  await until('the faces', () => page(`document.querySelectorAll('.tile canvas.small').length >= 7`));
+  check('in tiles a program and a damaged picture keep their sign', await page(`[...document.querySelectorAll('.tile')].filter((n) => ['photo.png', 'torn.jpg', 'torn wide.jpg'].includes(n.title)).every((n) => n.querySelector('.face svg'))`));
   await shot('light-explorer-faces');
 
   console.log('examine');

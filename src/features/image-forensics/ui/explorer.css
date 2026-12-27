@@ -89,7 +89,7 @@
 .about .sum { font: 500 12.5px/1.45 Consolas, monospace; }
 .about hr { grid-column: 1 / -1; width: 100%; margin: 8px 0; border: 0; border-top: 1px solid var(--line); }
 .pic { display: grid; grid-template: 100% / 100%; place-items: center; overflow: hidden; background: var(--well); }
-.pic img { max-width: calc(100% - 56px); max-height: calc(100% - 56px); border-radius: 4px; box-shadow: 0 12px 40px rgba(0, 0, 0, .22); }
+.pic > * { max-width: calc(100% - 56px); max-height: calc(100% - 56px); border-radius: 4px; box-shadow: 0 12px 40px rgba(0, 0, 0, .22); }
 .sight.pages { padding: 24px 0 4px; scrollbar-gutter: stable; background: var(--well); }
 .sight.pages article { position: absolute; left: 0; right: 0; display: grid; place-items: center; margin: 0 auto; }
 .sight.pages canvas { max-width: 100%; max-height: 100%; background: #fff; box-shadow: 0 10px 34px rgba(0, 0, 0, .2); }

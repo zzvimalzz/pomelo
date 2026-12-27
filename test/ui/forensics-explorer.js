@@ -87,7 +87,7 @@ module.exports = async function explorer({ at, start, open: openPictures, ready,
     await shot(`${theme}-explorer-details`);
     await legible(theme, '.about dt', '.about dd', '.about .sum');
     await choose(`pictures/${LONG}`);
-    check('a picture can be examined, and a long name fits', await can('Examine') && await until('the picture', () => page(`document.querySelector('.pic img')?.naturalWidth === 1600`)) && await fits());
+    check('a picture can be examined, and a long name fits', await can('Examine') && await until('the picture', () => page(`document.querySelector('.pic > [role=img]') !== null`)) && await fits());
     await shot(`${theme}-explorer-picture`);
     const target = at(`${theme}-up.bin`);
     saveTo(target);

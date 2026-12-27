@@ -70,7 +70,7 @@ What the programs print is filtered in `ui/byte-checks.js`. Of binwalk's answers
 |---|---|
 | Text | The first 1 MB, and always as text. **Copy text** takes all of it |
 | Web page | The page without anything that runs, loads or leads away, and its source under **Text** |
-| Picture | The picture, up to 50 megapixels. **Examine** opens it in a tab of its own |
+| Picture | The picture, up to 50 megapixels. A JPG, PNG or BMP larger than the screen is drawn from a copy of that size, because Chromium keeps large pictures in memory after they are closed. **Examine** opens it in a tab of its own |
 | PDF | Its pages, drawn by pdf.js, those in view only. Links and forms do nothing |
 | Sound | A player. A WAV or MP3 of up to three minutes shows its wave |
 | Anything else | Its bytes. A program is marked **Never run** |

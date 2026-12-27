@@ -4,7 +4,7 @@
 (() => {
   const { el, icon } = window.pomeloUi, { button } = window.forensicsLines;
   const MIME = { jpg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', avif: 'image/avif', wav: 'audio/wav', mp3: 'audio/mpeg', ogg: 'audio/ogg', flac: 'audio/flac' };
-  const PIXELS = 50e6;
+  const PIXELS = 50e6, STILL = ['jpg', 'png', 'bmp'];
   const WAVE_S = 180, WAVE_BARS = 220, WAVE_RATE = 8000, SLICE = 524288, TILE_BARS = 44, TILE_SIDE = 240, STEP = .05;
   // The start of a WAV: the name of its first part, whole numbers and fractions, and the long form, which says the same further on.
   const FMT = 0x666d7420, PLAIN = [1, 3], LONG_FORM = 0xfffe;
@@ -22,13 +22,26 @@
       if (!fine || large) end();
       return { img, end, fine, large };
     }
+    async function shrunk(img, k, resizeQuality) {
+      const [width, height] = [img.naturalWidth, img.naturalHeight].map((side) => Math.max(1, Math.round(side * k)));
+      const bitmap = await createImageBitmap(img, { resizeWidth: width, resizeHeight: height, resizeQuality }).catch(() => null);
+      if (!bitmap) return null;
+      const canvas = Object.assign(el('canvas'), { width, height });
+      canvas.getContext('bitmaprenderer').transferFromImageBitmap(bitmap);
+      return canvas;
+    }
     async function picture({ bytes, kind, name }) {
       const { img, end, fine, large } = await loaded(bytes, kind);
       if (large) return say('Too large to show here', true);
-      if (!fine || !await img.decode().then(() => true, () => false)) { end(); return say("This picture can't be shown"); }
+      const d = window.devicePixelRatio, k = Math.min(screen.width * d / img.naturalWidth, screen.height * d / img.naturalHeight);
+      // Chromium keeps every large <img> that was shown, up to 300 MB of them, long after it is gone from the page.
+      const shown = !fine ? null : k < 1 && STILL.includes(kind) ? await shrunk(img, k, 'high') : await img.decode().then(() => img, () => null);
+      if (shown !== img) end();
+      if (!shown) return say("This picture can't be shown");
       const box = el('div', 'sight pic');
-      img.alt = name;
-      box.append(img);
+      shown.role = 'img';
+      shown.ariaLabel = name;
+      box.append(shown);
       return { el: box, end };
     }
 
@@ -149,13 +162,10 @@
       if (group === 'picture') {
         const { img, end, fine, large } = await loaded(bytes, kind);
         if (!fine || large) return null;
-        const k = Math.min(1, TILE_SIDE / Math.min(img.naturalWidth, img.naturalHeight)), canvas = el('canvas', 'small');
-        const small = await createImageBitmap(img, { resizeWidth: Math.max(1, Math.round(img.naturalWidth * k)), resizeHeight: Math.max(1, Math.round(img.naturalHeight * k)), resizeQuality: 'medium' }).catch(() => null);
+        const small = await shrunk(img, Math.min(1, TILE_SIDE / Math.min(img.naturalWidth, img.naturalHeight)), 'medium');
         end();
-        if (!small) return null;
-        [canvas.width, canvas.height] = [small.width, small.height];
-        canvas.getContext('bitmaprenderer').transferFromImageBitmap(small);
-        return canvas;
+        small?.classList.add('small');
+        return small;
       }
       const wave = group === 'sound' && await waveOf(bytes, kind, TILE_BARS);
       if (!wave) return null;
