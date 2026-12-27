@@ -164,7 +164,9 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     check('a key pressed after a click, as for a screenshot, draws no focus ring', (await js(win, `document.querySelectorAll('button:focus-visible').length`)) === 0);
     await shot(`${theme}-open`);
     await press('Tab');
-    check('Tab goes on to what can be done with it', (await js(win, 'document.activeElement.textContent')) === 'Save as…');
+    const first = await js(win, 'document.activeElement.textContent');
+    await press('Tab');
+    check('Tab goes on to what can be done with it', `${first}, ${await js(win, 'document.activeElement.textContent')}` === 'Open, Save as…');
     await press('Tab');
     check('the ring of a card reached with the keys goes round all of it', await js(win, `(() => { const card = document.activeElement.closest('.finding'); return !!card && getComputedStyle(card).outlineStyle === 'solid' && getComputedStyle(document.activeElement).outlineStyle === 'none'; })()`));
     for (const level of ['found', 'worth', 'note']) {
@@ -248,7 +250,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
 
   console.log('saving what was found');
   const save = () => js(win, `[...document.querySelectorAll('.finding.found .btn')].find((n) => n.textContent === 'Save as…')?.click()`).then(() => sleep(300));
-  const told = () => text('.finding.found .btn');
+  const told = () => text('.finding.found .btn.soft');
   await js(win, `document.querySelector('#seg [data-view="findings"]').click()`);
   await sleep(350);
   await save();

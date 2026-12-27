@@ -178,6 +178,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - What was found in the lowest bits column by column from the bottom, or in a PNG with 16 bits a channel, cannot be saved.
 - Hidden rows can be shown and not saved.
 - A ZIP that is packed with something else than Deflate, such as Deflate64, BZIP2 or LZMA, is not opened, nor is one in several parts.
+- binwalk does not know a ZIP that is locked with AES. One that comes right after the picture or in an unknown part is found without it. With other bytes before it, it is shown as unknown data and can only be saved.
 - In a ZIP that is locked in the old way, a wrong passphrase looks the same as a file that is damaged.
 - The name and the kind of lock of a file hidden with steghide are not shown.
 - The rows of a progressive JPG and of an interlaced PNG are not counted. **Parts of the file** says "Not for this JPG".

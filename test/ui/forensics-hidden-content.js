@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const JSZip = require('jszip');
+const sharp = require('sharp');
 const { protectedBmp, message, phrase } = require('../support/bmp');
 const locked = require('../support/locked-zip');
 const { expect: check } = require('../support/expect');
@@ -25,8 +26,9 @@ module.exports = async function hiddenContent({ at, start, open, ready, keep, te
   const legible = async (theme, ...selectors) => { for (const selector of selectors) { const ratio = await readable(selector); check(`${theme}: ${selector} can be read (${ratio.toFixed(1)})`, ratio >= 4.5); } };
 
   const zip = new JSZip().file('page.html', PAGE).file(LONG, 'x'.repeat(70000)).file('..\\up.exe', Buffer.from('MZ\x90\0\x03', 'latin1'));
-  const plain = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }), small = fs.readFileSync(at('small.png')), photo = fs.readFileSync(at('plain.jpg'));
+  const plain = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }), photo = fs.readFileSync(at('plain.jpg'));
   fs.writeFileSync(at('parcel.bmp'), protectedBmp);
+  const small = await sharp({ create: { width: 90, height: 60, channels: 3, background: '#c83c5a' } }).png().toBuffer();
   fs.writeFileSync(at('sealed.jpg'), Buffer.concat([photo, locked.aes256]));
   fs.writeFileSync(at('sealed.png'), Buffer.concat([small, locked.aes256]));
   fs.writeFileSync(at('packed.png'), Buffer.concat([small, plain]));
