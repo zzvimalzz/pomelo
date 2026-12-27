@@ -6,7 +6,7 @@ const { fromWindow } = require('#shared/electron/ipc');
 // pixels(token, exact, page, most), video(token): the checks, and what is played. found(token, what): something that was found, to look
 // into. piece(token, what, begin, end) and done(token, what): the bytes of one of those, and that the page has them. save(token, what): ask where,
 // and save something that was found. identify(bytes): what kind of file it is, and its hashes. pour(token, purpose, what), pourPiece(id, bytes) and
-// pourEnd(id, whole): a file that the page opened, one piece at a time.
+// pourEnd(id, whole, stopped): a file that the page opened, one piece at a time.
 // tool(name): the bytes of a program that the page runs. close(token), openDropped(paths), openDialog(), copy(text). timings(times) and took(what, ms, count) are for the log. isForensics(sender):
 // is this the window's page.
 function registerForensicsIpc({ state, file, details, carried, pixels, video, found, piece, done, save, identify, pour, pourPiece, pourEnd, tool, close, openDropped, openDialog, copy, timings, took, isForensics }) {
@@ -24,7 +24,7 @@ function registerForensicsIpc({ state, file, details, carried, pixels, video, fo
   ipcMain.handle('forensics:identify', (_e, bytes) => identify(bytes));
   ipcMain.handle('forensics:pour', (_e, token, purpose, what) => pour(token, purpose, what));
   ipcMain.handle('forensics:pour-piece', (_e, id, bytes) => pourPiece(id, bytes));
-  ipcMain.handle('forensics:pour-end', (_e, id, whole) => pourEnd(id, whole));
+  ipcMain.handle('forensics:pour-end', (_e, id, whole, stopped) => pourEnd(id, whole, stopped));
   ipcMain.handle('forensics:tool', (_e, name) => tool(name));
   ipcMain.handle('forensics:close', (_e, token) => close(token));
   ipcMain.handle('forensics:drop', (_e, paths) => openDropped(paths));

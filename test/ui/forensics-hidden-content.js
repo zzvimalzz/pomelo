@@ -24,6 +24,7 @@ module.exports = async function hiddenContent({ at, start, open, ready, keep, sh
     await click('.hiding .tog');
     check('the cursor is in the field', await until('the cursor', () => page(`document.activeElement.matches('.hiding input[type=password][aria-label=Passphrase]')`)));
     await until('the section', () => page(`document.querySelector('.hiding .fine').getBoundingClientRect().bottom < innerHeight && !document.getAnimations().length`));
+    check('the method stands over the field', await page(`(() => { const list = document.querySelector('.hiding select'); return list.value + ': ' + [...list.options].map((one) => one.text).join(); })()`) === 'Automatic: Automatic,Steghide');
     await shot(`${theme}-hidden-content`);
     await type('wrong phrase');
     await page(`(() => { const look = () => [...document.querySelector('.hiding .secin').children].filter((n) => !n.matches('.said, .fine') && n.checkVisibility()).map((n) => n.className + n.getBoundingClientRect().top).join(), was = look(); window.moved = 0; (function watch() { if (look() !== was) window.moved++; window.watched = requestAnimationFrame(watch); })(); })()`);
@@ -31,7 +32,7 @@ module.exports = async function hiddenContent({ at, start, open, ready, keep, sh
     check('a wrong passphrase says so, and empties the field for the next', await until('the reply', async () => await said() === 'Could not extract with this passphrase.') && await page(`document.activeElement.type === 'password' && document.activeElement.value === ''`));
     check('nothing else is shown for the moment that takes', await page(`(() => { cancelAnimationFrame(window.watched); return window.moved === 0 && !document.querySelector('.hiding input').readOnly; })()`));
     await shot(`${theme}-wrong-passphrase`);
-    await legible(theme, '.hiding .said', '.hiding .fine', '.hiding .btn.wide');
+    await legible(theme, '.hiding .said', '.hiding .fine', '.hiding .pick span', '.hiding select', '.hiding .btn.wide');
     await type(phrase);
     const stopped = await page(`new Promise((resolve) => {
       const Plain = window.Worker;

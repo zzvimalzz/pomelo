@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Hidden content section of the panel: one passphrase, and what is running. The work is in extraction.js, and a tab keeps its
+// The Hidden content section of the panel: the method, one passphrase, and what is running. The work is in extraction.js, and a tab keeps its
 // own while another is on show. Adds window.forensicsHiddenContent.
 (() => {
-  const { el } = window.pomeloUi, { button } = window.forensicsLines;
+  const { el, icon } = window.pomeloUi, { button } = window.forensicsLines;
   const TICK_MS = 250, PATIENCE_MS = 1000;
 
   // extraction: what extraction.js makes. changed(t): its job began, ended or moved on.
   function create({ extraction, changed }) {
     let tab = null, clock = null;
-    const field = el('input', 'tfield'), go = button('btn primary wide', '', 'Extract', extract), said = el('div', 'said');
+    const pick = el('label', 'pick'), drop = el('span', 'drop'), list = el('select'), field = el('input', 'tfield'), go = button('btn primary wide', '', 'Extract', extract), said = el('div', 'said');
     const job = el('div', 'job'), name = el('b', '', 'Steghide'), time = el('small'), told = el('div'), stop = button('btn soft', 'stop', 'Stop', () => tab.job.stop.abort());
     const section = window.pomeloSection.create('Hidden content', { toggled: (on) => { if (on) field.focus(); else field.value = ''; } });
     section.el.classList.add('hiding');
+    list.append(...['Automatic', 'Steghide'].map((one) => new Option(one)));
+    drop.append(list);
+    drop.insertAdjacentHTML('beforeend', icon('down'));
+    pick.append(el('span', '', 'Method'), drop);
     Object.assign(field, { type: 'password', autocomplete: 'off', placeholder: 'Passphrase' });
     field.setAttribute('aria-label', 'Passphrase');
     field.oninput = () => { tab.reply = null; said.textContent = ''; };
@@ -19,7 +23,7 @@
     said.setAttribute('role', 'status');
     told.append(name, time);
     job.append(told, stop, el('div', 'scanline busy'));
-    section.inner.append(job, field, go, said, el('div', 'fine', 'All processing stays on this device.'));
+    section.inner.append(pick, job, field, go, said, el('div', 'fine', 'All processing stays on this device.'));
 
     function tick() {
       const s = Math.floor((performance.now() - tab.job.since) / 1000);
@@ -63,7 +67,7 @@
       section.el.hidden = !(busy || (t.complete && extraction.fits(t)));
       job.hidden = !long;
       field.hidden = go.hidden = long;
-      field.readOnly = go.disabled = busy;
+      field.readOnly = go.disabled = list.disabled = busy;
       said.classList.toggle('old', busy);
       said.textContent = long ? '' : t.reply?.say ?? '';
       said.classList.toggle('bad', !!t.reply?.bad);

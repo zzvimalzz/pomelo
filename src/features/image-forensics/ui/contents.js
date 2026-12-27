@@ -49,13 +49,13 @@
       return new Blob(parts, { type });
     }
 
-    // Hands all of it to the main process, see `pour` in index.js, and resolves what became of it there.
-    async function pour(token, purpose, what, until) {
-      const id = await api.pour(token, purpose, { ...what, sum });
+    // Hands all of it to the main process, see `pour` in index.js, and resolves what became of it there. told(part): how much of it is there.
+    async function pour(token, purpose, what, until, told) {
+      const id = await api.pour(token, purpose, { ...what, sum, size });
       if (!id) return null;
-      let whole = true;
-      try { for await (const piece of pieces(until)) await api.pourPiece(id, piece); } catch { whole = false; }
-      return api.pourEnd(id, whole);
+      let whole = true, sent = 0;
+      try { for await (const piece of pieces(until)) { await api.pourPiece(id, piece); told?.(++sent / count); } } catch { whole = false; }
+      return api.pourEnd(id, whole, !!until?.aborted);
     }
 
     return { size, all: more ? null : bytes, now, load, part, blob, pour, whole: async () => (more ? (await blob())?.bytes() : bytes.slice()) };

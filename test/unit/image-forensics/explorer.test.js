@@ -22,6 +22,15 @@ expect('bytes that are nothing known', of([0, 1, 2, 255]) === 'data data: Data')
 expect('a text that is cut in the middle of a letter is still a text', describe(new TextEncoder().encode(`${'a'.repeat(999999)}é and more`), null).text.length === 999999);
 expect('the name tells the sign until then', ['a.JPG', 'a.txt', 'x.tar.zip', 'noending', 'folder.zip/readme', '.html'].map((name) => signOf(groupByName(name))).join() === 'image,file,box,bits,bits,globe', ['a.JPG', 'a.txt', 'x.tar.zip', 'noending', 'folder.zip/readme', '.html'].map((name) => signOf(groupByName(name))).join());
 
+console.log('where the time of a sound is in its bytes');
+const { forensicsWave } = loadPageScripts(path.join(src, 'ui-shared', 'dom.js'), path.join(ui, 'sound-wave.js')), tagged = Uint8Array.from({ length: 5000 }, (_, i) => i & 63);
+const parts = (head) => forensicsWave.partsOf(head, 1e6, 'mp3');
+tagged.set(Buffer.from('ID3\x04\0\0\0\0\x02\0', 'latin1'));
+expect('an MP3 begins after its tag', parts(tagged).from === 266 && parts(tagged).size === 1e6 - 266 && parts(tagged).table === null);
+tagged.set(Buffer.from('Xing\0\0\0\x07', 'latin1'), 300);
+expect('one whose quality varies has a table, behind how long it is', parts(tagged).table.length === 101 && parts(tagged).table[0] === (316 & 63) && parts(tagged).table[100] === 256);
+expect('a claim that leads out of it is not believed', parts(Uint8Array.from([0x49, 0x44, 0x33, 4, 0, 0, 127, 127, 127, 127, 0])).from === 0);
+
 console.log('what the card says');
 const file = (more) => ({ path: 'a.txt', size: 12, lock: '', ...more });
 expect('one file is named, several are counted', zipText({ count: 1, files: [file()] }) === 'a.txt, 12 B' && zipText({ count: 65000, files: [file(), file({ lock: 'AES-256' })] }) === '65,000 files, needs a passphrase');

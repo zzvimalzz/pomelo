@@ -39,7 +39,7 @@
 #video[hidden] { display: none; }
 #ring { position: absolute; left: -120px; top: -120px; width: 240px; height: 240px; border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 0 0 4px rgba(0, 0, 0, .3), 0 14px 40px rgba(0, 0, 0, .5); pointer-events: none; animation: fade .25s; }
 #sweep { overflow: hidden; }
-#sweep::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 38%; background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, .06) 45%, rgba(255, 255, 255, .32) 99%, #fff); animation: sweep 1.9s var(--in-out) infinite; }
+#sweep::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 38%; background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, .06) 45%, rgba(255, 255, 255, .32) 99%, #fff); animation: sweep 1.5s var(--in-out) infinite; }
 @keyframes sweep { from { transform: translateY(-100%); } to { transform: translateY(264%); } }
 .pill { height: 46px; padding: 0 6px; border-radius: 15px; }
 .pill .ib { width: 34px; height: 34px; border-radius: 10px; }
@@ -79,14 +79,12 @@
 
 #panel { --rail: 320px; }
 #panel .sidehead { position: relative; padding: 0 8px; }
-.sidehead .scanline { left: 18px; right: 18px; bottom: -7px; }
 .box { position: absolute; inset: 0; overflow: hidden auto; padding: 0 0 20px 8px; scrollbar-width: thin; scrollbar-color: transparent transparent; scrollbar-gutter: stable; }
 .box:is(:hover, :focus-within) { scrollbar-color: var(--thumb) transparent; }
 
 #findings { padding-right: 3px; }
 .ribbon { position: relative; height: 58px; margin: 0 0 16px; padding: 0 1px; }
 .ribbon canvas { display: block; width: 100%; height: 40px; }
-.ribbon.waiting::before { content: ''; position: absolute; left: 1px; right: 1px; top: 18px; height: 3px; border-radius: 2px; background: var(--off); }
 .ribbon div { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11.5px; line-height: 14px; font-weight: 600; color: var(--muted); }
 .ribbon .hot { color: var(--chosen); }
 .finding { margin: 0 1px 8px; border: 1px solid var(--field-line); border-radius: 13px; background: var(--field); animation: card-in .36s var(--out) backwards; transition: box-shadow .2s, border-color .2s; }
@@ -122,6 +120,12 @@
 .folds { margin: 16px 4px 0; border-top: 1px solid var(--line); }
 .hiding .secin { display: grid; gap: 10px; padding: 4px 4px 14px; }
 .hiding :is(.job, .tfield, .btn)[hidden], .sec.hiding[hidden] { display: none; }
+.hiding .pick { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; font-size: 12.5px; font-weight: 600; }
+.drop { position: relative; display: block; }
+.drop select { appearance: none; width: 100%; height: 32px; padding: 0 30px 0 11px; border: 1px solid var(--field-line); border-radius: 9px; background: var(--field); color: var(--txt); font: 600 12.5px/1 var(--font); outline: none; }
+.drop select:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.drop option { background: var(--solid); color: var(--txt); }
+.drop .i { position: absolute; right: 9px; top: 9px; width: 14px; height: 14px; color: var(--muted); pointer-events: none; }
 .btn.wide { height: 36px; justify-content: center; border-radius: 10px; }
 .said { font-size: 12.5px; font-weight: 600; line-height: 1.4; }
 .said.bad { color: var(--amber); }

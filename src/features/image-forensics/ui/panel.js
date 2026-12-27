@@ -6,44 +6,19 @@
   const { list, checks, nameOf, spoken, seconds, spanOf } = window.forensicsFindings;
   const { button, copier, marked, seek } = window.forensicsLines;
   const STATES = { ok: 'check', off: 'minus', bad: 'ban', wait: 'more' };
-  const PARTS = { details: '--wave-text', picture: '--wave', extra: '--accent' };
-  const RIBBON_W = 304, RIBBON_H = 40, GAP = 1.2;
-  const dark = matchMedia('(prefers-color-scheme: dark)');
 
   // findings, details, strings: the elements it fills. turn(name): bring that one of them on show. reveal(): resolves when the picture is shown
   // with what its file leaves out, or as it was again, by turns. goTo(frame): bring that frame on show. lookAt(view, frame): show that frame that way.
   // save(what): resolves whether something that was found is saved. extraction, explorer: what extraction.js and explorer.js make.
   function create({ findings, details, strings, turn, reveal, goTo, lookAt, save, extraction, explorer }) {
     let tab = null, cards = new Map(), chosen = null, drawn = '', aim = '', sample;
-    const wave = el('canvas'), words = el('div'), ribbon = el('div', 'ribbon'), stack = el('div'), quiet = el('div', 'quiet'), folds = el('div', 'folds');
+    const ribbon = window.forensicsRibbon.create(), stack = el('div'), quiet = el('div', 'quiet'), folds = el('div', 'folds');
     const search = seek('Search details', () => { aim = ''; paintDetails(); }), body = el('div', 'scrolly'), texts = window.forensicsStringList.create(strings);
     const hist = el('canvas', 'hist'), histogram = window.pomeloHistogram.create(hist), verdict = el('b');
 
-    const hiding = window.forensicsHiddenContent.create({ extraction, changed: (t) => { if (t === tab) paint(t); } }), checked = el('div');
+    const hiding = window.forensicsHiddenContent.create({ extraction, changed: (t) => { if (t === tab) paint(t); } }), checked = window.pomeloSection.create('Checks', { open: true }), sum = el('span', 'n');
 
-    function paintRibbon() {
-      const bars = tab?.layout?.bars, d = window.devicePixelRatio || 1, ctx = wave.getContext('2d'), css = getComputedStyle(document.documentElement);
-      wave.width = RIBBON_W * d;
-      wave.height = RIBBON_H * d;
-      words.replaceChildren();
-      ribbon.classList.toggle('waiting', !tab?.layout);
-      if (!bars) return;
-      const part = cards.get(chosen)?.finding.part, step = RIBBON_W / bars.length;
-      ctx.scale(d, d);
-      bars.forEach((bar, i) => {
-        // Compressed data is close to 1 everywhere, so the differences are only seen when they are stretched.
-        const h = Math.max(3, bar.height ** 3 * RIBBON_H);
-        ctx.fillStyle = css.getPropertyValue(PARTS[bar.part]).trim();
-        ctx.globalAlpha = part && part !== bar.part ? .3 : 1;
-        ctx.beginPath();
-        ctx.roundRect(i * step, (RIBBON_H - h) / 2, step - GAP, h, 1);
-        ctx.fill();
-      });
-      const present = new Set(bars.map((bar) => bar.part)), after = tab.carried?.found?.find((one) => one.kind !== 'comment');
-      if (present.has('details')) words.append(el('span', '', 'Details'));
-      if (present.has('picture')) words.append(el('span', '', 'Picture'));
-      if (present.has('extra')) words.append(el('span', 'hot', { data: 'Data', text: 'Text', video: 'Video', program: 'Program' }[after?.kind] ?? (after ? nameOf(after.kind) : 'More')));
-    }
+    const paintRibbon = () => ribbon.paint(tab, cards.get(chosen)?.finding.part);
 
     function choose(id) {
       chosen = chosen === id ? null : id;
@@ -85,22 +60,20 @@
       }
       const wanted = now.map(({ id }) => cards.get(id).card);
       if (wanted.length !== stack.children.length || wanted.some((card, i) => card !== stack.children[i])) stack.replaceChildren(...wanted);
-      quiet.hidden = !tab.complete || now.length > 0;
+      quiet.hidden = !window.forensicsRibbon.isOver(tab) || now.length > 0;
     }
 
     function paintChecks() {
-      const lines = checks(tab), bad = lines.filter((line) => line.state === 'bad').length, was = checked.firstChild?.classList.contains('open');
-      const { el: section, toggle, inner } = window.pomeloSection.create('Checks', { open: bad > 0 || was });
-      toggle.append(el('span', bad ? 'n bad' : 'n', bad ? `${bad} not finished` : String(lines.filter((line) => line.state === 'ok').length)));
-      inner.append(...lines.map(({ name, state, result }) => {
+      const lines = checks(tab), bad = lines.filter((line) => line.state === 'bad').length;
+      sum.className = bad ? 'n bad' : 'n';
+      sum.textContent = bad ? `${bad} not finished` : String(lines.filter((line) => line.state === 'ok').length);
+      checked.inner.replaceChildren(...lines.map(({ name, state, result }) => {
         const row = el('div', `line done ${state}`);
         row.innerHTML = icon(STATES[state]);
         row.append(el('b', '', name), el('span', '', result));
         return row;
       }));
       verdict.textContent = bad ? 'Not everything was checked' : 'Nothing found by the first checks';
-      checked.replaceChildren(section);
-      folds.hidden = !tab.done;
     }
 
     function line([name, value, cls = ''], wanted) {
@@ -191,18 +164,18 @@
     // to: the tab to show, whose checks are filled in as they finish.
     function paint(to) {
       if (to !== tab) {
-        checked.replaceChildren();
+        if (!checked.isOpen()) checked.toggle.click();
         tab = to; cards = new Map(); chosen = null; aim = ''; drawn = ''; search.reset(); stack.replaceChildren(); findings.scrollTop = 0; body.scrollTop = 0;
       }
       hiding.paint(tab);
-      if (!tab) return;
+      if (!tab) { ribbon.paint(null); return; }
       texts.paint(tab);
       for (const { revealer } of cards.values()) if (revealer) revealer.textContent = tab.whole ? 'Hide' : 'Show';
       if (sample !== tab.picture?.sample) {
         sample = tab.picture?.sample;
         histogram.show(sample?.data ?? null);
       }
-      const known = [tab.token, `${tab.picture?.width} ${tab.picture?.height}`, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.unseen, tab.picture, tab.files, tab.bits, tab.done, tab.complete, String(tab.taken?.length), JSON.stringify([tab.zips, tab.ran])].map((one) => (typeof one === 'string' ? one : !!one)).join();
+      const known = [tab.token, `${tab.picture?.width} ${tab.picture?.height}`, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.unseen, tab.picture, tab.files, tab.bits, tab.done, tab.complete, tab.played, String(tab.taken?.length), JSON.stringify([tab.zips, tab.ran])].map((one) => (typeof one === 'string' ? one : !!one)).join();
       // Drawing the same again would fold and scroll back what the user opened.
       if (known === drawn) { presentNew(); return; }
       drawn = known;
@@ -225,12 +198,10 @@
     quiet.append(mark, verdict);
     hist.setAttribute('role', 'img');
     hist.setAttribute('aria-label', 'Histogram');
-    ribbon.title = 'The file, from its first byte to its last';
-    ribbon.append(wave, words);
-    folds.append(hiding.el, checked);
-    findings.append(ribbon, stack, quiet, folds);
+    checked.toggle.append(sum);
+    folds.append(hiding.el, checked.el);
+    findings.append(ribbon.el, stack, quiet, folds);
     details.append(search.box, body);
-    dark.addEventListener('change', paintRibbon);
 
     return { paint };
   }

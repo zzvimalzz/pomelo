@@ -27,10 +27,16 @@ const refused = (work) => work.then(() => false, () => true);
   await pour({ sum, file: at('whole.pdf') });
   expect('it is written as it was', fs.readFileSync(at('whole.pdf')).equals(data));
 
+  const plain = await pour({ sum, hashed: false });
+  expect('without its hashes when nobody wants them', plain.got.size === data.length && !Object.keys(plain.got.hashes).length);
+
   console.log('one that goes wrong');
   await pour({ sum, file: at('half.pdf') }, false);
   await pour({ sum: 1, file: at('wrong.pdf') });
   expect('leaves no file behind', fs.readdirSync(root).join() === 'whole.pdf', fs.readdirSync(root).join());
+  const unwanted = await pours.begin({ file: at('unwanted.pdf'), done });
+  await pours.add(unwanted, data.subarray(0, 9));
+  expect('one that is stopped neither, and says so', (await pours.end(unwanted, false, true)).failed.code === 'STOPPED' && !fs.existsSync(at('unwanted.pdf')));
   expect('a file that is there is not written over', await refused(pour({ file: at('whole.pdf') })) && fs.readFileSync(at('whole.pdf')).equals(data));
   const id = await pours.begin({ most: MB + 5, file: at('large.pdf'), done });
   await pours.add(id, data.subarray(0, MB));

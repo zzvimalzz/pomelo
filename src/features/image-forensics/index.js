@@ -87,9 +87,9 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
 
   // The page hands over a file that it opened, piece by piece: for its hashes, to save it or to examine it. Resolves an id for the pieces, or null when
   // the user does not say where to save it.
-  async function pour(token, purpose, { sum, ...what } = {}) {
+  async function pour(token, purpose, { sum, size, ...what } = {}) {
     const picture = examined(token), offer = scan.handed(picture, { ...what, bytes: new Uint8Array(0) });
-    if (!offer || !(sum === undefined || sum === null || Number.isInteger(sum))) throw new Error('unknown file');
+    if (!offer || !(sum === undefined || sum === null || Number.isInteger(sum)) || !(Number.isInteger(size) && size >= 0)) throw new Error('unknown file');
     if (purpose === 'hashes') return pours.begin({ sum, done: (got) => got?.hashes ?? null });
     if (purpose === 'examine') {
       const dir = makeTempDir(TEMP_TAG), file = path.join(dir, 'picture');
@@ -103,7 +103,12 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
       await fs.promises.rename(file, target);
       return got.size;
     }).finally(() => fs.promises.rm(file, { force: true }));
-    return pours.begin({ file, sum, done }).catch(async (e) => { await done(null, e); return null; });
+    const start = async () => {
+      const { bavail, bsize } = await fs.promises.statfs(path.dirname(target));
+      if (bavail * bsize < size) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+      return pours.begin({ file, sum, most: size, hashed: false, done });
+    };
+    return start().catch(async (e) => { await done(null, e); return null; });
   }
 
   async function add(paths, more) {
@@ -248,7 +253,7 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
       return true;
     } catch (e) {
       log(`forensic: nothing saved after ${took(started)}:`, e.code || e.name);
-      notify({ title: "Can't save this", detail: { CHANGED, SAME: 'That is the picture itself. Choose another name.', PART: 'Not all of it could be read.' }[e.code] ?? 'The file could not be written.' });
+      if (e.code !== 'STOPPED') notify({ title: "Can't save this", detail: { CHANGED, SAME: 'That is the picture itself. Choose another name.', PART: 'Not all of it could be read.', ENOSPC: 'There is not enough room on this drive.' }[e.code] ?? 'The file could not be written.' });
       return false;
     }
   }
@@ -261,7 +266,7 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     piece: (token, what, begin, end) => pieceOf(get(token)[held(what)], begin, end),
     close, pour,
     pourPiece: pours.add,
-    pourEnd: (id, whole) => pours.end(id, whole === true),
+    pourEnd: (id, whole, stopped) => pours.end(id, whole === true, stopped === true),
     openDropped, openDialog,
     copy: (text) => { if (typeof text === 'string' && text.length <= MAX_HANDED) copyText(text); },
     timings: (times) => log('forensic window:', pageTimes(times, OPENING_STEPS, asked)),

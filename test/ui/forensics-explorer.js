@@ -105,7 +105,16 @@ module.exports = async function explorer({ at, start, open: openPictures, ready,
     await legible(theme, '.middle h3');
     await page(`document.querySelector('.rows').focus()`);
     await press('Enter');
-    check('Enter opens it, one step further on the path', await shown('one.txt') === 'Plain text · 5 B' && await text('.crumbs') === 'market.png ZIP after the picture older.zip' && (await rows()).join() === 'one.txt*,two.txt');
+    check('Enter opens it, one step further on the path', await shown('one.txt') === 'Plain text · 5 B' && await text('.crumbs') === 'market.png ZIP after the picture older.zip' && (await rows()).slice(-3).join() === 'older.zip,one.txt*,two.txt', (await rows()).join());
+    check('the files of the ZIP it lies in stay beside its own', (await rows()).slice(0, 4).join() === 'ZIP after the picture,letter.txt,sound.wav,older.zip', (await rows()).join());
+    await legible(theme, '.item.zip .nm', '.item.zip small');
+    await push('Copy path');
+    check('the path can be copied, down to the file', copied().at(-1) === 'market.png > ZIP after the picture > older.zip > one.txt', copied().at(-1));
+    await choose('letter.txt');
+    check('a file further up is a click away, and the path follows', await text('.crumbs') === 'market.png ZIP after the picture' && (await rows()).at(-1) === 'two.txt');
+    await choose('older.zip');
+    await choose('two.txt');
+    check('and so is the way back down', await text('.crumbs') === 'market.png ZIP after the picture older.zip' && await text('.who span') !== null);
     await shot(`${theme}-explorer-inner`);
     await push('ZIP after the picture');
     check('the path leads back to where one was', await shown('older.zip') && await chosen() === 'older.zip' && await text('.crumbs') === 'market.png ZIP after the picture');
@@ -192,6 +201,7 @@ module.exports = async function explorer({ at, start, open: openPictures, ready,
   check('the dots go back to the last one they stand for', await shown('level 7.zip') && await here() === 'level 6.zip', await here());
   await push('ZIP after the picture');
   await shown('level 2.zip');
+  check('every ZIP on the way is still listed, with its files', (await rows()).includes('level 6.zip') && await text('.told') === '17 files', `${await rows()} ${await text('.told')}`);
   await until('it is opened again', () => can('Open'));
   await push('Open', '.read');
   check('and one that was left long ago opens as before', await shown('level 3.zip') && await page(`document.querySelectorAll('.crumbs button').length === 3`));
@@ -207,6 +217,7 @@ module.exports = async function explorer({ at, start, open: openPictures, ready,
   check('fifty of them are gone through at once', await shown('52.zip') && await here() === '51.zip', await here());
   await push('Open', '.read');
   check('and the rest with the next press, down to the letter', await shown('letter.txt') && await page(`document.querySelector('.words').textContent`) === LETTER);
+  check('each of them is in the list, down to the last', (await rows()).slice(-2).join() === '60.zip,letter.txt*' && await text('.told') === '61 files', `${(await rows()).slice(-3)} ${await text('.told')}`);
   await push('…');
   check('the way back stops at each', await shown('59.zip') && await can('Open'));
   await push('Open', '.read');

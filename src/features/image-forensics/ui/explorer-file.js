@@ -30,7 +30,7 @@
   // api: see preload.js. tokenOf(): the picture that all of it came from. inside(level, file): resolves { count, enter } or { say } for
   // a ZIP in the ZIP. locked(): the locks are other ones. pressed(e): a key was pressed inside a web page.
   function create({ api, previews, tokenOf, inside, locked, pressed }) {
-    const box = el('section', 'read'), busy = el('div', 'scanline busy');
+    const box = el('section', 'read'), busy = el('div', 'scanline busy'), saves = window.forensicsExplorerSave.create();
     let stop = new AbortController(), on = null, making = false, eager = false;
     busy.hidden = true;
     box.append(busy);
@@ -172,7 +172,7 @@
 
     async function make(level, file, signal) {
       const guessed = groupByName(file.path), stuck = (why) => ({ nodes: [headOf(file), middle(signOf(guessed), WHY[why])] });
-      if (file.why) return stuck(file.why);
+      if (file.why && file.why !== 'large') return stuck(file.why);
       const answer = await level.source.take(file.n, signal);
       if (!answer) return null;
       if (answer.why === 'locked') { level.stuck.add(file.n); locked(); return null; }
@@ -180,8 +180,9 @@
       const { bytes, more } = answer, { kind: told, hashes } = await api.identify(bytes);
       if (signal.aborted) return null;
       const contents = contentsOf(file, level.source, answer, signal), known = { ...describe(bytes, told), file, contents, hashes: more ? undefined : hashes, level, name: shownName(file.name) }, { kind, group, words } = known;
-      const handOver = (purpose) => contents.pour(tokenOf(), purpose, { kind: kind === 'web' ? 'text' : kind, name: file.path }), tooLarge = contents.size > WHOLE;
-      const keep = window.forensicsCard.saver(box, { label: 'Save as…' }, () => handOver('save'));
+      const handOver = (purpose, ...how) => contents.pour(tokenOf(), purpose, { kind: kind === 'web' ? 'text' : kind, name: file.path }, ...how), tooLarge = contents.size > WHOLE;
+      const keep = saves.buttonFor(file, (...how) => handOver('save', ...how));
+      if (file.why) return { nodes: [headOf(file, group, words, keep), middle(signOf(group), WHY[file.why])] };
       if (group === 'zip') return zipIn(level, file, signal, [keep]);
       const views = [...VIEWS[group] ?? [], 'Hex', 'Details'], pick = el('div', 'seg3'), sight = el('div', 'stage'), look = group === 'picture' && !tooLarge && window.forensicsCard.starter(box, 'btn soft', 'Examine', () => handOver('examine'));
       let shown = null, asked = 0;

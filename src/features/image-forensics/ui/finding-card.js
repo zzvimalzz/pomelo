@@ -76,5 +76,5 @@
     return { finding, card, revealer };
   }
 
-  window.forensicsCard = { create, starter, saver };
+  window.forensicsCard = { create, starter };
 })();

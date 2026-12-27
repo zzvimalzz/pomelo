@@ -32,6 +32,10 @@
       set(input.value !== '' && Number.isInteger(now) ? now + by : max);
     };
 
+    let fresh = false;
+    input.addEventListener('mousedown', () => { fresh = document.activeElement !== input; });
+    input.addEventListener('mouseup', (e) => { if (fresh && input.selectionStart === input.selectionEnd) { e.preventDefault(); input.select(); } });
+
     input.addEventListener('input', () => {
       const digits = input.value.replace(/\D/g, '');
       if (digits !== input.value) input.value = digits;

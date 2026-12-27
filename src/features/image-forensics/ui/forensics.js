@@ -10,7 +10,7 @@
   const $ = (id) => document.getElementById(id), { LOSSLESS } = window.forensicsPixels;
   // The longest side of the copy the histogram counts.
   const SAMPLE = 512;
-  const CHECKS = ['file', 'details', 'carried', 'layout', 'rows', 'strings', 'picture', 'inside', 'unseen', 'files', 'bits'];
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
   const tabs = [];
   let active = null, reported = false, piece = 0, shownBefore = null;
   const isOpen = (t) => tabs.includes(t);
@@ -63,8 +63,7 @@
     $('pill').hidden = $('under').hidden = $('canvas').hidden = !shown;
     $('pill').classList.toggle('plain', !own);
     $('under').classList.toggle('clear', own && t.picture.alpha);
-    $('sweep').hidden = !shown || t.done;
-    $('busy').hidden = lone || t.complete;
+    $('sweep').hidden = !shown || (t.done && t.played);
     views.paint();
     paintFrames(shownBefore === t);
     paintMovie();
@@ -74,7 +73,6 @@
     else if (t.tooLarge) middle('image', 'Over 100 MB, too large to examine');
     else if (t.picture?.failed && !shown) middle('image', "This picture can't be shown");
     if (lone) return panel.paint(null);
-    $('busy').style.setProperty('--done', `${CHECKS.filter((name) => t[name]).length * 100 / CHECKS.length}%`);
     panel.paint(t);
   }
 
@@ -221,7 +219,7 @@
       side.still(() => side.set(!!t && !t.tooLarge));
       turn('findings');
     }
-    if (t && !t.tooLarge && !t.started) { t.started = true; t.examined = examine(t); }
+    if (t && !t.tooLarge && !t.started) { t.started = true; t.since = performance.now(); t.examined = examine(t); }
   }
 
   function free(picture) {
@@ -269,6 +267,7 @@
       const found = await run().catch(() => ({ failed: true }));
       if (!tabs.includes(t)) { if (name === 'picture') free(found); return found; }
       t[name] = found;
+      if (name === 'picture') setTimeout(() => { t.played = true; if (t === active) paint(); }, still.matches ? 0 : window.forensicsRibbon.LEAST_MS);
       if (t === active) {
         if (name === 'picture' && found.full) display(found);
         paint();

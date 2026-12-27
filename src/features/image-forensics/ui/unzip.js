@@ -146,7 +146,7 @@ self.importScripts('aes.js', 'mixed.js');
 
   // The bytes of one file as they were packed. passphrase: what opens it when it is locked.
   async function bodyOf({ file, way }, passphrase) {
-    if (file.why) refuse(file.why);
+    if (file.why && file.why !== 'large') refuse(file.why);
     const body = data.subarray(way.from, way.from + file.packed);
     if (way.strength) return openAes(body, passphrase, way.strength);
     if (!file.lock) return body;
@@ -176,10 +176,10 @@ self.importScripts('aes.js', 'mixed.js');
     await through(one, await bodyOf(one, passphrase), (part) => { all.set(part, at); at += part.length; });
     return all;
   }
-  // The old lock tells a wrong passphrase by one byte only, so a large file is read to its end once.
+  // The old lock tells a wrong passphrase by one byte only, so a large file is read to its end once, unless it is too large to open.
   async function openLarge(one, passphrase) {
     const body = await bodyOf(one, passphrase);
-    if (one.file.lock && !one.way.strength) await through(one, body, () => {});
+    if (one.file.lock && !one.way.strength && !one.file.why) await through(one, body, () => {});
     return body;
   }
   const tried = (one, passphrase) => (isLarge(one) ? openLarge : unpack)(one, passphrase);
@@ -241,7 +241,7 @@ self.importScripts('aes.js', 'mixed.js');
     async unlock({ n, passphrase }) {
       const others = files.filter(({ file }) => file.lock && !file.why).sort((a, b) => a.file.packed - b.file.packed);
       let stuck;
-      for (const one of [files[n], ...others]) {
+      for (const one of files[n].file.why ? [...others, files[n]] : [files[n], ...others]) {
         const why = await tried(one, passphrase).then(() => 'right', (e) => { if (!(e instanceof Refused)) throw e; return e.message; });
         if (why === 'right') { keys.push(passphrase); one.key = passphrase; return {}; }
         stuck = why === 'locked' ? why : stuck ?? why;

@@ -18,11 +18,11 @@ function createPours(names) {
   }
 
   // file: where it is written down, or null. most: its largest size. sum: its CRC-32, when that is known. Resolves the id for add and end. done(got,
-  // failed): got is { kind, size, hashes }, or null when it did not come whole, and failed why it could not be written.
-  async function begin({ file = null, most = MOST, sum, done }) {
+  // failed): got is { kind, size, hashes }, or null when it did not come whole, and failed why it could not be written. hashed: are its hashes wanted.
+  async function begin({ file = null, most = MOST, sum, hashed = true, done }) {
     if (open.size >= MOST_OPEN) throw new Error('too many files');
     const id = crypto.randomUUID(), handle = file && await fs.promises.open(file, 'wx');
-    open.set(id, { file, handle, most, sum, done, kind: null, size: 0, made: 0, failed: null, hashes: names.map((name) => crypto.createHash(name)) });
+    open.set(id, { file, handle, most, sum, done, kind: null, size: 0, made: 0, failed: null, hashes: hashed ? names.map((name) => crypto.createHash(name)) : [] });
     return id;
   }
 
@@ -36,12 +36,12 @@ function createPours(names) {
     try { await pour.handle?.writeFile(bytes); } catch (e) { pour.failed = e; throw e; }
   }
 
-  async function end(id, whole) {
-    const { file, handle, done, sum, made, failed, kind, size, hashes } = get(id), fine = whole && !failed && (sum ?? made) === made;
+  async function end(id, whole, stopped) {
+    const { file, handle, done, sum, made, kind, size, hashes, ...pour } = get(id), failed = pour.failed ?? (stopped ? Object.assign(new Error('stopped'), { code: 'STOPPED' }) : null), fine = whole && !failed && (sum ?? made) === made;
     open.delete(id);
     await handle?.close();
     if (!fine && file) await fs.promises.rm(file, { force: true });
-    return done(fine ? { kind, size, hashes: Object.fromEntries(names.map((name, i) => [name, hashes[i].digest('hex')])) } : null, failed);
+    return done(fine ? { kind, size, hashes: Object.fromEntries(hashes.map((hash, i) => [names[i], hash.digest('hex')])) } : null, failed);
   }
 
   return { begin, add, end, endAll: () => Promise.all([...open.keys()].map((id) => end(id, false))) };
