@@ -5,6 +5,7 @@
   const { el, icon } = window.pomeloUi;
   const { PAGES, RANGES, LEAST, MOST, cell, laidOut, withCells, longOf, start, swapped } = window.editorCollageModel;
   const { expect, close: closeSource } = window.editorCollagePaint;
+  const { tinted, wide } = window.editorCollageFrames;
   const api = window.editorApi;
   const FULL = `A collage holds ${MOST} pictures`;
   const NOTE_MS = 3200;
@@ -17,11 +18,12 @@
 
   // tabs: the open tabs. tab(): the one on show. isOpen(): whether this tab of the panel is on show. live(collage): shows a collage for the tab without a history step.
   // commit(collage, key): makes it a step. begin(collage): makes it the first one. read(info): as in collage-sources.js. add(info, collage): a tab for a new collage.
-  // show(tab): brings a collage back with this tab of the panel. activate(tab), close(token): as for any tab.
-  function create({ tabs, tab, isOpen, live, commit, begin, read, add, show, activate, close }) {
+  // show(tab): brings a collage back with this tab of the panel. activate(tab), close(token): as for any tab. addPicture(): asks for a picture of the user's and resolves its id,
+  // or null.
+  function create({ tabs, tab, isOpen, live, commit, begin, read, add, show, activate, close, addPicture }) {
     const root = document.getElementById('view-collage'), well = document.getElementById('well'), sources = window.editorCollageSources.create({ read });
     const now = () => tab()?.edit.collage, cells = () => now().cells;
-    const marks = { from: -1, over: -1, selected: -1 };
+    const marks = { from: -1, over: -1, selected: -1, framed: -1 };
     let busy = false, of = null;
 
     function mark(some) {
@@ -31,10 +33,14 @@
     }
     function change(next, key = null) {
       settle();
-      marks.selected = -1;
+      marks.selected = marks.framed = -1;
       commit(next, key);
     }
-    const select = (i) => mark({ selected: marks.selected === i ? -1 : i });
+    const select = (i) => mark({ selected: marks.selected === i || marks.framed >= 0 ? -1 : i, framed: -1 });
+    function reframe(i) {
+      settle();
+      mark({ selected: -1, framed: i });
+    }
     const take = (i) => change(withCells(now(), cells().toSpliced(i, 1)));
     const swap = (a, b) => change({ ...now(), cells: swapped(cells(), a, b) });
     const carry = window.editorCollageCarry.create({
@@ -128,32 +134,57 @@
     const top = heading('Pictures'), settings = el('div', 'settings');
     top.append(shuffle);
     const tray = window.editorCollageTray.create({ press: (e, ...more) => { settle(); carry.press(e, ...more); }, move: swap, take, select, add: choose });
-    const looks = window.editorCollageLooks.create((layout) => change(laidOut(now(), layout), 'collage-layout'));
+    // One of the user's own is asked for each time its tile is pressed.
+    const choice = (key, own) => async (value) => {
+      const t = tab(), id = value === 'own' ? await addPicture() : null;
+      if (tab() === t && (id || value !== 'own')) change({ ...now(), [key]: value, ...(id && { [own]: id }) }, `collage-${key}`);
+    };
+    const layouts = window.editorCollageLooks.layouts((layout) => change(laidOut(now(), layout), 'collage-layout'));
+    const framed = window.editorCollageLooks.framed(choice('frame', 'ownFrame')), backs = window.editorCollageLooks.backs(choice('pattern', 'ownPage'));
     const pages = window.editorChoices.pages(Object.keys(PAGES), (page) => change({ ...now(), page }, 'collage-page'));
-    const sliders = [['Gap', 'gap'], ['Corners', 'corners']].map(([label, key]) => window.editorSliders.create({
+    const [width, ...spacing] = [['Width', 'width'], ['Gap', 'gap'], ['Corners', 'corners']].map(([label, key]) => window.editorSliders.create({
       label, min: RANGES[key][0], max: RANGES[key][1], step: 1, show: String,
       get: () => now()?.[key] ?? 0, set: (value) => live({ ...now(), [key]: value }), done: () => { if (now()) commit(now(), `collage-${key}`); },
     }));
     const colours = window.editorChoices.colours({
+      name: 'page',
       pick: (colour) => change({ ...now(), colour }, 'collage-colour'),
       live: (colour) => live({ ...now(), colour }),
       done: () => commit(now(), 'collage-colour'),
     });
-    settings.append(heading('Layout'), looks.el, heading('Page'), pages.el, heading('Spacing'), ...sliders.map((made) => made.el), heading('Colour'), colours.el);
+    const sliders = [width, ...spacing], [layoutHead, frameHead] = [heading('Layout'), heading('Frame')];
+    layoutHead.append(layouts.all);
+    let tint = null, tintOf = '';
+    function paintTint() {
+      const shows = [now().tint, tinted(now().frame), window.pomeloColourCard.isOpen('frame')].join();
+      if (shows === tintOf) return;
+      tintOf = shows;
+      tint?.remove();
+      tint = window.pomeloMarkupBar.more({
+        name: 'frame', checked: true, value: now().tint, back: () => tint, opened: paintTint, live: (colour) => live({ ...now(), tint: colour }),
+        shut: (changed) => { if (changed) commit(now(), 'collage-tint'); paintTint(); },
+      });
+      tint.title = 'Frame colour';
+      tint.setAttribute('aria-label', tint.title);
+      for (const name of ['role', 'aria-checked']) tint.removeAttribute(name);
+      if (tinted(now().frame)) frameHead.append(tint);
+    }
+    settings.append(layoutHead, layouts.el, frameHead, framed.el, width.el, heading('Page'), pages.el, colours.el, backs.el, heading('Spacing'), ...spacing.map((made) => made.el));
     root.append(top, tray.el, settings);
 
     window.editorView.onDraw(({ zoom }) => window.editorCollagePaint.look(tab(), zoom * devicePixelRatio));
-    const place = window.editorCollagePlace.create({ tab, carry, marks, isOpen, live, commit, settle: () => settle(), add: choose, replace, take, select });
+    const place = window.editorCollagePlace.create({ tab, carry, marks, isOpen, live, commit, settle: () => settle(), add: choose, replace, take, select, reframe });
     well.addEventListener('pointerdown', (e) => { if (marks.selected >= 0 && !e.target.closest('.cell, .selbar')) select(-1); });
-    window.editorKeys.bind('escape', () => { if (marks.selected < 0) return false; select(-1); return true; });
+    window.editorKeys.bind('escape', () => { if (Math.max(marks.selected, marks.framed) < 0) return false; reframe(-1); return true; });
 
     function paint() {
       if (of !== tab()) {
         const last = of;
         of = tab();
-        Object.assign(marks, { from: -1, over: -1, selected: -1 });
+        Object.assign(marks, { from: -1, over: -1, selected: -1, framed: -1 });
         if (waits(last)) close(last.token);
       }
+      if (!isOpen()) marks.framed = -1;
       place.paint();
       if (!isOpen() || !now()) return;
       const collage = now(), count = collage.cells.length, { sources: held, coming } = tab();
@@ -163,7 +194,9 @@
       settings.inert = !count;
       tray.paint(collage.cells.map(({ id }) => id), held, coming);
       tray.mark(marks);
-      if (count) looks.paint(collage, held);
+      if (count) for (const tiles of [layouts, framed, backs]) tiles.paint(collage, held);
+      paintTint();
+      width.el.hidden = !wide(collage.frame);
       pages.paint(collage.page);
       colours.paint(collage.colour);
       for (const slider of sliders) slider.paint();

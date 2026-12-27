@@ -4,6 +4,9 @@
 (() => {
   const { sizeOf, placesOf, seenIn } = window.editorCollageModel;
   const { paperOf } = window.editorCollageShapes;
+  const { draw: drawFramed, reach } = window.editorCollageFrames;
+  const { draw: drawPage } = window.editorCollagePatterns;
+  const { pictures } = window.editorBackdropDraw;
   const { LONG, sceneOf, moves, run } = window.editorCollageMotion;
   const SMALL = 1280, TINY = 192;
   // The longer side that is painted as long as the view shows no more: nine photos in full take 0.3 s and some 300 MB each time.
@@ -60,7 +63,7 @@
     for (const [x, y] of points) ctx.lineTo(x, y);
     ctx.closePath();
   }
-  function fill(ctx, place, image, from) {
+  function fill(ctx, place, image, from, look) {
     const { x, y, w, h, turn, paper, points } = place;
     ctx.save();
     ctx.translate(x + w / 2, y + h / 2);
@@ -74,37 +77,68 @@
       ctx.fill();
       ctx.shadowColor = 'transparent';
     }
-    trace(ctx, points);
-    ctx.clip();
-    ctx.drawImage(image, from.x, from.y, from.w, from.h, 0, 0, w, h);
+    const show = () => ctx.drawImage(image, from.x, from.y, from.w, from.h, 0, 0, w, h);
+    if ((look.frame !== 'none' && !paper) || place.shade > 0) drawFramed(ctx, place, show, look);
+    else { trace(ctx, points); ctx.clip(); show(); }
     ctx.restore();
   }
-  function paint(ctx, { size, page, lead, items, going = items.length }, colour, of) {
+
+  // The pictures of the user's for the frame and the page, and small copies of them for drawing while something moves.
+  const copies = new Map();
+  function smallOf(id) {
+    const from = pictures.get(id);
+    if (!from || copies.has(id)) return copies.get(id);
+    const k = Math.min(1, SMALL / Math.max(from.width, from.height)), copy = new OffscreenCanvas(Math.max(1, Math.round(from.width * k)), Math.max(1, Math.round(from.height * k))), ctx = copy.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(from, 0, 0, copy.width, copy.height);
+    copies.set(id, copy);
+    return copy;
+  }
+  const lookOf = ({ frame, width, tint, ownFrame }, long, of) => ({ frame, width, tint, long, own: frame === 'own' ? of(ownFrame) : null });
+  const backOf = ({ pattern, ownPage }, of) => (pattern === 'own' ? of(ownPage) : null);
+
+  // The page of drafts is square and as large as any, and kept: a pattern has too many parts to draw it for each frame.
+  const sheet = new OffscreenCanvas(1, 1), sheetInk = sheet.getContext('2d');
+  let sheetOf = '';
+  function backed(ctx, size, collage) {
+    const { pattern, colour } = collage, key = `${pattern} ${colour}`;
+    if (pattern === 'plain' || pattern === 'own') { drawPage(ctx, size, collage, backOf(collage, smallOf)); return; }
+    if (sheetOf !== key) {
+      sheet.width = sheet.height = LONG;
+      drawPage(sheetInk, [LONG, LONG], collage);
+      sheetOf = key;
+    }
+    ctx.drawImage(sheet, 0, 0);
+  }
+
+  function paint(ctx, { size, page, lead, items, going = items.length }, collage, of) {
+    const look = lookOf(collage, Math.max(...size), smallOf);
     ctx.globalAlpha = page;
-    ctx.fillStyle = colour;
-    ctx.fillRect(0, 0, ...size);
+    backed(ctx, size, collage);
     const rank = (item, i) => (i >= going ? 0 : item.cell?.id === lead ? 2 : 1);
     for (const step of [0, 1, 2]) items.forEach((item, i) => {
       const { cell, place, alpha } = item;
       if (!cell || rank(item, i) !== step) return;
       const image = of(cell.id);
       ctx.globalAlpha = alpha;
-      fill(ctx, place, image, seenIn(cell, place, image));
+      fill(ctx, place, image, seenIn(cell, place, image), look);
     });
   }
 
-  const canvas = new OffscreenCanvas(1, 1), draftInk = canvas.getContext('2d', { willReadFrequently: true });
-  function draftOf(scene, { colour }, sources) {
-    const [width, height] = scene.size.map(Math.round);
+  // The graphics card draws frames in half the time and takes more memory for it, so it is left out where there are none.
+  const inks = new Map(), inkOf = (card) => inks.get(card) ?? inks.set(card, new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: !card })).get(card);
+  function draftOf(scene, collage, sources) {
+    const ink = inkOf(collage.frame !== 'none' || collage.layout === 'fan'), { canvas } = ink, [width, height] = scene.size.map(Math.round);
     if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
-    else draftInk.clearRect(0, 0, width, height);
-    paint(draftInk, scene, colour, (id) => sources.get(id).small);
-    return { width, height, canvas, get pixels() { return draftInk.getImageData(0, 0, width, height).data; } };
+    else ink.clearRect(0, 0, width, height);
+    paint(ink, scene, collage, (id) => sources.get(id).small);
+    return { width, height, canvas, get pixels() { return ink.getImageData(0, 0, width, height).data; } };
   }
 
-  function boundsOf({ x, y, w, h, paper }, [width, height]) {
-    if (!paper) { const left = Math.max(0, Math.floor(x)), top = Math.max(0, Math.floor(y)); return { x: left, y: top, w: Math.min(width, Math.ceil(x + w)) - left, h: Math.min(height, Math.ceil(y + h)) - top }; }
-    const far = Math.hypot(w, h) / 2 + paper * 6, left = Math.max(0, Math.floor(x + w / 2 - far)), top = Math.max(0, Math.floor(y + h / 2 - far));
+  // out: how far it reaches past its place.
+  function boundsOf({ x, y, w, h, turn }, [width, height], out) {
+    if (!turn) { const left = Math.max(0, Math.floor(x - out)), top = Math.max(0, Math.floor(y - out)); return { x: left, y: top, w: Math.min(width, Math.ceil(x + w + out)) - left, h: Math.min(height, Math.ceil(y + h + out)) - top }; }
+    const far = Math.hypot(w, h) / 2 + out, left = Math.max(0, Math.floor(x + w / 2 - far)), top = Math.max(0, Math.floor(y + h / 2 - far));
     return { x: left, y: top, w: Math.min(width, Math.ceil(x + w / 2 + far)) - left, h: Math.min(height, Math.ceil(y + h / 2 + far)) - top };
   }
 
@@ -114,10 +148,22 @@
     return rows;
   }
 
+  async function coverPage(pixels, [width, height], collage) {
+    const ctx = new OffscreenCanvas(width, Math.min(BAND, height)).getContext('2d', { willReadFrequently: true }), own = backOf(collage, (id) => pictures.get(id));
+    for (let top = 0; top < height; top += BAND) {
+      ctx.setTransform(1, 0, 0, 1, 0, -top);
+      drawPage(ctx, [width, height], collage, own);
+      pixels.set(ctx.getImageData(0, 0, width, Math.min(BAND, height - top)).data, top * width * 4);
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+    }
+  }
+
   // The pixels of a collage in this size. exact: see painted. wanted(): whether it is still worth going on; null when it is not.
   async function pageOf(collage, sources, [width, height], wanted, exact = false) {
     const started = performance.now(), pixels = new Uint8Array(width * height * 4);
-    new Uint32Array(pixels.buffer).fill(parseInt(`ff${collage.colour.slice(5, 7)}${collage.colour.slice(3, 5)}${collage.colour.slice(1, 3)}`, 16));
+    const look = lookOf(collage, Math.max(width, height), (id) => pictures.get(id)), plain = collage.pattern === 'plain';
+    if (plain) new Uint32Array(pixels.buffer).fill(parseInt(`ff${collage.colour.slice(5, 7)}${collage.colour.slice(3, 5)}${collage.colour.slice(1, 3)}`, 16));
+    else await coverPage(pixels, [width, height], collage);
     const places = placesOf(collage, [width, height]).slice(0, collage.cells.length), views = places.map((place, i) => seenIn(collage.cells[i], place, sources.get(collage.cells[i].id))), coming = [];
     for (const [i, place] of places.entries()) {
       if (!wanted()) return null;
@@ -129,12 +175,12 @@
         return [Math.min(Math.max(0, Math.round(from * k)), most - some), some];
       });
       const image = await createImageBitmap(pixelsOf, x, y, w, h, { resizeWidth: Math.max(1, Math.round(place.w)), resizeHeight: Math.max(1, Math.round(place.h)), resizeQuality: 'high' });
-      const box = boundsOf(place, [width, height]), ctx = new OffscreenCanvas(box.w, box.h).getContext('2d', { willReadFrequently: true });
+      const box = boundsOf(place, [width, height], place.paper * 6 + reach(place, look)), ctx = new OffscreenCanvas(box.w, box.h).getContext('2d', { willReadFrequently: true });
       ctx.fillStyle = collage.colour;
       ctx.fillRect(0, 0, box.w, box.h);
-      if (!collage.boxes) for (let row = 0; row < box.h; row += BAND) ctx.putImageData(rowsOf(pixels, width, box, row, Math.min(BAND, box.h - row)), 0, row);
+      if (!collage.boxes || !plain || look.frame !== 'none') for (let row = 0; row < box.h; row += BAND) ctx.putImageData(rowsOf(pixels, width, box, row, Math.min(BAND, box.h - row)), 0, row);
       ctx.translate(-box.x, -box.y);
-      fill(ctx, place, image, { x: 0, y: 0, w: image.width, h: image.height });
+      fill(ctx, place, image, { x: 0, y: 0, w: image.width, h: image.height }, look);
       image.close();
       for (let top = 0; top < box.h; top += BAND) {
         const { data, height: tall } = ctx.getImageData(0, top, box.w, Math.min(BAND, box.h - top));
@@ -243,5 +289,5 @@
     tab.sources.clear();
   }
 
-  window.editorCollagePaint = { prepare, takeFrom, trace, paint, follow, expect, fit, look, allOf, close, forget };
+  window.editorCollagePaint = { prepare, takeFrom, trace, paint, smallOf, follow, expect, fit, look, allOf, close, forget };
 })();

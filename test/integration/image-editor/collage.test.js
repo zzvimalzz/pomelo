@@ -41,7 +41,7 @@ app.whenReady().then(async () => {
   await win.loadURL('about:blank');
   const page = (code) => win.webContents.executeJavaScript(code);
   await page('window.renewed = 0; window.logged = []; window.editorView = { renew: () => { renewed++; } }; window.editorApi = { took: (...told) => logged.push(told) }; 0');
-  for (const file of ['geometry', 'backdrop-model', 'model', 'curves', 'backdrop-draw', 'shaders', 'programs', 'collage-shapes', 'collage-model', 'burn', 'mask', 'pomelo-emoji', 'shapes', 'marks', 'render', 'collage-motion', 'collage-paint']) await page(`${fs.readFileSync(path.join(ui, `${file}.js`), 'utf8')};0`);
+  for (const file of ['geometry', 'backdrop-model', 'model', 'curves', 'backdrop-draw', 'shaders', 'programs', 'outline', 'collage-shapes', 'collage-layouts', 'collage-model', 'burn', 'mask', 'pomelo-emoji', 'shapes', 'marks', 'render', 'collage-motion', 'collage-frames', 'collage-patterns', 'collage-paint']) await page(`${fs.readFileSync(path.join(ui, `${file}.js`), 'utf8')};0`);
   await page(`
     const M = window.editorModel, C = window.editorCollageModel, P = window.editorCollagePaint;
     const plain = (width, height, colour) => { const pixels = new Uint8Array(width * height * 4); for (let i = 0; i < pixels.length; i += 4) pixels.set([...colour, 255], i); return { width, height, pixels }; };
@@ -52,7 +52,9 @@ app.whenReady().then(async () => {
       for (const [i, picture] of pictures.entries()) sources.set('p' + i, await P.prepare(picture));
       const history = M.createHistory(collage), tab = { sources, history, edit: history.current(), found: {}, mask: null, known: new Map() };
       P.follow(tab, true);
-      return tab;
+      // The canvas of a draft is used again for the next one.
+      const { width, height, pixels: small } = tab.draft;
+      return Object.assign(tab, { first: { width, height, pixels: small } });
     }
     const set = (tab, change, settled = true) => { tab.edit = C.arranged(tab.edit, { ...tab.edit.collage, ...change }); P.follow(tab, settled); };
     const at = ({ width, pixels }, x, y) => [...pixels.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)];
@@ -80,22 +82,60 @@ app.whenReady().then(async () => {
 
   const kinds = await page(`(async () => {
     const wrong = [];
-    for (const kind of Object.keys(C.KINDS)) for (const n of [2, 5, 9]) {
-      const tab = await open(INKS.slice(0, n).map((ink) => plain(400, 300, ink)), { layout: kind, boxes: null, colour: '#0a141e' }), { draft } = tab;
+    await Promise.all(Object.keys(C.KINDS).flatMap((kind) => [2, 5, 9].map(async (n) => {
+      const tab = await open(INKS.slice(0, n).map((ink) => plain(400, 300, ink)), { layout: kind, boxes: null, colour: '#0a141e', long: 900 }), draft = tab.first;
       await tab.painting;
       const size = [tab.width, tab.height], k = draft.width / tab.width, places = C.placesOf(tab.edit.collage, size);
       places.forEach(({ x, y, w, h, paper }, c) => {
         const middle = [x + w / 2, y + h / 2];
+        // The cards of a fan lie over each other.
+        if (kind === 'fan' && c < n - 1) return;
         if (off(at(tab, ...middle.map(Math.floor)), [...INKS[c], 255]) > 1) wrong.push([kind, n, c, 'full', at(tab, ...middle.map(Math.floor))]);
         if (off(at(draft, ...middle.map((v) => Math.floor(v * k))), [...INKS[c], 255]) > 1) wrong.push([kind, n, c, 'draft']);
         if (paper && off(at(tab, Math.floor(middle[0]), Math.floor(y + h + paper * 1.6)), [255, 255, 255, 255]) > 6) wrong.push([kind, n, c, 'paper', at(tab, Math.floor(middle[0]), Math.floor(y + h + paper * 1.6))]);
       });
       if (off(at(tab, 2, 2), [10, 20, 30, 255]) || !tab.pixels.every((v, i) => i % 4 !== 3 || v === 255)) wrong.push([kind, n, 'page']);
       P.forget(tab);
-    }
+    })));
     return wrong;
   })()`);
-  expect('so is each in a slice or on the paper of a print', kinds.length === 0, JSON.stringify(kinds.slice(0, 6)));
+  expect('so is each in a layout of shapes, and on the paper of a print', kinds.length === 0, JSON.stringify(kinds.slice(0, 6)));
+
+  console.log('frames and pages');
+  const framed = await page(`(async () => {
+    const own = new OffscreenCanvas(60, 40), ink = own.getContext('2d'), wrong = [], F = window.editorCollageFrames, T = window.editorCollagePatterns;
+    ink.fillStyle = '#00ff00';
+    ink.fillRect(0, 0, 60, 6);
+    window.editorBackdropDraw.pictures.set('mine', own);
+    const smooth = ({ width, height, pixels }, k) => { const out = []; for (let y = 0; y < 6; y++) for (let x = 0; x < 9; x++) { const sum = [0, 0, 0]; let n = 0; for (let v = Math.floor(y * height / 6); v < Math.floor((y + 1) * height / 6); v += k) for (let u = Math.floor(x * width / 9); u < Math.floor((x + 1) * width / 9); u += k) { const i = (v * width + u) * 4; for (let c = 0; c < 3; c++) sum[c] += pixels[i + c]; n++; } out.push(...sum.map((all) => all / n)); } return out; };
+    const alike = (told, tab, draft) => { const far = Math.max(...smooth(draft, 1).map((v, i) => Math.abs(v - smooth(tab, 2)[i]))); if (far > 7) wrong.push([...told, 'draft', far]); if (!tab.pixels.every((v, i) => i % 4 !== 3 || v === 255)) wrong.push([...told, 'holes']); };
+    const inks = INKS.slice(0, 3).map((colour) => plain(400, 300, colour));
+    await Promise.all(F.NAMES.flatMap((frame) => [0, 'prints', 'puzzle', 'fan'].map(async (kind) => {
+      const tab = await open(inks, { layout: kind, boxes: kind === 0 ? C.LAYOUTS[3][0] : null, frame, tint: '#fffc00', width: 20, ownFrame: 'mine', long: 900 }), draft = tab.first;
+      await tab.painting;
+      const places = C.placesOf(tab.edit.collage, [tab.width, tab.height]), last = places.at(-1), middle = [last.x + last.w / 2, last.y + last.h / 2].map(Math.floor);
+      if (off(at(tab, ...middle), [...INKS[2], 255]) > 1) wrong.push([frame, kind, 'picture', at(tab, ...middle)]);
+      if (kind === 0) {
+        const [first] = places, edge = at(tab, first.x + Math.floor(first.w / 2), first.y + 10).slice(0, 3), bare = off(edge, INKS[0]) <= 1;
+        if (bare !== ['none', 'lifted', 'doodle'].includes(frame) && frame !== 'doodle') wrong.push([frame, 'edge', edge]);
+        if (F.tinted(frame) && frame !== 'tape' && off(edge, [255, 252, 0]) > 3) wrong.push([frame, 'tint', edge]);
+        if (frame === 'own' && off(edge, [0, 255, 0]) > 3) wrong.push([frame, 'own', edge]);
+      }
+      alike([frame, kind], tab, draft);
+      P.forget(tab);
+    })));
+    await Promise.all(T.NAMES.map(async (pattern) => {
+      const tab = await open(inks, { gap: 40, pattern, colour: '#ffe5bf', ownPage: 'mine', long: 900 }), draft = tab.first;
+      await tab.painting;
+      const plainPage = C.placesOf(tab.edit.collage, [tab.width, tab.height])[0].x, row = Array.from({ length: tab.width }, (_, x) => at(tab, x, plainPage >> 1).join());
+      if ((new Set(row).size === 1) !== ['plain', 'own'].includes(pattern)) wrong.push([pattern, 'row', new Set(row).size]);
+      if (pattern === 'own' && row[5] !== '0,255,0,255') wrong.push([pattern, row[5]]);
+      alike([pattern], tab, draft);
+      P.forget(tab);
+    }));
+    return wrong;
+  })()`);
+  expect('every frame leaves its picture in sight, in the colour that was chosen, and looks the same at once and in full; so does every page', framed.length === 0, JSON.stringify(framed.slice(0, 8)));
 
   console.log('the part that is seen');
   const parts = await page(`(async () => {

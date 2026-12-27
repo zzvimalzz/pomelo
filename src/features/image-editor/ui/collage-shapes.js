@@ -2,6 +2,7 @@
 // The outlines that pictures of a collage are seen through, and where they are on a page of slices or of prints. A classic script that adds window.editorCollageShapes.
 (() => {
   const { traced } = window.editorBackdropModel;
+  const { boundsOf } = window.editorOutline;
   const TURN = Math.PI * 2;
   const CORNER = 25, SIDE = 18;
   const TILT = [-5, 4, -3, 6, -6, 3, 5, -4, 2];
@@ -28,14 +29,15 @@
     return Array.from({ length: count }, (_, i) => sliceOutline(middle, reach, [i, i + 1].map((n) => (n - 0.5) * TURN / count - TURN / 4), gap, round, tip));
   }
 
-  function placed(outline) {
-    const [xs, ys] = [0, 1].map((n) => outline.map((point) => point[n])), x = Math.min(...xs), y = Math.min(...ys);
-    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y, turn: 0, paper: 0, points: outline.map((point) => [point[0] - x, point[1] - y]) };
+  // shade: how much of a shadow it has without a frame, from 0 to 1.
+  function placed(outline, turn = 0, shade = 0) {
+    const { x, y, w, h } = boundsOf(outline);
+    return { x, y, w, h, turn, shade, paper: 0, points: outline.map((point) => [point[0] - x, point[1] - y]) };
   }
 
   function slices(count, [width, height], { gap, corners }) {
     const apart = Math.max(gap / 1000 * Math.max(width, height), 1), far = Math.min(width, height) / 2 * 0.95, near = Math.max(far * (0.04 + corners / 100 * 0.3), apart * 2);
-    return ring(count, [width / 2, height / 2], [near, far], apart, corners / 100 * far * 0.5, true).map(placed);
+    return ring(count, [width / 2, height / 2], [near, far], apart, corners / 100 * far * 0.5, true).map((outline) => placed(outline));
   }
 
   function prints(count, [width, height], { gap, corners }) {
@@ -47,7 +49,7 @@
     const laid = Array.from({ length: count }, (_, i) => {
       const row = Math.floor(i / columns), inRow = Math.min(columns, count - row * columns);
       const x = width / 2 + (i % columns - (inRow - 1) / 2) * across, y = height / 2 + (row - (rows - 1) / 2) * down + (i % 2 ? 1 : -1) * side * 0.02;
-      return { x: x - w / 2, y: y - h / 2, w, h, turn: TILT[i % TILT.length], paper, points: traced(corners * 0.15, w, h) };
+      return { x: x - w / 2, y: y - h / 2, w, h, turn: TILT[i % TILT.length], shade: 0, paper, points: traced(corners * 0.15, w, h) };
     });
     const edges = laid.flatMap(edgeOf), [left, top, right, bottom] = [Math.min, Math.max].flatMap((most) => [0, 1].map((n) => edges.reduce((so, point) => most(so, point[n]), edges[0][n])));
     const k = Math.min(1, width * 0.97 / (right - left), height * 0.97 / (bottom - top));
@@ -56,12 +58,17 @@
 
   function fruit(count, [width, height], across, [hole, gap, round] = [0.47, 0.032, 0.075]) {
     const far = across / 2;
-    return ring(count, [width / 2, height / 2], [far * hole, far], far * gap, far * round, false).map(placed);
+    return ring(count, [width / 2, height / 2], [far * hole, far], far * gap, far * round, false).map((outline) => placed(outline));
   }
 
   function paperOf({ w, h, paper, points }) {
     const [kx, ky] = [1 + 2 * paper / w, 1 + (1 + FOOT) * paper / h];
     return points.map(([x, y]) => [x * kx - paper, y * ky - paper]);
+  }
+  // A print without its paper, as large as that was.
+  function bared(place) {
+    const { x, y, w, h, turn, paper } = place, [wide, high] = [w + 2 * paper, h + (1 + FOOT) * paper], angle = turn * Math.PI / 180, down = (FOOT - 1) / 2 * paper;
+    return { ...place, x: x + (w - wide) / 2 - Math.sin(angle) * down, y: y + (h - high) / 2 + Math.cos(angle) * down, w: wide, h: high, paper: 0, points: paperOf(place).map(([px, py]) => [px + paper, py + paper]) };
   }
   function edgeOf(place) {
     const { x, y, w, h, turn } = place, angle = turn * Math.PI / 180, [cos, sin] = [Math.cos(angle), Math.sin(angle)];
@@ -73,5 +80,5 @@
     return { ...place, x: cx - w * k / 2, y: cy - h * k / 2, w: w * k, h: h * k, paper: paper * k, points: points.map(([x, y]) => [x * k, y * k]) };
   }
 
-  window.editorCollageShapes = { slices, prints, fruit, paperOf, edgeOf, resized };
+  window.editorCollageShapes = { slices, prints, fruit, placed, paperOf, bared, edgeOf, resized };
 })();

@@ -4,6 +4,7 @@
 const crypto = require('crypto');
 const path = require('path');
 const { PIECE } = require('#shared/core/pieces');
+const { keepRecentColour } = require('#shared/core/colours');
 const { took, pageTimes } = require('#shared/node/log');
 const { sameFile } = require('#shared/node/fs');
 const { createImages } = require('./images');
@@ -265,6 +266,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     details: createDetails({ images, log }),
     installFor,
     setView: rememberView,
+    recentColours: (colour) => keepRecentColour({ getSettings, setSettings }, colour),
     setFullScreen: (on) => win?.setFullScreen(on),
     save: (token, options) => saver.save(token, images.received(token), options),
     setDirty: (token, dirty) => images.setDirty(token, dirty === true),

@@ -3,7 +3,7 @@
 // of fonts and the emoji picker. Shapes have a panel instead (shape-panel.js). A classic script that adds window.editorMarkupBars.
 (() => {
   const { el, icon } = window.pomeloUi;
-  const bar = window.pomeloMarkupBar;
+  const bar = window.pomeloMarkupBar, card = window.pomeloColourCard;
   const { FONTS } = window.editorMarks;
   const TOOLS = [['select', 'cursor', 'Select'], [], ['pen', 'pen', 'Pen'], ['marker', 'highlight', 'Highlighter'], ['shapes', 'shapes', 'Shapes'], ['text', 'type', 'Text'], ['emoji', 'smile', 'Emoji'], [], ['eraser', 'eraser', 'Eraser']];
   // tool(): the tool in use. look(): what the options show, a mark or what the next one will be, or null for none. pick(tool, again): a tool
@@ -28,12 +28,12 @@
     }
     // Closes whatever is open over the bars, and says whether anything was.
     function close() {
-      const { node, anchor } = menu ?? {}, open = !!menu || bar.panelUp();
+      const { node, anchor } = menu ?? {}, open = !!menu;
       menu = null;
       if (node?.contains(document.activeElement)) anchor.focus({ preventScroll: true });
       node?.remove();
       anchor?.setAttribute('aria-expanded', 'false');
-      bar.closePanel();
+      card.close();
       if (open) redraw();
       return open;
     }
@@ -94,7 +94,7 @@
     function parts(now) {
       if (now.kind === 'image') return [press('fliph', 'Flip horizontal', () => flip('flipH')), press('flipv', 'Flip vertical', () => flip('flipV'))];
       const marker = now.kind === 'marker', list = [];
-      list.push(bar.colours({ set: marker ? bar.HIGHLIGHT : bar.INK, name: marker ? 'marker' : 'ink', label: 'Colour', current: now.colour, pick: (colour) => { bar.closePanel(); set({ colour }); }, redraw: () => paint() }), sep());
+      list.push(bar.colours({ set: marker ? bar.HIGHLIGHT : bar.INK, name: marker ? 'marker' : 'ink', label: 'Colour', current: now.colour, pick: (colour) => set({ colour }), redraw: () => paint() }), sep());
       if (now.kind === 'text') {
         const font = bar.option('down', now.font, false, (e) => { if (!close()) fontMenu(font, now.font, e); }), holder = el('span', 'holder');
         font.removeAttribute('aria-pressed');
@@ -124,7 +124,7 @@
       if (options.hidden) return;
       // The bar is built again only when it shows something else, so the slider and the open menu outlive a drag.
       const { kind, colour, font, bold, align, style } = now;
-      const next = JSON.stringify([kind, colour, font, bold, align, style, bar.panelUp()]);
+      const next = JSON.stringify([kind, colour, font, bold, align, style, card.isOpen()]);
       if (next === drawn) return;
       const focused = options.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null;
       const same = drawn && JSON.parse(drawn)[0] === kind;
@@ -140,7 +140,7 @@
     for (const type of ['pointerdown', 'click']) {
       document.addEventListener(type, (e) => {
         if (type === 'pointerdown' && e.target.closest('.shapeopts')) return;
-        if ((menu || bar.panelUp()) && !e.target.closest('.menu, .sw, [aria-expanded="true"]')) close();
+        if (menu && !e.target.closest('.menu, .sw, [aria-expanded="true"]')) close();
       }, true);
     }
 

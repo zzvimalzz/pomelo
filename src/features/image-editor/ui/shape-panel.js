@@ -43,7 +43,7 @@
     document.getElementById('shapes').append(head, choices, options);
     let drawn = '';
 
-    const colours = (name, label, current, key, none) => bar.colours({ set: bar.INK, name, label, current, none, pick: (value) => { bar.closePanel(); set({ [key]: value }); }, redraw: () => paint() });
+    const colours = (name, label, current, key, none) => bar.colours({ set: bar.INK, name, label, current, none, pick: (value) => set({ [key]: value }), redraw: () => paint() });
     const row = (...parts) => { const line = el('div', 'optrow'); line.append(...parts); return line; };
     const seg = (name, choices, current, key) => {
       const group = bar.group(name, 'seg3');
@@ -71,12 +71,10 @@
       if (!look) return;
       for (const slider of Object.values(sliders)) slider.paint();
       // Built again only when it shows something else, so a slider outlives its own drag.
-      const { kind, colour, fill, dash, corner } = look, state = JSON.stringify([kind, colour, fill, dash, corner, !!flip(), bar.panelUp()]);
+      const { kind, colour, fill, dash, corner } = look, state = JSON.stringify([kind, colour, fill, dash, corner, !!flip(), window.pomeloColourCard.isOpen()]);
       if (state === drawn) return;
       drawn = state;
-      // From a colour of the palette that closes, the focus goes back to the button that opened it.
-      const held = document.activeElement?.closest('.palette')?.previousElementSibling ?? document.activeElement;
-      const at = [...options.querySelectorAll('button')].indexOf(held);
+      const at = [...options.querySelectorAll('button')].indexOf(document.activeElement);
       options.replaceChildren(...parts(look));
       if (at >= 0) options.querySelectorAll('button')[at]?.focus({ preventScroll: true });
     }

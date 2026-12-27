@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What follows from a collage without drawing it: its layouts, its size, where each picture is on the page and which part of it is seen, and the lines between
-// them. A collage is { cells, layout, boxes, page, gap, corners, colour, long }, a part of the edit; layout is the number of a grid, whose boxes it has, or one of KINDS.
+// them. A collage is { cells, layout, boxes, page, gap, corners, colour, pattern, frame, width, tint, long }, a part of the edit; layout is the number of a grid, whose boxes
+// it has, or one of KINDS. frame and pattern are names of collage-frames.js and collage-patterns.js, and ownFrame and ownPage the pictures of the user's for those.
 (() => {
   const { traced } = window.editorBackdropModel;
-  const { slices, prints } = window.editorCollageShapes;
+  const { slices, prints, bared } = window.editorCollageShapes;
   // The longer side in pixels: no more than this, and no less.
   const LONGEST = 6000, SHORTEST = 1500;
   const PAGES = { '1:1': 1, '4:5': 4 / 5, '3:2': 3 / 2, '16:9': 16 / 9, '9:16': 9 / 16 };
-  // The gap is in thousandths of the longer side, the corners as in backdrop-model.js.
-  const RANGES = { gap: [0, 40], corners: [0, 100] };
+  // The gap and the width of a frame are in thousandths of the longer side, the corners as in backdrop-model.js.
+  const RANGES = { gap: [0, 40], corners: [0, 100], width: [4, 30] };
   const LEAST = 2, CLOSEST = 5;
   // The narrowest a picture can be made by dragging a line, as a share of the page.
   const NARROWEST = 0.1;
@@ -28,7 +29,7 @@
     8: [rows(4, 4), rows(3, 2, 3)],
     9: [rows(3, 3, 3), rows(4, 5)],
   };
-  const KINDS = { slices, prints };
+  const KINDS = { slices, prints, ...window.editorCollageLayouts };
   const MOST = Math.max(...Object.keys(LAYOUTS));
   const roomFor = (count) => Math.max(LEAST, count);
 
@@ -41,7 +42,7 @@
   // pictures: [{ id, width, height }]. Small ones make a small collage, for a larger one would only be blurred.
   const longOf = (pictures) => clamp(Math.max(0, ...pictures.flatMap(({ width, height }) => [width, height])) * Math.ceil(Math.sqrt(roomFor(pictures.length))), SHORTEST, LONGEST);
   function start(pictures) {
-    return laidOut({ cells: pictures.map(({ id }) => cell(id)), page: '3:2', gap: 14, corners: 18, colour: '#ffffff', long: longOf(pictures) }, 0);
+    return laidOut({ cells: pictures.map(({ id }) => cell(id)), page: '3:2', gap: 14, corners: 18, colour: '#ffffff', pattern: 'plain', frame: 'none', width: 14, tint: '#ffffff', long: longOf(pictures) }, 0);
   }
 
   function sizeOf({ cells, page, long }) {
@@ -52,11 +53,14 @@
   // Where each picture is on a page of this size; those of a grid in whole pixels.
   function placesOf(collage, [width, height], count = collage.cells.length) {
     const { boxes, layout, gap, corners } = withRoom(collage, count), between = gap / 1000 * Math.max(width, height);
-    if (!boxes) return KINDS[layout](roomFor(count), [width, height], collage);
+    if (!boxes) {
+      const places = KINDS[layout](roomFor(count), [width, height], collage);
+      return ['none', 'lifted'].includes(collage.frame) ? places : places.map((place) => (place.paper ? bared(place) : place));
+    }
     return boxes.map(([left, top, right, bottom]) => {
       const x = Math.round(between + left * (width - between)), y = Math.round(between + top * (height - between));
       const w = Math.round(right * (width - between)) - x, h = Math.round(bottom * (height - between)) - y;
-      return { x, y, w, h, turn: 0, paper: 0, points: traced(corners, w, h) };
+      return { x, y, w, h, turn: 0, shade: 0, paper: 0, points: traced(corners, w, h) };
     });
   }
 

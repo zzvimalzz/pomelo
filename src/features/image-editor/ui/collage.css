@@ -4,7 +4,7 @@
 @media (prefers-color-scheme: dark) { :root { --slot: rgba(255, 255, 255, .06); --slot-line: rgba(255, 255, 255, .4); --ghost: rgba(255, 255, 255, .12); } }
 
 #view-collage { padding: 2px 8px 20px; }
-#view-collage .grouphead:has(.btn) { display: flex; align-items: center; justify-content: space-between; }
+#view-collage .grouphead:has(button) { display: flex; align-items: center; justify-content: space-between; }
 #view-collage > div > .grouphead { margin-top: 24px; }
 #view-collage .grouphead .btn { transition: opacity .18s; }
 #view-collage .grouphead .btn .i { width: 13px; height: 13px; }
@@ -40,10 +40,19 @@
 .count .on { fill: var(--accent); }
 .count .lit { fill: color-mix(in srgb, var(--accent) 45%, transparent); }
 
-.layouts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.layouts.four { grid-template-columns: repeat(4, 1fr); }
-.lay { display: grid; place-items: center; height: 74px; padding: 0; border: 0; border-radius: 10px; background: var(--hover); cursor: pointer; transition: background .15s; }
-.lay canvas { box-shadow: 0 0 0 1px var(--line); }
+.layouts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.lay { display: grid; place-items: center; height: 58px; padding: 0; border: 0; border-radius: 10px; background: var(--hover); color: var(--muted); cursor: pointer; transition: background .15s; }
+.lay canvas { display: block; }
+.layouts[aria-label="Layout"] canvas { box-shadow: 0 0 0 1px var(--line); }
+.slim .lay { height: 42px; }
+.slim .lay canvas { border-radius: 7px; box-shadow: 0 0 0 1px var(--line); }
+.dots + .layouts { margin-top: 14px; }
+.lay.add { box-shadow: inset 0 0 0 1.5px var(--slot-line); }
+.lay.add:hover { color: var(--txt); }
+.lay.add canvas, .lay:not(.add) .i { display: none; }
+.lay .i { width: 18px; height: 18px; }
+.grouphead .sw { width: 24px; height: 24px; margin-right: 2px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--txt) 55%, transparent); }
+.layouts + .srow { margin-top: 8px; }
 .lay:hover:not([aria-checked="true"]) { background: var(--tab-hover); }
 .lay[aria-checked="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent-ink); }
 .lay:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -68,6 +77,13 @@
 .lit .plus { color: #c22b4f; }
 .plus .i { width: 18px; height: 18px; }
 .plus .spin { margin: 0; border-color: rgba(194, 43, 79, .25); border-top-color: #c22b4f; }
+.framing .cell { cursor: move; }
+.framing :is(.cell, .seam) { pointer-events: none; }
+.framing .cell.framed { pointer-events: auto; }
+.reframe { position: absolute; inset: 0; z-index: 1; overflow: hidden; background: rgba(20, 20, 24, .6); cursor: default; opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
+.reframe.on { opacity: 1; visibility: visible; }
+.whole, .whole canvas { position: absolute; }
+.whole canvas { opacity: .7; outline: 2px solid rgba(255, 255, 255, .7); cursor: move; touch-action: none; }
 .rings { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; opacity: 0; }
 .rings.on { opacity: 1; }
 .rings polygon { fill: none; stroke: #fff; stroke-width: calc(5 * var(--px)); stroke-linejoin: round; }
@@ -86,7 +102,7 @@
 body:has(.carry.up) * { cursor: grabbing; }
 
 .cellbar { align-items: center; gap: 1px; padding: 3px; border-radius: 12px; opacity: 0; visibility: hidden; transition: opacity .16s, visibility .16s; }
-.cellbar.on { opacity: 1; visibility: visible; }
+.cellbar.on { opacity: 1; visibility: visible; transition-delay: .3s; }
 .cellbar .ib:hover { background: var(--tab-hover); color: var(--txt); }
 .core { position: absolute; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 4px; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: var(--card); color: var(--txt); font: 500 14px var(--font); box-shadow: 0 1px 2px rgba(0, 0, 0, .1), 0 8px 24px rgba(30, 20, 10, .14); translate: -50% -50%; scale: .8; opacity: 0; visibility: hidden; cursor: pointer; transition: opacity .2s, scale .34s var(--spring), visibility .2s; }
 .core.on { opacity: 1; scale: 1; visibility: visible; }
@@ -102,4 +118,4 @@ body:has(.carry.up) * { cursor: grabbing; }
 .chipnote.on { opacity: 1; visibility: visible; translate: -50% 0; }
 #canvas { transition: opacity .2s; }
 .refusing #canvas { opacity: .45; }
-@media (prefers-reduced-motion: reduce) { .settings, #view-collage .grouphead .btn, .thumb canvas, .thumb .off, .slot, .count path, .cell::before, .seam::after, .carry, .cellbar, .core, .chipnote, #canvas { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .settings, .reframe, #view-collage .grouphead .btn, .thumb canvas, .thumb .off, .slot, .count path, .cell::before, .seam::after, .carry, .core, .chipnote, #canvas { transition: none; } .cellbar { transition-duration: 0s; } }

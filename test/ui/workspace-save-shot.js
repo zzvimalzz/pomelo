@@ -1039,10 +1039,10 @@ app.whenReady().then(async () => {
       panel = await sheet(win);
       check(`${theme}: a signature made without keeping it is placed once and is not listed`, kept(store).length === 2 && panel.rows.length === 2 && panel.rows.every((r) => !r.armed) && (await bar(win)).text === 'Click the page to place itSignaturesCancel', JSON.stringify([panel.rows, await bar(win)]));
 
-      await js(win, `document.getElementById('sigclose').click()`);
+      await barButton(win, 'Signatures');
       await sleep(600);
       now = await bar(win);
-      check(`${theme}: Close puts the panel away and leaves Sign on`, !(await sheet(win)).open && now.tool === 'sign' && now.panel === 'false', JSON.stringify([await sheet(win), now]));
+      check(`${theme}: Signatures puts the panel away and leaves Sign on`, !(await sheet(win)).open && now.tool === 'sign' && now.panel === 'false', JSON.stringify([await sheet(win), now]));
       await barButton(win, 'Signatures');
       await sleep(600);
       check(`${theme}: the Signatures button in the bar brings it back`, (await sheet(win)).open && (await bar(win)).panel === 'true');

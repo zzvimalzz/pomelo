@@ -28,6 +28,9 @@
   const piece = state.piece;
 
   const { read, bitmapOf, addBackdrop } = window.editorPictures.create(piece);
+  // Of the picture itself, without its backdrop and marks.
+  const shades = () => { const small = active && view.sample({ ...active.edit, backdrop: window.editorBackdropModel.NONE, marks: [] }, 64); return small && { title: active.edit.collage ? 'From your pictures' : 'From this picture', colours: window.editorPictureColours.strongest(small.rgba) }; };
+  window.pomeloColourCard.setUp({ recent: api.recentColours, shades });
   const find = (token) => tabs.find((t) => t.token === token);
 
   const resetButton = $('cropreset');
@@ -91,7 +94,7 @@
   const { follow, forget: forgetSources } = window.editorCollagePaint;
   const { arranged } = window.editorCollageModel;
   const collage = window.editorCollage.create({
-    tabs, tab: () => active, read, activate, close, isOpen: () => panels.editOpen() && tool === 'collage',
+    tabs, tab: () => active, read, activate, close, addPicture: addBackdrop, isOpen: () => panels.editOpen() && tool === 'collage',
     live: (next) => { active.edit = arranged(active.edit, next); follow(active, false); view.redraw(); },
     commit: (next, key) => { commit(arranged(active.edit, next), key); adjust.edited(); presets.edited(); },
     begin: (next) => { active.history = window.editorModel.createHistory(next); view.change(stepped); refresh(); },

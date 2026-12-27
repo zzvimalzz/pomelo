@@ -2,34 +2,28 @@
 // The rows of the Backdrop and the Collage tab to choose a colour and the shape of a page from. A classic script that adds window.editorChoices.
 (() => {
   const { el } = window.pomeloUi;
-  const { radio, group } = window.pomeloMarkupBar;
+  const { radio, group, more } = window.pomeloMarkupBar;
   const { COLOURS } = window.editorBackdropModel;
 
-  // pick(colour): one of the row was chosen. live(colour): one is being tried in the picker at its end. done(): the picker is left with that.
-  // Returns { el, paint }: paint(colour) shows which one it is now, null for none.
-  function colours({ pick, live, done }) {
+  // name: tells the rows of the window apart. pick(colour): one of the row was chosen. live(colour): one is being tried in the card that opens at its end. done(): the card has
+  // shut with that. Returns { el, paint }: paint(colour) shows which one it is now, null for none.
+  function colours({ name, pick, live, done }) {
     const row = group('Colour', 'dots');
-    const swatches = COLOURS.map(([name, value]) => {
-      const button = radio('sw', name, false, () => pick(value));
+    const swatches = COLOURS.map(([title, value]) => {
+      const button = radio('sw', title, false, () => pick(value));
       button.style.background = value;
       return { value, button };
     });
-    const any = el('label', 'sw more'), picker = el('input');
-    picker.type = 'color';
-    any.title = 'Any colour';
-    picker.setAttribute('aria-label', 'Any colour');
-    any.append(picker);
-    picker.addEventListener('input', () => live(picker.value));
-    picker.addEventListener('change', done);
-    row.append(...swatches.map(({ button }) => button), any);
-
-    function paint(now) {
-      const listed = swatches.some(({ value }) => value === now);
+    let now = null;
+    function paint(colour) {
+      now = colour;
+      const listed = swatches.some(({ value }) => value === now), back = () => row.lastChild;
       for (const { value, button } of swatches) { button.classList.toggle('on', value === now); button.setAttribute('aria-checked', String(value === now)); }
+      const any = more({ name, checked: !!now && !listed, value: now, live, back, opened: () => paint(now), shut: (changed) => { if (changed) done(); paint(now); } });
       any.classList.toggle('on', !!now && !listed);
-      any.style.background = now && !listed ? now : '';
-      if (now) picker.value = now;
+      row.replaceChildren(...swatches.map(({ button }) => button), any);
     }
+    paint(null);
     return { el: row, paint };
   }
 

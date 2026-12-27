@@ -144,7 +144,6 @@
 .optrow .ib { width: 34px; border-radius: 9px; }
 .shapeopts .pair { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; margin-top: -4px; }
 .shapeopts .pair > :only-child { grid-column: 1 / -1; }
-.shapeopts .palette { right: -4px; bottom: calc(100% + 12px); width: max-content; min-width: 0; padding: 12px 14px 14px; }
 #markupopts .dgroup { flex: none; gap: 6px; }
 #markupopts .fonts { left: 0; right: auto; min-width: 190px; }
 #markupopts .fonts .mi { gap: 10px; font-size: 14px; font-weight: 400; }
@@ -201,8 +200,6 @@ body.full.reveal-top .corner, body.full:has(#mmenu:not([hidden])) .corner { tran
 .sty:focus-visible .shown { outline: 2px solid var(--txt); outline-offset: 2px; }
 :is(#backview, #view-collage) .dots { display: flex; justify-content: space-between; margin: 12px 0 0; padding: 0 2px; }
 :is(#backview, #view-collage) .dots .sw { position: relative; width: 24px; height: 24px; }
-:is(#backview, #view-collage) .sw input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-:is(#backview, #view-collage) .sw:has(input:focus-visible) { outline: 2px solid var(--txt); outline-offset: 2px; }
 #backview .srow { transition: opacity .2s; }
 #backview .srow.off { opacity: .4; }
 .sec.sub .secin { padding: 0 0 4px; }

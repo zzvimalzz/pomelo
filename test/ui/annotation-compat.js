@@ -28,7 +28,7 @@ const notices = [];
 const handle = ipcMain.handle.bind(ipcMain);
 const calls = [];
 ipcMain.handle = (channel, fn) => handle(channel, (event, ...args) => { calls.push(channel); return fn(event, ...args); });
-const CHANNELS = ['pdfws:state', 'pdfws:read', 'pdfws:unlock', 'pdfws:close', 'pdfws:drop', 'pdfws:focus', 'pdfws:dock', 'pdfws:view', 'pdfws:check-link', 'pdfws:open-link', 'pdfws:copy-link', 'pdfws:copy-links', 'pdfws:put-revision', 'pdfws:apply', 'pdfws:undo', 'pdfws:redo', 'pdfws:save', 'pdfws:save-as', 'pdfws:choose-sources', 'pdfws:drop-sources', 'pdfws:unlock-source', 'pdfws:extract', 'pdfws:split-plan', 'pdfws:split', 'pdfws:reload', 'pdfws:close-window', 'pdfws:properties', 'pdfws:details', 'pdfws:rename', 'pdfws:show', 'pdfws:engine', 'pdfws:install-engine', 'pdfws:convert-targets', 'pdfws:convert', 'pdfws:signatures', 'pdfws:save-signature', 'pdfws:forget-signature', 'pdfws:order-signatures', 'pdfws:default-signature', 'pdfws:unsaved', 'pdfws:timings', 'pdfws:tab-moved'];
+const CHANNELS = ['pdfws:state', 'pdfws:read', 'pdfws:unlock', 'pdfws:close', 'pdfws:drop', 'pdfws:focus', 'pdfws:dock', 'pdfws:view', 'pdfws:recent-colours', 'pdfws:check-link', 'pdfws:open-link', 'pdfws:copy-link', 'pdfws:copy-links', 'pdfws:put-revision', 'pdfws:apply', 'pdfws:undo', 'pdfws:redo', 'pdfws:save', 'pdfws:save-as', 'pdfws:choose-sources', 'pdfws:drop-sources', 'pdfws:unlock-source', 'pdfws:extract', 'pdfws:split-plan', 'pdfws:split', 'pdfws:reload', 'pdfws:close-window', 'pdfws:properties', 'pdfws:details', 'pdfws:rename', 'pdfws:show', 'pdfws:engine', 'pdfws:install-engine', 'pdfws:convert-targets', 'pdfws:convert', 'pdfws:signatures', 'pdfws:save-signature', 'pdfws:forget-signature', 'pdfws:order-signatures', 'pdfws:default-signature', 'pdfws:unsaved', 'pdfws:timings', 'pdfws:tab-moved'];
 const js = (win, code) => win.webContents.executeJavaScript(code);
 
 const noEngine = async () => { throw Object.assign(new Error('the PDF engine is not installed'), { code: 'NO_ENGINE' }); };
@@ -368,7 +368,7 @@ async function bars() {
 }
 
 async function behaviour() {
-  console.log('choices, the floating buttons, the colour panels and the Select tool');
+  console.log('choices, the floating buttons, the colour card and the Select tool');
   const file = await makeDoc('Behaviour.pdf');
   const win = await open(fresh(true), file);
   const entries = () => js(win, `[...(workspaceViewer.viewer.pdfDocument.annotationStorage.serializable.map?.values() ?? [])].map((e) => ({ opacity: e.opacity, quads: !!e.quadPoints, strokes: e.paths?.points?.length ?? 0, kind: e.annotationType }))`);
@@ -431,23 +431,25 @@ async function behaviour() {
   check('a drag over empty page makes a free-form highlight', (await entries()).some((e) => !e.quads), JSON.stringify(await entries()));
   await tool(win, 'Highlight');
 
-  console.log('  colour panels');
-  for (const [name, count] of [['Highlight', 20], ['Draw', 20], ['Text', 20]]) {
+  console.log('  the colour card');
+  const cardUp = () => js(win, `!document.querySelector('.colourcard').hidden`);
+  const typed = async (text) => { await js(win, `(() => { const i = document.querySelector('.colourcard input'); i.focus(); i.select(); })()`); await win.webContents.insertText(text); await sleep(200); };
+  for (const name of ['Highlight', 'Draw', 'Text', 'Comment']) {
     await tool(win, name);
     await click(win, 'More colours');
-    const panel = await js(win, `[...document.querySelectorAll('.palette button')].map((b) => b.title)`);
-    check(`${name} has a panel of at least ${count} colours`, panel.length >= count && new Set(panel).size === panel.length, String(panel.length));
+    await sleep(200);
+    const up = await cardUp();
     await press(win, 'Escape');
-    check(`Esc shuts the ${name} panel and leaves the tool on`, !(await js(win, `!!document.querySelector('.palette')`)) && (await state(win)).on === name);
+    check(`${name} opens the card, and Esc shuts it and leaves the tool on`, up && !(await cardUp()) && (await state(win)).on === name);
   }
   await tool(win, 'Draw');
   await click(win, 'More colours');
-  const basic = await js(win, `[...document.querySelector('.palette .shades').children].map((b) => b.title + ' ' + getComputedStyle(b).backgroundColor).join('; ')`);
-  check('Draw offers the plain colours as they are, red as red', basic.startsWith('Black rgb(0, 0, 0); White rgb(255, 255, 255); Grey rgb(142, 142, 147); Red rgb(229, 32, 43); Orange rgb(251, 122, 0); Yellow rgb(255, 214, 10); Green rgb(31, 171, 63)'), basic);
-  await js(win, `document.querySelector('.palette button[title="White"]').click()`);
+  await sleep(200);
+  await typed('#ffffff');
+  await press(win, 'Return');
   await sleep(300);
-  const more = await js(win, `(() => { const b = document.querySelector('.sw.more'); return [getComputedStyle(b).backgroundColor, b.getAttribute('aria-checked'), !!document.querySelector('.palette')]; })()`);
-  check('picking a colour shuts the panel and the button shows the colour', more[0] === 'rgb(255, 255, 255)' && more[1] === 'true' && !more[2], JSON.stringify(more));
+  const more = await js(win, `(() => { const b = document.querySelector('.optbar .sw.more'); return [getComputedStyle(b).backgroundColor, b.getAttribute('aria-checked')]; })()`);
+  check('Enter keeps a typed colour, and the button shows it', more[0] === 'rgb(255, 255, 255)' && more[1] === 'true' && !(await cardUp()), JSON.stringify(more));
   await click(win, 'Black');
 
   console.log('  drawing on');

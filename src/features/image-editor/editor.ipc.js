@@ -10,12 +10,12 @@ const { ipcMain } = require('electron');
 // reader: reading a picture's text, copying it and opening an address in it (read-text.js). installFor(purpose): install the engine for 'text' or 'cutOut'.
 // cutter: finding the subject of a picture, and stopping that (cut-out.js).
 // details: the details of a picture and the places to choose from (details.js). setView(patch): keep the valid fields of the view
-// (view.js). setFullScreen(on): enter or leave full screen. save(token, options): write the picture the page rendered and sent with
+// (view.js). recentColours(colour): the colours chosen lately, with this one added. setFullScreen(on): enter or leave full screen. save(token, options): write the picture the page rendered and sent with
 // images.receive (save.js). setDirty(token, dirty): whether the page has changes to save. closeWindow(): close the window now that the page
 // has dealt with unsaved changes. timings(times): log when the page reached each step of opening. took(what, ms, count, slowest): log how
 // long something in the page took (TOOK in index.js).
 // isEditor(sender): is this the editor window's page.
-function registerEditorIpc({ images, state, closeImage, openDropped, addImages, collage, showInFolder, reader, cutter, installFor, details, setView, setFullScreen, save, setDirty, closeWindow, timings, took, isEditor }) {
+function registerEditorIpc({ images, state, closeImage, openDropped, addImages, collage, showInFolder, reader, cutter, installFor, details, setView, recentColours, setFullScreen, save, setDirty, closeWindow, timings, took, isEditor }) {
   const guard = (e) => { if (!isEditor(e.sender)) throw new Error('not the editor window'); };
   ipcMain.handle('imged:state', (e) => { guard(e); return state(); });
   ipcMain.handle('imged:pixels', (e, token, begin, end) => { guard(e); return images.pixels(token, begin, end); });
@@ -37,6 +37,7 @@ function registerEditorIpc({ images, state, closeImage, openDropped, addImages, 
   ipcMain.handle('imged:details', (e, token) => { guard(e); return details.read(token); });
   ipcMain.handle('imged:places', (e, text) => { guard(e); return details.places(text); });
   ipcMain.handle('imged:view', (e, patch) => { guard(e); setView(patch); });
+  ipcMain.handle('imged:recent-colours', (e, colour) => { guard(e); return recentColours(colour); });
   ipcMain.handle('imged:full-screen', (e, on) => { guard(e); setFullScreen(on === true); });
   ipcMain.handle('imged:save-pixels', (e, token, total, begin, piece) => { guard(e); images.receive(token, total, begin, piece); });
   ipcMain.handle('imged:save', (e, token, options) => { guard(e); return save(token, options); });

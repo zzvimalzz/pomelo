@@ -51,10 +51,10 @@
       });
     }
 
-    function press(e, node, i, face, pan) {
-      let card = null, moved = false, over = -1, now = e, target = null;
+    function press(e, node, i, face) {
+      let card = null, over = -1, now = e, target = null;
       const escape = (k) => {
-        if (k.key !== 'Escape' || !moved) return;
+        if (k.key !== 'Escape' || !card) return;
         k.preventDefault();
         k.stopImmediatePropagation();
         over = -1;
@@ -63,9 +63,7 @@
       window.addEventListener('keydown', escape, true);
       follow(node, e, (m) => {
         now = m;
-        if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < THRESHOLD) return;
-        moved = true;
-        if (!card && pan?.move(m)) return;
+        if (!card && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < THRESHOLD) return;
         if (!card) {
           card = lift(e, face());
           mark({ from: i, selected: -1 });
@@ -79,8 +77,7 @@
       }, async (same) => {
         window.removeEventListener('keydown', escape, true);
         if (!card) {
-          if (moved) pan.done(same);
-          else if (same) select(i);
+          if (same) select(i);
           return;
         }
         if (same && over >= 0) {
