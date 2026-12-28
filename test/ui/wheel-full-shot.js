@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The wheel with a lot on it: further pages with their pills, and long lines of text.
 //   npx electron test/ui/wheel-full-shot.js
-const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron');
-const path = require('path');
-const fs = require('fs');
-const sharp = require('sharp');
+const { app, ipcMain, nativeTheme } = require('electron');
 const { targetsForFiles } = require('../../src/features/conversion/catalog/formats');
 const { expect: check } = require('../support/expect');
 const finish = require('../support/finish');
 const until = require('../support/until');
+const { wheelPage } = require('../support/wheel-page');
 
-app.on('window-all-closed', () => {});
-app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
-const out = path.join(__dirname, '..', 'shots');
-const ui = path.join(__dirname, '..', '..', 'src', 'features', 'gesture', 'ui');
-const TOOLS = [{ id: 'open', label: 'Open', icon: 'book' }, { id: 'compress', label: 'Compress', icon: 'compress' }];
+const TOOLS = [{ id: 'open', label: 'Open', icon: 'book' }, { id: 'compress', label: 'Compress', icon: 'shrink' }];
 const LOOK = `(() => {
   const box = (id) => document.getElementById(id).getBoundingClientRect(), shown = (id) => getComputedStyle(document.getElementById(id)).opacity === '1';
   const [tips, pill, next, pages, plate] = ['tips', 'pill', 'next', 'pages', 'plate'].map(box);
@@ -26,12 +20,7 @@ const LOOK = `(() => {
 })()`;
 
 app.whenReady().then(async () => {
-  fs.mkdirSync(out, { recursive: true });
-  const win = new BrowserWindow({ width: 400, height: 528, x: 200, y: 200, frame: false, transparent: true, focusable: false, skipTaskbar: true, alwaysOnTop: true,
-    webPreferences: { preload: path.join(ui, 'preload.js'), contextIsolation: true, sandbox: true } });
-  await win.loadFile(path.join(ui, 'wheel.html'));
-  const page = (code) => win.webContents.executeJavaScript(code);
-  const shot = async (name) => fs.writeFileSync(path.join(out, name), await sharp((await win.webContents.capturePage()).toPNG()).flatten({ background: nativeTheme.shouldUseDarkColors ? '#1b1b1d' : '#d9d6d0' }).toBuffer());
+  const { win, page, shot } = await wheelPage({ focusable: false });
   const calls = [];
   for (const channel of ['wheel:pick', 'wheel:cancel']) ipcMain.on(channel, () => calls.push(channel));
   const formats = targetsForFiles(['x.pdf'], () => true);
@@ -39,13 +28,13 @@ app.whenReady().then(async () => {
   const open = (more) => win.webContents.send('wheel:open', { info: { name: 'report.pdf', ext: 'pdf', group: 'pdf', count: 1 }, targets: formats, ...more });
   let l;
   const settled = (labels) => until(`the wheel with ${labels}`, async () => { l = await page(LOOK); return l.still && l.labels === labels; });
-  const first = names(formats.slice(0, 8)), second = names(formats.slice(8));
+  const most = await page('pomeloWheelShapes.MOST'), first = names(formats.slice(0, most)), second = names(formats.slice(most));
 
   for (const theme of ['light', 'dark']) {
     nativeTheme.themeSource = theme;
     open({ switchable: true });
     await settled(first);
-    check(`${theme}: a PDF has more formats than fit, so Ctrl Next stands beside Shift Tools and 1/2 below the wheel`, l.tips && formats.length > 8 && l.labels === first && l.next === 'Ctrl Next' && l.page === '1/2', JSON.stringify(l));
+    check(`${theme}: a PDF has more formats than fit, so Ctrl Next stands beside Shift Tools and 1/2 below the wheel`, l.tips && formats.length > most && l.labels === first && l.next === 'Ctrl Next' && l.page === '1/2', JSON.stringify(l));
     check(`${theme}: the two share one pill in the middle with a line between them, the page 20 px or more below the plate, all inside the window`, l.one && l.line && Math.abs(l.middle) <= 1 && l.below >= 20 && l.inside, JSON.stringify(l));
     check(`${theme}: the ring says which page it is`, l.name === 'Formats, page 1 of 2', l.name);
     await shot(`wheel-page-1-${theme}.png`);

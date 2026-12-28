@@ -1,30 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Renders the real wheel page with sample data: segments, hover, drop-target behaviour, and per-kind icon colours.
 //   npx electron test/ui/overlay-shot.js
-const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron');
-const path = require('path');
-const fs = require('fs');
-const sharp = require('sharp');
+const { app, ipcMain, nativeTheme } = require('electron');
 const { targetsForFiles, groupOf, TARGET_ORDER } = require('../../src/features/conversion/catalog/formats');
 const { middleEllipsis } = require('../../src/shared/core/text');
 
-app.on('window-all-closed', () => {});
-// Without this, a window that another app covers on screen cannot be captured ("display surface not available").
-app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
-const out = path.join(__dirname, '..', 'shots');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { expect: check, failed } = require('../support/expect');
 const finish = require('../support/finish');
 const { contrast, SEEN } = require('../support/contrast');
+const { wheelPage, BAND } = require('../support/wheel-page');
 
 app.whenReady().then(async () => {
-  fs.mkdirSync(out, { recursive: true });
-  const ABOVE = 64;                                                           // the band over and under the wheel's 400 px box, where the pills float
-  const win = new BrowserWindow({ width: 400, height: 400 + 2 * ABOVE, x: 200, y: 200, frame: false, transparent: true, focusable: false, skipTaskbar: true, alwaysOnTop: true,
-    webPreferences: { preload: path.join(__dirname, '..', '..', 'src', 'features', 'gesture', 'ui', 'preload.js'), contextIsolation: true, sandbox: true } });
-  await win.loadFile(path.join(__dirname, '..', '..', 'src', 'features', 'gesture', 'ui', 'wheel.html'));
-  const shot = async (name) => fs.writeFileSync(path.join(out, name), await sharp((await win.webContents.capturePage()).toPNG()).flatten({ background: '#d9d6d0' }).toBuffer());
-  const dragover = (x, y) => win.webContents.executeJavaScript(`(() => { const e = new Event('dragover', { cancelable: true }); e.clientX = ${x}; e.clientY = ${y + ABOVE}; e.dataTransfer = { dropEffect: '' }; window.dispatchEvent(e); return e.dataTransfer.dropEffect; })()`);
+  const { win, page, shot } = await wheelPage({ focusable: false });
+  const most = await page('pomeloWheelShapes.MOST');
+  const dragover = (x, y) => win.webContents.executeJavaScript(`(() => { const e = new Event('dragover', { cancelable: true }); e.clientX = ${x}; e.clientY = ${y + BAND}; e.dataTransfer = { dropEffect: '' }; window.dispatchEvent(e); return e.dataTransfer.dropEffect; })()`);
   const segments = () => win.webContents.executeJavaScript(`document.querySelectorAll('.seg').length`);
   const insideDisc = () => win.webContents.executeJavaScript(`(() => {
     const disc = document.querySelector('#center .disc').getBoundingClientRect();
@@ -46,7 +36,7 @@ app.whenReady().then(async () => {
     const targets = targetsForFiles([file === 'folder' ? 'x.zip' : `x.${file}`], everything);
     win.webContents.send('wheel:open', { info: { ...info, name: middleEllipsis(info.name, 15) }, targets });
     await sleep(700);
-    check(`${file}: ${await segments()} segments drawn (${targets.map((t) => t.id).join(', ')})`, (await segments()) === Math.min(8, targets.length) && targets.length >= 2);
+    check(`${file}: ${await segments()} segments drawn (${targets.map((t) => t.id).join(', ')})`, (await segments()) === Math.min(most, targets.length) && targets.length >= 2);
     check(`${file}: the centre content stays inside the disc`, await insideDisc());
     await shot(`wheel-${file}.png`);
   }
@@ -99,12 +89,12 @@ app.whenReady().then(async () => {
   check('dropping outside the ring is refused', (await dragover(5, 5)) === 'none');
 
   console.log('opened from the right-click menu: a click picks, nothing is dropped');
-  const docx = targetsForFiles(['x.docx'], everything).slice(0, 8);
+  const docx = targetsForFiles(['x.docx'], everything).slice(0, most);
   const picked = [], cancelled = [];
   ipcMain.on('wheel:pick', (_e, id) => picked.push(id));
   ipcMain.on('wheel:cancel', () => cancelled.push(1));
   const input = (event) => win.webContents.executeJavaScript(`window.dispatchEvent(${event})`);
-  const mouse = (type, x, y) => input(`new MouseEvent('${type}', { clientX: ${x}, clientY: ${y + ABOVE} })`);
+  const mouse = (type, x, y) => input(`new MouseEvent('${type}', { clientX: ${x}, clientY: ${y + BAND} })`);
   const lit = () => win.webContents.executeJavaScript(`document.querySelectorAll('.seg.hot').length`);
   win.webContents.send('wheel:open', { info: { name: 'report.docx', ext: 'docx', group: 'doc', count: 1 }, targets: docx, pick: true });
   await sleep(700);
@@ -151,7 +141,6 @@ app.whenReady().then(async () => {
   const TOOLS = [...OPEN, { id: 'compress', label: 'Compress', icon: 'shrink' }];
   const pdfInfo = { name: 'report.pdf', ext: 'pdf', group: 'pdf', count: 1 };
   const docxInfo = { name: 'report.docx', ext: 'docx', group: 'doc', count: 1 };
-  const page = (code) => win.webContents.executeJavaScript(code);
   const look = () => page(`({ wheel: document.getElementById('stage').dataset.wheel, segs: document.querySelectorAll('.seg').length, rings: document.querySelectorAll('.seg.ring').length,
     spins: document.querySelectorAll('#segments .spin').length, pill: document.getElementById('pill').hidden ? '' : document.getElementById('pillKbd').textContent + ' ' + document.getElementById('pillName').textContent,
     label: document.querySelector('.seg .label')?.textContent, name: document.querySelector('#center .name').textContent, icon: document.querySelectorAll('.seg.ring .ticon path').length })`);

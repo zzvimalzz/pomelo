@@ -2,26 +2,16 @@
 // The real wheel page turning into the password card: the morph, a wrong and a right password, several files, a protection that is
 // not supported, Esc, and the light and dark looks. The main process is played by this script.
 //   npx electron test/ui/unlock-shot.js
-const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron');
-const path = require('path');
-const fs = require('fs');
-const sharp = require('sharp');
+const { app, ipcMain, nativeTheme } = require('electron');
 const { targetsForFiles } = require('../../src/features/conversion/catalog/formats');
 const { expect: check } = require('../support/expect');
 const finish = require('../support/finish');
+const { wheelPage } = require('../support/wheel-page');
 
-app.on('window-all-closed', () => {});
-app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
-const out = path.join(__dirname, '..', 'shots');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 app.whenReady().then(async () => {
-  fs.mkdirSync(out, { recursive: true });
-  const win = new BrowserWindow({ width: 400, height: 528, x: 200, y: 200, frame: false, transparent: true, skipTaskbar: true, alwaysOnTop: true,
-    webPreferences: { preload: path.join(__dirname, '..', '..', 'src', 'features', 'gesture', 'ui', 'preload.js'), contextIsolation: true, sandbox: true } });
-  await win.loadFile(path.join(__dirname, '..', '..', 'src', 'features', 'gesture', 'ui', 'wheel.html'));
-  const run = (code) => win.webContents.executeJavaScript(code);
-  const shot = async (name) => fs.writeFileSync(path.join(out, name), await sharp((await win.webContents.capturePage()).toPNG()).flatten({ background: '#d9d6d0' }).toBuffer());
+  const { win, page: run, shot } = await wheelPage();
 
   let cancels = 0;
   const requests = [];
