@@ -70,7 +70,7 @@ class StackWindow {
   }
 
   close() {
-    this.glass.off();
+    if (this.win) this.glass.off(this.handle);
     this.putAway.hide();
     const { win } = this;
     this.win = null;
@@ -168,17 +168,17 @@ class StackWindow {
     this.place();
     this.draw();
     this.settle();
-    this.glass.off();
+    this.glass.off(this.handle);
   }
 
   keep({ x, y }) { this.save({ x, y }); }
 
   layGlass() {
     if (!this.opened) return;
-    this.glass.on(this.handle, MARGIN, RADIUS, nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
+    this.glass.on(this.handle, [MARGIN, MARGIN, MARGIN, MARGIN], RADIUS, nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
   }
 
-  setGlass(on) { this.win?.webContents.send('stack:glass', on); }
+  setGlass({ window, on }) { if (this.win && window === this.handle) this.win.webContents.send('stack:glass', on); }
 
   hold() { this.held = { at: screen.getCursorScreenPoint(), from: this.win.getBounds() }; }
 

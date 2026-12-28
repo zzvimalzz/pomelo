@@ -21,7 +21,7 @@ function createStack({ openWindow, file, dir, temp, uniquePath, getSaved, save, 
     isShown: () => pile.shown,
     carried: () => pile.carried,
     isInside: (file) => stack.isInside(file),
-    setGlass: (on) => pile.setGlass(on),
+    setGlass: (glass) => pile.setGlass(glass),
   };
 }
 

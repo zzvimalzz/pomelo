@@ -98,6 +98,10 @@ static class AppWindows {
       pid = own;
       return false;
     }, IntPtr.Zero);
+    return ExeOf(pid);
+  }
+
+  public static string ExeOf(uint pid) {
     IntPtr process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
     if (process == IntPtr.Zero) return "";
     var sb = new StringBuilder(1024);
@@ -114,6 +118,10 @@ static class AppWindows {
       string title = sb.ToString();
       return title.Substring(title.LastIndexOf(" - ") + 1).TrimStart('-', ' ');
     }
+    return NameOf(exe);
+  }
+
+  public static string NameOf(string exe) {
     string name = null;
     try { name = FileVersionInfo.GetVersionInfo(exe).FileDescription; } catch (IOException) { } catch (ArgumentException) { }
     return string.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(exe) : name.Trim();

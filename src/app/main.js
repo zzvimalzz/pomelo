@@ -173,11 +173,11 @@ app.whenReady().then(async () => {
     openWindow: (...window) => wheel.openBeside(...window),
     file: userDataFile('stack.json'), dir: userDataFile('stack'), temp: os.tmpdir(), uniquePath: conversion.uniquePath, icon: asset('icon.png'),
     getSaved: () => settings.get().stack, save: (patch) => settings.set({ stack: { ...settings.get().stack, ...patch } }), notify: (message) => jobs.addInfo(message), log,
-    glass: { on: (...place) => tools.glassOn(...place), off: () => tools.glassOff() }, layOnDesktop: (window, on) => tools.layOnDesktop(window, on),
+    glass: { on: (...place) => tools.glassOn(...place), off: (window) => tools.glassOff(window) }, layOnDesktop: (window, on) => tools.layOnDesktop(window, on),
     kindOf: (file) => { const ext = conversion.extOf(file); return { ext, group: conversion.groupOf(ext) }; }, coverOf: converter.coverOf, canEdit: editor.editable,
     open: (file) => { if (editor.editable(file)) showImages([file]); else if (conversion.extOf(file) === 'pdf') showPdf([file]); else shell.openPath(file); },
   });
-  tools.on('glass', (on) => stack.setGlass(on));
+  tools.on('glass', (glass) => stack.setGlass(glass));
   timed('stack');
 
   trigger = new Trigger(helper, () => stack.carried());

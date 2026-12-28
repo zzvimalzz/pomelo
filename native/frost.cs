@@ -32,6 +32,7 @@ sealed class Frost : NativeWindow {
   readonly ContainerVisual root;
   readonly List<SpriteVisual> blurs = new List<SpriteVisual>();
   readonly Action pressed;
+  readonly CompositionColorBrush tinted;
   Vector2 size;
   CompositionRoundedRectangleGeometry corners;
 
@@ -61,7 +62,16 @@ sealed class Frost : NativeWindow {
       covered = cover;
       blurs.Add(sprite);
     }
-    Add(compositor.CreateColorBrush(Windows.UI.Color.FromArgb(tint.A, tint.R, tint.G, tint.B)));
+    Add(tinted = compositor.CreateColorBrush(Of(tint)));
+  }
+
+  static Windows.UI.Color Of(Color colour) { return Windows.UI.Color.FromArgb(colour.A, colour.R, colour.G, colour.B); }
+
+  public void Tint(Color colour) {
+    var frames = compositor.CreateColorKeyFrameAnimation();
+    frames.InsertKeyFrame(1, Of(colour));
+    frames.Duration = TimeSpan.FromMilliseconds(300);
+    tinted.StartAnimation("Color", frames);
   }
 
   SpriteVisual Add(CompositionBrush brush) {
@@ -86,8 +96,23 @@ sealed class Frost : NativeWindow {
 
   public void Round(float radius) {
     if (corners == null) root.Clip = compositor.CreateGeometricClip(corners = compositor.CreateRoundedRectangleGeometry());
-    corners.Size = size;
+    if (corners.Size != size) corners.Size = size;
     corners.CornerRadius = new Vector2(radius);
+  }
+
+  public void Stretch(bool fromLeft, bool open, int ms) {
+    var none = new Vector2(0, size.Y);
+    var curve = open ? compositor.CreateCubicBezierEasingFunction(new Vector2(0.22f, 1), new Vector2(0.36f, 1)) : compositor.CreateCubicBezierEasingFunction(new Vector2(0.3f, 0), new Vector2(0.1f, 1));
+    Animate("Size", open ? none : size, open ? size : none, curve, ms);
+    if (!fromLeft) Animate("Offset", new Vector2(open ? size.X : 0, 0), new Vector2(open ? 0 : size.X, 0), curve, ms);
+  }
+
+  void Animate(string what, Vector2 from, Vector2 to, CompositionEasingFunction curve, int ms) {
+    var frames = compositor.CreateVector2KeyFrameAnimation();
+    frames.InsertKeyFrame(0, from);
+    frames.InsertKeyFrame(1, to, curve);
+    frames.Duration = TimeSpan.FromMilliseconds(ms);
+    corners.StartAnimation(what, frames);
   }
 
   public void Restack(IntPtr after) { SetWindowPos(Handle, after, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE); }

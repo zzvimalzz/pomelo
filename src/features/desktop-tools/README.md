@@ -1,6 +1,6 @@
 # Desktop tools
 
-Focus, On top and Awake: what the wheel does when it is opened without a file. **Focus** keeps the window in use sharp and frosts everything behind it. **On top** keeps a window above the others. **Awake** keeps the screen on and the PC running, also with the lid of a laptop closed, and shows a tag while it does. For Pomelo's own windows it also draws the glass and lays one on the desktop.
+Focus, On top and Awake: what the wheel does when it is opened without a file. **Focus** keeps the window in use sharp and frosts everything behind it. **On top** keeps a window above the others. **Awake** keeps the screen on and the PC running, also with the lid of a laptop closed, and shows a tag while it does. For Pomelo's own windows it also draws the glass, says what is playing and lays one on the desktop.
 
 ## How it works
 
@@ -30,7 +30,11 @@ Closing a lid ends every request to stay awake, so on a laptop the helper change
 
 **On top** sets Windows' own always-on-top mark. One window has it at a time: choosing another takes it off the first, which is then an ordinary window again.
 
-**Glass** (`native/glass.cs`) is the same blur right behind one window of Pomelo's own, inside its margin and with round corners. It follows that window when it moves, changes its size or gets another place among the windows, which Windows changes when a window over it closes, and goes when it is hidden. The tint is a thin, fixed one for each theme. The helper does not read the screen, so a page that puts text on the glass needs a plate of its own behind it. `glassOn` starts it; the event `glass` says `true` once it is drawn, and `false` when Windows' transparency is off.
+**Glass** (`native/glass.cs`) is the same blur right behind a window of Pomelo's own, at a given distance from its sides and with round corners. Each window can have one. It follows that window when it moves, changes its size or gets another place among the windows, which Windows changes when a window over it closes, and goes when it is hidden. `glassOn` starts it; the event `glass` says `on: true` once it is drawn, and `false` when Windows' transparency is off.
+
+There are two kinds. The first has a thin, fixed tint for each theme, so a page that puts text on it needs a plate of its own behind the text. The second grows out of its left or right side and fits what is behind it, so that text can stand on it directly. For that `native/tone.cs` looks once at the piece of the screen under the glass, takes black or white ink, whichever needs less tint over the darkest and the lightest place there, and gives the glass only that much tint, 20 to 70 %. Pomelo's own black (`#0e0e11`) is not counted. When another window comes to the front it looks again, now at the strip around the glass, because the glass itself hides the rest. Nothing of the picture is kept.
+
+**What is playing** (`native/media.cs`) is what Windows' own media keys would control: title, artist, cover, position and which keys the program takes. Windows tells the helper of every change, so it never asks. A program that only makes sound tells Windows nothing. `native/sounds.cs` finds it in the volume mixer, and it counts after 3 s of sound, so that a notification is not taken for a player. The mixer also gives the volume of the program and how loud it is, 15 times a second and only while `media loud on` holds. No sound is recorded.
 
 **The desktop.** `layOnDesktop` puts one of Pomelo's own windows under all others and makes the window of the desktop its owner. Without that owner Windows + D would hide it. The helper is needed for a moment only, because the owner stays when it ends.
 
@@ -45,7 +49,8 @@ A program that runs as administrator refuses **On top**; the helper says `denied
 | `native/pomelo-desktop.cs` | The helper: its commands, On top and the clean-up at the end |
 | `native/focus.cs` | Focus |
 | `native/frost.cs`, `native/mirror.cs`, `native/veil.cs` | One window of blur or tint, the live picture of a window, the frost of the taskbar |
-| `native/glass.cs` | The glass behind a window of Pomelo's own |
+| `native/glass.cs`, `native/tone.cs` | The glass behind a window of Pomelo's own, and the ink and tint that fit what is behind it |
+| `native/media.cs`, `native/sounds.cs` | What is playing and its keys, the programs that make sound and their volume |
 | `native/awake.cs` | Awake: the lid, and when its part of the tag is there |
 | `native/tag.cs`, `native/tag-part.cs` | The black tag, and what one tool shows in it |
 | `native/lid.cs` | The lid and sleep settings of Windows, and the file with the user's own |
@@ -62,20 +67,24 @@ It reads one command a line and ignores what it does not know. It ends when its 
 | | `{"ready":true}` once, at the start |
 | `focus <window> <light\|dark>` | `{"focus":"<window>"}`, and again with each window that gets the focus |
 | `focus off` | `{"focus":""}`, also when Focus ends by itself or the window is not there |
-| `glass <window> <margin> <radius> <light\|dark>` | `{"glass":"<window>"}` once it is drawn, `{"glass":""}` when there is none or the window was hidden |
-| `glass off` | |
+| `glass <window> <left> <top> <right> <bottom> <radius> <light\|dark>` | `{"glass":"<window>","on":true,"ink":"<light\|dark>"}` once it is drawn, `"on":false` when there is none or the window was hidden. The first four numbers are its distance from the sides of the window |
+| `glass <window> <left> <top> <right> <bottom> <radius> <left\|right> <covered>` | The same. It grows out of that side, where `covered` pixels are under something else, and says its ink again when that changes |
+| `glass <window> off` | |
+| `media <on\|off>` | After `on`, and with every change: `{"media":{"app","exe","title","artist","only":false,"playing","at","length","previous","next","seek","volume"}}`, with `"only":true` and without the song for a program that only makes sound, or `{"media":null}`. `{"cover":"<base64>"}` with a new cover, empty when there is none or it is over 1 MB. `{"full":<true\|false>}` when a program begins or ends to fill the screen |
+| `media <play\|previous\|next>`, `media seek <seconds>`, `media volume <0 to 100>` | |
+| `media loud <on\|off>` | `{"loud":<0 to 1>}`, up to 15 times a second |
 | `awake <on\|off>` | `{"lid":<true\|false>}` after `on`: whether the lid can be closed. `{"awake":false}` when the tag is clicked |
 | `desktop <window> <on\|off>` | `{"desktop":"<window>"}` once it lies there or is picked up |
 | `top <window> <on\|off>` | `{"top":"<window>","on":true,"denied":false}`, and with `"on":false` when a window that was kept on top is closed or another takes its place |
 
-The helper has no network code and reads nothing from the windows. The debug log gets `focus on in` with the time from the click to the frost, never the name of a program or a window.
+The helper has no network code. It reads the screen only for the ink of the glass. The debug log gets `focus on in` with the time from the click to the frost, never the name of a program, a window or a song.
 
 ## Testing
 
 - `node test/unit/desktop-tools/desktop-tools.test.js`: what is on, and when the helper runs.
 - `node test/integration/desktop-tools/lid.test.js`: the real power settings. It changes them, so it runs only on GitHub and prints `skip` elsewhere.
 - `node test/unit/app/desktop-wheel.test.js`: what the wheel offers and what a click does.
-- `npx electron test/integration/desktop-tools/desktop-helper.test.js`: the helper on windows of its own. It takes the focus for about 8 s, so leave the mouse alone.
+- `npx electron test/integration/desktop-tools/desktop-helper.test.js`: the helper on windows and a sound of its own, which is too low to hear. It takes the focus for about 10 s, so leave the mouse alone.
 
 A lid that is really closed, a second screen, screens with different scaling and a window that runs as administrator are checked by hand.
 
@@ -86,4 +95,6 @@ A lid that is really closed, a second screen, screens with different scaling and
 - With another power plan chosen while Awake is on, the lid does what that plan says.
 - After Explorer has crashed, Windows + D hides the window that was laid on the desktop until it is laid there again.
 - A window that is on top stays sharp in Focus.
+- The ink of the glass does not follow a window that is only moved or scrolled behind it.
+- A program that makes sound and tells Windows nothing about it has a name and a volume, but no title and no keys.
 - A game that draws the screen by itself, a presentation and any other full-screen program get no wheel.

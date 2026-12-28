@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The desktop helper on two windows of its own: where the frost lies, that it follows the window in front, and what is left when it ends.
+// The desktop helper on windows and a sound of its own: where the frost lies, what glass and media keys do, and what is left when it ends.
 //   npx electron test/integration/desktop-tools/desktop-helper.test.js      (takes the focus for a few seconds)
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
@@ -176,12 +176,13 @@ app.whenReady().then(async () => {
   const cardId = card.getNativeWindowHandle().readBigInt64LE().toString();
   const inside = () => { const b = card.getBounds(); return [b.x + 16, b.y + 16, b.width - 32, b.height - 32].map((n) => Math.round(n * scale)); };
   const isGlass = () => { const list = stack(), at = list.findIndex((w) => w.window === cardId), box = list.slice(at + 1).find((w) => w.pid === helper.pid)?.box; return !!box && box.every((n, i) => Math.abs(n - inside()[i]) <= 2); };
-  tell(`glass ${cardId}.${process.pid} 16`);
-  tell(`glass ${cardId}.1 16 22 dark`);
+  const glass = `${cardId}.${process.pid}`, shown = () => last('glass').glass === glass && last('glass').on;
+  tell(`glass ${glass} 16 16 22 dark`);
+  tell(`glass ${cardId}.1 16 16 16 16 22 dark`);
   await until('an answer', () => last('glass'));
-  expect('a line that is not whole, or a window of another program, gets none', last('glass').glass === '' && !stack().some((w) => w.pid === helper.pid && w.box[2] === inside()[2]), JSON.stringify(last('glass')));
-  tell(`glass ${cardId}.${process.pid} 16 22 dark`);
-  if (await until('an answer', () => last('glass').glass === `${cardId}.${process.pid}`, 4000)) {
+  expect('a line that is not whole, or a window of another program, gets none', last('glass').on === false && !stack().some((w) => w.pid === helper.pid && w.box[2] === inside()[2]), JSON.stringify(last('glass')));
+  tell(`glass ${glass} 16 16 16 16 22 dark`);
+  if (await until('an answer', shown, 4000)) {
     expect('glass lies right behind the window, inside its margin', await until('the glass', isGlass), JSON.stringify([inside(), stack().slice(0, 6)]));
     card.setPosition(640, 300);
     expect('it moves with the window', await until('the glass', isGlass));
@@ -192,10 +193,58 @@ app.whenReady().then(async () => {
     await until('it is in front', () => stack().findIndex((w) => w.window === over.getNativeWindowHandle().readBigInt64LE().toString()) < stack().findIndex((w) => w.window === cardId));
     over.destroy();
     expect('and stays behind it when a window over it closes, which lets Windows lower the card', await until('the glass', isGlass, 3000));
+    const under = (colour) => new BrowserWindow({ x: 560, y: 260, width: 460, height: 460, frame: false, backgroundColor: colour });
+    const white = under('#ffffff');
+    await until('it is drawn', () => white.isFocused());
+    await new Promise((done) => setTimeout(done, 300));
+    tell(`glass ${glass} 16 16 16 16 22 left 40`);
+    expect('glass that fits takes black ink over white', await until('an answer', () => last('glass').ink === 'dark') && await until('the glass', isGlass), JSON.stringify(last('glass')));
+    const black = under('#000000');
+    black.focus();
+    expect('and white ink once a black window comes under it', await until('an answer', () => last('glass').ink === 'light'), JSON.stringify(last('glass')));
+    tell(`glass ${glass} off`);
+    expect('off, it draws in and is gone', await until('no glass', () => !stack().some((w) => w.pid === helper.pid)));
+    for (const win of [white, black]) win.destroy();
+    tell(`glass ${glass} 16 16 16 16 22 dark`);
+    await until('the glass', isGlass);
     card.hide();
-    expect('a window that is hidden has none, and that is said', await until('an answer', () => last('glass').glass === '') && !stack().some((w) => w.pid === helper.pid && w.box[2] === inside()[2]));
+    expect('a window that is hidden has none, and that is said', await until('an answer', () => last('glass').on === false) && !stack().some((w) => w.pid === helper.pid && w.box[2] === inside()[2]));
   } else console.log('  skip  the glass: Windows shows no transparency here');
   card.close();
+
+  console.log('what is playing');
+  const player = new BrowserWindow({ x: 80, y: 420, width: 300, height: 200 });
+  await player.loadFile(path.join(__dirname, 'song.html'));
+  tell('media next');
+  tell('media on');
+  await until('an answer', () => last('media') !== undefined);
+  player.webContents.executeJavaScript('play()', true);
+  const media = (is) => until('an answer', () => last('media').media && is(last('media').media));
+  if (await media((now) => now.title === 'Song 1' && now.playing)) {
+    const now = last('media').media;
+    expect('title, artist, length and the keys of what plays', now.artist === 'A "band" \\ 音' && now.only === false && Math.round(now.length) === 20 && now.next && now.previous && now.seek, JSON.stringify(now));
+    expect('and its cover', await until('the cover', () => last('cover')?.cover.length > 100) && Buffer.from(last('cover').cover, 'base64').subarray(1, 4).toString() === 'PNG');
+    tell('media next');
+    expect('next', await media((is) => is.title === 'Song 2'));
+    tell('media seek 12');
+    expect('wound to another place', await media((is) => is.at >= 12 && is.at < 14), JSON.stringify(last('media')));
+    if (now.volume !== null) {
+      tell('media volume 40');
+      expect('its volume in the mixer', await media((is) => is.volume === 0.4));
+      tell(`media volume ${Math.round(now.volume * 100)}`);
+      await media((is) => is.volume === now.volume);
+      tell('media loud on');
+      expect('how loud it is', await until('a number', () => last('loud')?.loud > 0));
+      tell('media loud off');
+    } else console.log('  no sound device here, so volume and loudness are not checked');
+    tell('media play');
+    expect('paused', await media((is) => !is.playing));
+    tell('media play');
+    await media((is) => is.playing);
+  } else expect('what a page plays is told', false, JSON.stringify(last('media')));
+  player.destroy();
+  expect('nothing plays once its window is closed', await until('an answer', () => last('media').media === null), JSON.stringify(last('media')));
+  tell('media off');
 
   console.log('its end');
   expect('it ends when Pomelo closes its stdin', await end());

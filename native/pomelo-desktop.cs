@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// pomelo-desktop: Focus and On top, on the windows of other programs, Awake, and glass behind Pomelo's own. Its commands and events are in src/features/desktop-tools/README.md.
+// pomelo-desktop: Focus and On top, on the windows of other programs, Awake, what is playing, and glass behind Pomelo's own. Its commands and events are in src/features/desktop-tools/README.md.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -12,7 +13,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Pomelo desktop helper")]
 [assembly: AssemblyProduct("Pomelo")]
-[assembly: AssemblyDescription("Frosts what lies behind the window in use, keeps a chosen window on top and draws glass, for Pomelo.")]
+[assembly: AssemblyDescription("Frosts what lies behind the window in use, keeps a chosen window on top, says what is playing and draws glass, for Pomelo.")]
 
 static class PomeloDesktop {
   const int GWLP_HWNDPARENT = -8;
@@ -25,9 +26,11 @@ static class PomeloDesktop {
 
   static StreamWriter output;
   static Focus focus;
-  static Glass glass;
+  static readonly Dictionary<string, Glass> glasses = new Dictionary<string, Glass>();
   static Awake awake;
+  static Media media;
   static string kept, laying;
+  static bool full;
 
   static void Say(string line) { try { output.WriteLine(line); } catch (IOException) { } }
 
@@ -76,14 +79,10 @@ static class PomeloDesktop {
   static void Run(string line) {
     string[] p = line.Trim().Split(' ');
     if (p.Length == 2 && p[0] == "focus" && p[1] == "off") focus.Off(() => { });
-    if (p.Length == 2 && p[0] == "glass" && p[1] == "off") glass.Off();
     if (p.Length == 2 && p[0] == "awake" && p[1] == "on") awake.On();
     if (p.Length == 2 && p[0] == "awake" && p[1] == "off") awake.Off();
-    int margin, radius;
-    if (p.Length == 5 && p[0] == "glass" && int.TryParse(p[2], out margin) && int.TryParse(p[3], out radius) && (p[4] == "light" || p[4] == "dark")) {
-      IntPtr h = AppWindows.Find(p[1]);
-      if (h != IntPtr.Zero) glass.On(h, margin, radius, p[4] == "dark"); else Say("{\"glass\":\"\"}");
-    }
+    if (p.Length >= 2 && p[0] == "media") RunMedia(p);
+    if (p.Length >= 3 && p[0] == "glass") RunGlass(p);
     if (p.Length != 3 || !p[1].All(c => c == '.' || (c >= '0' && c <= '9'))) return;
     if (p[0] == "focus" && (p[2] == "light" || p[2] == "dark")) {
       IntPtr h = AppWindows.Find(p[1]);
@@ -94,10 +93,42 @@ static class PomeloDesktop {
     else if (p[0] == "desktop" && p[2] == "off") PickUp(p[1]);
   }
 
+  static void SayGlass(string id, string ink) { Say("{\"glass\":\"" + id + "\",\"on\":" + (ink != null ? "true,\"ink\":\"" + ink + "\"" : "false") + "}"); }
+
+  static void RunGlass(string[] p) {
+    IntPtr h = AppWindows.Find(p[1]);
+    Glass old;
+    if (p.Length == 3) { if (p[2] == "off" && glasses.TryGetValue(p[1], out old)) old.Off(); return; }
+    var n = new int[5];
+    for (int i = 0; i < n.Length; i++) if (p.Length < 8 || !int.TryParse(p[i + 2], out n[i])) return;
+    if (h == IntPtr.Zero) { SayGlass(p[1], null); return; }
+    if (glasses.TryGetValue(p[1], out old)) old.End();
+    var made = glasses[p[1]] = new Glass(h, new Padding(n[0], n[1], n[2], n[3]), n[4], (glass, ink) => SayGlass(glass.Id, ink));
+    int covered;
+    if (p.Length == 8) made.On(p[7] == "dark"); else if (int.TryParse(p[8], out covered)) made.Grow(p[7] == "left", covered);
+  }
+
+  static void SayFull(bool now) {
+    if (now == full) return;
+    full = now;
+    Say("{\"full\":" + (now ? "true" : "false") + "}");
+  }
+
+  static void RunMedia(string[] p) {
+    int value;
+    if (p.Length == 2 && p[1] == "on") media.On();
+    else if (p.Length == 2 && p[1] == "off") { media.Off(); full = false; }
+    else if (p.Length == 2) media.Press(p[1]);
+    else if (p.Length == 3 && p[1] == "loud") media.Loud(p[2] == "on");
+    else if (p.Length == 3 && p[1] == "seek" && int.TryParse(p[2], out value) && value >= 0) media.Seek(value);
+    else if (p.Length == 3 && p[1] == "volume" && int.TryParse(p[2], out value) && value >= 0 && value <= 100) media.SetVolume(value);
+  }
+
   static void End() {
     if (kept != null) LetGo(kept);
-    glass.Off();
+    foreach (var glass in glasses.Values) glass.End();
     awake.Off();
+    media.Off();
     focus.Off(() => {
       var tagIsGone = new System.Windows.Forms.Timer { Interval = 400, Enabled = true };
       tagIsGone.Tick += (s, e) => Application.ExitThread();
@@ -109,17 +140,18 @@ static class PomeloDesktop {
     SetProcessDpiAwarenessContext((IntPtr)(-4));     // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
     output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
     var ui = new WindowsFormsSynchronizationContext();
+    SynchronizationContext.SetSynchronizationContext(ui);
     var tag = new Tag();
     focus = new Focus(tag, id => Say("{\"focus\":\"" + id + "\"}"));
-    glass = new Glass(id => Say("{\"glass\":\"" + id + "\"}"));
     Lid lid = args.Length == 1 ? new Lid(args[0]) : null;
     if (lid != null) {
       lid.Restore();
       SystemEvents.SessionEnded += (s, e) => lid.Restore();
     }
     awake = new Awake(focus, tag, lid, runs => Say("{\"lid\":" + (runs ? "true" : "false") + "}"), () => Say("{\"awake\":false}"));
+    media = new Media(Say);
     var closed = new System.Windows.Forms.Timer { Interval = 2000, Enabled = true };
-    closed.Tick += (s, e) => { if (kept != null && AppWindows.Find(kept) == IntPtr.Zero) LetGo(kept); if (laying != null) Lay(laying); };
+    closed.Tick += (s, e) => { if (kept != null && AppWindows.Find(kept) == IntPtr.Zero) LetGo(kept); if (laying != null) Lay(laying); if (media.IsOn) SayFull(AppWindows.FillsScreen()); };
     var reader = new Thread(() => {
       string line;
       while ((line = Console.In.ReadLine()) != null) { string command = line; ui.Post(_ => Run(command), null); }
