@@ -85,7 +85,7 @@ const editor = createEditor({
 const showImages = (paths) => editor.open(paths).catch((e) => log('image window failed:', e.message));
 const forensics = createForensics({
   asset, getSettings: () => settings.get(), setSettings: (patch) => settings.set(patch), notify: (message) => jobs?.addInfo(message), log,
-  readImage: converter.readImage, extOf: conversion.extOf, readDetails: editor.readDetails, findHidden: editor.findHidden, copyText: (text) => clipboard.writeText(text),
+  readImage: converter.readImage, extOf: conversion.extOf, readDetails: editor.readDetails, findHidden: editor.findHidden, hiddenCodes: conversion.hiddenCodes, copyText: (text) => clipboard.writeText(text),
 });
 const examine = (paths) => forensics.open(paths).catch((e) => log('forensic window failed:', e.message));
 const installer = engineSetup.createInstaller({ redetect: () => conversion.detectEngines() });

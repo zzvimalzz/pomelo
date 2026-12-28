@@ -3,10 +3,23 @@
 // A classic script that adds window.forensicsBytes.
 (() => {
   const LAYOUT_MS = 10000;
+  // The first order that finds something is the one that is told, so each stands before the same one backwards.
+  const WAYS = ['xY', 'Xy', 'XY', 'yx', 'yX', 'Yx', 'YX'], FIRST_PIXELS = 2048;
+  const IN_WAYS = `
+    eval File.read('/z/run.rb').lines[0..-2].join, TOPLEVEL_BINDING, '/z/run.rb'
+    all, ways = File.binread(ARGV[0]), %w[${WAYS.join(' ')}]
+    size = all.bytesize / ways.size
+    ways.each_with_index do |way, i|
+      puts "way\t#{way}"
+      image = ZPNG::Image.new(width: size / 4, height: 1, bpp: 32)
+      image.scanlines[0].decoded_bytes = all.byteslice(i * size, size)
+      ZSteg::Checker.new(image, extra_checks: false, order: 'xy', bits: [1, 2, 3, 4], prime: nil).check
+    end`;
   const TOOLS = {
     extract: { program: 'extract.wasm', ms: 30000, most: 16 * 1048576, args: () => ['extract'] },
     files: { program: 'binwalk.wasm', ms: 20000, most: 8 * 1048576, args: (name) => ['binwalk', `/${name}`] },
     bits: { program: 'ruby.wasm', packed: 'ruby.files', ms: 30000, most: 8 * 1048576, args: (name) => ['ruby', '--disable-gems', '/z/run.rb', `/${name}`] },
+    ways: { program: 'ruby.wasm', packed: 'ruby.files', ms: 30000, most: 8 * 1048576, args: (name) => ['ruby', '--disable-gems', '-e', IN_WAYS, `/${name}`] },
   };
   const WITH_BITS = ['png', 'bmp'];
   // By the name binwalk has for them. The rest of its list is for the insides of devices.
@@ -16,6 +29,7 @@
   const WITH_COPIES = ['tiff', 'heic', 'avif'];
   // Bits make up a short text by chance, and in a smooth picture the bits 2 and 3 a long one.
   const AT_START = 8, ANYWHERE = 16, READABLE = .7, VARIED = 5, SMOOTH = 3;
+  const LONG = 24, MIXED = 10, WORDS = /[a-z]{2,}[,.]? [a-z]{2,}/i;
   const SHOWN = 4;
   const latin = new TextDecoder('latin1');
 
@@ -28,7 +42,7 @@
 
   function reads(text, atStart, bits) {
     if (text.length < (atStart && bits < SMOOTH ? AT_START : ANYWHERE) || new Set(text).size < VARIED) return false;
-    if (text.match(/[a-z\d ]/gi)?.length / text.length >= READABLE) return bits < SMOOTH || /[a-z]{2,}[,.]? [a-z]{2,}/i.test(text);
+    if (text.match(/[a-z\d ]/gi)?.length / text.length >= READABLE) return bits < SMOOTH || WORDS.test(text);
     return false;
   }
 
@@ -40,6 +54,21 @@
       if (found === 'text' ? !readable || seen.has(text) : found === 'zlib' && Number(name) < ANYWHERE) continue;
       seen.add(text);
       out.push({ kind: { text: 'text', zlib: 'data', openstego: 'openstego' }[found] ?? name, where, channel, text: found === 'openstego' || readable ? text : '', at: Number(offset), first: atob(first) });
+    }
+    return out.slice(0, SHOWN);
+  }
+
+  function waysIn(output, known) {
+    const bitsOf = ({ where }) => { const [depth, names] = where.split(','); return [depth, ...[...names].sort()].join(''); };
+    const seen = new Set(known.map(bitsOf)), out = [];
+    for (const part of latin.decode(output).split('way\t').slice(1)) {
+      const at = part.indexOf('\n'), way = part.slice(0, at);
+      for (const found of bitsIn(Uint8Array.from(part.slice(at + 1), (letter) => letter.charCodeAt(0)))) {
+        const { kind, text } = found;
+        if (seen.has(bitsOf(found)) || (kind === 'text' && !WORDS.test(text) && !(text.length >= LONG && new Set(text).size >= MIXED))) continue;
+        seen.add(bitsOf(found));
+        out.push({ ...found, where: found.where.replace(/xy$/, way) });
+      }
     }
     return out.slice(0, SHOWN);
   }
@@ -129,12 +158,21 @@
       return { output, slow, flooded };
     }
 
-    async function lowBits(t, what) {
+    async function fromPixels(t, what) {
       const { data, width, height } = await pixels(t, true, 0);
       if (!data) return null;
-      const worker = window.forensicsWorker.open('low-bits.js', async () => [{ pixels: data.buffer, width, height }, [data.buffer]], () => worker.end()), taken = await worker.ask({ where: what.where });
+      const worker = window.forensicsWorker.open('low-bits.js', async () => [{ pixels: data.buffer, width, height }, [data.buffer]], () => worker.end()), taken = await worker.ask(what);
       worker.end();
+      return taken;
+    }
+    async function lowBits(t, what) {
+      const taken = await fromPixels(t, { where: what.where });
       return taken && partOf(taken, what);
+    }
+
+    async function ways(t, signal) {
+      const { output, slow } = await run(t, 'ways', { bytes: await fromPixels(t, { ways: WAYS, many: FIRST_PIXELS }), signal });
+      return output ? { list: waysIn(output, t.bits?.list ?? []) } : { failed: true, slow };
     }
 
     async function save(t, what) {
@@ -146,8 +184,8 @@
     // The bytes of something that was found, to look into, or null. Like save, it takes what a finding says of it.
     const take = async (t, what) => (what.bytes ? what.bytes.slice() : what.where ? lowBits(t, what) : foundOf(t, what));
 
-    return { layout, look, extract, save, take, close: (t) => { if (running?.t === t) running.end(); } };
+    return { layout, look, ways, extract, save, take, close: (t) => { if (running?.t === t) running.end(); } };
   }
 
-  window.forensicsBytes = { create, filesIn, bitsIn, partOf };
+  window.forensicsBytes = { create, filesIn, bitsIn, waysIn, partOf, WITH_BITS };
 })();

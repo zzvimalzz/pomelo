@@ -162,15 +162,17 @@
 .quiet .i { width: 30px; height: 30px; stroke-width: 1.5; }
 .quiet b { font-size: 15px; font-weight: 700; }
 .folds { margin: 16px 4px 0; border-top: 1px solid var(--line); }
-.hiding .secin { display: grid; gap: 10px; padding: 4px 4px 14px; }
-.hiding :is(.job, .tfield, .btn)[hidden], .sec.hiding[hidden] { display: none; }
+:is(.hiding, .deeper) .secin { display: grid; gap: 10px; padding: 4px 4px 14px; }
+.hiding :is(.tfield, .btn)[hidden], .job[hidden], .sec:is(.hiding, .deeper)[hidden] { display: none; }
 .hiding .pick { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; font-size: 12.5px; font-weight: 600; }
-.drop { position: relative; display: block; }
-.drop select { appearance: none; width: 100%; height: 32px; padding: 0 30px 0 11px; border: 1px solid var(--field-line); border-radius: 9px; background: var(--field); color: var(--txt); font: 600 12.5px/1 var(--font); outline: none; }
-.drop select:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.drop option { background: var(--solid); color: var(--txt); }
-.drop .i { position: absolute; right: 9px; top: 9px; width: 14px; height: 14px; color: var(--muted); pointer-events: none; }
 .btn.wide { height: 36px; justify-content: center; border-radius: 10px; }
+.picks { display: grid; gap: 4px; }
+.picks .pick { display: flex; align-items: center; gap: 9px; min-height: 24px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.picks .pick:has(:disabled) { opacity: .5; cursor: default; }
+.picks input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--accent-2); }
+.sechead .sign { height: 28px; margin: 0 4px 0 auto; color: #fff; }
+.sechead .sign:not(.primary) { border: 1px solid var(--line); background: var(--off); color: var(--txt); }
+.sechead .sign .i { width: 15px; height: 15px; fill: currentColor; }
 .said { font-size: 12.5px; font-weight: 600; line-height: 1.4; }
 .said.bad { color: var(--amber); }
 .said:empty { display: none; }
@@ -194,7 +196,7 @@
 .line.done { grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; }
 .line.done .i { width: 14px; height: 14px; color: var(--good); }
 .line.done > .i { animation: told .3s var(--spring) backwards; }
-.line.done.off .i { color: var(--muted); }
+.line.done.off .i, .line.done.later :is(.i, b) { color: var(--muted); }
 .line.done.bad :is(.i, span) { color: var(--failed); }
 .line.done .spin { box-sizing: border-box; border-color: var(--off); border-top-color: var(--accent); }
 @keyframes told { from { scale: .2; opacity: 0; } }
@@ -235,4 +237,4 @@
 .nope { padding: 26px 0; text-align: center; color: var(--muted); }
 mark { border-radius: 3px; background: color-mix(in srgb, #ffc400 40%, transparent); color: inherit; }
 @media (max-width: 1000px) { #panel { --rail: 292px; } .th canvas { width: 40px; height: 27px; border-radius: 6px; } .th.wide canvas { width: 70px; height: 47px; } #strip { gap: 4px; } #strip[data-of="more"] .th { width: 66px; } #strip.long { width: 304px; } .pill .sep { margin: 0 3px; } }
-@media (prefers-reduced-motion: reduce) { #sweep::after, #ring, .line.done > .i, .how, .th canvas, .mid, .quiet, .finding, .more, .grid8 i, .views[data-turn] .box:not([hidden]) { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { #sweep::after { content: none; } #ring, .line.done > .i, .how, .th canvas, .mid, .quiet, .finding, .more, .grid8 i, .views[data-turn] .box:not([hidden]) { animation: none; transition: none; } }

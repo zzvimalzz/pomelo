@@ -86,6 +86,7 @@ const SUITES = [
   { name: 'forensics-pour', file: 'unit/image-forensics/pour.test.js', tier: 'unit' },
   { name: 'forensics-extraction', file: 'unit/image-forensics/extraction.test.js', tier: 'unit' },
   { name: 'forensics-explorer', file: 'unit/image-forensics/explorer.test.js', tier: 'unit' },
+  { name: 'forensics-deep', file: 'unit/image-forensics/deep.test.js', tier: 'unit' },
   { name: 'forensics-box', file: 'unit/image-forensics/box.test.js', tier: 'unit' },
   { name: 'app-start', file: 'integration/app/start.test.js', tier: 'integration', timeout: 120 },
   { name: 'page-crash', file: 'integration/app/page-crash.test.js', tier: 'integration', electron: true },
@@ -141,6 +142,7 @@ const SUITES = [
   { name: 'layers-shot', file: 'ui/layers-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor-2' },
   { name: 'own-presets-shot', file: 'ui/own-presets-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor-2' },
   { name: 'forensics-shot', file: 'ui/forensics-shot.js', tier: 'ui', electron: true, timeout: 600, areas: ['image-forensics'], job: 'other-windows' },
+  { name: 'forensics-deep-shot', file: 'ui/forensics-deep-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-forensics'], job: 'other-windows' },
   { name: 'downloader-shot', file: 'ui/downloader-shot.js', tier: 'ui', electron: true, areas: ['updates'], job: 'other-windows' },
 ];
 const DEFAULT_TIMEOUT = 120;

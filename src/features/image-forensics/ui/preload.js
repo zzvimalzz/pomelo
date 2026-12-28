@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('forensicsApi', {
   found: (token, what) => ipcRenderer.invoke('forensics:found', token, what),
   piece: (token, what, begin, end) => ipcRenderer.invoke('forensics:piece', token, what, begin, end),
   done: (token, what) => ipcRenderer.invoke('forensics:done', token, what),
+  codes: (token, lowBits) => ipcRenderer.invoke('forensics:codes', token, lowBits),
+  stopCodes: (token) => ipcRenderer.invoke('forensics:codes-stop', token),
   save: (token, what) => ipcRenderer.invoke('forensics:save', token, what),
   identify: (bytes) => ipcRenderer.invoke('forensics:identify', bytes),
   pour: (token, purpose, what) => ipcRenderer.invoke('forensics:pour', token, purpose, what),

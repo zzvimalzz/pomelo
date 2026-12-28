@@ -11,6 +11,7 @@ const { took, pageTimes } = require('#shared/node/log');
 const { savedName } = require('./saved-name');
 const { MAX_FILE, MAX_HANDED, HASHES, createScan, identify } = require('./scan');
 const { createPours } = require('./pour');
+const { createCodes } = require('./codes');
 const { registerForensicsIpc } = require('./forensics.ipc');
 
 const EXAMINED = ['jpg', 'png', 'webp', 'avif', 'tiff', 'bmp', 'heic', 'gif'];
@@ -20,7 +21,7 @@ const TEMP_TAG = 'forensic';
 const MAX_EDGE = 16384;
 const MAX_COPY = 128e6;
 const OPENING_STEPS = ['page', 'scripts', 'file read', 'picture', 'findings', 'checked'];
-const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', unseen: 'pixels looked through', levels: 'error levels drawn', noise: 'noise drawn', spectrum: 'spectrum drawn', files: 'files inside looked for', bits: 'lowest bits looked through', extract: 'extraction finished', unzip: 'ZIP listed', shown: 'file of a ZIP shown', wave: 'wave of a sound drawn', pages: 'first page of a PDF drawn', 'tab moved': 'tab dragged', frame: 'first frame shown', played: 'frames played', film: 'small frames drawn', faint: 'frames looked through', movie: 'video opened', more: 'view under More drawn', stored: 'stored values read', mixed: 'frames mixed', compare: 'difference drawn', compared: 'pictures compared' };
+const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', unseen: 'pixels looked through', levels: 'error levels drawn', noise: 'noise drawn', spectrum: 'spectrum drawn', files: 'files inside looked for', bits: 'lowest bits looked through', ways: 'other orders of the lowest bits looked through', alone: 'frames compared', signs: 'numbers of the JPG looked through', extract: 'extraction finished', unzip: 'ZIP listed', shown: 'file of a ZIP shown', wave: 'wave of a sound drawn', pages: 'first page of a PDF drawn', 'tab moved': 'tab dragged', frame: 'first frame shown', played: 'frames played', film: 'small frames drawn', faint: 'frames looked through', movie: 'video opened', more: 'view under More drawn', stored: 'stored values read', mixed: 'frames mixed', compare: 'difference drawn', compared: 'pictures compared' };
 const TOOLS = ['binwalk.wasm', 'ruby.wasm', 'ruby.files', 'extract.wasm'];
 const CHANGED = 'The picture has changed. Open it again.';
 // What Windows puts beside a file from the internet, so that it asks before it is opened.
@@ -28,13 +29,14 @@ const DOWNLOADED = '[ZoneTransfer]\r\nZoneId=3\r\n';
 
 // asset(name): path of a file shipped in assets/. getSettings(), setSettings(patch): the stored settings. notify({ title, detail }): the notice in
 // the corner of the screen. log(...). readImage(file, { maxEdge, exact, page, part }): decode a picture, or one page or frame of it, to upright RGBA, in
-// sRGB or with the values as they are in the file. extOf(file): the format a file name stands for. readDetails, findHidden: see scan.js. copyText(text): put it on the
+// sRGB or with the values as they are in the file. extOf(file): the format a file name stands for. readDetails, findHidden: see scan.js. hiddenCodes: see codes.js. copyText(text): put it on the
 // clipboard. solid: draw an opaque window; by default only before Windows 11. choosePictures(): the files to examine; by default the Open
 // dialog on the window. chooseTarget(file): where to save something, or null; by default the Save dialog, which starts at `file`.
-function createForensics({ asset, getSettings, setSettings, notify, log, readImage, extOf, readDetails, findHidden, copyText, solid, choosePictures, chooseTarget }) {
+function createForensics({ asset, getSettings, setSettings, notify, log, readImage, extOf, readDetails, findHidden, hiddenCodes, copyText, solid, choosePictures, chooseTarget }) {
   const pictures = new Map();
   const scan = createScan({ readDetails, findHidden, log });
   const pours = createPours(HASHES);
+  const codes = createCodes({ decoded, giveBack, hiddenCodes, log });
   let win = null;
   let asked = 0;
   let queue = Promise.resolve();
@@ -59,7 +61,8 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
   }
 
   function close(token) {
-    const { dir } = get(token);
+    const picture = get(token), { dir } = picture;
+    codes.stop(picture);
     pictures.delete(token);
     if (dir) removeDirReliably(dir);
   }
@@ -162,20 +165,30 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     return { length: data.length, hashes };
   }
 
+  // Node can keep the memory of what nothing uses any more for minutes.
+  function giveBack(data) {
+    if (data.length === data.buffer.byteLength) data.buffer.transfer(0);
+  }
+
+  // Every time after the first it has to be the same file, because the page puts what it gets together.
+  async function decoded(picture, options) {
+    const identity = await fileIdentity(picture.file);
+    if (picture.identity && !sameFile(identity, picture.identity)) throw Object.assign(new Error('the file changed'), { code: 'CHANGED' });
+    const found = await readImage(picture.file, { maxEdge: MAX_EDGE, ...options });
+    picture.identity = identity;
+    return found;
+  }
+
   // Resolves { length, width, height, alpha, pages, exact } of the decoded picture, or { failed: true } for one that cannot be shown. exact: the
   // values as they are in the file, for the views; the answer says whether they are, as they always are without a colour profile. page: which one
   // of several, from 0. most: about how many pixels it may have, for a copy; `size` is then what the picture has.
-  // After the first time it has to be the same file, because the page puts it with what it has.
   async function pixels(token, exact, page, most) {
     if (!Number.isInteger(page) || page < 0) throw new Error('unknown page');
     if (most !== undefined && !(Number.isInteger(most) && most > 0 && most <= MAX_COPY)) throw new Error('unknown size');
     const picture = examined(token), started = Date.now(), again = !!picture.identity;
     try {
-      const identity = await fileIdentity(picture.file);
-      if (again && !sameFile(identity, picture.identity)) throw Object.assign(new Error('the file changed'), { code: 'CHANGED' });
-      const { data, width, height, hasAlpha, pages, profile, cut } = await readImage(picture.file, { maxEdge: MAX_EDGE, exact, page, part: most && { most } });
+      const { data, width, height, hasAlpha, pages, profile, cut } = await decoded(picture, { exact, page, part: most && { most } });
       if (!most) log(`forensic: ${exact ? 'exact pixels' : 'picture'} decoded in ${took(started)}: ${width}x${height}`);
-      picture.identity = identity;
       picture.pixels = data;
       return { length: data.length, width, height, alpha: hasAlpha, pages, exact: exact || !profile, size: cut && { width: cut.width, height: cut.height } };
     } catch (e) {
@@ -204,8 +217,7 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     const data = picture[held(what)];
     picture[what] = null;
     if (what === 'bytes') scan.release(picture);
-    // Node can keep the memory of what nothing uses any more for minutes.
-    else if (data && data.length === data.buffer.byteLength) data.buffer.transfer(0);
+    else if (data) giveBack(data);
   }
 
   function tool(name) {
@@ -261,6 +273,8 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
   const registerIpc = () => registerForensicsIpc({
     state: () => ({ pictures: [...pictures.values()].map(info), piece: PIECE, most: MAX_TABS }),
     file, pixels, video, found, done, save, tool, identify,
+    codes: (token, lowBits) => codes.look(examined(token), lowBits),
+    stopCodes: (token) => codes.stop(pictures.get(token)),
     details: (token) => scan.details(examined(token)),
     carried: (token) => scan.carried(examined(token)),
     piece: (token, what, begin, end) => pieceOf(get(token)[held(what)], begin, end),

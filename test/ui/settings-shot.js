@@ -173,7 +173,7 @@ app.whenReady().then(async () => {
   console.log('Save conversions to: a dropdown of at most three choices');
   {
     const win = await fresh('all-ready', 'light');
-    const choices = () => js(win, `({ options: [...document.querySelectorAll('#outputMenu [role="option"]')].map((o) => o.textContent), value: document.getElementById('outputText').textContent,
+    const choices = () => js(win, `({ options: [...document.querySelectorAll('#outputMenu [role="option"]')].map((o) => o.textContent), value: document.querySelector('#output span').textContent,
       selected: document.querySelectorAll('#outputMenu [aria-selected="true"]').length, note: document.getElementById('outputNote').hidden ? '' : document.getElementById('outputNote').textContent })`);
     const pick = async (value) => {
       await js(win, `document.getElementById('output').click()`);
@@ -184,7 +184,7 @@ app.whenReady().then(async () => {
     };
     const key = async (keyCode) => { win.webContents.sendInputEvent({ type: 'keyDown', keyCode }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode }); await sleep(60); };
     const menu = () => js(win, `(() => { const m = document.getElementById('outputMenu'); const r = m.getBoundingClientRect();
-      return { open: !m.hidden, expanded: document.getElementById('output').getAttribute('aria-expanded'), focused: document.activeElement.dataset?.v || document.activeElement.id, inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }; })()`);
+      return { open: m.matches(':popover-open'), expanded: document.getElementById('output').getAttribute('aria-expanded'), focused: document.activeElement.dataset?.v || document.activeElement.id, inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }; })()`);
     const answer = (filePaths) => { dialog.showOpenDialog = async () => (filePaths ? { canceled: false, filePaths } : { canceled: true, filePaths: [] }); };
     let c = await choices();
     check('nothing chosen: Default and Choose folder', c.options.join() === 'Default,Choose folder…' && c.value === 'Default' && c.note === '', JSON.stringify(c));

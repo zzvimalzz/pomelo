@@ -35,6 +35,7 @@
   // A name from inside a file, without the characters that turn the letters after them round.
   const shownName = (name) => name?.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '\ufffd') || 'hidden file';
   const quoted = (text) => `“${cut(text)}”`;
+  const visible = (text) => text.replace(/[\p{Cc}\p{Cf}]/gu, (letter) => (letter < ' ' ? String.fromCharCode(0x2400 + letter.charCodeAt(0)) : '\ufffd'));
 
   const counted = (n, what) => `${n.toLocaleString('en')} hidden ${what}${n === 1 ? '' : 's'}`;
 
@@ -116,13 +117,26 @@
     const saves = places.slice(0, SAVED).map(({ kind, at, size }) => ({ id: `file ${at}`, label: many ? `Save ${shortOf(kind)}…` : 'Save as…', what: { kind, at, size } }));
     const packed = places.slice(0, SAVED).filter(({ kind }) => kind === 'zip').map((what, i, all) => ({ id: `file ${what.at}`, what, place: 'Inside the file', ...(all.length > 1 && { label: `Open ZIP ${i + 1}` }) }));
     if (first) out.push(withZips({ id: 'files', level: 'found', icon: 'box', title: many ? `${places.length.toLocaleString('en')} files inside the file` : `${FILES[first.kind]} inside the file`, text: many ? cut(places.map(({ kind }) => shortOf(kind)).join(', ')) : fileSize(first.size), more: 'Photo apps skip it. It can be harmless.', saves, part: 'picture' }, zips, packed));
-    for (const { kind, where, channel, text, at, first: start } of bits?.list ?? []) {
-      const title = kind === 'openstego' ? 'Something hidden with OpenStego' : `${kind === 'data' ? 'Packed data' : FILES[kind]} in the lowest bits`;
-      const what = { kind: kind === 'openstego' ? 'data' : kind, where, at, first: start }, saved = !/bY$/.test(where);
-      const found = { id: `bits ${where}`, level: 'found', icon: 'bits', title, text: text && (kind === 'openstego' ? cut(text) : quoted(text)), more: 'This is rarely there by chance.', view: { view: 'bits', channel, bit: 0 }, saves: saved ? [{ id: where, label: 'Save as…', what }] : [], part: 'picture' };
-      out.push(kind === 'zip' && saved ? withZips(found, zips, [{ id: where, what, place: 'In the lowest bits' }]) : found);
-    }
+    out.push(...fromBits(bits, zips));
     if (unseen?.last) out.push({ id: 'last', level: 'found', icon: 'bits', title: 'A file in the lowest bits', text: `${cut(unseen.last.type)}, ${fileSize(unseen.last.size)}`, more: 'The last row of the picture says so.', view: { view: 'bits', channel: 0, bit: 0 }, part: 'picture' });
+    return out;
+  }
+
+  const fromBits = (bits, zips) => (bits?.list ?? []).map(({ kind, where, channel, text, at, first: start }) => {
+    const title = kind === 'openstego' ? 'Something hidden with OpenStego' : `${kind === 'data' ? 'Packed data' : FILES[kind]} in the lowest bits`;
+    const what = { kind: kind === 'openstego' ? 'data' : kind, where, at, first: start }, saved = !/bY$/.test(where);
+    const found = { id: `bits ${where}`, level: 'found', icon: 'bits', title, text: text && (kind === 'openstego' ? cut(text) : quoted(text)), more: 'This is rarely there by chance.', view: { view: 'bits', channel, bit: 0 }, saves: saved ? [{ id: where, label: 'Save as…', what }] : [], part: 'picture' };
+    return kind === 'zip' && saved ? withZips(found, zips, [{ id: where, what, place: 'In the lowest bits' }]) : found;
+  });
+
+  function fromDeep({ deep = {}, zips }) {
+    const out = fromBits(deep.ways, zips), [alone] = deep.frames?.list ?? [];
+    deep.codes?.list?.forEach(({ kind, text, channel, bit }, i) => {
+      const where = bit === null ? CHANNELS[channel] : `Bit ${bit} of ${CHANNELS[channel].toLowerCase()}`;
+      out.push({ id: `code ${i}`, level: 'found', icon: 'qr', title: `${kind === 'qr' ? 'QR code' : 'Barcode'} in ${where}`, text: quoted(visible(text)), more: "It can't be read in the picture itself.", view: bit === null ? { view: 'channels', channel } : { view: 'bits', channel, bit }, saves: [{ id: `code ${i}`, label: 'Save as…', what: { kind: 'text', bytes: new TextEncoder().encode(text) } }], part: 'picture' });
+    });
+    if (alone) out.push({ id: 'alone', level: 'worth', icon: 'layers', title: `Frame ${alone.frame + 1} differs from the others`, text: `${alone.count.toLocaleString('en')} pixels change in this frame alone${alone.more ? `, and ${alone.more} more frame${alone.more > 1 ? 's' : ''}` : ''}`, more: 'It can be part of the animation.', frame: alone.frame, part: 'picture' });
+    if (deep.signs?.list?.length) out.push({ id: 'signs', level: 'worth', icon: 'bits', title: 'Signs of a message in the JPG', text: 'Its numbers are more even than in a photo', more: 'It can be chance. What it says was not read.', part: 'picture' });
     return out;
   }
 
@@ -165,13 +179,13 @@
     return { id, level: 'found', icon: 'box', title: 'Hidden file recovered', method, text: `${cut(shownName(name))}, ${fileSize(bytes.length)}`, opens: [{ label: 'Open', file }], saves: [{ id, label: 'Save as…', what: { kind, bytes, name } }], part: 'picture' };
   }
 
-  // What is known so far of one picture: { ext, size, details, carried, rows, inside, unseen, files, bits, picture, taken, zips }, each from details on missing until its check is done. The
+  // What is known so far of one picture: { ext, size, details, carried, rows, inside, unseen, files, bits, picture, taken, zips, deep }, each from details on missing until its check is done. The
   // findings as { id, level, icon, title, text, more, find, saves, whole, frame, view, pair, part, method, opens, says }, the plainest first. find: what to look for in Details.
   // saves: what can be saved, as { id, label, what }, what for something the main process does not know by its id. whole: the picture can be shown with what it leaves out. frame: the one it is about, from 0. view: the way to look at the picture that
   // shows it. pair: two pictures to compare. part: of the ribbon. method: how a file was taken out. opens: the ZIPs and the
   // files that can be opened. says: why a ZIP cannot be.
   function list(known) {
-    const all = [...fromFile(known), ...fromPixels(known), ...fromTools(known), ...fromFrames(known), ...fromUnseen(known), ...(known.details && !known.details.failed ? fromDetails(known.details) : [])];
+    const all = [...fromFile(known), ...fromPixels(known), ...fromTools(known), ...fromFrames(known), ...fromUnseen(known), ...fromDeep(known), ...(known.details && !known.details.failed ? fromDetails(known.details) : [])];
     all.unshift(...(known.taken ?? []).map(takenOut));
     return ORDER.flatMap((level) => all.filter((one) => one.level === level));
   }
@@ -205,5 +219,5 @@
     ];
   }
 
-  window.forensicsFindings = { CHANNELS, list, checks, nameOf, shownName, zipSays, zipText, spoken, seconds, spanOf };
+  window.forensicsFindings = { CHANNELS, list, checks, fromDeep, nameOf, shownName, zipSays, zipText, spoken, seconds, spanOf };
 })();
