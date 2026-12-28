@@ -86,7 +86,7 @@
     function arrange() {
       const many = cells.length > 1, places = many ? grid([shown, ...cells.map(({ picture }) => picture ?? shown)].map(sizeOf).map(({ width, height }) => width / height), well.clientWidth, well.clientHeight - at.foot) : [];
       [stage, ...cells.map(({ box }) => box)].forEach((box, i) => { for (const side of ['left', 'top', 'width', 'height']) box.style[side] = many ? `${places[i][side]}px` : ''; });
-      pic.setInGrid(many);
+      pic.setBeside(shown ? Math.max(1, cells.length) : 0);
       for (const { t, words, picture } of cells) say(words, t.name, picture && !many ? inWords(picture) : '');
     }
     new ResizeObserver(() => { if (cells.length > 1) arrange(); }).observe(well);
@@ -106,8 +106,9 @@
       cells.forEach(drop);
       cells = [];
       well.classList.remove('halves', 'grid');
-      if (shown) arrange();
+      if (!shown) return;
       shown = null;
+      arrange();
     }
 
     return { show, hide, placed: (place) => over(name, place), moved: (next) => lead(next, pic), say: (...words) => say(name, ...words), sizeOf: inWords };

@@ -27,11 +27,12 @@
     const side = window.pomeloSidePanel.create(panel), tiles = new Map(), add = button('th', 'Drop or open…', open), lack = el('span'), light = (lit) => well.classList.toggle('over', lit), opener = el('button', 'btn', 'Open…');
     // on: which of the PARTS is shown, or null. pick: the chosen one, or ALL. order: the list as it was. extra: the pictures without a tab. out: the
     // tabs that were taken out. known: what is said of each. held: those whose difference the worker has, and any: in how many pixels one of them differs.
-    let on = null, pick = null, order = [], extra = [], known = new Map(), held = new Set(), any = 0, measuring = null, working = false;
+    // unseen: those that All leaves out.
+    let on = null, pick = null, order = [], extra = [], known = new Map(), held = new Set(), unseen = new WeakSet(), any = 0, measuring = null, working = false;
     const out = new WeakSet();
 
     const others = () => [...tabs(), ...extra].filter((t) => t !== shown() && !out.has(t));
-    const chosen = () => (pick === ALL ? others() : pick ? [pick] : []);
+    const chosen = () => (pick === ALL ? others().filter((t) => !unseen.has(t)) : pick ? [pick] : []);
     const visible = () => chosen().filter((t) => !t.tooLarge && known.get(t) !== MISSING);
     const fitting = () => visible().filter((t) => known.get(t) !== OTHER_SIZE);
     const fits = () => fitting().length > 0;
@@ -45,18 +46,20 @@
 
     function tileOf(t) {
       if (tiles.has(t)) return tiles.get(t);
-      const box = el('div', 'other'), made = button('th', t.name, () => choose(t)), face = el('canvas'), words = el('small'), d = window.devicePixelRatio || 1;
+      const box = el('div', 'other'), made = button('th', t.name, () => choose(t)), acts = el('div', 'acts'), eye = button('eye', '', () => toggle(t)), face = el('canvas'), words = el('small'), d = window.devicePixelRatio || 1;
       [face.width, face.height] = [WIDE * d, HIGH * d].map(Math.round);
       made.setAttribute('role', 'radio');
       made.title = t.name;
       made.append(face, el('span', '', t.name), words);
       box.append(made);
-      const does = (cls, glyph, title, run) => { const one = button(cls, `${title} ${t.name}`, () => run(t)); one.title = title === 'Remove' ? 'Remove (Delete)' : title; one.innerHTML = icon(glyph); box.append(one); };
+      const does = (glyph, title, run) => { const one = button('', `${title} ${t.name}`, () => run(t)); one.title = title === 'Remove' ? 'Remove (Delete)' : title; one.innerHTML = icon(glyph); acts.append(one); };
       if (t !== ALL) {
-        does('off look', 'fingerprint', 'Examine', examine);
-        does('off', 'close', 'Remove', remove);
+        acts.append(eye);
+        does('fingerprint', 'Examine', examine);
+        does('close', 'Remove', remove);
+        box.append(acts);
       }
-      tiles.set(t, { box, made, face, words, area: null });
+      tiles.set(t, { box, made, eye, face, words, area: null });
       return tiles.get(t);
     }
 
@@ -66,13 +69,28 @@
       const boxes = rows.map((t) => tileOf(t).box);
       if (tabs().length + extra.length < most()) boxes.push(add);
       if (boxes.length !== pile.children.length || boxes.some((box, i) => box !== pile.children[i])) pile.replaceChildren(...boxes);
+      const seen = list.filter((t) => !unseen.has(t));
       for (const t of rows) {
-        const { made, words } = tileOf(t), said = t === ALL ? `${list.length} pictures` : known.get(t) ?? '';
+        const { box, made, eye, words } = tileOf(t), said = t === ALL ? `${seen.length < list.length ? `${seen.length} of ` : ''}${list.length} pictures` : known.get(t) ?? '';
         words.textContent = said;
         made.setAttribute('aria-checked', String(t === pick));
         made.setAttribute('aria-label', [t.name, said].filter(Boolean).join(', '));
+        box.classList.toggle('unseen', pick === ALL && unseen.has(t));
+        paintEye(eye, t);
       }
-      if (rows !== list) mosaic(list);
+      if (rows !== list) mosaic(seen);
+    }
+    // One has to stay, or there is nothing to compare with.
+    const isLast = (t) => (on === 'difference' ? fitting() : visible()).every((one) => one === t);
+    function paintEye(eye, t) {
+      const off = unseen.has(t), last = !off && isLast(t), does = off ? 'Show' : 'Hide';
+      Object.assign(eye, { hidden: pick !== ALL, disabled: last, title: last ? 'One has to stay' : does });
+      eye.setAttribute('aria-label', `${does} ${t.name}`);
+      eye.innerHTML = icon(off ? 'eye-off' : 'eye');
+    }
+    function toggle(t) {
+      if (!unseen.delete(t)) unseen.add(t);
+      stay();
     }
     function mosaic(list) {
       const { face } = tileOf(ALL), { width, height } = face, ctx = face.getContext('2d'), n = list.length, w = (width - GAP) / 2;
@@ -101,7 +119,7 @@
     }
     function compared(used, n) {
       const { width, height } = shown().picture;
-      return [`${shown().name} and ${pick !== ALL ? pick.name : `${used < n ? `${used} of ${n}` : n} others`}`, isHeld() ? toldOf(any, width * height) : 'Comparing…'];
+      return [`${shown().name} and ${n === 1 ? chosen()[0].name : `${used < n ? `${used} of ${n}` : n} others`}`, isHeld() ? toldOf(any, width * height) : 'Comparing…'];
     }
 
     async function measure(t) {
@@ -165,6 +183,7 @@
     function settle() {
       const list = others(), at = order.indexOf(pick);
       if (pick === ALL ? list.length < 2 : !list.includes(pick)) pick = (at < 0 ? null : order.slice(at + 1).find((t) => list.includes(t)) ?? list.at(-1)) ?? (list.length > 1 ? ALL : list[0] ?? null);
+      if (pick === ALL && !chosen().length) unseen = new WeakSet();
       order = list;
     }
 
@@ -175,7 +194,10 @@
       if (part) settle();
       else {
         order = [];
-        if (!keep) pick = null;
+        if (!keep) {
+          pick = null;
+          unseen = new WeakSet();
+        }
       }
       paint();
       work();
@@ -197,7 +219,10 @@
     function put(infos) {
       const all = [...tabs(), ...extra], mine = infos.map((info) => all.find(({ token }) => token === info.token) ?? { ...info, frame: 0 }).filter((t) => t !== shown());
       extra.push(...mine.filter((t) => !all.includes(t)));
-      for (const t of mine) out.delete(t);
+      for (const t of mine) {
+        out.delete(t);
+        unseen.delete(t);
+      }
       if (mine.length) choose(mine.length > 1 || pick === ALL ? ALL : mine[0]);
     }
     function take(token) {

@@ -309,10 +309,9 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await start('light', ['plain.jpg']);
   await ready();
   check('nothing found is said plainly', (await text('.quiet')) === 'Nothing found by the first checks' && (await cards()) === '');
-  await click('.folds .sec:last-child .tog');
-  await sleep(350);
   const all = await lines('.folds');
   check('the checks say what each one said', all['After the picture'] === 'Nothing' && all['Parts of the file'] === 'As expected' && all['Small picture inside'] === 'None' && all['Kind of file'] === 'Matches', JSON.stringify(all));
+  check('and each of them can be seen', await js(win, `[...document.querySelectorAll('.folds .line')].every((n) => n.checkVisibility({ opacityProperty: true }))`) && (await readable('.folds .line.off span')) >= 4.5);
   await shot('light-nothing');
   const opened = logged.find((line) => line.startsWith('forensic window:'));
   check('the log says how long the window and each check took, and names no file', /page \d+ ms.*checked \d+ ms/.test(opened ?? '') && logged.some((line) => /layout of the file drawn in \d+ ms/.test(line)) && !logged.some((line) => /plain/.test(line)), logged.join('\n'));

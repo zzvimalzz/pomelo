@@ -14,9 +14,13 @@
     return { scale, x: (w - width * scale) / 2, y: AIR * d + (h - (AIR + foot) * d - height * scale) / 2 };
   }
 
-  function held({ scale, x, y }, { width, height }, { w, h, d }) {
-    const keep = (at, size, room) => Math.min(room - EDGE * d, Math.max(EDGE * d - size, at));
-    return { scale, x: keep(x, width * scale, w), y: keep(y, height * scale, h) };
+  // whole: beside others, where it has only a part of the well, all of it stays there, or it fills that part when it is larger.
+  function held({ scale, x, y }, { width, height }, { w, h, d, foot, side = AIR, whole }) {
+    const keep = (at, size, room, before, after) => {
+      const [one, other] = whole ? [before * d, room - after * d - size] : [EDGE * d - size, room - EDGE * d];
+      return Math.min(Math.max(one, other), Math.max(Math.min(one, other), at));
+    };
+    return { scale, x: keep(x, width * scale, w, side, side), y: keep(y, height * scale, h, AIR, foot) };
   }
 
   // The pixels of the picture that are in the well.

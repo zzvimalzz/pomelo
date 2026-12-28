@@ -22,6 +22,7 @@ module.exports = async function moreAndCompare({ at, start, open, ready, shot, r
   const brightest = () => page(`(() => { const c = document.getElementById('canvas'), d = devicePixelRatio, u = document.getElementById('under').getBoundingClientRect(), r = c.getBoundingClientRect(), { data } = c.getContext('2d').getImageData((u.left - r.left) * d + 2, (u.top - r.top) * d + 2, u.width * d - 4, u.height * d - 4); let most = 0; for (let i = 0; i < data.length; i += 4) if (data[i] > most) most = data[i]; return most; })()`);
   const places = () => page(`[...document.querySelectorAll('.under')].filter((n) => n.checkVisibility()).map((one) => { const r = one.getBoundingClientRect(), w = one.parentElement.getBoundingClientRect(); return [r.left - w.left, r.top - w.top, r.width].map(Math.round).join(); })`);
   const inside = (...ids) => page(`(() => { const w = document.getElementById('well').getBoundingClientRect(); return ${JSON.stringify(ids)}.every((id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.width && r.left >= w.left && r.right <= w.right && r.top >= w.top && r.bottom <= w.bottom; }); })()`);
+  const push = (label) => page(`document.querySelector('.acts [aria-label="${label}"]').click()`);
   const legible = async (theme, ...selectors) => { for (const selector of selectors) { const ratio = await readable(selector); check(`${theme}: ${selector} can be read (${ratio.toFixed(1)})`, ratio >= 4.5); } };
 
   const base = Buffer.from(Uint8Array.from({ length: W * H * 4 }, (_, i) => { const x = (i >> 2) % W, y = Math.floor((i >> 2) / W); return [60 + x / 4, 90 + y / 4, 120 + (x * 7 + y * 13) % 9, 255][i % 4]; }));
@@ -109,11 +110,29 @@ module.exports = async function moreAndCompare({ at, start, open, ready, shot, r
       await shot(`${theme}-compare-zoomed-${moved.length}`);
       await press('0');
     };
+    const [across, down] = await middle();
+    for (const [type, dx] of [['mouseMove', 0], ['mouseDown', 0], ['mouseMove', -150], ['mouseMove', -300], ['mouseUp', -300]]) { mouse(type, [across + dx, down], type === 'mouseMove' && dx < 0); await sleep(30); }
+    check('a picture that fits is never dragged out of its place', await page(`[...document.querySelectorAll('.half')].every((n) => { const r = n.getBoundingClientRect(), p = n.querySelector('.under').getBoundingClientRect(); return p.left >= r.left - 1 && p.right <= r.right + 1 && p.top >= r.top && p.bottom <= r.bottom + 1; })`), String(await places()));
+    await press('0');
     await together('all');
 
     await page(`document.querySelectorAll('#strip button')[1].click()`);
     check('Difference shows what differs in any of them, and says how many it can show', !!await until('all in one', async () => (await names()) === 'one.png and 4 of 5 others 20 % differs' && (await brightest()) === 255), `${await names()} ${await brightest()}`);
     await shot(`${theme}-difference-all`);
+    await push('Hide one-part.png');
+    check('the eye leaves one out of the difference', !!await until('three', async () => (await names()) === 'one.png and 3 of 4 others 901 pixels differ') && (await pile()).startsWith('All, 4 of 5 pictures*'), `${await names()} ${await pile()}`);
+    await shot(`${theme}-difference-some`);
+    await push('Hide one-again.png');
+    await push('Hide one-glass.png');
+    await until('one alone', async () => (await names()) === 'one.png and 1 of 2 others 1 pixel differs');
+    check('the last one that can be compared has to stay', await page(`[...document.querySelectorAll('.eye:disabled')].map((n) => n.title + ', ' + n.getAttribute('aria-label')).join()`) === 'One has to stay, Hide one-dot.png');
+    await page(`document.querySelectorAll('#strip button')[0].click()`);
+    check('and side by side shows those that are on', !!await until('three places', async () => (await places()).length === 3) && await names() === 'one.png | one-dot.png | one-small.png', await names());
+    await shot(`${theme}-compare-some`);
+    for (const name of ['one-again.png', 'one-part.png', 'one-glass.png']) await push(`Show ${name}`);
+    check('Show brings them back', !!await until('all six', async () => (await places()).length === 6) && (await pile()).startsWith('All, 5 pictures*'), await pile());
+    await page(`document.querySelectorAll('#strip button')[1].click()`);
+    await until('all in one', async () => (await names()) === 'one.png and 4 of 5 others 20 % differs');
     await press('Down');
     check('of the same picture it is black', !!await until('black', async () => (await names()) === 'one.png and one-again.png The same' && (await brightest()) === 0), `${await names()} ${await brightest()}`);
     await press('Down');
@@ -133,14 +152,14 @@ module.exports = async function moreAndCompare({ at, start, open, ready, shot, r
     check('pictures of one size stand at the same height, as large as each other', fitted.length === 2 && fitted[0] === fitted[1], JSON.stringify(fitted));
 
     console.log(`${theme}: taking pictures out, and examining one`);
-    await page(`document.querySelectorAll('.off:not(.look)')[2].click()`);
+    await push('Remove one-part.png');
     await said('the cross takes out its own and leaves the chosen one', 'All, 4 pictures | one-again.png, The same | one-dot.png, 1 pixel differs* | one-glass.png, 900 pixels differ | one-small.png, Different size');
-    await page(`document.querySelectorAll('.off.look')[2].click()`);
+    await push('Examine one-glass.png');
     await ready();
     check('Examine shows it in a tab of its own', await tool() === 'Picture' && await tabs() === 'one.png,one-glass.png*' && !await shown('#others .inner') && (await places()).length === 1, `${await tool()} ${await tabs()}`);
     await press('7');
     await said('Compare opens with all, and the picture from before is one of them', 'All, 4 pictures* | one.png, 900 pixels differ | one-again.png, 900 pixels differ | one-dot.png, 901 pixels differ | one-small.png, Different size');
-    await page(`document.querySelectorAll('.off:not(.look)')[0].click()`);
+    await push('Remove one.png');
     await until('the shorter list', async () => (await pile()).startsWith('All, 3 pictures* | one-again.png'));
     check('the cross of one with a tab closes no tab', await tabs() === 'one.png,one-glass.png*' && !(await pile()).includes('one.png,'), `${await tabs()} ${await pile()}`);
     await open(['one.png']);
@@ -194,6 +213,7 @@ module.exports = async function moreAndCompare({ at, start, open, ready, shot, r
   check('there is no place for more, and all are chosen', all === 'All, 9 pictures*' && (await text('#pile')).endsWith('8 pixels differ'), await text('#pile'));
   check('ten pictures fit in the smallest window', !!await until('ten', async () => (await places()).length === 10) && (await places()).every((one) => Number(one.split(',')[2]) >= 60), String(await places()));
   await shot('light-compare-ten');
+  check('the list scrolls down and not to the side', await page(`(() => { const p = document.getElementById('pile'); return p.scrollHeight > p.clientHeight && p.scrollWidth <= p.clientWidth && p.offsetHeight === p.clientHeight; })()`), await page(`(() => { const p = document.getElementById('pile'); return [p.scrollWidth, p.clientWidth, p.offsetWidth].join(); })()`));
   check('each has its own number', list.length === 9 && list[0] === 'many-0.png, The same' && list.slice(2).every((one, i) => one === `many-${i + 2}.png, ${i + 2} pixels differ`), list.join());
   await press('Up');
   check('the arrow brings the chosen one into view', await page(`(() => { const r = document.querySelector('.other:has([aria-checked="true"])').getBoundingClientRect(), p = document.getElementById('pile').getBoundingClientRect(); return r.top >= p.top - 1 && r.bottom <= p.bottom + 1; })()`) && (await pile()).endsWith('8 pixels differ*'));

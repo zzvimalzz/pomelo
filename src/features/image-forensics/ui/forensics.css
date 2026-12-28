@@ -5,7 +5,8 @@
 .name { min-width: 0; padding: 3px 0; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .titlerow .ib:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--accent-soft); color: var(--chosen); }
 
-#frames, #others { --rail: 136px; }
+#frames { --rail: 136px; }
+#others { --rail: 142px; }
 :is(#frames, #others) .inner { padding: 2px 0 8px 8px; }
 :is(#frames, #others) .sidehead { gap: 4px; min-height: 34px; margin: 0 6px 6px 0; }
 #play { flex: none; width: 30px; height: 34px; border-radius: 10px; color: var(--txt); }
@@ -28,7 +29,7 @@
 .shot.on canvas { box-shadow: 0 0 0 2px var(--solid), 0 0 0 4px var(--accent); }
 
 #others h3 { padding-left: 5px; }
-#pile { display: grid; align-content: start; gap: 12px; padding: 5px; }
+#pile { overflow: hidden auto; scrollbar-gutter: stable; display: grid; align-content: start; gap: 12px; padding: 5px; }
 #pile .th { width: 112px; gap: 6px; }
 #pile :is(canvas, i) { width: 106px; height: 71px; border-radius: 6px; }
 #pile i { display: grid; place-items: center; box-sizing: border-box; border: 1.5px dashed var(--muted); }
@@ -36,12 +37,15 @@
 #pile .th span { max-width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 15px; }
 #pile small { min-height: 14px; margin-top: -5px; font-size: 11px; font-weight: 500; line-height: 14px; color: var(--muted); }
 .other { position: relative; width: 112px; }
-.off { position: absolute; top: 5px; right: 8px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 7px; background: rgba(0, 0, 0, .66); color: #fff; opacity: 0; cursor: pointer; transition: opacity .15s, background .15s; }
-.off .i { width: 12px; height: 12px; }
-.other:is(:hover, :focus-within) .off, .other:has([aria-checked="true"]) .off { opacity: 1; }
-.off.look { right: 33px; }
-.off:hover { background: #000; }
-.off:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.acts { position: absolute; top: 5px; right: 8px; display: flex; gap: 3px; }
+.acts button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 7px; background: rgba(0, 0, 0, .66); color: #fff; opacity: 0; cursor: pointer; transition: opacity .15s, background .15s; }
+.acts button[hidden] { display: none; }
+.acts .i { width: 12px; height: 12px; }
+.other:is(:hover, :focus-within, :has([aria-checked="true"])) .acts button, .unseen .eye { opacity: 1; }
+.acts button:not(:disabled):hover { background: #000; }
+.acts button:disabled { color: rgba(255, 255, 255, .5); cursor: default; }
+.acts button:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.unseen canvas { opacity: .35; }
 
 .well { position: relative; flex: 1; container-type: inline-size; min-width: 0; margin: 0 8px 8px; border-radius: 12px; background: var(--well); overflow: hidden; touch-action: none; }
 .well:has(+ .panel.open) { margin-right: 0; }

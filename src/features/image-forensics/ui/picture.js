@@ -41,13 +41,13 @@
     // so a frame that takes the place of another is drawn without the card, on `kept`.
     const screen = canvas.getContext('2d'), kept = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
     let ctx = screen, another = false, many = false;
-    let shown = null, view = { scale: 1, x: 0, y: 0 }, fitted = true, glide = 0, drag = null, asked = false, led = false, foot = FOOT, rooms = {}, inGrid = false;
+    let shown = null, view = { scale: 1, x: 0, y: 0 }, fitted = true, glide = 0, drag = null, asked = false, led = false, foot = FOOT, rooms = {}, beside = 0;
     let layer = null, iris = null, lens = false, pointed = null, sharpening = false;
     // The picture, and how it was seen, while something with a size of its own stands in its place.
     let behind = null;
     const dpr = () => window.devicePixelRatio || 1;
 
-    const room = () => { const d = dpr(); return { w: well.clientWidth * d, h: well.clientHeight * d, d, ...(inGrid ? placing.IN_GRID : { foot }) }; };
+    const room = () => { const d = dpr(); return { w: well.clientWidth * d, h: well.clientHeight * d, d, foot, whole: beside > 0, ...(beside > 1 && placing.IN_GRID) }; };
     const size = () => shown.size ?? shown.full, fitView = () => placing.fit(size(), room());
     const held = (at) => placing.held(at, size(), room());
     const inWell = () => placing.inWell(view, size(), room());
@@ -128,7 +128,7 @@
       for (const frame of frames) Object.assign(frame.style, { transform: `translate(${x / d}px, ${y / d}px)`, width: `${w / d}px`, height: `${h / d}px` });
       zoomed(fitted ? 'Fit' : `${Math.round(scale * 100)}%`);
       placed({ x: x / d, y: y / d, w: w / d, h: h / d });
-      if (!led) moved({ ...placing.relative(view, size(), room()), fitted, foot, inGrid });
+      if (!led) moved({ ...placing.relative(view, size(), room()), fitted, foot, beside });
     }
     function draw() { if (!asked) { asked = true; requestAnimationFrame(paint); } }
     function drawAnother() { another = many; draw(); }
@@ -296,13 +296,13 @@
     function follow(at) {
       if (!shown) return;
       stop();
-      ({ foot, fitted, inGrid } = at);
-      [view, led] = [placing.placed(at, size(), room()), true];
+      ({ foot, fitted, beside } = at);
+      [view, led] = [held(placing.placed(at, size(), room())), true];
       paint();
       led = false;
     }
 
-    return { show, follow, redraw: draw, setInGrid: (on) => { if (inGrid !== on) { inGrid = on; if (shown) go(fitted ? fitView() : view, false); } }, setMany: (on) => { many = on; }, swap, grow, look, stand, setLens, reserve, wanted, fit: () => fit(true), closer: () => zoomTo(view.scale * STEP), further: () => zoomTo(view.scale / STEP), toggle: () => { if (fitted) zoomTo(1); else fit(true); } };
+    return { show, follow, redraw: draw, setBeside: (many) => { if (beside !== many) { beside = many; if (shown) go(fitted ? fitView() : held(view), false); } }, setMany: (on) => { many = on; }, swap, grow, look, stand, setLens, reserve, wanted, fit: () => fit(true), closer: () => zoomTo(view.scale * STEP), further: () => zoomTo(view.scale / STEP), toggle: () => { if (fitted) zoomTo(1); else fit(true); } };
   }
 
   window.forensicsPicture = { create, shrunk, factorOf, free };
