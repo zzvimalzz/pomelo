@@ -9,6 +9,7 @@ const AREAS = [
   [/^python\/(pdf_flow\/|pdf_to_|compress_|image_to_heic)/, ['conversion', 'python']],
   [/^python\/(pdf_ops\/|pdf_edit|pdf_info|pdf_margin)/, ['pdf-workspace', 'python']],
   [/^python\/(cut_out|read_picture)/, ['image-editor', 'python']],
+  [/^python\/hidden_codes/, ['image-forensics', 'python']],
 ];
 
 const areasOf = (suite) => suite.areas || [suite.file.split('/')[1]];

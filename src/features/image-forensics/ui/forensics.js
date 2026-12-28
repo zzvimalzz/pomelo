@@ -25,8 +25,8 @@
   const byteChecks = window.forensicsBytes.create({ api, bytesOf, foundOf: found, pixels, isOpen });
   const extraction = window.forensicsExtraction.create({ api, extract: byteChecks.extract, isOpen });
   const explorer = window.forensicsExplorer.create({ host: document.querySelector('.window'), api, bytesOf: byteChecks.take, changed: (t) => { if (t === active) panel.paint(t); }, small: () => active.picture?.small });
-  const pixelChecks = window.forensicsPixels.create({ pixels, bytesOf, took: api.took });
-  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt, save, extraction, explorer });
+  const pixelChecks = window.forensicsPixels.create({ pixels, bytesOf, took: api.took }), deep = window.forensicsDeep.create({ api, byteChecks, pixelChecks, kindOf, timesOf });
+  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt, save, extraction, deep, explorer });
   const frames = window.forensicsFrames.create({ panel: $('frames'), play: $('play'), film: $('film'), roll: $('roll'), number: $('number'), many: $('many'), time: $('time'), go: goTo, small: (frame, size) => pictures.smallOf(active, frame, size), rest: () => pictures.end('small'), took: api.took });
   const movie = window.forensicsMovie.create({ bar: $('movie'), play: $('run'), seek: $('seek'), count: $('played'), video: $('video'), load: () => video(active), starting: conceal, failed: () => views.say("This video can't be played here"), took: api.took });
 

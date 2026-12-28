@@ -3,13 +3,13 @@
 // own while another is on show. Adds window.forensicsHiddenContent.
 (() => {
   const { el, icon } = window.pomeloUi, { button } = window.forensicsLines;
-  const TICK_MS = 250, PATIENCE_MS = 1000;
+  const PATIENCE_MS = 1000;
 
   // extraction: what extraction.js makes. changed(t): its job began, ended or moved on.
   function create({ extraction, changed }) {
-    let tab = null, clock = null;
+    let tab = null;
     const pick = el('label', 'pick'), drop = el('span', 'drop'), list = el('select'), field = el('input', 'tfield'), go = button('btn primary wide', '', 'Extract', extract), said = el('div', 'said');
-    const job = el('div', 'job'), name = el('b', '', 'Steghide'), time = el('small'), told = el('div'), stop = button('btn soft', 'stop', 'Stop', () => tab.job.stop.abort());
+    const stop = button('btn soft', 'stop', 'Stop', () => tab.job.stop.abort()), row = window.forensicsJobRow.create(stop);
     const section = window.pomeloSection.create('Hidden content', { toggled: (on) => { if (on) field.focus(); else field.value = ''; } });
     section.el.classList.add('hiding');
     list.append(...['Automatic', 'Steghide'].map((one) => new Option(one)));
@@ -21,21 +21,14 @@
     field.oninput = () => { tab.reply = null; said.textContent = ''; };
     field.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); extract(); } };
     said.setAttribute('role', 'status');
-    told.append(name, time);
-    job.append(told, stop, el('div', 'scanline busy'));
-    section.inner.append(pick, job, field, go, said, el('div', 'fine', 'All processing stays on this device.'));
-
-    function tick() {
-      const s = Math.floor((performance.now() - tab.job.since) / 1000);
-      time.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    }
+    section.inner.append(pick, row.el, field, go, said, el('div', 'fine', 'All processing stays on this device.'));
 
     async function extract() {
       if (tab.job) return;
       const t = tab, input = new TextEncoder().encode(field.value);
       field.value = '';
       field.focus();
-      t.job = { since: performance.now(), stop: new AbortController(), long: false };
+      t.job = { name: 'Steghide', since: performance.now(), stop: new AbortController(), long: false };
       paint(t);
       const long = setTimeout(() => {
         const held = t === tab && document.activeElement === field;
@@ -57,23 +50,21 @@
     function paint(t) {
       const other = t !== tab;
       tab = t;
-      clearInterval(clock);
+      const busy = !!t?.job && !t.job.deep;
       if (other) {
         field.value = '';
-        if (section.isOpen() !== !!t?.job) section.toggle.click();
+        if (section.isOpen() !== busy) section.toggle.click();
       }
-      if (!t) return;
-      const busy = !!t.job, long = busy && t.job.long;
+      if (!t) { row.show(null); return; }
+      const long = busy && t.job.long;
       section.el.hidden = !(busy || (t.complete && extraction.fits(t)));
-      job.hidden = !long;
+      row.show(long ? t.job : null);
       field.hidden = go.hidden = long;
-      field.readOnly = go.disabled = list.disabled = busy;
+      field.readOnly = list.disabled = busy;
+      go.disabled = !!t.job;
       said.classList.toggle('old', busy);
       said.textContent = long ? '' : t.reply?.say ?? '';
       said.classList.toggle('bad', !!t.reply?.bad);
-      if (!long) return;
-      tick();
-      clock = setInterval(tick, TICK_MS);
     }
 
     return { el: section.el, paint };

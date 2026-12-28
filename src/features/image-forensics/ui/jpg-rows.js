@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// How a JPG is built, for the worker that reads the bytes (layout.js): its parts up to the pixels, and whether it holds more rows of them than it
-// says. A decoder stops at the height in the file and says nothing, so the blocks are counted here, without working out a pixel. It adds
-// forensicsJpg. The file is hostile input.
+// How a JPG is built, for layout.js and jpg-signs.js: its parts up to the pixels, the numbers its blocks are made of, and the rows of them past its
+// height, which a decoder leaves out without a word. It adds forensicsJpg. The file is hostile input.
 (() => {
   const at16 = (b, at) => b[at] * 256 + b[at + 1];
 
@@ -31,9 +30,7 @@
     return codes;
   }
 
-  // Gives { rows, at }: how many rows the file holds past its height, and where that height is. Null for a file whose blocks are not stored in one
-  // run from the top to the bottom, such as a progressive one.
-  function count(b) {
+  function follow(b, number) {
     const places = new Map();
     let frame = 0, every = 0;
     const scan = walk(b, (marker, at, next) => {
@@ -81,7 +78,13 @@
           if (held < 16) read();
           const code = (k ? others : first)[bits >>> held - 16 & 0xffff];
           if (!code) return false;
-          held -= (code >> 8) + (code & 15);
+          const size = code & 15;
+          held -= code >> 8;
+          if (number && k && size) {
+            if (held < size) read();
+            if (number(bits >>> held - size & (1 << size) - 1, size)) return false;
+          }
+          held -= size;
           if (!k) continue;
           if (!(code & 255)) break;
           k += code >> 4 & 15;
@@ -99,9 +102,17 @@
       at += 2;
       bits = held = empty = 0;
     }
-    const rows = Math.floor(units / Math.ceil(width / (8 * across))) * 8 * down;
-    return { rows: rows - height >= 8 * down ? Math.min(rows, 65535) - height : 0, at: frame + 1 };
+    return { units, across, down, width, height, at: frame + 1 };
   }
 
-  self.forensicsJpg = { at16, walk, count };
+  // Gives { rows, at }: how many rows the file holds past its height, and where that height is. Null for a file whose blocks are not stored in one
+  // run from the top to the bottom, such as a progressive one.
+  function count(b) {
+    const found = follow(b);
+    if (!found) return null;
+    const { units, across, down, width, height, at } = found, rows = Math.floor(units / Math.ceil(width / (8 * across))) * 8 * down;
+    return { rows: rows - height >= 8 * down ? Math.min(rows, 65535) - height : 0, at };
+  }
+
+  self.forensicsJpg = { at16, walk, follow, count };
 })();

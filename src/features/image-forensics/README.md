@@ -42,6 +42,17 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 A passphrase goes to a worker, for steghide as the program's standard input. It stays out of the command line, IPC, logs and files, the field is emptied when the work starts, and its bytes are overwritten after it.
 
+**Deep analysis** holds the checks that take seconds, with a box for each that fits the picture. Nothing in it runs until the user presses its button, which is **Stop** while they run. They run one after the other (`ui/deep.js`), and the picture can be used meanwhile. **Checks** lists them from the start as "Not run yet". The first finding opens by itself. Stopping or a failure takes no finding away that an earlier run made. While it runs no file is taken out of the same picture, and the other way round.
+
+| Check | For | What it does |
+|---|---|---|
+| JPEG steganography | JPG | Looks at the numbers the picture is made of, in the order of the file, for the traces of a message written into them one after the other (`ui/jpg-signs.js`). A JPG that is not stored in one run is "Not for this JPG" |
+| Extended pixel analysis | PNG, BMP | zsteg in the seven orders that it does not try by itself, such as down the columns. `ui/low-bits.js` puts the first 2,048 pixels of each order into a row, and zsteg reads the bits 0 to 3 of those. About 5 s on an i7-10700K |
+| Hidden codes | every picture | `hiddenCodes`, the conversion feature's, on the exact pixels of the first page or frame: QR codes and barcodes in one channel, or in the bits 0 and 1 of a PNG or BMP, that cannot be read in the picture itself. 0.6 s for a small picture, up to 10 s and 1 GB for 24 megapixels, 30 s at most |
+| Frame comparison | more than one frame | Whether a frame has pixels that neither of its neighbours has (`ui/frame-findings.js`) |
+
+Hidden codes needs the PDF engine and says so without it, which is not a failure. `codes.js` runs one search for each picture. **Stop**, closing the tab or closing the window ends the Python program. What a code says is only text: it is never a link, characters that cannot be seen are shown as signs, and **Save as…** keeps them. At most 100 codes of 4,096 characters are taken.
+
 **Open** on a card shows what is in a ZIP, or the file that came out of the pixels, in the explorer below.
 
 **The box** (`ui/box.js`) runs binwalk, zsteg and the extraction part of stegseek as WebAssembly, in a worker of the sandboxed page. A program gets the picture, for zsteg also Ruby's own files, in memory and can only read them. It has no way to a file of the PC, the network or another program, because `box.js` answers only the calls for files, a clock, random numbers and an end. It is stopped at 1 GB of memory, which `tools/build-forensic-tools.py` writes into the program, at 8 MB of output (16 MB for an extraction), and after 20 s (binwalk) or 30 s (zsteg or extraction). Closing the tab stops it as well. The two automatic tools run one after the other once the other checks are done (`look` in `ui/byte-checks.js`), and the picture can be used meanwhile. binwalk takes about 10 ms for most pictures, zsteg about 0.7 s.
@@ -169,6 +180,10 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - **Frame times that spell text**: at least 8 frames, each on show for as many hundredths of a second as the code of a letter, and half of the times different. None of the 222 had that either.
 - **Another picture stored with it**: the list that a phone puts in its JPG names a full picture. Its previews and gain maps are left out.
 - **Files inside** and what is **in the lowest bits**: the two programs were run on 512 ordinary pictures, 263 of them PNG or BMP, and none had a finding.
+- **JPEG steganography**: of the numbers other than 0 and 1 in the blocks, those that differ only in the lowest bit are as frequent as each other, among the first 800 and among the first 1,600 (chi-square, p over .01 at both). None of 134 ordinary JPGs had it. A message of 200 bytes or more that was written in the way of Jsteg has it.
+- **Extended pixel analysis**: so many orders make up more texts by chance, so a text needs two words, or 24 letters. None of 247 ordinary pictures had one.
+- **Hidden codes**: a barcode counts only when it is read as the same one at one and a half times the size, because the rows of a table can be read as one. None of 184 ordinary pictures had a code after that.
+- **A frame that differs from the others**: at least 16 pixels that the frames before and after agree on and this one does not have, in at most one of eight frames. The first and the last frame are left out. None of 14 ordinary animations and 12 pieces of film had it.
 - Hidden rows, unknown parts and what stands before the pixels were looked for in 362 GIFs, 272 WebPs, 944 JPGs, 8 BMPs and 6 TIFFs that nobody had hidden anything in, and none was found.
 - **Unusually long text in a detail**: over 1,000 characters, outside the details that are meant for long text (`WORDY`).
 - The video of a moving photo, that a photo was taken as a Live Photo, a comment and a place are Notes. Comments that are not text are worth a look.
@@ -186,7 +201,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/findings.js` | The words. No DOM, so it runs under plain Node in tests |
 | `ui/ribbon.js` | The ribbon, also as the progress of the checks |
 | `ui/layout.js` | The worker that reads the bytes. It answers bit by bit, so the rows and the strings do not hold up the ribbon, and hands the bytes back last |
-| `ui/jpg-rows.js` | How a JPG is built, and counting its rows. For the worker |
+| `ui/jpg-rows.js` | How a JPG is built, the numbers in its blocks, and counting its rows. For two workers |
 | `ui/inside.js` | Comparing the small picture inside with the one on show |
 | `ui/pixel-checks.js` | The checks that need the pixels, and ending what takes too long |
 | `ui/pixel-findings.js`, `ui/frame-findings.js` | The workers that look through the pixels of a still picture and of an animation |
@@ -194,11 +209,15 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/byte-checks.js` | Starting `layout.js` and the sandboxed programs, ending what takes too long, and which of their answers count |
 | `ui/first-rows.js` | The small picture of the first rows, which is all zsteg looks at |
 | `ui/png-parts.js`, `ui/png-rows.js` | Taking a PNG apart and unpacking its rows, and the worker that reads its palette numbers and lower bytes |
-| `ui/low-bits.js` | The worker that takes what was found out of the lowest bits |
+| `ui/low-bits.js` | The worker that reads the pixels in any order, for what was found in the lowest bits and for Extended pixel analysis |
 | `ui/whole.js` | Decoding a picture with what its file leaves out |
 | `ui/strings.js` | Finding and decoding text. The worker and `ui/findings.js` use it |
 | `ui/panel.js`, `ui/lines.js`, `ui/string-list.js` | The panel with Findings and Details, a line of it, and its list of strings |
 | `ui/finding-card.js` | The card of one finding and its buttons |
+| `codes.js` | One search for hidden codes for each picture, and ending it. No Electron |
+| `ui/deep.js`, `ui/deep-analysis.js` | Running the checks of Deep analysis and what each said, without a DOM; and its section |
+| `ui/jpg-signs.js` | The worker that looks for the traces of a message in the numbers of a JPG |
+| `ui/job-row.js` | The row that says what is running and for how long |
 | `ui/extraction.js` | Taking a file out with steghide, and the files that are kept. No DOM |
 | `ui/hidden-content.js` | The Hidden content section: the field, Stop and what it answers |
 | `ui/explorer.js`, `ui/explorer.css` | The card of the explorer, the path into ZIPs in ZIPs, and closing it |
@@ -235,12 +254,16 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 
 ## Testing
 
-- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes,forensics-more,forensics-pixel-findings,forensics-frame-findings,forensics-unzip,forensics-pour,forensics-explorer,forensics-extraction,forensics-box` takes about 30 s. `forensics-scan` needs `native/bin/exiftool`, `forensics-box` `native/bin/forensic`.
-- `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about six minutes.
+- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes,forensics-more,forensics-pixel-findings,forensics-frame-findings,forensics-unzip,forensics-pour,forensics-explorer,forensics-extraction,forensics-deep,forensics-box` takes about 45 s. `forensics-scan` needs `native/bin/exiftool`, `forensics-box` `native/bin/forensic`.
+- `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about six minutes. `npx electron test/ui/forensics-deep-shot.js` does the same for Deep analysis, with a reader of its own in place of the engine, in about a minute.
+- `node test/integration/python/read-picture.test.js` looks for hidden codes with the real reader, and needs the PDF engine.
 
 ## Known limits
 
 - An automatic check can miss a message that is encrypted or spread evenly over the lowest bits. It also misses text one step brighter than what is round it in a still picture, which smooth shading looks like too. **Bit planes** can show the second.
+- JPEG steganography sees only a message that was written from the start of the picture. One that is spread over it, as steghide and newer programs do, or a short one leaves no such traces.
+- Frame comparison finds nothing in an animation where something moves in every frame, because then every frame has pixels of its own.
+- Hidden codes does not read a tilted barcode, nor every one of several barcodes in one picture. Of a TIFF or an animation it reads the first page or frame.
 - Error levels, noise and the spectrum make no finding. What they show has ordinary causes as well, which **What am I looking at?** names.
 - The pixels of a still WebP or GIF, and those of the later pages of a TIFF, are not looked through for a finding. An animation is looked through only for what is too faint to see, and for 30 s at most. A GIF with 54,028 frames takes 11 s on an i7-10700K.
 - The video of many phones is HEVC, which Chromium plays only with the help of the graphics card. Without it the window says that the video can't be played here.

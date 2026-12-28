@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The reader behind the image editor's Text panel, python/read_picture.py: lines and their places on a page turned each way, the order of columns and rows, QR
-// codes and every kind of barcode it says it reads, and what it answers for a file that is no picture. Needs the OCR engine (skipped without it).
+// The reader behind the image editor's Text panel, python/read_picture.py: lines and their places on a page turned each way, the order of columns and
+// rows, codes, and a file that is no picture. And python/hidden_codes.py, which uses it, for the Forensic window. Both need the OCR engine.
 //   node test/integration/python/read-picture.test.js
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { detectEngines, getEngines, readPicture } = require('../../../src/features/conversion');
+const sharp = require('sharp');
+const { detectEngines, getEngines, readPicture, hiddenCodes } = require('../../../src/features/conversion');
 const { scriptPath } = require('../../../src/shared/node/paths');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 const tmp = require('../../support/tmp');
+const until = require('../../support/until');
 
 (async () => {
   detectEngines();
@@ -71,6 +73,29 @@ const tmp = require('../../support/tmp');
   expect('a JPG on its standard input gives the same codes', answer.codes.map((code) => `${code.kind} ${code.text}`).sort().join() === held.join() && Array.isArray(answer.lines), JSON.stringify(answer.codes.map((code) => code.text)));
   const why = await readPicture(Buffer.from([0xff, 0xd8, 0xff, 0, 1, 2, 3])).catch((e) => e.message);
   expect('a damaged one gives a plain reason', why === 'The picture could not be read', String(why));
+
+  console.log('codes that only the pixels hold');
+  const { data: drawn, info: { width, height, channels } } = await sharp(jpg).raw().toBuffer({ resolveWithObject: true }), size = { width, height, low: 2 };
+  let seed = 5;
+  const noise = () => { seed = Math.imul(seed, 1103515245) + 12345 & 0x7fffffff; return seed >> 16 & 255; };
+  const filled = (of) => { const pixels = Buffer.alloc(width * height * 4, 255); for (let i = 0; i < width * height; i++) pixels.set(of(drawn[i * channels] > 127), i * 4); return pixels; };
+  const all = async (pixels, more = size) => (await hiddenCodes(pixels, more)).map(({ kind, text, channel, bit }) => `${channel} ${bit} ${kind} ${text}`).sort().join();
+  const inBlue = filled((light) => [noise(), noise(), noise() & 254 | light]), expected = (place) => held.slice(1).filter((code) => !code.includes('96385074')).map((code) => `${place} ${code}`).join();
+  expect('in the lowest bit of blue', await all(inBlue) === expected('2 0'), await all(inBlue));
+  expect('that bit is left alone when it is not asked for', await all(inBlue, { ...size, low: 0 }) === '');
+  const faint = await all(filled((light) => [90, 90, 90, light ? 255 : 251]));
+  expect('in the alpha channel, however faint', faint === expected('3 null'), faint);
+  expect('one that can be seen in the picture is not hidden', await all(filled((light) => Array(3).fill(light ? 255 : 0))) === '');
+  expect('noise holds none', await all(filled(() => [noise(), noise(), noise()])) === '');
+  const refused = await hiddenCodes(inBlue.subarray(4), size).catch((e) => e.message);
+  expect('pixels that do not fit the size give a plain reason', refused === 'The picture could not be read', String(refused));
+
+  console.log('Stop');
+  const running = () => spawnSync('powershell', ['-NoProfile', '-Command', "@(Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | Where-Object CommandLine -match 'hidden_codes.py.* 6007 4001').Count"], { encoding: 'utf8', windowsHide: true }).stdout.trim();
+  const stop = new AbortController(), large = hiddenCodes(Buffer.alloc(6007 * 4001 * 4, 90), { width: 6007, height: 4001, low: 2, signal: stop.signal }).then(() => 'done', () => 'stopped');
+  expect('the reader runs', await until('the reader', () => running() !== '0'));
+  stop.abort();
+  expect('and is gone when it is stopped', await large === 'stopped' && await until('its end', () => running() === '0'));
 
   finish();
 })();

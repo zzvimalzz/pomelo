@@ -4,12 +4,12 @@ const { fromWindow } = require('#shared/electron/ipc');
 
 // Everything here is a function of index.js. state(): the open pictures. file(token), details(token), carried(token),
 // pixels(token, exact, page, most), video(token): the checks, and what is played. found(token, what): something that was found, to look
-// into. piece(token, what, begin, end) and done(token, what): the bytes of one of those, and that the page has them. save(token, what): ask where,
+// into. codes(token, lowBits), stopCodes(token): see codes.js. piece(token, what, begin, end) and done(token, what): the bytes of one of those, and that the page has them. save(token, what): ask where,
 // and save something that was found. identify(bytes): what kind of file it is, and its hashes. pour(token, purpose, what), pourPiece(id, bytes) and
 // pourEnd(id, whole, stopped): a file that the page opened, one piece at a time.
 // tool(name): the bytes of a program that the page runs. close(token), openDropped(paths), openDialog(), copy(text). timings(times) and took(what, ms, count) are for the log. isForensics(sender):
 // is this the window's page.
-function registerForensicsIpc({ state, file, details, carried, pixels, video, found, piece, done, save, identify, pour, pourPiece, pourEnd, tool, close, openDropped, openDialog, copy, timings, took, isForensics }) {
+function registerForensicsIpc({ state, file, details, carried, pixels, video, found, codes, stopCodes, piece, done, save, identify, pour, pourPiece, pourEnd, tool, close, openDropped, openDialog, copy, timings, took, isForensics }) {
   const ipcMain = fromWindow(isForensics);
   ipcMain.handle('forensics:state', () => state());
   ipcMain.handle('forensics:file', (_e, token) => file(token));
@@ -18,6 +18,8 @@ function registerForensicsIpc({ state, file, details, carried, pixels, video, fo
   ipcMain.handle('forensics:pixels', (_e, token, exact, page, most) => pixels(token, exact === true, page, most));
   ipcMain.handle('forensics:video', (_e, token) => video(token));
   ipcMain.handle('forensics:found', (_e, token, what) => found(token, what));
+  ipcMain.handle('forensics:codes', (_e, token, lowBits) => codes(token, lowBits === true));
+  ipcMain.handle('forensics:codes-stop', (_e, token) => stopCodes(token));
   ipcMain.handle('forensics:piece', (_e, token, what, begin, end) => piece(token, what, begin, end));
   ipcMain.handle('forensics:done', (_e, token, what) => done(token, what));
   ipcMain.handle('forensics:save', (_e, token, what) => save(token, what));

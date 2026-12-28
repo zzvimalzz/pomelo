@@ -256,8 +256,8 @@ def cut_across(image):
     return found
 
 
-def codes_in(image):
-    """Every code that can be read, each once."""
+def codes_in(image, quick=False):
+    """Every code that can be read, each once, but with `quick` no barcode that is tilted."""
     height, width = image.shape[:2]
     level = np.array([[1.0, 0, 0], [0, 1, 0]])
     c, s = math.cos(math.radians(TILT)), math.sin(math.radians(TILT))
@@ -273,10 +273,10 @@ def codes_in(image):
     _, texts, boxes, _ = cv2.QRCodeDetectorAruco().detectAndDecodeMulti(image)
     add("qr", texts, boxes, level)
     reader = cv2.barcode.BarcodeDetector()
-    for moved, size in ((level, (width, height)), (tilted, (int(width * c + height * s) + 1, int(width * s + height * c) + 1))):
+    for moved, size in ((level, (width, height)), (tilted, (int(width * c + height * s) + 1, int(width * s + height * c) + 1)))[:1 if quick else 2]:
         _, texts, boxes = reader.detectAndDecodeMulti(cv2.warpAffine(image, moved, size, borderValue=(255, 255, 255)))[:3]
         add("barcode", texts, boxes, moved)
-    if not any(kind == "barcode" for kind, _ in codes):
+    if not quick and not any(kind == "barcode" for kind, _ in codes):
         for text, corners in cut_across(image):
             add("barcode", [text], [corners], level)
     return list(codes.values())

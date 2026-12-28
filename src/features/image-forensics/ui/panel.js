@@ -5,19 +5,20 @@
   const { el, icon, fileSize, degrees, detailGroup } = window.pomeloUi;
   const { list, checks, nameOf, spoken, seconds, spanOf } = window.forensicsFindings;
   const { button, copier, marked, seek } = window.forensicsLines;
-  const STATES = { ok: 'check', off: 'minus', bad: 'close' }, WAITING = { state: 'wait', result: '' };
+  const STATES = { ok: 'check', off: 'minus', bad: 'close', later: 'ring' }, WAITING = { state: 'wait', result: '' };
   const still = matchMedia('(prefers-reduced-motion: reduce)');
 
   // findings, details, strings: the elements it fills. turn(name): bring that one of them on show. reveal(): resolves when the picture is shown
   // with what its file leaves out, or as it was again, by turns. goTo(frame): bring that frame on show. lookAt(view, frame): show that frame that way.
-  // save(what): resolves whether something that was found is saved. extraction, explorer: what extraction.js and explorer.js make.
-  function create({ findings, details, strings, turn, reveal, goTo, lookAt, save, extraction, explorer }) {
+  // save(what): resolves whether something that was found is saved. extraction, deep, explorer: what extraction.js, deep.js and explorer.js make.
+  function create({ findings, details, strings, turn, reveal, goTo, lookAt, save, extraction, deep, explorer }) {
     let tab = null, cards = new Map(), chosen = null, drawn = '', aim = '', sample;
     const ribbon = window.forensicsRibbon.create(), stack = el('div'), quiet = el('div', 'quiet'), folds = el('div', 'folds');
     const search = seek('Search details', () => { aim = ''; paintDetails(); }), body = el('div', 'scrolly'), texts = window.forensicsStringList.create(strings);
     const hist = el('canvas', 'hist'), histogram = window.pomeloHistogram.create(hist), verdict = el('b');
 
-    const hiding = window.forensicsHiddenContent.create({ extraction, changed: (t) => { if (t === tab) paint(t); } }), checked = window.pomeloSection.create('Checks', { open: true }), sum = el('span', 'n'), rows = new Map();
+    const changed = (t) => { if (t === tab) paint(t); }, hiding = window.forensicsHiddenContent.create({ extraction, changed }), deeper = window.forensicsDeepAnalysis.create({ deep, changed }), beyond = el('div', 'group', 'Deep analysis');
+    const checked = window.pomeloSection.create('Checks', { open: true }), sum = el('span', 'n'), rows = new Map();
     let later = 0;
 
     const paintRibbon = () => ribbon.paint(tab, cards.get(chosen)?.finding.part);
@@ -34,7 +35,7 @@
     function present(id) {
       if (chosen !== id) choose(id);
       findings.scrollTop = 0;
-      cards.get(id).card.firstChild.focus();
+      if (!document.activeElement.value) cards.get(id).card.firstChild.focus();
     }
 
     // Opens what a finding holds in the explorer. pressed: the button on its card, which a card that is made anew has again.
@@ -68,12 +69,13 @@
     function paintChecks() {
       // Most checks end at once, so their answers come one after the other for as long as the ribbon moves at least.
       const all = checks(tab), pace = window.forensicsRibbon.LEAST_MS / (all.length + 1), since = performance.now() - tab.since, open = still.matches || tab.played ? all.length : Math.floor(since / pace);
-      const lines = all.map((line, i) => (i < open ? line : { ...line, ...WAITING })), bad = lines.filter((line) => line.state === 'bad').length;
+      const quick = all.map((line, i) => (i < open ? line : { ...line, ...WAITING })), further = deep.rows(tab), lines = [...quick, ...further], bad = lines.filter((line) => line.state === 'bad').length;
       clearTimeout(later);
       if (open < all.length) later = setTimeout(paintChecks, (open + 1) * pace - since);
       sum.className = bad ? 'n bad' : 'n';
-      sum.textContent = bad ? `${bad} not finished` : String(lines.filter((line) => line.state === 'ok').length);
-      const wanted = lines.map(({ name, state, result }) => {
+      const ran = lines.filter((line) => line.state === 'ok').length, left = lines.filter((line) => ['wait', 'later'].includes(line.state)).length;
+      sum.textContent = bad ? `${bad} not finished` : left ? `${ran} of ${ran + left}` : String(ran);
+      const rowOf = ({ name, state, result }) => {
         const row = rows.get(name) ?? el('div'), cls = `line done ${state}`;
         rows.set(name, row);
         if (row.className === cls && row.lastChild.textContent === result) return row;
@@ -81,8 +83,9 @@
         row.innerHTML = state === 'wait' ? '<i class="spin"></i>' : icon(STATES[state]);
         row.append(el('b', '', name), el('span', '', result));
         return row;
-      });
-      if (wanted.length !== checked.inner.children.length) checked.inner.replaceChildren(...wanted);
+      };
+      const wanted = [...quick.map(rowOf), ...(further.length ? [beyond] : []), ...further.map(rowOf)];
+      if (wanted.length !== checked.inner.children.length || wanted.some((row, i) => row !== checked.inner.children[i])) checked.inner.replaceChildren(...wanted);
       verdict.textContent = bad ? 'Not everything was checked' : 'Nothing found by the first checks';
     }
 
@@ -179,6 +182,7 @@
         tab = to; cards = new Map(); chosen = null; aim = ''; drawn = ''; search.reset(); stack.replaceChildren(); findings.scrollTop = 0; body.scrollTop = 0;
       }
       hiding.paint(tab);
+      deeper.paint(tab);
       if (!tab) { ribbon.paint(null); return; }
       texts.paint(tab);
       for (const { revealer } of cards.values()) if (revealer) revealer.textContent = tab.whole ? 'Hide' : 'Show';
@@ -186,7 +190,7 @@
         sample = tab.picture?.sample;
         histogram.show(sample?.data ?? null);
       }
-      const known = [tab.token, `${tab.picture?.width} ${tab.picture?.height}`, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.unseen, tab.picture, tab.files, tab.bits, tab.done, tab.complete, tab.played, String(tab.taken?.length), JSON.stringify([tab.zips, tab.ran])].map((one) => (typeof one === 'string' ? one : !!one)).join();
+      const known = [tab.token, `${tab.picture?.width} ${tab.picture?.height}`, tab.file, tab.details, tab.carried, tab.layout, tab.rows, tab.inside, tab.unseen, tab.picture, tab.files, tab.bits, tab.done, tab.complete, tab.played, String(tab.taken?.length), JSON.stringify([tab.zips, tab.ran, tab.deep, tab.job?.id])].map((one) => (typeof one === 'string' ? one : !!one)).join();
       // Drawing the same again would fold and scroll back what the user opened.
       if (known === drawn) { presentNew(); return; }
       drawn = known;
@@ -201,7 +205,8 @@
       tab.shows = null;
       if (!shows) return;
       present(shows);
-      cards.get(shows).card.querySelector('.btn.primary').click();
+      const { card, finding } = cards.get(shows);
+      if (finding.method) card.querySelector('.btn.primary').click();
     }
 
     const mark = el('span');
@@ -210,7 +215,7 @@
     hist.setAttribute('role', 'img');
     hist.setAttribute('aria-label', 'Histogram');
     checked.toggle.append(sum);
-    folds.append(hiding.el, checked.el);
+    folds.append(hiding.el, deeper.el, checked.el);
     findings.append(ribbon.el, stack, quiet, folds);
     details.append(search.box, body);
 

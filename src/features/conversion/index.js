@@ -69,6 +69,12 @@ async function readPicture(jpg) {
   return printedJson(printed);
 }
 
+function hiddenCodes(rgba, { width, height, low, timeout, signal }) {
+  const python = getEngines().ocr;
+  if (!python) return Promise.reject(Object.assign(new Error('The OCR engine is not installed'), { code: 'NO_ENGINE' }));
+  return withContext({ signal, outputs: [] }, async () => printedJson(await runHelper(python, 'hidden_codes.py', [width, height, low].map(String), { timeout, input: rgba })).codes);
+}
+
 // Which part of a JPG is its subject, for the image editor: { width, height, data }, where data is the mask python/cut_out.py writes, or null when
 // there is no clear subject. `signal` stops it and rejects with CancelledError. Throws code NO_ENGINE when background removal is not
 // installed.
@@ -93,4 +99,4 @@ const workerFile = require.resolve('./worker');
 // extensions that start slowly (LibreOffice), are pictures or are videos.
 const timingFormats = { extOf, kinds: { office: new Set(Object.values(OFFICE).flat()), picture: new Set(extsInGroup('image')), video: new Set(VIDEO_SOURCES) } };
 
-module.exports = { workerFile, htmlToPdf, countPages, uniquePath, runPdfTool, readPicture, findSubject, readImage, writeImage, QUALITY, detectEngines, getEngines, targetsFor, canConvert, asPdf, pdfSourceExts, convertFile, probeLocked, checkPassword, plansFor, explainNoTargets, extOf, groupOf, labelOf, timingFormats, sourceExts, shownQualities };
+module.exports = { workerFile, htmlToPdf, countPages, uniquePath, runPdfTool, readPicture, hiddenCodes, findSubject, readImage, writeImage, QUALITY, detectEngines, getEngines, targetsFor, canConvert, asPdf, pdfSourceExts, convertFile, probeLocked, checkPassword, plansFor, explainNoTargets, extOf, groupOf, labelOf, timingFormats, sourceExts, shownQualities };

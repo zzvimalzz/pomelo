@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The worker that looks for a frame with something too faint to see.   node test/unit/image-forensics/frame-findings.test.js
+// The worker that looks for a frame with something the others have not, too faint to see or not.   node test/unit/image-forensics/frame-findings.test.js
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -10,7 +10,7 @@ const code = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'feat
 const W = 60, H = 40;
 
 // frames: of(x, y) for each, which gives [red, green, blue]. null stands for a frame that cannot be decoded.
-async function look(frames) {
+async function look(frames, ask = {}) {
   class ImageDecoder {
     tracks = { ready: Promise.resolve(), selectedTrack: { frameCount: frames.length } };
     completed = Promise.resolve();
@@ -23,7 +23,7 @@ async function look(frames) {
   const { promise, resolve } = Promise.withResolvers(), self = { postMessage: ({ id, answer }) => resolve(id === 7 && answer) };
   vm.runInNewContext(code, { self, ImageDecoder, Uint8Array, Uint32Array });
   self.onmessage({ data: { bytes: new ArrayBuffer(1), kind: 'gif' } });
-  self.onmessage({ data: { id: 7 } });
+  self.onmessage({ data: { id: 7, ...ask } });
   return JSON.stringify(await promise);
 }
 
@@ -44,5 +44,17 @@ const found = (frame, more, channel, bit) => JSON.stringify({ faint: { frame, mo
   expect('what most frames have is how it was drawn', (await look(scene(8, { 1: [1, 1, 1], 3: [1, 1, 1], 5: [1, 1, 1] }))) === NOTHING);
   expect('three frames say too little', (await look(scene(3, { 1: [1, 1, 1] }))) === NOTHING);
   expect('a frame that cannot be decoded ends in an answer', (await look([...scene(6, {}), null])) === '{"off":"Not looked through"}');
+
+  console.log('anything in one frame');
+  const any = (frames) => look(frames, { any: true }), alone = (frame, count, more) => JSON.stringify({ alone: { frame, count, more } }), NONE = '{"alone":null}';
+  const still = Array.from({ length: 12 }, () => sky), flash = (x, y) => (inside(x, y) ? [255, 255, 255] : sky()), at = (...all) => still.map((one, i) => (all.includes(i) ? flash : one));
+  expect('a still animation has nothing', (await any(still)) === NONE);
+  expect('one frame with pixels of its own is told, with how many', (await any(at(7))) === alone(7, 300, 0), await any(at(7)));
+  expect('a dot that moves is not one', (await any(scene(12, {}))) === NONE);
+  expect('nor is what stays', (await any(at(6, 7))) === NONE);
+  expect('nor the first or the last frame, which are often drawn differently', (await any(at(0))) === NONE && (await any(at(11))) === NONE);
+  expect('several such frames are how it was drawn', (await any(at(3, 9))) === NONE);
+  expect('and so are all frames of a short one', (await any(at(3).slice(0, 7))) === NONE);
+  expect('a frame that cannot be decoded ends in an answer', (await any([...still, null, sky])) === '{"off":"Not looked through"}');
   finish();
 })();
