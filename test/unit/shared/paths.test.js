@@ -17,6 +17,7 @@ console.log('bundled resources exist');
   expect('FFmpeg', fs.existsSync(ffmpegExe || ''), String(ffmpegExe));
   expect('7-Zip', fs.existsSync(sevenZip || ''), String(sevenZip));
   expect('the input helper (npm run build:helper)', fs.existsSync(paths.inApp('native', 'bin', 'pomelo-input.exe')));
+  expect('the desktop helper (npm run build:helper)', fs.existsSync(paths.inApp('native', 'bin', 'pomelo-desktop.exe')));
   expect(`the ${SCRIPTS.length} Python scripts the engines run`, SCRIPTS.every((s) => fs.existsSync(paths.scriptPath(s))), SCRIPTS.filter((s) => !fs.existsSync(paths.scriptPath(s))).join(', '));
   expect('the PDF font data pdf.js needs', fs.existsSync(path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), 'standard_fonts')));
   expect('the tray icon', fs.existsSync(path.join(paths.APP_ROOT, 'assets', 'tray.png')));

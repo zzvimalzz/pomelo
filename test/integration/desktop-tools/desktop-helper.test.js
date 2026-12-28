@@ -33,6 +33,7 @@ app.whenReady().then(async () => {
     helper.stdin.on('error', () => {});
     let gone = false;
     helper.on('exit', () => { gone = true; });
+    helper.on('error', (e) => { console.error(e.message, '(run npm run build:helper)'); finish(2); });
     return { helper, said, tell: (line) => helper.stdin.write(`${line}\n`), end: () => { helper.stdin.end(); return until('the helper ends', () => gone); } };
   };
   const { helper, said, tell, end } = start();
