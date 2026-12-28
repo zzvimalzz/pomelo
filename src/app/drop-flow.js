@@ -78,21 +78,21 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
       getJobs().addInfo(conversion.explainNoTargets(files));
     },
 
-    // The key of the other wheel was pressed: the wheel on show turns into it. It stays as it is when there is no tool to offer, and when
-    // there is nothing to convert to, which is explained. A wheel that is showing is not drawn again, and a key pressed after the other
-    // one showed nothing opens its own wheel.
+    // The key of the other wheel was pressed. The wheel stays when that one has nothing to show, so its own key can arrive here too.
     onSwitch(wheel) {
       if (showing === null) { flow.onOpen(selection, false, wheel); return; }
+      if (showing === wheel) { getWheel().nextPage(); return; }
       if (wheel === 'open') {
         const tools = toolsFor(selection);
         if (tools.length) { showing = 'open'; getWheel().switchWheel(tools, OPEN_VIEW); }
         return;
       }
-      if (showing === 'convert') return;
       const targets = conversion.targetsFor(selection);
       if (targets.length) { showing = 'convert'; getWheel().switchWheel(targets, { wheel: 'convert', switchable: true }); }
       else getJobs().addInfo(conversion.explainNoTargets(selection));
     },
+
+    onPage(wheel) { if (showing === wheel) getWheel().nextPage(); },
 
     // Every file x target is its own job; jobs run in parallel and the toast shows them as a stack. Resolves with the files that need a
     // password ([{ token, kind, name, ext, group }]), which the wheel asks about; the others are converting already.

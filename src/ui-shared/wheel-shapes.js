@@ -4,6 +4,7 @@
 (() => {
   const NS = 'http://www.w3.org/2000/svg';
   const CX = 200, CY = 200, R_OUT = 160, R_IN = 68, GAP_DEG = 3, PAD = 5;
+  const MOST = 8;      // segments at once: with nine, long words leave theirs
 
   const svg = (tag, attrs = {}, parent) => {
     const n = document.createElementNS(NS, tag);
@@ -30,5 +31,5 @@
     return `M${CX} ${CY - ro}A${ro} ${ro} 0 1 1 ${CX - 0.01} ${CY - ro}Z M${CX} ${CY - ri}A${ri} ${ri} 0 1 0 ${CX + 0.01} ${CY - ri}Z`;
   }
 
-  window.pomeloWheelShapes = { CX, CY, R_OUT, R_IN, svg, pt, segmentPath, ringPath };
+  window.pomeloWheelShapes = { CX, CY, R_OUT, R_IN, MOST, svg, pt, segmentPath, ringPath };
 })();
