@@ -2,37 +2,30 @@
 // Drives the real Forensic window: every state, the findings with the ribbon, the details and the strings with their search, saving what was
 // found, what a file leaves out of its picture, the frames and pages, the video of a photo, the small picture inside, what is in the pixels, the views
 // with their strip and the lens, zoom, tabs and the keys, in light and dark. Saves screenshots.   npx electron test/ui/forensics-shot.js
-const { app, ipcMain, nativeTheme } = require('electron');
+const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const JSZip = require('jszip');
 const sharp = require('sharp');
-const { createForensics } = require('../../src/features/image-forensics');
-const { createEditor } = require('../../src/features/image-editor');
-const { readImage, extOf } = require('../../src/features/conversion');
 const { write } = require('../../src/features/image-editor/metadata');
 const { inApp } = require('../../src/shared/node/paths');
 const { runCapture } = require('../../src/shared/node/process');
 const { expect: check } = require('../support/expect');
 const finish = require('../support/finish');
-const { contrast, SEEN } = require('../support/contrast');
 const { dir } = require('../support/tmp');
 const { pagedTiff } = require('../support/paged-tiff');
 const { closeAll, windowOf, js, until, sleep, hand } = require('../support/editor-window');
 const { saved } = require('../support/forensics-explorer');
+const { openForensics, ready, shot, readable } = require('../support/forensics-window');
 
 app.on('window-all-closed', () => {});
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
-const out = path.join(__dirname, '..', 'shots');
 const root = dir('forensics-shot');
-const asset = (n) => inApp('assets', n);
 const W = 1600, H = 1066;
-const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'done', 'video', 'tool', 'found', 'save', 'identify', 'pour', 'pour-piece', 'pour-end', 'close', 'drop', 'open', 'copy', 'timings', 'took'].map((c) => `forensics:${c}`);
 
 (async () => {
   await app.whenReady();
-  fs.mkdirSync(out, { recursive: true });
   const at = (name) => path.join(root, name);
   const scene = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="#f7b267"/><stop offset="1" stop-color="#5b7db1"/></linearGradient><filter id="n"><feTurbulence baseFrequency=".8" numOctaves="3"/><feColorMatrix values="0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .3 0"/></filter></defs><rect width="100%" height="100%" fill="url(#s)"/><circle cx="1150" cy="320" r="130" fill="#fff3d6"/><path d="M0 760 420 430 760 720 1050 520 1600 820V1066H0z" fill="#2f4858"/><rect width="100%" height="100%" filter="url(#n)"/></svg>`);
   const jpg = await sharp(scene).jpeg({ quality: 88 }).toBuffer();
@@ -120,22 +113,12 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   fs.writeFileSync(at('large.tif'), '');
   fs.truncateSync(at('large.tif'), 101 * 1048576);
 
-  const stored = { forensicsView: { window: null } }, notices = [], logged = [];
+  const notices = [], logged = [];
   let forensics, win, errors, copied, choose = [], target = null, offered;
-  const editor = createEditor({ asset, getSettings: () => stored, setSettings: () => {}, notify: () => {}, log: () => {}, readImage, extOf });
-  const start = async (theme, files, more = {}, size = [1240, 820]) => {
-    nativeTheme.themeSource = theme;
-    if (win && !win.isDestroyed()) await closeAll(forensics);
-    for (const channel of channels) ipcMain.removeHandler(channel);
-    [notices.length, logged.length, copied, errors] = [0, 0, [], []];
-    forensics = createForensics({ asset, getSettings: () => stored, setSettings: () => {}, notify: (m) => notices.push(m), log: (...parts) => logged.push(parts.join(' ')), readImage, extOf, readDetails: editor.readDetails, findHidden: editor.findHidden, copyText: (text) => copied.push(text), solid: true, choosePictures: async () => choose, chooseTarget: async (file) => { offered = file; return target; }, ...more });
-    forensics.registerIpc();
-    await forensics.open(files.map(at));
-    win = windowOf();
-    win.webContents.on('console-message', (e) => { if (e.level === 'error') errors.push(e.message); });
-    win.setSize(...size);
+  const start = async (theme, files, more = {}, size) => {
+    [notices.length, logged.length, copied] = [0, 0, []];
+    ({ forensics, win, errors } = await openForensics(theme, files.map(at), { notify: (m) => notices.push(m), log: (...parts) => logged.push(parts.join(' ')), copyText: (text) => copied.push(text), choosePictures: async () => choose, chooseTarget: async (file) => { offered = file; return target; }, ...more }, size));
   };
-  const ready = () => until('the checks', () => js(win, `(({ ariaBusy }) => ariaBusy === 'false' || (!ariaBusy && !document.getElementById('mid').hidden))(document.querySelector('.ribbon'))`)).then(() => sleep(500));
   const { press, click, mouse } = hand(() => win);
   const text = (selector) => js(win, `document.querySelector(${JSON.stringify(selector)})?.innerText ?? null`);
   const seen = (selector) => js(win, `!!document.querySelector(${JSON.stringify(selector)})?.checkVisibility()`);
@@ -144,8 +127,6 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   const lines = (box) => js(win, `Object.fromEntries([...document.querySelectorAll('${box} .line')].map((n) => [n.children[n.classList.contains('done') ? 1 : 0].textContent, n.children[n.classList.contains('done') ? 2 : 1].textContent]))`);
   const strings = () => js(win, `[...document.querySelectorAll('#strings .str')].filter((n) => n.checkVisibility()).map((n) => [...n.querySelectorAll('b')].map((b) => b.textContent).join(' = '))`);
   const chip = (name) => js(win, `[...document.querySelectorAll('.chip')].find((n) => n.textContent === '${name}').click()`).then(() => sleep(250));
-  const shot = async (name) => fs.writeFileSync(path.join(out, `forensics-${name}.png`), (await win.webContents.capturePage()).toPNG());
-  const readable = async (selector) => { const { text: words, back } = await js(win, `(() => { ${SEEN} return ink(document.querySelector(${JSON.stringify(selector)})); })()`); return contrast(words, back); };
 
   for (const theme of ['light', 'dark']) {
     console.log(`${theme}: a picture with something in it`);
