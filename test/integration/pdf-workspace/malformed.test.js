@@ -4,7 +4,6 @@
 // process down. Needs the PDF engine (skipped without it).   node test/integration/pdf-workspace/malformed.test.js
 const childProcess = require('child_process');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 
 const conversion = require('../../../src/features/conversion');
@@ -56,7 +55,6 @@ const readable = (message) => typeof message === 'string' && message.length > 0 
 
 const unheard = [];
 process.on('unhandledRejection', (e) => unheard.push(String(e?.message ?? e)));
-const sessions = () => fs.readdirSync(os.tmpdir()).filter((name) => name.endsWith('.pdfws.d'));
 const timed = (promise) => Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve('hung'), LIMIT).unref())]);
 
 // What the window's page makes of a document: pdf.js fed by pdfws:read with the window's options, page 1 loaded before anything is
@@ -96,7 +94,6 @@ const shown = (seen) => seen.pages > 0 && seen.drawn > 0;
 const failsCleanly = (seen) => seen !== 'hung' && (shown(seen) || (seen.refused && seen.refused !== 'password' && seen.refused !== 'PasswordException'));
 
 (async () => {
-  const before = new Set(sessions());
   const documents = createDocuments({ runPdfTool: conversion.runPdfTool, checkPassword: async () => false, makePdf: async () => { throw new Error('nothing is made into a PDF here'); } });
   for (const [label, damage] of Object.entries(DAMAGE)) {
     const file = path.join(dir, `${label}.pdf`);
@@ -129,7 +126,7 @@ const failsCleanly = (seen) => seen !== 'hung' && (shown(seen) || (seen.refused 
     await timed(documents.close(opened.token));
   }
   expect('no promise was left rejected with nobody to hear it', !unheard.length, JSON.stringify(unheard));
-  const left = sessions().filter((name) => !before.has(name));
+  const left = tmp.sessions();
   expect('no session folder is left once the documents are closed', !left.length, left.join());
   finish();
 })();

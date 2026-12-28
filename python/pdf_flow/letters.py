@@ -13,7 +13,8 @@ from .common import bare, spot, table_cell
 
 MATHS = re.compile("[\u2100-\u214f\u2190-\u22ff\u27c0-\u27ff\u2900-\u2aff\U0001d400-\U0001d7ff]")
 RELATION = re.compile("[\u2190-\u22ff]")
-STROKE = re.compile("\u0338")
+ACCENTS = dict(zip("\u00a8\u00b4`\u02c6\u02dc\u00af\u02d8\u02c7\u02d9\u02da\u02dd\u00b8", "\u0308\u0301\u0300\u0302\u0303\u0304\u0306\u030c\u0307\u030a\u030b\u0327"))
+STROKE = re.compile(f"[\u0338{''.join(ACCENTS)}]")
 ACCENT = re.compile("[\\^~\u00a8\u00af\u00b4\u02c6-\u02dd\u0300-\u036f\u20d0-\u20ff]")
 CLOSING = frozenset(")]},.;:!?\u2032")
 APART = re.compile(r"(?!\s)[!-\u058f\u2010-\u2fff]")          # the letters of Arabic, Hindi or Thai overlap and leave gaps inside words
@@ -72,23 +73,26 @@ def glyph_name(copies, s, number):
     return names.pop() if len(names) == 1 else ""
 
 
+LIBERTINE = re.compile("Lin(?:Libertine|Biolinum)")
 LIGATURE = re.compile(r"((?:[A-Za-z]_)+[A-Za-z])(?:\.\w+)?")
 
 
-def spell_ligatures(page, blocks):
-    """No character stands for "ft", so a text map can leave its glyph out, which then reads as U+FFFD. The font still names the glyph by its letters, as in f_t. The letters
+def spell_ligatures(page, blocks, glyphs):
+    """No character stands for "ft", so a text map can leave its glyph out, which then reads as U+FFFD, or as "f" alone in the Libertine fonts. The font still names the glyph by its letters, as in f_t. The letters
     after the first get no width and stand where the glyph ends, as MuPDF gives those of a ligature that the map does hold."""
-    lost = [s for b in blocks for ln in b.get("lines", ()) for s in ln["spans"] if any(c["c"] == "�" for c in s["chars"])]
+    lost = [s for b in blocks for ln in b.get("lines", ()) for s in ln["spans"] if any(c["c"] == "�" or c["c"] in "fQTt" and LIBERTINE.match(bare(s["font"])) for c in s["chars"])]
     if not lost:
         return
-    numbers, copies = glyph_numbers(page), font_copies(page, lost)
+    numbers, copies = glyphs(), font_copies(page, lost)
     for s in lost:
         chars = []
         for c in s["chars"]:
-            letters, number = c["c"], numbers.get(spot(c["origin"]), -1)
-            if letters == "�" and number >= 0:                    # MuPDF crashes on a negative number
-                found = LIGATURE.fullmatch(glyph_name(copies, s, number))
-                letters = found[1].replace("_", "") if found else letters
+            number = numbers.get(spot(c["origin"]), -1) if c["c"] in "�fQTt" else -1
+            found = LIGATURE.fullmatch(glyph_name(copies, s, number)) if number >= 0 else None          # MuPDF crashes on a negative number
+            if not found:
+                chars.append(c)
+                continue
+            letters = found[1].replace("_", "")
             _, y0, x1, y1 = c["bbox"]
             chars += [dict(c, c=letters[0])] + [dict(c, c=more, origin=(x1, c["origin"][1]), bbox=(x1, y0, x1, y1)) for more in letters[1:]]
         s["chars"] = chars
@@ -103,12 +107,12 @@ def mend_letters(blocks):
                     c["c"] = chr(0x10000 + ord(c["c"]))
 
 
-def name_signs(page, blocks):
+def name_signs(page, blocks, glyphs):
     """The symbol fonts of txfonts come with a text map that gives a letter or a mark for many signs ("g" for the one named greaterequal): the glyph's name is right."""
     wrong = [(s, c) for b in blocks for ln in b.get("lines", ()) for s in ln["spans"] if TX_SYMBOLS.match(bare(s["font"])) for c in s["chars"] if "a" <= c["c"] <= "\u00ff"]
     if not wrong:
         return
-    numbers, copies = glyph_numbers(page), font_copies(page, [s for s, _ in wrong])
+    numbers, copies = glyphs(), font_copies(page, [s for s, _ in wrong])
     for s, c in wrong:
         number = numbers.get(spot(c["origin"]), -1)
         code = pymupdf.mupdf.fz_unicode_from_glyph_name_strict(glyph_name(copies, s, number)) if number >= 0 else 0
@@ -121,11 +125,12 @@ def lines_with(blocks, letters):
 
 
 def strike_signs(blocks):
-    """TeX writes the stroke of a crossed out sign before the sign, where Unicode has it after."""
+    """TeX writes the stroke of a crossed out sign before the sign, and an accent before the letter it stands over, where Unicode has them after."""
     for ln in lines_with(blocks, STROKE):
         chars = [(c, s) for s in ln["spans"] for c in s["chars"] if not c["c"].isspace()]
         for (a, s), (b, _) in zip(chars, chars[1:]):
-            struck = unicodedata.normalize("NFC", b["c"] + a["c"]) if STROKE.match(a["c"]) else ""
+            over = min(a["bbox"][2], b["bbox"][2]) - max(a["bbox"][0], b["bbox"][0]) > 0.5 * (a["bbox"][2] - a["bbox"][0])
+            struck = unicodedata.normalize("NFC", b["c"] + ACCENTS.get(a["c"], a["c"])) if STROKE.match(a["c"]) and (over or a["c"] not in ACCENTS) else ""
             if len(struck) == 1:
                 b["c"], s["chars"] = struck, [c for c in s["chars"] if c is not a]
 

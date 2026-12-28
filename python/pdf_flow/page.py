@@ -16,10 +16,12 @@ from pdf_spans import dedupe, hexcolor
 from .bidi import reading_order
 from .common import HI_DPI, area, cluster, esc, inside, is_white, nearest, overlap, rgb_hex, tw
 from .formulas import EXTENSION, sign
-from .ledger import boxed_amounts, ledgers
+from .ledger import boxed_amounts, ledgers, split_figures
 from .lines import attach_markers, base_rows, cut_at_cells, cut_at_rects, even_sizes, field_marks, hangs, is_bold, is_italic, join_pieces, merge_rows, read_lines, split_leader, split_marker
 from .maths import inline_run, mark_scripts
-from .shapes import Box, Tbl, bar_codes, bent, corner_radius, field_grounds, piece_areas, polygon_area, rect_shapes, segments_of
+from .shapes import Box, Tbl, bar_codes, bent, corner_radius, field_grounds, piece_areas, polygon_area, rect_shapes
+from .strokes import dash_style, segments_of, uncovered
+from .tiles import tiled_tables
 
 SHAPED = re.compile(r"[\ufb50-\ufdff\ufe70-\ufeff]+")
 NOTE_MARK = re.compile(r"\d{1,2}|[*\u2020\u2021\u00a7\u00b6]|[a-z]|[ivx]{2,4}")
@@ -61,9 +63,11 @@ class Page:
         links = [(pymupdf.Rect(l["from"]), l["uri"]) for l in page.get_links() if l.get("uri")]
         self.infos = page.get_image_info(xrefs=True)
         try:
-            self.drawings = page.get_drawings()
+            painted = [d for d in page.get_drawings() if d["rect"].y1 >= 0 and d["rect"].y0 <= self.h and d["rect"].x1 >= 0 and d["rect"].x0 <= self.w]
         except Exception:
-            self.drawings = []
+            painted = []
+        self.drawings = uncovered(page, painted) if self.infos else painted
+        self.covered = len(self.drawings) < len(painted)
         fields = [] if page.rotation else list(page.widgets() or [])
         self.field_boxes = field_grounds(fields)
         self.field_lines = field_marks(fields)
@@ -72,7 +76,7 @@ class Page:
             self.drawings = self.without_fields(fields)
         # Ghostscript writes the rules of a dvi file as stencils of one pixel.
         stencils = [pymupdf.Rect(i["bbox"]) for i in self.infos if i["width"] == i["height"] == 1 and not i["colorspace"]]
-        self.segments = segments_of(self.drawings + [{"rect": r, "fill": (0, 0, 0), "items": [("re", r)]} for r in stencils])
+        self.segments = segments_of(self.drawings + [{"rect": r, "fill": (0, 0, 0), "items": [("re", r)], "seqno": 0} for r in stencils])
         faint = []
         self.shapes = rect_shapes(self.drawings, faint)
         for i, (o, pos, a, b, *_) in enumerate(self.segments):          # the border of a check box that is a character already
@@ -135,13 +139,13 @@ class Page:
     def stroke_leaders(self):
         """A dotted or dashed stroke on the baseline that runs from one piece of a row to the next (a menu line and its price) is the leader of the tab between them."""
         for i, (o, pos, a, b, width, color, d) in enumerate(self.segments):
-            dashes = d.get("dashes")
-            if o != "h" or not dashes or "[]" in str(dashes):
+            dash = dash_style(d, width)
+            if o != "h" or not dash:
                 continue
             for end in self.upright:
                 near = abs(end.x0 - b) <= 0.8 * end.size and -0.5 * end.size <= pos - end.base <= 0.3 * end.size
                 if near and any(l is not end and abs(l.base - end.base) <= 0.3 * end.size and abs(l.x1 - a) <= 0.8 * end.size for l in self.upright):
-                    end.lead_in = "dot" if float(re.findall(r"[\d.]+", str(dashes))[0]) <= 1.5 * width else "hyphen"
+                    end.lead_in = "dot" if dash == "sysDot" else "hyphen"
                     self.used_segments.add(i)
                     break
 
@@ -195,7 +199,7 @@ class Page:
 
     def hide(self, lines, drawings):
         """Marks `hidden` on the spans the PDF does not show, which Word then keeps as hidden text: drawn in the invisible render mode, under an opaque rectangle drawn
-        after them, or in the colour of the flat ground under them."""
+        after them or a picture, or in the colour of the flat ground under them."""
         page_starts = self.page_span_starts()
         try:
             trace = self.page.get_texttrace()
@@ -205,7 +209,7 @@ class Page:
         for t in trace:
             if t.get("chars"):
                 o = t["chars"][0][2]
-                starts.setdefault(round(o[1]), []).append((o[0], t["seqno"], t["type"], t["bbox"]))
+                starts.setdefault(round(o[1]), []).append((o[0], t["seqno"], t["type"], t["bbox"], t["color"]))
         covers = {}
         for d in drawings:
             f, r = d.get("fill"), d["rect"]
@@ -214,7 +218,8 @@ class Page:
                 for cy in range(int(r.y0 // 32), int(r.y1 // 32) + 1):
                     for cx in range(int(r.x0 // 32), int(r.x1 // 32) + 1):
                         covers.setdefault((cx, cy), []).append((d["seqno"], tuple(r)))
-        maybe = []
+        pictures = [(k, tuple(box)) for k, (kind, box) in enumerate(self.page.get_bboxlog()) if kind == "fill-image"] if self.infos else []
+        maybe, beneath = [], []
         for l in lines:
             for s in l.spans:
                 if not s["text"].strip():
@@ -228,6 +233,8 @@ class Page:
                 near = [e for k in (oy - 1, oy, oy + 1) for e in starts.get(k, ()) if s["bbox"][0] - 1 <= e[0] <= s["bbox"][2] + 1]
                 if near:
                     s["drawn"] = max(e[1] for e in near)
+                    if {e[4] for e in near if e[2] == 0} & {e[4] for e in near if e[2] == 1}:          # its outline in its own colour as well prints it bold
+                        s["flags"] |= 16
                 box = near[0][3] if near else s["bbox"]
                 for e in near[1:]:
                     box = tuple(pymupdf.Rect(box) | e[3])
@@ -239,20 +246,24 @@ class Page:
                 elif near and area(box) > 0 and any(sq > s["drawn"] and overlap(box, r) >= 0.9 * area(box)
                                   for sq, r in covers.get((int((box[0] + box[2]) // 64), int((box[1] + box[3]) // 64)), ())):
                     s["hidden"] = True
+                elif near and area(box) > 0 and any(k > s["drawn"] and overlap(box, r) >= 0.9 * area(box) for k, r in pictures):
+                    beneath.append((s, pymupdf.Rect(box)))
                 elif not l.rot and not any(e[2] != 0 for e in near):          # outlined letters show whatever their fill is
                     if same_colour(ground_colour(self.render72(), box), s["color"]):
                         maybe.append((s, pymupdf.Rect(box)))
         for l in lines:
             l.spans = [s for s in l.spans if not s.get("clip")]
-        if maybe:
+        if maybe or beneath:
             # the same colour all round is only a hint (white text on a snug dark label has white paper round it): what counts is the ground under the text
-            for s, box in maybe:
+            for s, box in maybe + beneath:
                 self.work_all.add_redact_annot(pymupdf.Rect(box.x0, box.y0 + 0.18 * box.height, box.x1, box.y1 - 0.18 * box.height), fill=False)
             self.work_all.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE, text=pymupdf.PDF_REDACT_TEXT_REMOVE)
             for s, box in maybe:
                 under = self.work_all.get_pixmap(dpi=72, clip=box, alpha=False)
                 seen = [under.pixel(x, y) for x in range(under.width) for y in range(under.height)]
                 s["hidden"] = same_colour(flat_colour(seen), s["color"])
+            for s, box in beneath:
+                s["hidden"] = self.page.get_pixmap(dpi=72, clip=box, alpha=False).samples == self.work_all.get_pixmap(dpi=72, clip=box, alpha=False).samples
 
     # -- spans: underline, strike, highlight, links
     def decorate(self):
@@ -279,9 +290,13 @@ class Page:
                         s["st"] = color
                         self.used_segments.add(i)
                 for si, (r, fill, border, dashed) in enumerate(self.shapes):
-                    if not fill or border or r.height > 1.9 * size or r.width > 4 * w + 8 * size or overlap(bb, tuple(r)) < 0.6 * area(bb):
-                        continue                                      # a band much wider than its words is the shading of a row
+                    if not fill or border or r.height > 1.9 * size or overlap(bb, tuple(r)) < 0.6 * area(bb):
+                        continue
                     rr = tuple(r)
+                    marked = [t["bbox"] for t in l.spans if t["text"].strip() and overlap(t["bbox"], rr) > 0]
+                    tile = any(f == fill and abs(t.y0 - r.y0) <= 1 and abs(t.y1 - r.y1) <= 1 and min(abs(t.x0 - r.x1), abs(t.x1 - r.x0)) <= 1.5 * size for t, f, *_ in self.shapes)
+                    if not tile and r.width > max(b[2] for b in marked) - min(b[0] for b in marked) + 1.5 * size:
+                        continue
                     if any(inside(rr, whole, 0.5) for whole in shaded) or len([m for m in self.upright if overlap(m.bbox, rr) > 0.5 * area(m.bbox)]) > 1:
                         continue                                      # a block of text on a colour: a box, not a highlight
                     s["hl"] = fill
@@ -493,7 +508,7 @@ class Page:
         self.tbls = []
         bars = bar_codes(self.drawings)
         paths = None
-        if bars or self.chips or self.field_boxes or self.field_lines or self.over:  # it would take the bars, the chips and the tints, combs and boxes of fields for edges of cells
+        if bars or self.chips or self.field_boxes or self.field_lines or self.over or self.diagrams or self.covered:  # it would take the bars, the chips, the covered rules and the tints, combs and boxes of fields for edges of cells
             paths = [dict(d, items=list(d["items"])) for d in self.drawings if id(d) not in bars and id(d["rect"]) not in self.chips]
         try:
             found = self.page.find_tables(paths=paths).tables if len(self.drawings) >= 4 or len(self.segments) > 4 else []     # a grid can be one drawing of many lines
@@ -516,9 +531,11 @@ class Page:
             ys = cluster([c[1] for c in cells] + [c[3] for c in cells])
             if len(xs) >= 2 and len(ys) >= 2:
                 xs, ys = self.rule_edges(xs, "v", (xs[0], ys[0], xs[-1], ys[-1])), self.rule_edges(ys, "h", (xs[0], ys[0], xs[-1], ys[-1]))
-            lead = self.label_column(xs, ys) if len(xs) >= 2 and len(ys) >= 2 else None
+            lead, end = self.open_columns(xs, ys) if len(xs) >= 2 and len(ys) >= 2 else (None, None)
             if lead is not None:
                 xs = [lead] + xs
+            if end is not None:
+                xs = xs + [end]
             if len(xs) >= 2 and len(ys) >= 2 and lead is None and not any(o == "v" and abs(pos - xs[0]) <= 1.8 for o, pos, *_ in self.segments):
                 # with no rule at its left edge, the table starts where the text of its first column does, numbers and indents included
                 xs[0] = min([xs[0]] + [m.left for m in self.upright if not m.rot and ys[0] <= m.y0 and m.y1 <= ys[-1] and m.x1 > xs[0]])
@@ -534,8 +551,8 @@ class Page:
             tagged = any(t[1] == "Table" for l in self.upright if inside(l.bbox, (xs[0], ys[0], xs[-1], ys[-1]), 0) for t in l.tags)
             if len(ys) - 1 >= 6 and len(empty) > 0.4 * len(grid) and not tagged and not self.to_fill_in(grid, empty):
                 continue                                   # a grid read into unrelated parts of the page, not a table; a form the PDF tags as a table has empty rows to fill in
-            if lead is not None:
-                grid += [dict(c0=0, c1=1, r0=r, r1=r + 1, bbox=(xs[0], ys[r], xs[1], ys[r + 1]), raw=(xs[0], ys[r], xs[1], ys[r + 1]), items=[], fill=None, borders={}) for r in range(len(ys) - 1)]
+            for c in [0] * (lead is not None) + [len(xs) - 2] * (end is not None):
+                grid += [dict(c0=c, c1=c + 1, r0=r, r1=r + 1, bbox=(xs[c], ys[r], xs[c + 1], ys[r + 1]), raw=(xs[c], ys[r], xs[c + 1], ys[r + 1]), items=[], fill=None, borders={}) for r in range(len(ys) - 1)]
             bbox = (min(xs), min(ys), max(xs), max(ys))
             if area(bbox) > 0.92 * self.w * self.h:
                 continue
@@ -551,10 +568,13 @@ class Page:
                          for r, fill, border, dashed in self.shapes)
             inside_lines = [l for l in self.upright if inside(l.bbox, bbox, 0.5)]
             stray = [l for l in inside_lines if not any(inside(l.bbox, g["bbox"], 1.0) for g in cells_ok)]
-            if sticks or stray or any(bent(d["items"]) >= 10 and overlap(bbox, tuple(d["rect"])) >= 0.2 * area(bbox) for d in self.drawings):
+            through = len(ys) == 2 and any(min(l.x1, bbox[2]) - max(l.x0, bbox[0]) > l.size and (l.x0 < bbox[0] - l.size or l.x1 > bbox[2] + l.size) for l in self.upright if bbox[1] <= (l.y0 + l.y1) / 2 <= bbox[3])
+            if sticks or stray or through or any(bent(d["items"]) >= 10 and overlap(bbox, tuple(d["rect"])) >= 0.2 * area(bbox) for d in self.drawings):
                 continue                                   # the frame and gridlines of a plot, read as a grid
             self.tbls.append(Tbl(bbox, xs, ys, cells_ok))
         self.tagged_tables()
+        tiled = [t for t in tiled_tables(self) if not any(overlap(t.bbox, o.bbox) >= 0.9 * area(t.bbox) for o in self.tbls)]
+        self.tbls = [t for t in self.tbls if not any(overlap(t.bbox, o.bbox) > 0 for o in tiled)] + tiled
         self.ledgers = ledgers(self)
         self.tbls += self.ledgers + boxed_amounts(self)
         # nested or overlapping finds: keep the larger
@@ -564,31 +584,38 @@ class Page:
                 keep.append(t)
         self.tbls = keep
         for t in self.tbls:
+            split_figures(t, self.upright)
             t.cells = self.split_cells(t)
-            self.upright = [p for l in self.upright for p in (cut_at_cells(l, t.cells) if inside(l.bbox, t.bbox, 0) else [l])]
+            self.upright = [p for l in self.upright for p in (cut_at_cells(l, t.cells) if inside(l.bbox, t.bbox, 1) else [l])]
             t.split_listing(self.upright)
         for t in self.tbls:
             in_table = lambda r: r[0] >= t.x0 - 2 and r[1] >= t.y0 - 2 and r[2] <= t.x1 + 2 and r[3] <= t.y1 + 2
+            grounds = [(tuple(r), fill) for r, fill, *_ in self.shapes if fill and in_table(r)]
+            # a frame filled as one outline round both its edges covers the cell's bounds, not the cell
+            framed = lambda d: all(it[0] == "l" for it in d["items"]) and sum(piece_areas(d["items"])) < 0.86 * d["rect"].get_area()
+            opaque = lambda d: (d.get("fill_opacity") if d.get("fill_opacity") is not None else 1) >= 0.85
+            painted = [(tuple(d["rect"]), d["fill"]) for d in self.drawings if d.get("fill") and not is_white(d["fill"]) and opaque(d) and in_table(d["rect"]) and not framed(d)]
             for c in t.cells:
                 b = c["bbox"]
                 best, f0 = None, c["raw"]                       # the fill is looked for under the cell as the finder drew it: the edges moved onto the rules can lie further out than the fill
-                for r, fill, border, dashed in self.shapes:     # drawn in order, so the last one that covers the cell is the one on top; one rectangle may span a row, a column or the table
-                    if fill and overlap(f0, tuple(r)) >= 0.8 * area(f0) and in_table(r):
+                for r, fill in grounds:                         # drawn in order, so the last one that covers the cell is the one on top; one rectangle may span a row, a column or the table
+                    if r[1] < f0[3] and r[3] > f0[1] and overlap(f0, r) >= 0.8 * area(f0):
                         best = fill
                 if best is None:
                     # a fill rectangle drawn as a thin-bordered one is already in shapes; also try the raw drawings
-                    for d in self.drawings:
-                        f = d.get("fill")
-                        if f and not is_white(f) and (d.get("fill_opacity") if d.get("fill_opacity") is not None else 1) >= 0.85 and overlap(f0, tuple(d["rect"])) >= 0.85 * area(f0) and in_table(tuple(d["rect"]))                                 and not (all(it[0] == "l" for it in d["items"]) and sum(piece_areas(d["items"])) < 0.86 * d["rect"].get_area()):
-                            best = rgb_hex(f)                   # a frame filled as one outline round both its edges covers the cell's bounds, not the cell
+                    for r, f in painted:
+                        if r[1] < f0[3] and r[3] > f0[1] and overlap(f0, r) >= 0.85 * area(f0):
+                            best = rgb_hex(f)
                 c["fill"] = best
                 for side, (o, pos) in {"top": ("h", b[1]), "bottom": ("h", b[3]), "left": ("v", b[0]), "right": ("v", b[2])}.items():
                     lo, hi = (b[0], b[2]) if o == "h" else (b[1], b[3])
                     along = self.rules_along(o, pos, lo, hi)
                     if along:
-                        c["borders"][side] = max((s for _, s in along), key=lambda s: min(s[3], hi) - max(s[2], lo))[4:6]
+                        rule = max((s for _, s in along), key=lambda s: min(s[3], hi) - max(s[2], lo))
+                        second = [i for i, s in enumerate(self.segments) if s[0] == o and s[4:6] == rule[4:6] and 1.5 * rule[4] <= abs(s[1] - rule[1]) <= 3 and min(s[3], rule[3]) - max(s[2], rule[2]) >= 0.9 * (rule[3] - rule[2])]
+                        c["borders"][side] = rule[4:6] + ("double",) * bool(second)
                         # a border drawn twice, as a stroke and as a thin rectangle, is one border: the copy left over would be a rule inside the cell
-                        self.used_segments.update(i for i, _ in along)
+                        self.used_segments.update([i for i, _ in along] + second)
             self.shapes = [sh for sh in self.shapes if id(sh[0]) in self.chips or not (overlap(tuple(sh[0]), t.bbox) >= 0.6 * area(tuple(sh[0])))]
         self.tick_boxes()
         self.fields_in_cells()
@@ -739,15 +766,16 @@ class Page:
             out.append(Tbl((xs[0], ys[0], xs[-1], ys[-1]), xs, ys, cells))
         self.tbls = [t for t in self.tbls if not any(overlap(t.bbox, o.bbox) > 0 for o in out)] + out
 
-    def label_column(self, xs, ys):
-        """Where the rules above and below a table begin when they run past its first vertical rule with text beside them: a column of labels that has no rule at its side, as in a
-        LaTeX table set l|cc."""
-        reach = [a for o, pos, a, b, w, color, d in self.segments if o == "h" and (abs(pos - ys[0]) <= 2 or abs(pos - ys[-1]) <= 2) and a < xs[0] - 8 and b >= xs[0]]
-        if len(reach) < 2:
-            return None
-        left = min(reach)
-        labels = [l for l in self.upright if not l.rot and ys[0] <= l.y0 and l.y1 <= ys[-1] and left - 2 <= l.x0 and l.x1 <= xs[0] + 2]
-        return left if len(labels) >= 2 else None
+    def open_columns(self, xs, ys):
+        """Where the rules above and below a table begin and end when they run past its first or last vertical rule with text there: a column of labels or figures that has no
+        rule at its side, as in a LaTeX table set l|cc. None for a side that has no such column."""
+        ruled = [(a, b) for o, pos, a, b, *_ in self.segments if o == "h" and (abs(pos - ys[0]) <= 2 or abs(pos - ys[-1]) <= 2)]
+        lines = [l for l in self.upright if ys[0] <= l.y0 and l.y1 <= ys[-1]]
+        lefts, rights = [a for a, b in ruled if a < xs[0] - 8 and b >= xs[0]], [b for a, b in ruled if b > xs[-1] + 8 and a <= xs[-1]]
+        lead, end = min(lefts, default=0), max(rights, default=0)
+        labels = [l for l in lines if lead - 2 <= l.x0 and l.x1 <= xs[0] + 2]
+        figures = [l for l in lines if xs[-1] + 2 < l.x1 <= end + 2]
+        return lead if len(lefts) >= 2 and len(labels) >= 2 else None, end if len(rights) >= 2 and len(figures) >= 2 else None
 
     def split_cells(self, t):
         """A cell that spans several columns only because one fill ran across them, as the shading of a row does, is a cell for each column when its text stands in two or more of them
@@ -841,7 +869,7 @@ class Page:
         the page, is not part of the table and stays."""
         if any(overlap(r, t.bbox) > 0 for r in [r for r, _ in self.imgs] + self.figs):
             return None
-        painted = {c["fill"] for c in t.cells} | {color for c in t.cells for _, color in c["borders"].values()}
+        painted = {c["fill"] for c in t.cells} | {b[1] for c in t.cells for b in c["borders"].values()}
         art = []
         for d in self.drawings:
             r = tuple(d["rect"])
@@ -863,7 +891,7 @@ class Page:
                 continue
             if any(overlap(rr, t.bbox) >= 0.5 * area(rr) for t in self.tbls):
                 continue
-            if any(overlap(rr, ib) >= 0.8 * area(rr) and area(ib) > area(rr) * 1.05 for ib in self.picture_boxes):
+            if fill and any(overlap(rr, ib) >= 0.8 * area(rr) and area(ib) > area(rr) * 1.05 for ib in self.picture_boxes):
                 continue                                              # a colour a picture lies on: the picture shows it
             n = sum(1 for l in self.upright if inside(l.bbox, rr))
             holds_image = any(inside(tuple(i["bbox"]), rr) for i in self.infos)
@@ -922,10 +950,11 @@ class Page:
         out = []
         for d in self.page.get_drawings(extended=True):
             items = d.get("items") or []
-            if d["type"] != "clip" or not d.get("scissor") or sum(it[0] == "c" for it in items) < 4:
+            if d["type"] != "clip" or not d.get("scissor") or len(items) < 24 and sum(it[0] == "c" for it in items) < 4:
                 continue
             r = pymupdf.Rect(d["scissor"])
-            if r.width >= 8 and r.height >= 8 and polygon_area(items) <= 0.83 * r.width * r.height:
+            round_at = lambda p: abs(math.hypot((2 * p.x - r.x0 - r.x1) / r.width, (2 * p.y - r.y0 - r.y1) / r.height) - 1) <= 0.1
+            if r.width >= 8 and r.height >= 8 and polygon_area(items) <= 0.83 * r.width * r.height and all(round_at(it[1]) for it in items if it[0] in "lc"):
                 out.append(tuple(r))
         return out
 
@@ -934,13 +963,17 @@ class Page:
         page = self.page
         infos = self.infos
         ellipses = self.ellipse_clips() if infos else []
+        in_ellipse = lambda box: any(all(abs(a - b) <= 1.5 for a, b in zip(c, box)) for c in ellipses)
         uses = Counter(i.get("xref") for i in infos)
         # a picture clipped by the page (a photo cropped to a panel or a circle) shows less than its own rectangle: the text layer reports the shown part
         visible = {b["number"]: tuple(b["bbox"]) for b in page.get_text("dict")["blocks"] if b["type"] == 1} if infos else {}
         over = self.overdrawn() if infos else ()
         covered = []
-        for info in infos:
+        solid = lambda i: not i.get("has-mask") and i["colorspace"] and all(abs(v) <= 0.05 for v in i["transform"][1:3])
+        for n, info in enumerate(infos):
             r = tuple(info["bbox"])
+            if any(solid(later) and inside(r, tuple(later["bbox"]), 0.5) for later in infos[n + 1:]):
+                continue
             if area(r) < 20 or (r[2] - r[0]) < 3 or (r[3] - r[1]) < 3:
                 continue
             if tuple(round(v) for v in r) in over:
@@ -953,9 +986,9 @@ class Page:
                 continue
             shown = visible.get(info.get("number"))
             if shown and area(shown) >= 0.15 * area(r) and (shown[0] - r[0] > 1.5 or shown[1] - r[1] > 1.5 or r[2] - shown[2] > 1.5 or r[3] - shown[3] > 1.5):
-                round_ = any(all(abs(a - b) <= 1.5 for a, b in zip(c, shown)) for c in ellipses)
-                info = dict(info, full=r, ellipse=round_, unique=uses[info.get("xref")] == 1)
+                info = dict(info, full=r, unique=uses[info.get("xref")] == 1)
                 r = shown
+            info = dict(info, ellipse=in_ellipse(r))
             self.imgs.append((r, info))
             covered.append(info.get("full", r))
         self.picture_boxes = covered
@@ -982,6 +1015,9 @@ class Page:
                 raw = self.doc.extract_image(xref)
                 if raw and raw.get("ext") in ("jpeg", "jpg") and not raw.get("smask") and raw.get("colorspace", 3) in (1, 3) and raw.get("cs-name", "") != "DeviceCMYK":
                     data = raw["image"]
+                    at = data.find(b"Adobe\0")
+                    if raw.get("colorspace") == 3 and 0 < at < 4096 and data[at + 11:at + 12] == b"\0":      # stored as RGB, which only the marker that Word ignores tells
+                        data = pymupdf.Pixmap(data).tobytes("jpeg")
                     if data[:4] not in (bytes.fromhex("ffd8ffe0"), bytes.fromhex("ffd8ffe1")):      # python-docx wants a JFIF or Exif marker first
                         data = data[:2] + bytes.fromhex("ffe000104a46494600010100000100010000") + data[2:]
                     if info.get("full"):
@@ -993,8 +1029,8 @@ class Page:
         native = (info.get("width") or 0) / max(1.0, r[2] - r[0]) * 72
         return self.render_clip(r, dpi=int(min(dpi_cap, max(150, native))))
 
-    def render_clip(self, r, dpi=HI_DPI, from_keep=True):
-        work = self.work_keep if from_keep else self.work_all
+    def render_clip(self, r, dpi=HI_DPI, work=None):
+        work = work or self.work_keep
         clip = pymupdf.Rect(r) & work.rect
         if clip.is_empty:
             return None
@@ -1086,6 +1122,7 @@ class Page:
                     cells[cr + x // 3] = 1
         seen = bytearray(cw * ch)
         found = []
+        waves = [tuple(a.rect) for a in self.page.annots() if a.type[0] == pymupdf.PDF_ANNOT_SQUIGGLY]
         for start in range(cw * ch):
             if not cells[start] or seen[start]:
                 continue
@@ -1130,7 +1167,7 @@ class Page:
                 edge = any(min(abs((f[0] + f[2]) / 2 - o[0]), abs((f[0] + f[2]) / 2 - o[2])) <= 6 and f[1] < o[3] and f[3] > o[1] for o in outlines)
             else:
                 edge = any(min(abs((f[1] + f[3]) / 2 - o[1]), abs((f[1] + f[3]) / 2 - o[3])) <= 6 and f[0] < o[2] and f[2] > o[0] for o in outlines)
-            if min(fw, fh) <= (3 / scale + 0.01 if edge else 4.2) and max(fw, fh) >= 10:
+            if min(fw, fh) <= (3 / scale + 0.01 if edge else 4.2) and max(fw, fh) >= 10 and not any(inside(f, a, 3) for a in waves):
                 continue                                              # a hairline: a rule or a border, already carried over; the half point border of a box that straddles pixels marks three
             across = [s for s in self.segments if s[0] == "h" and f[1] <= s[1] <= f[3] and s[2] <= f[0] + 3 and s[3] >= f[2] - 3]
             if fh <= 10 and len(across) >= 2 and f[5] <= 0.85 * fw * fh:
@@ -1155,7 +1192,7 @@ class Page:
                 pix = self.work_all.get_pixmap(dpi=144, clip=pymupdf.Rect(f[0], f[1], f[2], f[3]), alpha=False)
                 c = (pix.height // 2) * pix.width * pix.n + (pix.width // 2) * pix.n
                 hollow = min(pix.samples[c:c + 3]) > 200
-                square = any({"re", "qu"} & {it[0] for it in d["items"]} and 0.8 <= d["rect"].width / max(d["rect"].height, 0.1) <= 1.25 and inside(tuple(d["rect"]), tuple(f[:4]), 2.5) for d in self.drawings)
+                square = any({"re", "qu"} & {it[0] for it in d["items"]} and 0.8 <= d["rect"].width / max(d["rect"].height, 0.1) <= 1.25 and d["rect"].height >= 0.4 * mate.size and inside(tuple(d["rect"]), tuple(f[:4]), 2.5) for d in self.drawings)
                 if square:
                     glyph = "☐" if hollow else "☒"                        # a box drawn as a rectangle, empty or with a cross in it
                 elif hollow:
@@ -1181,6 +1218,11 @@ class Page:
                         break
                 if changed:
                     break
+        for f in found:
+            for i, (o, pos, a, b, *_) in enumerate(self.segments):
+                if o == "h" and i not in self.used_segments and f[1] - 2 < pos < f[3] + 2 and min(b, f[2]) - max(a, f[0]) > 0.5 * (b - a) and b - a <= 1.6 * (f[2] - f[0]):
+                    f[:4] = min(f[0], a), min(f[1], pos - 1), max(f[2], b), max(f[3], pos + 1)
+                    self.used_segments.add(i)
         self.figs = [tuple(f[:4]) for f in found]
         self.fig_ink = {tuple(f[:4]): f[5] for f in found}            # what a figure paints, in square points: its box says nothing about a grid of rules
 

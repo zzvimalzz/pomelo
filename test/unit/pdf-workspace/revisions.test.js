@@ -3,17 +3,15 @@
 // copy, reloaded and closed.
 //   node test/unit/pdf-workspace/revisions.test.js
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { createRevisions, MAX_REVISIONS } = require('../../../src/features/pdf-workspace/revisions');
 const { createDocuments, NO_ENGINE_SAVE_LIMIT } = require('../../../src/features/pdf-workspace/documents');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 const until = require('../../support/until');
-const { dir: tmpDir } = require('../../support/tmp');
+const { dir: tmpDir, sessions } = require('../../support/tmp');
 
 const pdf = (text) => Buffer.from(`%PDF-1.4\n${text}\n%%EOF\n`);
-const sessions = () => fs.readdirSync(os.tmpdir()).filter((n) => n.endsWith('.pdfws.d'));
 const refuses = async (fn) => { try { await fn(); return false; } catch { return true; } };
 const readAll = async (docs, info) => docs.read(info.token, 0, info.size);
 

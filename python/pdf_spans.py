@@ -10,6 +10,7 @@ BAD_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f" + chr(0xD800) + "-" + chr(0x
 PRIVATE = re.compile("[\ue000-\uf8ff]")
 TEXT_FLAGS = pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_PRESERVE_LIGATURES
 RTL = re.compile(r"[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]")      # Hebrew, Arabic, Syriac, Thaana and their presentation forms
+FIGURE = re.compile(r"[^\W\d_]*\W*\d[\d\W]*")          # no letters but a currency's before its digits
 
 
 def hexcolor(c):
