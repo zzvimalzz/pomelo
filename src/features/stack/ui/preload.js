@@ -27,7 +27,9 @@ contextBridge.exposeInMainWorld('look', {
   step: (by) => ipcRenderer.send('look:step', by),
   act: () => ipcRenderer.send('look:act'),
   close: () => ipcRenderer.send('look:close'),
-  picture: () => ipcRenderer.invoke('look:picture'),
+  picture: (id) => ipcRenderer.invoke('look:picture', id),
+  text: (id) => ipcRenderer.invoke('look:text', id),
+  read: (id, begin, end) => ipcRenderer.invoke('look:read', id, begin, end),
 });
 
 contextBridge.exposeInMainWorld('putAway', { onNear: (cb) => ipcRenderer.on('put-away:near', (_e, value) => cb(value)) });

@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // One file of the stack, large, in the middle of the screen. The files can come from anywhere, so its page has no network.
+const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { BrowserWindow, nativeTheme, screen, session } = require('electron');
 const { blockNetwork, lockNavigation } = require('#shared/electron/windows');
 const log = require('#shared/node/log');
-const { pictureFor } = require('./stack.window');
+const { readPart, readStart } = require('./look-file');
 
-const LARGEST = { width: 860, height: 600 };
+const LARGEST = { width: 980, height: 700 };
 
 class LookWindow {
-  constructor({ stack, groupOf, canEdit, open, back }) {
-    Object.assign(this, { stack, groupOf, canEdit, openFile: open, back });
+  constructor({ stack, pile, kindOf, canEdit, open }) {
+    Object.assign(this, { stack, pile, kindOf, canEdit, openFile: open });
     this.win = null;
     this.id = null;
   }
@@ -33,8 +34,9 @@ class LookWindow {
       webPreferences: { preload: path.join(__dirname, 'ui', 'preload.js'), contextIsolation: true, sandbox: true, session: ses },
     });
     this.win = win;
+    win.setAlwaysOnTop(true, 'screen-saver');
     lockNavigation(win);
-    win.on('blur', () => this.close());
+    win.on('blur', () => { this.close(); this.pile.rest(); });
     win.webContents.on('render-process-gone', (_e, { reason }) => { log('look page gone:', reason); if (win === this.win) this.close(); });
     this.onReady = () => { if (!this.file) { this.close(); return; } this.draw(); win.show(); win.focus(); log('look shown in', log.took(startedAt)); };
     win.loadFile(path.join(__dirname, 'ui', 'look.html'));
@@ -42,10 +44,12 @@ class LookWindow {
 
   get file() { return this.stack.find(this.id)?.path; }
 
-  draw() {
-    const { file } = this;
-    this.win.webContents.send('look:item', {
-      name: path.basename(file), group: this.groupOf(file), url: pathToFileURL(file).href,
+  async draw() {
+    const { file, id, win } = this;
+    const size = await fs.promises.stat(file).then((st) => st.size, () => 0);
+    if (win !== this.win || id !== this.id) return;
+    win.webContents.send('look:item', {
+      id, name: path.basename(file), group: this.kindOf(file).group, url: pathToFileURL(file).href, size,
       action: this.canEdit(file) ? 'Edit' : 'Open', more: this.stack.items.filter((item) => !item.gone).length > 1,
     });
   }
@@ -57,7 +61,11 @@ class LookWindow {
     this.draw();
   }
 
-  picture() { return this.file ? pictureFor(this.file, 1024) : null; }
+  picture(id) { return this.pile.picture(id, 1024); }
+
+  text(id) { return readStart(this.stack.find(id)?.path).catch(() => null); }
+
+  read(id, begin, end) { return readPart(this.stack.find(id)?.path, begin, end); }
 
   act() {
     const { file } = this;
@@ -65,7 +73,7 @@ class LookWindow {
     if (file) this.openFile(file);
   }
 
-  leave() { this.close(); this.back(); }
+  leave() { this.close(); this.pile.focus(); }
 
   close() {
     const { win } = this;

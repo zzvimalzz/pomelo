@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { Stack, MOST } = require('../../../src/features/stack/stack');
+const { readPart, readStart } = require('../../../src/features/stack/look-file');
 const { uniquePath } = require('../../../src/features/conversion/engine-kit/outputs');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
@@ -84,5 +85,15 @@ const { dir: tmpDir } = require('../../support/tmp');
   await full.add([a, b, extra]);
   expect('the next one is refused, and it is said', full.items.length === MOST && names(full).endsWith('98.txt,a.txt') && full.said.join() === 'change,full,change');
   expect('nothing is left of a copy that did not fit', await until('its folder to be empty', () => fs.readdirSync(own).length === 0));
+
+  console.log('what the large view reads');
+  const write = (name, bytes) => { const p = path.join(mine, name); fs.writeFileSync(p, bytes); return p; };
+  const words = write('words.txt', 'héllo €');
+  expect('a part of a file, no further than its end', (await readPart(words, 1, 3)).equals(Buffer.from('é')) && (await readPart(words, 0, 99)).length === 10);
+  for (const [begin, end] of [[-1, 4], [4, 4], [0, 2 ** 23], ['0', 4], [0.5, 4]]) expect(`not ${begin} to ${end}`, await readPart(words, begin, end).then(() => false, (e) => e.message === 'bad range'));
+  expect('a text', await readStart(words) === 'héllo €');
+  expect('also in UTF-16', await readStart(write('wide.txt', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('héllo', 'utf16le')]))) === 'héllo');
+  expect('the start of a long one, cut in the middle of a letter', /^aé+$/.test(await readStart(write('long.txt', `a${'é'.repeat(200000)}`))));
+  expect('nothing of a file that is no text', await readStart(write('data.bin', Buffer.from([80, 75, 3, 4, 0, 0]))) === null);
   finish();
 })().catch((e) => { console.error(e); finish(2); });

@@ -5,10 +5,10 @@ const { StackWindow } = require('./stack.window');
 const { LookWindow } = require('./look.window');
 const { registerStackIpc, registerLookIpc } = require('./stack.ipc');
 
-function createStack({ file, dir, temp, uniquePath, getSaved, save, glass, icon, groupOf, canEdit, open, notify, log }) {
+function createStack({ file, dir, temp, uniquePath, getSaved, save, glass, icon, kindOf, coverOf, canEdit, open, notify, log }) {
   const stack = new Stack({ file, dir, temp, uniquePath });
-  const pile = new StackWindow({ stack, getSaved, save, glass, icon });
-  const look = new LookWindow({ stack, groupOf, canEdit, open, back: () => pile.focus() });
+  const pile = new StackWindow({ stack, getSaved, save, glass, icon, kindOf, coverOf, isLooking: () => !!look.win });
+  const look = new LookWindow({ stack, pile, kindOf, canEdit, open });
   stack.on('full', () => notify({ title: 'The stack is full', detail: 'Take something off first.' }));
   const landing = (work) => work.then(() => pile.landed()).catch((e) => log('not put on the stack:', e.code ?? e.message));
   const add = (paths) => landing(stack.add(paths));

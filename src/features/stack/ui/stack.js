@@ -14,14 +14,11 @@ $('fold').innerHTML = icon('close');
 $('hole').insertAdjacentHTML('afterbegin', icon('layers'));
 
 function fill(node, id) {
-  const img = el('img');
-  img.alt = '';
-  img.draggable = false;
-  node.append(img);
+  const place = node.appendChild(el('span'));
   api.picture(id).then((made) => {
-    if (!made) { img.outerHTML = icon(items.find((item) => item.id === id)?.gone ? 'file' : 'folder'); return; }
-    img.classList.toggle('icon', !made.preview);
-    img.src = made.src;
+    if (!made) { place.outerHTML = icon('file'); return; }
+    node.classList.add(made.kind);
+    place.replaceWith(window.pomeloPicture(made));
   });
 }
 
@@ -51,14 +48,14 @@ function drawPile() {
   }));
   $('sheets').hidden = !items.length;
   $('hole').hidden = items.length > 0;
-  $('grip').textContent = items.length;
+  $('grip').textContent = items.length || '';
 }
 
 const tiles = new Map();
 const inView = new IntersectionObserver((seen) => {
   for (const { target, isIntersecting } of seen) {
     const picture = target.querySelector('.picture');
-    if (!isIntersecting) picture.replaceChildren();
+    if (!isIntersecting) { picture.replaceChildren(); picture.className = 'picture'; }
     else if (!picture.firstChild) fill(picture, +target.dataset.id);
   }
 }, { root: $('tiles') });
@@ -100,7 +97,7 @@ function drawCard() {
     chosen.delete(id);
   }
   for (const item of items) {
-    if (!tiles.has(item.id)) { tiles.set(item.id, makeTile(item)); $('tiles').append(tiles.get(item.id)); }
+    if (!tiles.has(item.id)) { tiles.set(item.id, makeTile(item)); tiles.get(item.id).style.setProperty('--nth', Math.min(tiles.size, 9)); $('tiles').append(tiles.get(item.id)); }
     const tile = tiles.get(item.id), show = tile.querySelector('.show');
     tile.classList.toggle('gone', item.gone);
     show.disabled = item.gone;

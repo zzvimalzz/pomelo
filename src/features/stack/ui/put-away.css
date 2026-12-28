@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 body { display: grid; place-items: center; }
-#cross { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--dock); box-shadow: 0 0 0 1px var(--line), 0 4px 14px rgba(20, 12, 6, .3); transition: scale .18s var(--out), background .15s, color .15s; }
-#cross.near { scale: 1.2; background: var(--accent-2); color: #fff; }
-@media (prefers-reduced-motion: reduce) { #cross { transition: none; } }
+#cross { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--err); color: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .14), 0 6px 18px rgba(20, 12, 6, .4); animation: rise .26s var(--spring); transition: scale .18s var(--out), box-shadow .18s; }
+#cross .i { stroke-width: 2.4; }
+#cross.near { scale: 1.2; box-shadow: 0 0 0 5px color-mix(in srgb, var(--err) 38%, transparent), 0 6px 18px rgba(20, 12, 6, .4); }
+@keyframes rise { from { opacity: 0; translate: 0 14px; } }
+@media (prefers-reduced-motion: reduce) { #cross { animation: none; transition: none; } }

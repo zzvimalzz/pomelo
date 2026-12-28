@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The round cross at the bottom of the screen while something is moved: dropped there, it is put away.
+// The round red cross at the bottom of the screen while something is moved: let go there, it is taken off the screen.
 const path = require('path');
 const { screen } = require('electron');
 const { createFloatingWindow } = require('#shared/electron/windows');

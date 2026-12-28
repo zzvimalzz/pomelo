@@ -10,25 +10,20 @@ const { PutAway } = require('./put-away.window');
 
 const STIR_PX = 4;
 const RESTED_MS = 1000;
+const COVER = 320;
 
 const areaAt = (point) => screen.getDisplayNearestPoint({ x: Math.round(point.x), y: Math.round(point.y) }).workArea;
 
-async function pictureOf(file, size) {
-  const preview = await nativeImage.createThumbnailFromPath(file, { width: size, height: size }).catch(() => null);
-  if (preview && !preview.isEmpty()) return { picture: preview, preview: true };
-  const isFolder = await fs.promises.stat(file).then((st) => st.isDirectory(), () => false);
-  const icon = !isFolder && await app.getFileIcon(file, { size: 'large' }).catch(() => null);
-  return icon ? { picture: icon, preview: false } : null;
-}
+const iconOf = (file) => app.getFileIcon(file, { size: 'large' }).catch(() => null);
 
-async function pictureFor(file, size) {
-  const made = await pictureOf(file, size);
-  return made && { src: made.picture.toDataURL(), preview: made.preview };
+async function previewOf(file, size) {
+  const preview = await nativeImage.createThumbnailFromPath(file, { width: size, height: size }).catch(() => null);
+  return preview?.isEmpty() ? null : preview;
 }
 
 class StackWindow {
-  constructor({ stack, getSaved, save, glass, icon }) {
-    Object.assign(this, { stack, getSaved, save, glass, icon });
+  constructor({ stack, getSaved, save, glass, icon, kindOf, coverOf, isLooking }) {
+    Object.assign(this, { stack, getSaved, save, glass, icon, kindOf, coverOf, isLooking });
     this.win = null;
     this.opened = false;
     this.carried = [];
@@ -50,8 +45,10 @@ class StackWindow {
     if (this.win) return;
     const startedAt = Date.now();
     this.opened = false;
-    const win = createFloatingWindow({ ...PILE, preload: path.join(__dirname, 'ui', 'preload.js'), level: 'floating', type: 'toolbar' });
+    // At a level below this one Windows puts the pile behind the taskbar, which a full-screen program takes behind every window with it.
+    const win = createFloatingWindow({ ...PILE, preload: path.join(__dirname, 'ui', 'preload.js'), level: 'screen-saver', type: 'toolbar' });
     this.win = win;
+    win.on('blur', () => this.rest());
     win.webContents.on('render-process-gone', (_e, { reason }) => {
       if (win !== this.win) return;
       log('stack page gone:', reason);
@@ -70,10 +67,13 @@ class StackWindow {
     this.putAway.hide();
     const { win } = this;
     this.win = null;
+    for (const item of this.stack.items) item.cover = undefined;
     win?.destroy();
   }
 
   hide() { this.close(); this.save({ shown: false }); }
+
+  empty() { this.hide(); this.stack.clear(); }
 
   toggle() { if (this.win) this.hide(); else this.show(); }
 
@@ -113,6 +113,9 @@ class StackWindow {
 
   focus() { if (this.opened) this.win.focus(); }
 
+  // Windows tells the window that loses the focus before the one that gets it.
+  rest() { setTimeout(() => { if (this.opened && !this.win.isFocused() && !this.isLooking() && !this.carried.length) this.fold(); }, 50); }
+
   fold() {
     if (!this.opened) return;
     this.opened = false;
@@ -148,31 +151,53 @@ class StackWindow {
   letGo() {
     this.held = null;
     if (!this.putAway.win) return;
-    if (this.putAway.hide()) { this.hide(); return; }
+    if (this.putAway.hide()) { this.empty(); return; }
     const now = this.win.getBounds(), here = within(now, areaAt(middle(now)));
     this.win.setBounds(here);
     if (this.opened) this.dragged = true; else this.keep(here);
   }
 
-  picture(id) {
+  async cover(item) {
+    const startedAt = Date.now();
+    try {
+      item.cover = `data:image/jpeg;base64,${Buffer.from(await this.coverOf(item.path, COVER)).toString('base64')}`;
+      log('stack: cover of a PDF drawn in', log.took(startedAt));
+    } catch (e) {
+      item.cover = '';
+      log('stack: no cover of a PDF:', e.name);
+    }
+  }
+
+  async pictureFor(item, size) {
+    const { ext, group } = this.kindOf(item.path);
+    if (ext === 'pdf' && item.cover === undefined) await this.cover(item);
+    if (item.cover) return { kind: 'page', src: item.cover };
+    const preview = ext !== 'pdf' && await previewOf(item.path, size);
+    if (preview) return { kind: group === 'video' ? 'video' : 'preview', src: preview.toDataURL() };
+    const icon = !group && await iconOf(item.path);
+    return icon ? { kind: 'icon', src: icon.toDataURL() } : { kind: 'drawing', ext, group };
+  }
+
+  picture(id, size = Math.round(100 * screen.getPrimaryDisplay().scaleFactor)) {
     const item = this.stack.find(id);
-    const next = this.turn.then(() => (item && !item.gone ? pictureFor(item.path, Math.round(100 * screen.getPrimaryDisplay().scaleFactor)) : null));
+    const next = this.turn.then(() => (item && !item.gone ? this.pictureFor(item, size) : null));
     this.turn = next.catch(() => {});
     return next;
   }
 
   async press(id) {
     this.hand = null;
-    const file = this.stack.find(id)?.path;
-    this.hand = file && (await pictureOf(file, 64))?.picture;
+    const item = this.stack.find(id);
+    if (!item) return;
+    this.hand = item.cover ? nativeImage.createFromDataURL(item.cover).resize({ height: 64 }) : await previewOf(item.path, 64) ?? await iconOf(item.path);
   }
 
   drag(ids) {
     const files = this.stack.items.filter((item) => ids.includes(item.id) && fs.existsSync(item.path)).map((item) => item.path);
     if (!files.length || !this.win) return;
     this.carried = files;
-    try { this.win.webContents.startDrag({ files, icon: this.hand ?? nativeImage.createFromPath(this.icon).resize({ width: 48 }) }); } finally { this.carried = []; }
+    try { this.win.webContents.startDrag({ files, icon: this.hand ?? nativeImage.createFromPath(this.icon).resize({ width: 48 }) }); } finally { this.carried = []; this.rest(); }
   }
 }
 
-module.exports = { StackWindow, pictureFor };
+module.exports = { StackWindow };
