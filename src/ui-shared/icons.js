@@ -21,7 +21,7 @@ window.pomeloUi.icon = (() => {
     picplus: '<path d="M21 12v6.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-13A2.5 2.5 0 0 1 5.5 3H12"/><path d="M18.5 2.5v6M15.5 5.5h6"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="m4 18 5-5 3.5 3.5L15 14l5 5"/>',
     ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
     comment: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
-    screen: '<rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M12 17v4M8 21h8"/>',
+    pushpin: '<path d="M12 17v5M8.5 3h7l-1 6.5 3.5 3.5v3H6v-3l3.5-3.5z"/>',
     layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
     lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     eye: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',

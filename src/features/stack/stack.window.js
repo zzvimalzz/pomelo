@@ -88,9 +88,11 @@ class StackWindow {
   }
 
   pin() {
-    if (!this.opened) return;
+    this.rise();
     this.save({ pinned: !this.pinned });
-    if (this.pinned) this.fold(); else this.draw();
+    if (this.pinned && this.opened) { this.fold(); return; }
+    this.settle();
+    this.draw();
   }
 
   rise() {

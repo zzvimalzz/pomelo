@@ -310,6 +310,22 @@ app.whenReady().then(async () => {
   await is('the pile', `!$('#pile').hidden`);
   expect('without the pin it floats above every window again', windowWith('stack').isAlwaysOnTop() && laid.at(-1) === false && settings.stack.pinned === false);
 
+  console.log('pinned from the pile');
+  const { x: left, y: upper } = boundsNow();
+  const seen = `getComputedStyle($('#pin-pile')).opacity`;
+  await mouse('mouseMove', left + 80, upper + 76);
+  await is('the pin', `${seen} === '1'`);
+  await both(async (theme) => { await shot(`pile-pin-${theme}`); await readable(`${theme}: the pin of the pile`, '#pin-pile'); });
+  const pinAt = await run(`(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))($('#pin-pile').getBoundingClientRect())`);
+  const press = async () => { for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) windowWith('stack').webContents.sendInputEvent({ type, ...pinAt, button: 'left', clickCount: 1 }); };
+  await press();
+  await is('it is pinned', `$('#pin-pile').getAttribute('aria-pressed') === 'true'`);
+  expect('the pin on the pile lays it on the desktop without opening it', await run(`$('#card').hidden`) && laid.at(-1) === true && !windowWith('stack').isAlwaysOnTop() && settings.stack.pinned === true);
+  await both(async (theme) => { await shot(`pile-pinned-${theme}`); await readable(`${theme}: the pin when it is on`, '#pin-pile'); });
+  await press();
+  await is('it is not pinned', `$('#pin-pile').getAttribute('aria-pressed') === 'false'`);
+  expect('and lets it float again', laid.at(-1) === false && windowWith('stack').isAlwaysOnTop() && settings.stack.pinned === false);
+
   console.log('Clear');
   await run(`$('#sheets').click()`);
   await is('the card', `!$('#card').hidden`);

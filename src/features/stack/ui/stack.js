@@ -9,7 +9,8 @@ let items = [];
 let carrying = false;
 const chosen = new Set();
 
-$('pin').innerHTML = icon('screen');
+const pins = document.querySelectorAll('.pin');
+for (const pin of pins) { pin.innerHTML = icon('pushpin'); pin.addEventListener('click', api.pin); }
 $('clear').innerHTML = icon('trash');
 $('fold').innerHTML = icon('close');
 $('hole').insertAdjacentHTML('afterbegin', icon('layers'));
@@ -62,7 +63,7 @@ const inView = new IntersectionObserver((seen) => {
 }, { root: $('tiles') });
 
 function makeTile({ id, name }, place) {
-  const tile = el('div', 'tile'), open = el('button', 'show'), off = el('button', 'off');
+  const tile = el('div', 'tile'), open = el('button', 'show'), off = el('button', 'off corner');
   tile.dataset.id = id;
   if (place < 9) { tile.classList.add('dealt'); tile.style.setProperty('--nth', place); }
   open.append(el('span', 'picture'), el('span', 'name', name));
@@ -89,8 +90,7 @@ function mark() {
   }
 }
 
-function drawCard(pinned) {
-  $('pin').setAttribute('aria-pressed', pinned);
+function drawCard() {
   $('count').textContent = items.length === 1 ? '1 item' : `${items.length} items`;
   for (const [id, tile] of tiles) {
     if (items.some((item) => item.id === id)) continue;
@@ -116,7 +116,6 @@ function emptyCard() {
   $('tiles').replaceChildren();
 }
 
-$('pin').addEventListener('click', api.pin);
 $('clear').addEventListener('click', api.clear);
 $('fold').addEventListener('click', api.fold);
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('card').hidden) api.fold(); });
@@ -135,7 +134,8 @@ api.onView((view) => {
   items = view.items;
   $('pile').hidden = view.opened;
   $('card').hidden = !view.opened;
-  if (view.opened) drawCard(view.pinned); else { emptyCard(); document.body.classList.remove('glass'); drawPile(); }
+  for (const pin of pins) pin.setAttribute('aria-pressed', view.pinned);
+  if (view.opened) drawCard(); else { emptyCard(); document.body.classList.remove('glass'); drawPile(); }
   if (!view.landed) return;
   document.body.classList.remove('landed');
   void document.body.offsetWidth;
