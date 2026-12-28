@@ -42,7 +42,7 @@ const FOUND = { kind: 'qr', text: 'javascript:document.title="hit"\n<b>under the
   const { click } = hand(windowOf), SIGN = '.deeper .sign';
   const name = () => page(`document.querySelector('${SIGN}').getAttribute('aria-label') + (document.querySelector('${SIGN}').disabled ? ' (off)' : '')`);
   const isOpen = () => page(`document.querySelector('.deeper .tog').getAttribute('aria-expanded') === 'true'`);
-  const said = () => text('.deeper .said'), ended = () => until('the end', async () => (await name()) !== 'Stop');
+  const seen = (selector) => page(`!!document.querySelector(${JSON.stringify(selector)})?.checkVisibility()`), said = () => text('.deeper .said'), ended = () => until('the end', async () => (await name()) !== 'Stop');
   const boxes = () => page(`[...document.querySelectorAll('.picks label')].map((n) => n.textContent + (n.firstChild.checked ? '' : ' -') + (n.firstChild.disabled ? ' (off)' : '')).join()`);
   const rows = () => page(`(() => { const all = [...document.querySelectorAll('.folds .sec:last-child .secin > *')], from = all.findIndex((n) => n.textContent === 'Deep analysis'); return all.slice(from + 1).map((n) => n.children[1].textContent + ': ' + n.children[2].textContent).join(); })()`);
   const cards = () => page(`[...document.querySelectorAll('.finding')].map((n) => n.querySelector('.lv').textContent + ': ' + n.querySelector('.tt').textContent).join(' | ')`);
@@ -79,9 +79,15 @@ const FOUND = { kind: 'qr', text: 'javascript:document.title="hit"\n<b>under the
     await legible(theme, '.deeper .job b', '.deeper .job small');
     const zoom = () => text('#zoomval'), before = await zoom();
     await press('+');
+    check('the light passes over the picture meanwhile', await seen('#sweep'));
+    await click('.tool[data-view=bits]');
+    check('and not over a view that is looked at', await until('the view', async () => !(await seen('#sweep'))));
+    await click('.tool[data-view=picture]');
+    check('it is there again with the picture', await until('the light', () => seen('#sweep')));
     check('the picture can be zoomed meanwhile', await until('the zoom', async () => (await zoom()) !== before));
     code.answer([FOUND]);
     await ended();
+    check('the light is gone', !(await seen('#sweep')));
     check('the code is a card, open and with the keyboard on it', (await cards()) === 'Found: QR code in Bit 0 of blue' && (await page(`document.activeElement.closest('.finding.open') !== null`)), await cards());
     check('its text is only text, with the signs that cannot be seen', (await text('.finding.open')).includes('“javascript:document.title="hit"␊<b>under the \ufffdbridge</b>”') && (await page(`document.title === 'Pomelo' && !document.querySelector('.finding a, .finding b b')`)), await text('.finding.open'));
     check('the checks count it', (await rows()) === 'Extended pixel analysis: Not run yet,Hidden codes: 1 found' && (await said()) === '');
@@ -103,6 +109,7 @@ const FOUND = { kind: 'qr', text: 'javascript:document.title="hit"\n<b>under the
     const from = Date.now();
     await press('Space');
     await ended();
+    check('the light ends with it', !(await seen('#sweep')));
     check('the same button stops it within a second, and it keeps the keyboard', Date.now() - from < 1000 && code.stopped && (await said()) === 'Cancelled.' && (await page(`document.activeElement === document.querySelector('${SIGN}')`)), await said());
     await shot(`${theme}-deep-cancelled`);
     await legible(theme, '.deeper .said');
@@ -128,6 +135,14 @@ const FOUND = { kind: 'qr', text: 'javascript:document.title="hit"\n<b>under the
     await shot(`${theme}-deep-frame`);
     check('no error in the page', errors.length === 0, errors.join('\n'));
   }
+
+  console.log('while the first look goes on');
+  await start('light', ['single.gif']);
+  await page(`(() => { window.early = null; new MutationObserver(() => { const ribbon = document.querySelector('.ribbon'); if (ribbon?.ariaBusy !== 'true' || !document.querySelector('.tab.on')?.textContent.includes('field')) return; const [hiding, deeper] = ['.hiding', '.deeper'].map((one) => document.querySelector(one)), go = document.querySelector('.hiding .btn.wide'); if (hiding.checkVisibility() && deeper.checkVisibility()) window.early ??= [document.querySelector('.deeper .sign').disabled, go.disabled].join(); }).observe(document.body, { childList: true, subtree: true, attributes: true }); })()`);
+  await forensics.open([at('field.jpg')]);
+  check('both sections are there already, and cannot be started yet', await until('the sections', () => page('window.early')) && (await page('window.early')) === 'true,true', await page('window.early'));
+  await ready();
+  check('they can when it is done', (await name()) === 'Start deep analysis' && !(await page(`document.querySelector('.hiding .btn.wide').disabled`)));
 
   console.log('two pictures, and one kind of work at a time');
   let code = held();

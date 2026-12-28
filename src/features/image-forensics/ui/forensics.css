@@ -242,4 +242,4 @@
 .nope { padding: 26px 0; text-align: center; color: var(--muted); }
 mark { border-radius: 3px; background: color-mix(in srgb, #ffc400 40%, transparent); color: inherit; }
 @media (max-width: 1000px) { #panel { --rail: 292px; } .th canvas { width: 40px; height: 27px; border-radius: 6px; } .th.wide canvas { width: 70px; height: 47px; } #strip { gap: 4px; } #strip[data-of="more"] .th { width: 66px; } #strip.long { width: 304px; } .pill .sep { margin: 0 3px; } }
-@media (prefers-reduced-motion: reduce) { #sweep::after, #ring, .line.done > .i, .how, .th canvas, .mid, .quiet, .finding, .more, .grid8 i, .views[data-turn] .box:not([hidden]) { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { #sweep::after { content: none; } #ring, .line.done > .i, .how, .th canvas, .mid, .quiet, .finding, .more, .grid8 i, .views[data-turn] .box:not([hidden]) { animation: none; transition: none; } }

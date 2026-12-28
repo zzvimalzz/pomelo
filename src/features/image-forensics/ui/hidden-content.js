@@ -24,7 +24,7 @@
     section.inner.append(pick, row.el, field, go, said, el('div', 'fine', 'All processing stays on this device.'));
 
     async function extract() {
-      if (tab.job) return;
+      if (go.disabled) return;
       const t = tab, input = new TextEncoder().encode(field.value);
       field.value = '';
       field.focus();
@@ -57,11 +57,11 @@
       }
       if (!t) { row.show(null); return; }
       const long = busy && t.job.long;
-      section.el.hidden = !(busy || (t.complete && extraction.fits(t)));
+      section.el.hidden = !(busy || (t.picture && extraction.fits(t)));
       row.show(long ? t.job : null);
       field.hidden = go.hidden = long;
       field.readOnly = list.disabled = busy;
-      go.disabled = !!t.job;
+      go.disabled = !t.complete || !!t.job;
       said.classList.toggle('old', busy);
       said.textContent = long ? '' : t.reply?.say ?? '';
       said.classList.toggle('bad', !!t.reply?.bad);

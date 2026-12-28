@@ -26,7 +26,7 @@
   const extraction = window.forensicsExtraction.create({ api, extract: byteChecks.extract, isOpen });
   const explorer = window.forensicsExplorer.create({ host: document.querySelector('.window'), api, bytesOf: byteChecks.take, changed: (t) => { if (t === active) panel.paint(t); }, small: () => active.picture?.small });
   const pixelChecks = window.forensicsPixels.create({ pixels, bytesOf, took: api.took }), deep = window.forensicsDeep.create({ api, byteChecks, pixelChecks, kindOf, timesOf });
-  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt, save, extraction, deep, explorer });
+  const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt, save, extraction, deep, explorer, working: () => shine() });
   const frames = window.forensicsFrames.create({ panel: $('frames'), play: $('play'), film: $('film'), roll: $('roll'), number: $('number'), many: $('many'), time: $('time'), go: goTo, small: (frame, size) => pictures.smallOf(active, frame, size), rest: () => pictures.end('small'), took: api.took });
   const movie = window.forensicsMovie.create({ bar: $('movie'), play: $('run'), seek: $('seek'), count: $('played'), video: $('video'), load: () => video(active), starting: conceal, failed: () => views.say("This video can't be played here"), took: api.took });
 
@@ -68,7 +68,7 @@
     $('pill').hidden = $('under').hidden = $('canvas').hidden = !shown;
     $('pill').classList.toggle('plain', !own);
     $('under').classList.toggle('glass', own && t.picture.alpha);
-    $('sweep').hidden = !shown || (t.done && t.played);
+    shine();
     views.paint();
     paintFrames(shownBefore === t);
     paintMovie();
@@ -77,13 +77,12 @@
     if (!t) middle('fingerprint', 'Drop a picture', 'Open…');
     else if (t.tooLarge) middle('image', 'Over 100 MB, too large to examine');
     else if (t.picture?.failed && !shown) middle('image', "This picture can't be shown");
-    if (lone) return panel.paint(null);
-    panel.paint(t);
+    panel.paint(lone ? null : t);
   }
 
   const manyOf = (t) => (t?.done && t.picture?.full ? timesOf(t)?.length ?? t.picture.pages : 1);
-
   const hasMovie = (t) => !!t?.done && !!t.picture?.full && !!(t.carried?.video || t.carried?.live?.name) && views.isPlain();
+  const shine = () => { $('sweep').hidden = $('canvas').hidden || (active.done && active.played && !(active.job?.deep && views.isPlain())); };
 
   function paintFrames(smooth) {
     const t = active, many = manyOf(t);
@@ -101,6 +100,7 @@
     if (view === 'compare') frames.pause();
     paintFrames(true);
     if (view !== 'picture') conceal();
+    shine();
   }
 
   function display(shown) {

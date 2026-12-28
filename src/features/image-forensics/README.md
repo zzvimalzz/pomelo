@@ -42,7 +42,7 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 A passphrase goes to a worker, for steghide as the program's standard input. It stays out of the command line, IPC, logs and files, the field is emptied when the work starts, and its bytes are overwritten after it.
 
-**Deep analysis** holds the checks that take seconds, with a box for each that fits the picture. Nothing in it runs until the user presses its button, which is **Stop** while they run. They run one after the other (`ui/deep.js`), and the picture can be used meanwhile. **Checks** lists them from the start as "Not run yet". The first finding opens by itself. Stopping or a failure takes no finding away that an earlier run made. While it runs no file is taken out of the same picture, and the other way round.
+**Deep analysis** holds the checks that take seconds, with a box for each that fits the picture. Nothing in it runs until the user presses its button, which is **Stop** while they run. They run one after the other (`ui/deep.js`), and the picture can be used meanwhile. **Checks** lists them from the start as "Not run yet". This section and Hidden content are there as soon as the picture is, and can be started when the first checks are done. A light passes over the picture while Deep analysis runs, unless another view is on show. The first finding opens by itself. Stopping or a failure takes no finding away that an earlier run made. While it runs no file is taken out of the same picture, and the other way round.
 
 | Check | For | What it does |
 |---|---|---|

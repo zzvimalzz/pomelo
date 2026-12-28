@@ -45,13 +45,13 @@
       if (!t) { row.show(null); return; }
       const checks = deep.checksOf(t), runs = !!t.job?.deep, names = checks.map(({ id }) => id).join();
       if (other && section.isOpen() !== runs) section.toggle.click();
-      section.el.hidden = !t.complete || !checks.length;
+      section.el.hidden = !checks.length;
       if (other || names !== drawn) {
         drawn = names;
         picks.replaceChildren(...checks.map(pickOf));
       }
       for (const box of picks.querySelectorAll('input')) box.disabled = !!t.job;
-      act.disabled = !runs && (!!t.job || !chosen(t).length);
+      act.disabled = !runs && (!t.complete || !!t.job || !chosen(t).length);
       act.classList.toggle('primary', !runs);
       act.title = runs ? 'Stop' : 'Start deep analysis';
       act.setAttribute('aria-label', act.title);

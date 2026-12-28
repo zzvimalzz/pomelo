@@ -10,14 +10,14 @@
 
   // findings, details, strings: the elements it fills. turn(name): bring that one of them on show. reveal(): resolves when the picture is shown
   // with what its file leaves out, or as it was again, by turns. goTo(frame): bring that frame on show. lookAt(view, frame): show that frame that way.
-  // save(what): resolves whether something that was found is saved. extraction, deep, explorer: what extraction.js, deep.js and explorer.js make.
-  function create({ findings, details, strings, turn, reveal, goTo, lookAt, save, extraction, deep, explorer }) {
+  // save(what): resolves whether something that was found is saved. extraction, deep, explorer: what extraction.js, deep.js and explorer.js make. working(): called when work on the picture starts or ends.
+  function create({ findings, details, strings, turn, reveal, goTo, lookAt, save, extraction, deep, explorer, working }) {
     let tab = null, cards = new Map(), chosen = null, drawn = '', aim = '', sample;
     const ribbon = window.forensicsRibbon.create(), stack = el('div'), quiet = el('div', 'quiet'), folds = el('div', 'folds');
     const search = seek('Search details', () => { aim = ''; paintDetails(); }), body = el('div', 'scrolly'), texts = window.forensicsStringList.create(strings);
     const hist = el('canvas', 'hist'), histogram = window.pomeloHistogram.create(hist), verdict = el('b');
 
-    const changed = (t) => { if (t === tab) paint(t); }, hiding = window.forensicsHiddenContent.create({ extraction, changed }), deeper = window.forensicsDeepAnalysis.create({ deep, changed }), beyond = el('div', 'group', 'Deep analysis');
+    const changed = (t) => { if (t === tab) { working(); paint(t); } }, hiding = window.forensicsHiddenContent.create({ extraction, changed }), deeper = window.forensicsDeepAnalysis.create({ deep, changed }), beyond = el('div', 'group', 'Deep analysis');
     const checked = window.pomeloSection.create('Checks', { open: true }), sum = el('span', 'n'), rows = new Map();
     let later = 0;
 
