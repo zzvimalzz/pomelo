@@ -1372,7 +1372,7 @@ class Builder:
                 if r == c["r0"]:
                     cx0, cy0, cx1, cy1 = c["bbox"]
                     one_line = all(i.kind == "line" for i in c["items"]) and len(base_rows(c["items"])) == 1
-                    self.cap = min(b - a for a, b in zip(ys, ys[1:])) if placed else cy1 - cy0 if one_line else c.get("pitch")
+                    self.cap = min(b - a for a, b in zip(ys, ys[1:])) if placed else c.get("pitch") or (cy1 - cy0 if one_line else None)
                     inner, end = self.in_cell(c["items"], cx0 + pad / 20, cx1 - pad / 20, cy0, pad=pad / 20)
                     grown[c["r1"] - 1] = max(grown[c["r1"] - 1], end - cy1)
                     if not inner:

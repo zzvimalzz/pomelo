@@ -590,18 +590,22 @@ class Page:
             t.split_listing(self.upright)
         for t in self.tbls:
             in_table = lambda r: r[0] >= t.x0 - 2 and r[1] >= t.y0 - 2 and r[2] <= t.x1 + 2 and r[3] <= t.y1 + 2
+            grounds = [(tuple(r), fill) for r, fill, *_ in self.shapes if fill and in_table(r)]
+            # a frame filled as one outline round both its edges covers the cell's bounds, not the cell
+            framed = lambda d: all(it[0] == "l" for it in d["items"]) and sum(piece_areas(d["items"])) < 0.86 * d["rect"].get_area()
+            opaque = lambda d: (d.get("fill_opacity") if d.get("fill_opacity") is not None else 1) >= 0.85
+            painted = [(tuple(d["rect"]), d["fill"]) for d in self.drawings if d.get("fill") and not is_white(d["fill"]) and opaque(d) and in_table(d["rect"]) and not framed(d)]
             for c in t.cells:
                 b = c["bbox"]
                 best, f0 = None, c["raw"]                       # the fill is looked for under the cell as the finder drew it: the edges moved onto the rules can lie further out than the fill
-                for r, fill, border, dashed in self.shapes:     # drawn in order, so the last one that covers the cell is the one on top; one rectangle may span a row, a column or the table
-                    if fill and overlap(f0, tuple(r)) >= 0.8 * area(f0) and in_table(r):
+                for r, fill in grounds:                         # drawn in order, so the last one that covers the cell is the one on top; one rectangle may span a row, a column or the table
+                    if r[1] < f0[3] and r[3] > f0[1] and overlap(f0, r) >= 0.8 * area(f0):
                         best = fill
                 if best is None:
                     # a fill rectangle drawn as a thin-bordered one is already in shapes; also try the raw drawings
-                    for d in self.drawings:
-                        f = d.get("fill")
-                        if f and not is_white(f) and (d.get("fill_opacity") if d.get("fill_opacity") is not None else 1) >= 0.85 and overlap(f0, tuple(d["rect"])) >= 0.85 * area(f0) and in_table(tuple(d["rect"]))                                 and not (all(it[0] == "l" for it in d["items"]) and sum(piece_areas(d["items"])) < 0.86 * d["rect"].get_area()):
-                            best = rgb_hex(f)                   # a frame filled as one outline round both its edges covers the cell's bounds, not the cell
+                    for r, f in painted:
+                        if r[1] < f0[3] and r[3] > f0[1] and overlap(f0, r) >= 0.85 * area(f0):
+                            best = rgb_hex(f)
                 c["fill"] = best
                 for side, (o, pos) in {"top": ("h", b[1]), "bottom": ("h", b[3]), "left": ("v", b[0]), "right": ("v", b[2])}.items():
                     lo, hi = (b[0], b[2]) if o == "h" else (b[1], b[3])

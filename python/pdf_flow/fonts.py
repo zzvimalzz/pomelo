@@ -36,6 +36,7 @@ class FontMeter:
         self.cache = {}
         self.xref = {}
         self.families = {}
+        self.stemmed = {}                 # page -> what `stems` found on it
         self.stretches = {}
         self.letters = {}                 # font -> {letter: its width per point of size}
         self.hyphens = Hyphens()
@@ -83,20 +84,29 @@ class FontMeter:
     def plain(self, key):
         """Whether the letters of a font stand on stems that are as wide at the foot as above it, so that it has no serifs."""
         shares = []
-        for page in () if MATH_LETTER.search(key) else self.doc:
+        for pno, page in enumerate(() if MATH_LETTER.search(key) else self.doc):
             if not any(bare(entry[3]) == key for entry in page.get_fonts()):
                 continue
             drawn = None
-            for block in page.get_text("rawdict", flags=TEXT_FLAGS)["blocks"]:
-                for s in (s for line in block.get("lines", ()) if line["dir"] == (1.0, 0.0) for s in line["spans"] if bare(s["font"]) == key and s["size"] >= 5):
-                    for c in (c for c in s["chars"] if c["c"] in "hnmrHI"):
-                        drawn = drawn or page.get_displaylist()
-                        foot, stem = (ink(drawn, c, s["size"], up) for up in (0.02, 0.2))
-                        if stem:
-                            shares.append(foot / stem)
-                        if len(shares) == 5:
-                            return straight(shares)
+            for c, size in self.stems(pno, page).get(key, ()):
+                drawn = drawn or page.get_displaylist()
+                foot, stem = (ink(drawn, c, size, up) for up in (0.02, 0.2))
+                if stem:
+                    shares.append(foot / stem)
+                if len(shares) == 5:
+                    return straight(shares)
         return straight(shares)
+
+    def stems(self, pno, page):
+        """font -> up to 20 of its letters on the page that stand on a stem, with their size"""
+        if pno not in self.stemmed:
+            found = self.stemmed[pno] = {}
+            for block in page.get_text("rawdict", flags=TEXT_FLAGS)["blocks"]:
+                for s in (s for line in block.get("lines", ()) if line["dir"] == (1.0, 0.0) for s in line["spans"] if s["size"] >= 5):
+                    letters = found.setdefault(bare(s["font"]), [])
+                    if len(letters) < 20:
+                        letters += [(c, s["size"]) for c in s["chars"] if c["c"] in "hnmrHI"][:20 - len(letters)]
+        return self.stemmed[pno]
 
     def stretch(self, s):
         """The width, in percent, at which Word sets the stand-in for a font Windows lacks, so that it takes the room that font takes in the PDF and lines and pages break

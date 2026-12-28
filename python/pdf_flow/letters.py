@@ -77,20 +77,22 @@ LIBERTINE = re.compile("Lin(?:Libertine|Biolinum)")
 LIGATURE = re.compile(r"((?:[A-Za-z]_)+[A-Za-z])(?:\.\w+)?")
 
 
-def spell_ligatures(page, blocks):
+def spell_ligatures(page, blocks, glyphs):
     """No character stands for "ft", so a text map can leave its glyph out, which then reads as U+FFFD, or as "f" alone in the Libertine fonts. The font still names the glyph by its letters, as in f_t. The letters
     after the first get no width and stand where the glyph ends, as MuPDF gives those of a ligature that the map does hold."""
     lost = [s for b in blocks for ln in b.get("lines", ()) for s in ln["spans"] if any(c["c"] == "�" or c["c"] in "fQTt" and LIBERTINE.match(bare(s["font"])) for c in s["chars"])]
     if not lost:
         return
-    numbers, copies = glyph_numbers(page), font_copies(page, lost)
+    numbers, copies = glyphs(), font_copies(page, lost)
     for s in lost:
         chars = []
         for c in s["chars"]:
-            letters, number = c["c"], numbers.get(spot(c["origin"]), -1)
-            if letters in "�fQTt" and number >= 0:                    # MuPDF crashes on a negative number
-                found = LIGATURE.fullmatch(glyph_name(copies, s, number))
-                letters = found[1].replace("_", "") if found else letters
+            number = numbers.get(spot(c["origin"]), -1) if c["c"] in "�fQTt" else -1
+            found = LIGATURE.fullmatch(glyph_name(copies, s, number)) if number >= 0 else None          # MuPDF crashes on a negative number
+            if not found:
+                chars.append(c)
+                continue
+            letters = found[1].replace("_", "")
             _, y0, x1, y1 = c["bbox"]
             chars += [dict(c, c=letters[0])] + [dict(c, c=more, origin=(x1, c["origin"][1]), bbox=(x1, y0, x1, y1)) for more in letters[1:]]
         s["chars"] = chars
@@ -105,12 +107,12 @@ def mend_letters(blocks):
                     c["c"] = chr(0x10000 + ord(c["c"]))
 
 
-def name_signs(page, blocks):
+def name_signs(page, blocks, glyphs):
     """The symbol fonts of txfonts come with a text map that gives a letter or a mark for many signs ("g" for the one named greaterequal): the glyph's name is right."""
     wrong = [(s, c) for b in blocks for ln in b.get("lines", ()) for s in ln["spans"] if TX_SYMBOLS.match(bare(s["font"])) for c in s["chars"] if "a" <= c["c"] <= "\u00ff"]
     if not wrong:
         return
-    numbers, copies = glyph_numbers(page), font_copies(page, [s for s, _ in wrong])
+    numbers, copies = glyphs(), font_copies(page, [s for s, _ in wrong])
     for s, c in wrong:
         number = numbers.get(spot(c["origin"]), -1)
         code = pymupdf.mupdf.fz_unicode_from_glyph_name_strict(glyph_name(copies, s, number)) if number >= 0 else 0

@@ -4,6 +4,7 @@
 import copy
 import re
 from bisect import bisect_left
+from functools import cache
 
 import pymupdf
 
@@ -12,7 +13,7 @@ from pdf_spans import RTL, TEXT_FLAGS, has_unmapped_symbols
 
 from .bidi import left_to_right, ligatures
 from .common import BULLETS, NUMBER, ZERO_WIDTH, spot, table_cell
-from .letters import MATHS, maths_blanks, mend_letters, name_dingbats, name_signs, off_level, recover_symbols, spell_ligatures, split_at_cells, split_levels, strike_signs, tight_blanks
+from .letters import MATHS, glyph_numbers, maths_blanks, mend_letters, name_dingbats, name_signs, off_level, recover_symbols, spell_ligatures, split_at_cells, split_levels, strike_signs, tight_blanks
 
 
 class Line:
@@ -171,13 +172,14 @@ def read_lines(page, clip=None, hidden_ok=False, signs=None):
     off = lambda c: c["bbox"][0] < r.x0 or c["bbox"][1] < r.y0 or c["bbox"][2] > r.x1 or c["bbox"][3] > r.y1
     chars = lambda bs, keep: {(round(c["origin"][0], 2), round(c["origin"][1], 2)) for b in bs for ln in b.get("lines", ()) for s in ln["spans"] for c in s["chars"] if keep(c)}
     shown = page.get_text("rawdict", flags=TEXT_FLAGS | pymupdf.TEXT_CLIP, clip=clip)["blocks"]
-    spell_ligatures(page, blocks + shown)
+    glyphs = cache(lambda: glyph_numbers(page))
+    spell_ligatures(page, blocks + shown, glyphs)
     # None when no letter is cut away; the sheet's own edge cuts letters too, and those are left as they are
     seen = None if shown == blocks else chars(shown, lambda c: True) | chars(blocks, off)
     recover_symbols(page, blocks)
     name_dingbats(page, blocks)
     mend_letters(blocks)
-    name_signs(page, blocks)
+    name_signs(page, blocks, glyphs)
     strike_signs(blocks)
     tight_blanks(blocks)
     maths_blanks(blocks)

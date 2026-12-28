@@ -4301,7 +4301,7 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     const ports = [['Port', 'Name'], ['21', 'FTP'], ['22', 'SSH'], ['23', 'Telnet'], ['25', 'SMTP'], ['53', 'DNS'], ['80', 'HTTP'], ['1099', 'RMI']];
     const grid = (xs, y, high) => [...ports, 0].map((_, r) => [xs[0], y + high * r, xs.at(-1), y + high * r]).concat(xs.map((x) => [x, y, x, y + high * ports.length]));
     d = await loose('ports', { lines: grid([60, 150, 300], 140, 12), text: [...ports.flatMap((row, r) => row.map((t, c) => [[66, 156][c], 150 + 12 * r, 10, t])), [60, 300, 10, 'What follows the ports.']] });
-    const high = (d.xml.match(/<w:tr>.*?<\/w:tr>/gs) || []).map((row) => Math.max(number(row, 'trHeight w:val'), number(row, 'line')));
+    const high = (d.xml.match(/<w:tr>.*?<\/w:tr>/gs) || []).map((row) => Math.max(number(row, 'trHeight w:val'), number(row, 'before') + number(row, 'line')));
     const down = (high.reduce((sum, h) => sum + h, 0) + number(paraWith(d.xml, 'What follows'), 'before')) / 20;
     expect('a table whose rows Word sets taller: the gap under it is smaller by as much', high.length === 8 && Math.abs(down - 149.2) < 2, `${down} pt from the top of the table to the line under it, not 149.2`);
 
