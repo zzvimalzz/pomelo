@@ -108,6 +108,8 @@ const SUITES = [
   { name: 'render-compare', file: 'integration/pdf-workspace/render-compare.test.js', tier: 'pdf', timeout: 120 },
   { name: 'malformed', file: 'integration/pdf-workspace/malformed.test.js', tier: 'pdf', timeout: 300 },
   { name: 'pdf-layout', file: 'integration/conversion/pdf-layout.test.js', tier: 'pdf', timeout: 600, job: 'pdf-layout' },
+  { name: 'pdf-tables', file: 'integration/conversion/pdf-tables.test.js', tier: 'pdf', timeout: 120 },
+  { name: 'pdf-pages', file: 'integration/conversion/pdf-pages.test.js', tier: 'pdf', timeout: 120 },
   { name: 'pdf-formats', file: 'integration/conversion/pdf-formats.test.js', tier: 'pdf', timeout: 300 },
   { name: 'pipeline', file: 'ui/pipeline.js', tier: 'ui', electron: true, areas: ['gesture', 'jobs', 'conversion'], job: 'other-windows' },
   { name: 'large', file: 'integration/pdf-workspace/large.test.js', tier: 'nightly', timeout: 7200 },

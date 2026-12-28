@@ -38,7 +38,6 @@ const TOOL = path.join(__dirname, '..', '..', '..', 'tools', 'pdf-helper-memory.
 
 const dir = tmp.dir('large');
 const rss = () => process.memoryUsage.rss() / MB;
-const sessions = () => new Set(fs.readdirSync(os.tmpdir()).filter((name) => name.endsWith('.pdfws.d')));
 const strokes = (page) => ({ op: 'annot.add', type: 'ink', page, color: [255, 0, 0], thickness: 2, paths: [[100, 100, 300, 200]] });
 const seconds = async (fn) => { const began = performance.now(); const result = await fn(); return [(performance.now() - began) / 1000, result]; };
 
@@ -65,7 +64,7 @@ async function scenario(label, file, secrets) {
   expect(`${label}: helper peak while deleting 100 pages: ${peak.peak_private_mb} MB (${peak.seconds} s), budget ${Math.max(1.5 * size / MB, 360).toFixed(0)}`, peak.peak_private_mb <= Math.max(1.5 * size / MB, 360));
 
   const documents = createDocuments({ runPdfTool: conversion.runPdfTool, checkPassword: async () => true, makePdf: async () => { throw new Error('nothing is made into a PDF here'); } });
-  const known = sessions();
+  const known = tmp.sessions();
   const start = rss();
   let grew = 0;
   const opened = await documents.open(file);
@@ -85,7 +84,7 @@ async function scenario(label, file, secrets) {
   for (const page of [1, 2]) turns.push((await seconds(() => change([{ op: 'pages.rotate', pages: [page], by: 90 }])))[0]);
   within(`${label}: turning a page`, Math.max(...turns), budget.turn, 's');
 
-  const session = [...sessions()].find((name) => !known.has(name));
+  const session = tmp.sessions().find((name) => !known.includes(name));
   const used = dirBytes(path.join(os.tmpdir(), session)) / MB;
   within(`${label}: session folder after three changes`, used, 4 * size / MB + 50, 'MB');
 

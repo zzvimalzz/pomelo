@@ -22,4 +22,6 @@ function cleanup() {
   }
 }
 
-module.exports = { dir, cleanup };
+const sessions = () => fs.readdirSync(os.tmpdir()).filter((name) => name.endsWith('.pdfws.d') && name.split('-')[2] === String(process.pid));
+
+module.exports = { dir, cleanup, sessions };

@@ -6,7 +6,7 @@ import re
 from bisect import bisect, bisect_left
 from statistics import median
 
-from pdf_grid import FIGURE
+from pdf_spans import FIGURE
 
 from .common import cluster, overlap
 from .lines import base_rows, cut_at_cells

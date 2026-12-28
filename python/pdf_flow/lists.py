@@ -12,6 +12,9 @@ from pdf_fonts import word_family
 from pdf_spans import hexcolor
 
 from .common import esc
+from .lines import is_bold, is_italic
+
+ROMAN = "i ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx".split()
 
 
 class Lists:
@@ -36,7 +39,7 @@ class Lists:
 
     def item(self, doc, marker, line, own=False):
         kind, token, mx0, tx0 = marker
-        span = next((s for s in line.spans if s["text"].strip()), line.spans[0])
+        span = line.number or next((s for s in line.spans if s["text"].strip()), line.spans[0])
         font = esc(word_family(span["font"]) or "Arial")
         sz = max(2, round(span["size"] * 2))
         color = hexcolor(span["color"])
@@ -51,20 +54,24 @@ class Lists:
                 self.made[key] = self.define(f'<w:numFmt w:val="bullet"/><w:suff w:val="tab"/><w:lvlText w:val="{esc(glyph)}"/>', f'<w:rFonts w:ascii="{font_bullet}" w:hAnsi="{font_bullet}" w:cs="{font_bullet}" w:hint="default"/><w:color w:val="{color}"/><w:sz w:val="{sz}"/>', 1)
             return self.made[key]
         digits = re.sub(r"[^0-9a-z]", "", token)
+        look = '<w:b/>' * is_bold(span) + '<w:i/>' * is_italic(span)
         paren = token.startswith("(")
         suffix = token[-1]
+        key = lambda fmt: ("n", fmt, suffix, paren, sz, color, look, round(hang))
         if digits.isdigit():
             fmt, start = "decimal", int(digits)
+        elif digits in ROMAN and (len(digits) > 1 or self.last.get(key("lowerLetter"), [0])[0] != ord(digits) - 97):
+            fmt, start = "lowerRoman", ROMAN.index(digits) + 1
         else:
-            fmt, start = "lowerLetter", ord(digits[0]) - 96 if digits else 1
-        key = ("n", fmt, suffix, paren, sz, color, round(hang))
-        last = self.last.get(key)
+            fmt, start = "lowerLetter", ord(digits[0]) - 96
+        last = self.last.get(key(fmt))
         if last and last[0] + 1 == start and not own:
-            self.last[key] = (start, last[1])
+            self.last[key(fmt)] = (start, last[1])
             return last[1]
         text = ("(" if paren else "") + "%1" + suffix
-        num_id = self.define(f'<w:numFmt w:val="{fmt}"/><w:suff w:val="tab"/><w:lvlText w:val="{text}"/>', f'<w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:cs="{font}"/><w:color w:val="{color}"/><w:sz w:val="{sz}"/>', start)
-        self.last[key] = (start, num_id)
+        num_id = self.define(f'<w:numFmt w:val="{fmt}"/><w:suff w:val="tab"/><w:lvlText w:val="{text}"/>', f'<w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:cs="{font}"/>{look}<w:color w:val="{color}"/><w:sz w:val="{sz}"/>', start)
+        if not own:
+            self.last[key(fmt)] = (start, num_id)
         return num_id
 
     def table_style(self, look):

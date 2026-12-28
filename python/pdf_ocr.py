@@ -121,14 +121,17 @@ def seen(result, gray):
     return found
 
 
-def read_page(page):
+def read_page(page, guesses):
     """[(text, x0, y0, x1, y1, shown)] in points, for the text found on a scanned page. A line that is not shown is slanted against the others (a stamp), the recogniser
-    is not sure of it (a signature, a smudged line), or the page is a photograph: its words are kept, but are not to be printed over the picture."""
+    is not sure of it (a signature, a smudged line), or the page is a photograph: its words are kept, but are not to be printed over the picture. Without `guesses`,
+    what the recogniser is not sure of is left out, unless it is a figure."""
     pix = page.get_pixmap(dpi=DPI, alpha=False)
     lines = seen(engine()(pix.tobytes("png")), pymupdf.Pixmap(pymupdf.csGRAY, pix))
     k = 72.0 / DPI
     found = []
     for txt, box, score in lines:
+        if score < SURE and not guesses and not re.search(r"\d", txt):
+            continue
         xs, ys = zip(*box)
         along, across = math.dist(box[0], box[1]), math.dist(box[1], box[2])
         angle = math.degrees(math.atan2(box[1][1] - box[0][1], box[1][0] - box[0][0])) if along >= 4 * across else None
@@ -160,16 +163,35 @@ def write_lines(out, new, lines, font_file, font):
             new.insert_text(at, txt.encode("latin-1", "replace").decode("latin-1"), fontname="helv", **look)
 
 
+def mend_count(doc):
+    """Put right the number of pages that a PDF states when it is more than MuPDF believes. -> whether it was"""
+    try:
+        len(doc)
+        return False
+    except RuntimeError:
+        tree = int(doc.xref_get_key(doc.pdf_catalog(), "Pages")[1].split()[0])
+        doc.xref_set_key(tree, "Count", str(sum(doc.xref_get_key(xref, "Type")[1] == "/Page" for xref in range(1, doc.xref_length()))))
+        return True
+
+
+def save_copy(doc):
+    fd, path = tempfile.mkstemp(prefix="pomelo-ocr-" + COPY_ID[:8] + "-", suffix=".pdf")
+    os.close(fd)
+    doc.save(path, garbage=3, deflate=True)
+    return path, True
+
+
 def prepare(src, progress=lambda f: None, whole=False):
     """whole: every page that is read becomes its words alone, for a caller that lays the picture of the page behind them itself."""
     doc = pymupdf.open(src)
     if doc.needs_pass:
         raise RuntimeError("This PDF is password-protected. Remove the password and try again")
+    mended = doc.is_pdf and mend_count(doc)
     if not doc.is_pdf or not len(doc):                        # PyMuPDF also opens a web page or a picture that is named .pdf
         raise ValueError("not a PDF")
     scans = [i for i in range(len(doc)) if page_needs_ocr(doc[i])]
     if not scans:
-        return src, False
+        return save_copy(doc) if mended else (src, False)
     engine()                                                  # fail early, before any page is read
     font_file = text_font()
     font = pymupdf.Font(fontfile=font_file) if font_file else None
@@ -179,7 +201,7 @@ def prepare(src, progress=lambda f: None, whole=False):
         lines = []
         if i in scans:
             page = doc[i]
-            typed, lines = typed_words(page), read_page(page)
+            typed, lines = typed_words(page), read_page(page, whole)
             if whole or is_scan(page, typed, lines):
                 write_lines(out, out.new_page(width=page.rect.width, height=page.rect.height), lines, font_file, font)
                 continue
@@ -188,7 +210,4 @@ def prepare(src, progress=lambda f: None, whole=False):
         if lines:
             out[-1].wrap_contents()
             write_lines(out, out[-1], lines, font_file, font)
-    fd, path = tempfile.mkstemp(prefix="pomelo-ocr-" + COPY_ID[:8] + "-", suffix=".pdf")
-    os.close(fd)
-    out.save(path, garbage=3, deflate=True)
-    return path, True
+    return save_copy(out)
