@@ -5,7 +5,7 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 ## How it works
 
 1. `src/app/drop-flow.js` offers the tool when the setting `forensics` is on and `examines(file)` holds for every dragged file. A drop calls `open(paths)`. A drop after the setting was switched off does nothing. An open window stays until it is closed.
-2. `open(paths)` in `index.js` is served one call at a time. It looks only at the size of each file, gives it a random 32-byte token and shows the window at once. At most ten pictures are open. The page is told the name, the format and the size, never the path.
+2. `open(paths)` in `index.js` is served one call at a time. It looks only at the size of each file, gives it a random 32-byte token and shows the window at once. At most ten pictures are open, with those that are only compared. The page is told the name, the format and the size, never the path.
 3. A tab is examined when it is first shown (`examine` in `ui/forensics.js`). The checks run side by side, and each fills in its part of the panel when it is done. **Checks** is open from the start: a check has a turning ring until its answer is there, then a tick, a dash when it is not for this kind of file, or a red cross when it failed or took too long. The answers come one after the other over the three seconds that the ribbon moves at least, but at once with `prefers-reduced-motion`. A file over 100 MB (`MAX_FILE`) is not read at all.
 
 | Check | Where | What it gives |
@@ -93,7 +93,7 @@ An animated GIF, WebP or PNG and a TIFF with several pages have a panel at the l
 2. When another frame is asked for, the page gets the bytes of the file again and hands them to a worker (`ui/frame-reader.js`), where Chromium's `ImageDecoder` decodes one frame at a time. It ends when another tab is shown. A page of a TIFF comes from the main process. Each worker holds the whole file: `ImageDecoder` makes a copy of bytes that are not handed over to it, also of shared ones. It also keeps every frame it decodes, unless they are asked for in order from the first, so the reader decodes the first frame before the second.
 3. Each frame is given as it is shown, with what the frames before it leave standing. The old one is freed when the next is in its place, and while one is on its way only the last that was asked for is remembered (`goTo` in `ui/forensics.js`).
 4. A decoder that goes back starts again from the first frame, so the small pictures have a worker of their own and never hold up what is played. Of an animation with up to 120 frames (`SHORT` in `ui/frames.js`) all of them are made once, those in view first, and kept, and the worker ends. Of a longer one, and of the pages of a TIFF, only those in view and a page of the panel further on are made, one at a time, and those over 30 places away are let go. The worker of a longer one stays, because opening it again would make the next scroll wait. A GIF with 54,028 frames of 60 x 60 pixels shows any part of the panel after 0.3 s and goes to any frame in 0.4 s, on an i7-10700K.
-5. The view that is on, the lens, the zoom and the histogram go along to the next frame. The exact values of a frame come from the same worker. Chromium changes the colour of pixels that are not solid, so a frame of a WebP that has any is read by the main process instead (`exact` in `ui/forensics.js`). That decodes every frame before it: 1 s for the hundredth of 1000 x 1000 pixels.
+5. The view that is on, the lens, the zoom and the histogram go along to the next frame. The exact values of a frame come from the same worker. Chromium changes the colour of pixels that are not solid, so a frame of a WebP that has any is read by the main process instead (`exact` in `ui/pictures.js`). That decodes every frame before it: 1 s for the hundredth of 1000 x 1000 pixels.
 
 ## The video of a photo
 
@@ -113,6 +113,7 @@ A phone can save a photo with a second or two of video. The bar over the tools (
 - **Error levels** shows what changes when the picture is saved as a JPG of quality 90, 20 times stronger. It is for a JPG only, and its tool is not there for anything else.
 - **Noise** shows how far the brightness of each pixel is from the middle one of the nine round it, 12 times stronger.
 - **Spectrum** shows how much of each repeating pattern is in the picture (`ui/spectrum.js`), the slow ones in the middle. It takes the middle 1024 x 1024 pixels, with the edges faded out, and is always that size. White is what one point in a thousand reaches, so faint dots show in a plain picture too.
+- **Compare** and **More** have views of their own, described below.
 - **The lens** shows the view only in a circle round the pointer, with the picture everywhere else. `+`, `-` and the wheel zoom about it. It is off for the spectrum, which does not lie over the picture but stands in its place (`stand` in `ui/picture.js`).
 
 1. The first view of a picture asks `pixels(token, exact)` for the values as they are in the file: `readImage` then leaves out the colour profile, whose conversion to sRGB changes the low bits. The picture is still turned upright, which moves the values and changes none, so that a view lies exactly over the picture. A file that changed since it was opened is refused with a notice.
@@ -120,7 +121,38 @@ A phone can save a photo with a second or two of video. The bar over the tools (
 3. The worker draws the whole view at most 2560 pixels wide, each point the mean of the pixels under it. One pass over the pixels counts four bits at once, and the counts of a channel are kept, so going from bit to bit does not read the pixels again. Error levels and noise are worked out in bands of 1024 rows, so a second picture is never whole in memory.
 4. When the zoom needs more than that, `picture.js` asks for the part in the well, with a quarter of its size more on each side to drag into. For error levels that part is saved with one more block of the JPG round it, which gives the same values as saving the whole picture.
 
-Measured on 12 megapixels with an i7-10700K: the first view after 0.3 s, then about 30 ms from bit to bit, and 40 ms at 100%. Error levels take about 0.8 s, noise 0.4 s and the spectrum 0.3 s.
+### More
+
+`ui/more.js` has the table of these views, their words and which of them fit a picture. `ui/more-planes.js` draws them, in the worker of `planes.js`. The strip has a small view of each, and those that are slow to get come last.
+
+| View | For | What it shows |
+|---|---|---|
+| Palette | A PNG with a palette | The number of each colour as grey, up to the highest number in use |
+| Lower 8 bits | A PNG with 16 bits a channel | The lower byte of each value |
+| On white, On black | Transparency | The picture laid on that colour |
+| Average | An animation | The mean of all frames, from its darkest value to its brightest |
+| Brightest | An animation | The highest value of each point in any frame |
+| Smaller | Every picture | One pixel out of every 2 to 8 in both directions. The step is the smallest one at which the same pixel of each square stands out from the rest, more than twice as far as usual. Without one it is every second pixel |
+| Repeats | Every picture | The picture minus itself, moved sideways by the shift that leaves the least, from 16 pixels to a third of the width |
+| Faint yellow | Every picture | How far blue is below the lower of red and green, 12 times stronger, dark on white |
+
+- Chromium gives the colours of a palette and eight bits of 16, so `ui/png-rows.js`, a worker, unpacks the rows of the file itself. Width, height and depth have to be those of the picture on show, and unpacking stops at the length they lead to. An interlaced PNG, and one that has to be turned upright, do not have these two views.
+- Average and Brightest come from `ui/frame-reader.js`, which adds up one frame at a time. In a file that is cut off, the frames before the break count. A line moves under the strip meanwhile, and `Esc` or another tool stops it.
+
+### Compare
+
+`ui/compare.js` compares the picture on show with others. The panel at the left, in the place of the frames, lists the other tabs with what is said about each: **The same**, **1 pixel differs**, **2,310 pixels differ**, from one per cent on **15 % differs**, or **Different size**. Transparency counts too.
+
+- A picture that is dropped or opened while Compare is on joins the list without a tab. One that is dropped alone is chosen, several are shown together. The button with the fingerprint, **Examine**, gives it a tab. Its file in the main process is let go when it is taken out or the last tab closes.
+- The cross on a picture, or `Delete`, takes it out of the list. A tab stays open, and dropping its file puts it back. The picture on show has no cross.
+- **All** is at the top from two others on, and is what Compare opens with. The eye on a picture leaves it out of All, side by side and in the difference, until it is pressed again or Compare is closed. One other picture has to stay.
+- **Side by side** (`ui/beside.js`) shows two halves, or all the pictures in a grid with as many columns as make them largest (`grid` in `ui/placing.js`). Each has a `forensicsPicture` of its own. The one that is moved tells the others its zoom against its own fit and the point in the middle, so pictures of different sizes move together as well. A picture that is smaller than its place stays whole inside it, and a larger one keeps it filled (`held` in `ui/placing.js`).
+- The pictures beside it are first decoded as copies of the size they are shown in. When one is zoomed past its copy, the picture itself is read. In a grid all of them together have at most 48 megapixels.
+- The canvases beside it are drawn without the graphics card while the well has under two megapixels, because Chromium keeps a second copy of every picture that the card has drawn.
+- **Difference** is there for pictures of the same size. It shows how far the furthest value of each pixel is from the other picture, stretched to the largest there is. For all of them each is stretched by itself and the strongest is shown, so a faint one stays visible beside a strong one. The words over it say how many were used, as in **a.png and 3 of 4 others**. When it is drawn smaller each point shows the furthest pixel under it and not the mean, or a single pixel would vanish.
+- The others are read one after the other. The exact pixels of each go to the worker of the views, which counts what differs and lets them go. It keeps one difference, a byte for each pixel.
+
+Measured on 12 megapixels with an i7-10700K: the first view after 0.3 s, then about 30 ms from bit to bit, and 40 ms at 100%. Error levels take about 0.8 s, noise 0.4 s and the spectrum 0.3 s. A view under More takes about 0.4 s. The first picture to compare with takes 0.5 s, each further one 0.2 s and the difference 40 ms. The window then takes up to 0.7 GB with four pictures of that size, and 0.9 GB with ten of them zoomed in together.
 
 ## When something is worth a look
 
@@ -161,6 +193,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/box.js` | The worker that runs a WebAssembly program with nothing but the files it is given |
 | `ui/byte-checks.js` | Starting `layout.js` and the sandboxed programs, ending what takes too long, and which of their answers count |
 | `ui/first-rows.js` | The small picture of the first rows, which is all zsteg looks at |
+| `ui/png-parts.js`, `ui/png-rows.js` | Taking a PNG apart and unpacking its rows, and the worker that reads its palette numbers and lower bytes |
 | `ui/low-bits.js` | The worker that takes what was found out of the lowest bits |
 | `ui/whole.js` | Decoding a picture with what its file leaves out |
 | `ui/strings.js` | Finding and decoding text. The worker and `ui/findings.js` use it |
@@ -180,18 +213,21 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/contents.js`, `pour.js` | The contents of a file of a ZIP, in pieces when it is large, and what takes those pieces in the main process |
 | `ui/unzip.js`, `ui/aes.js` | The worker that lists a ZIP and takes out its files, and AES, which Chromium has only in a counting order that ZIPs do not use |
 | `ui/fetch.js` | Getting the bytes, the pixels and what was found from the main process, piece by piece |
-| `ui/picture.js` | The picture with its zoom, the view laid over it and the lens |
+| `ui/pictures.js` | Decoding what a tab shows: the picture, a frame, a small copy, the exact values |
+| `ui/picture.js`, `ui/placing.js` | The picture with its zoom, the view laid over it and the lens, and the sums of where it stands |
 | `ui/views.js` | The tools, the strip and the words of the views |
+| `ui/more.js`, `ui/more-planes.js` | Which views More has and what they read from the file, and drawing them and the difference |
+| `ui/compare.js`, `ui/beside.js` | The list of the pictures to compare with and how much of each differs, and those pictures beside the one on show |
 | `ui/frames.js`, `frame-reader.js` | The panel with the frames and pages, with playing them, and the worker that decodes a frame |
 | `ui/movie.js` | The bar that plays the video of a photo |
-| `ui/worker.js` | Keeps a worker that answers questions about one picture: `frame-reader.js`, `planes.js`, `pixel-findings.js` and `frame-findings.js` |
+| `ui/worker.js` | Keeps a worker that answers questions about one picture: `frame-reader.js`, `planes.js`, `png-rows.js`, `pixel-findings.js` and `frame-findings.js` |
 | `ui/planes.js`, `ui/spectrum.js` | The worker that draws a view from the exact pixels |
 
 ## Contracts
 
 - Settings: `forensics` (a boolean, off by default) and `forensicsView.window` (where the window was last).
 - A tab is dragged to another place in the row (`src/ui-shared/reorder.js`).
-- Keys: `1` to `6` choose the view, `L` the lens, the left and right arrows the bit. `0` fits the picture, `+` and `-` zoom, `Space` plays the frames or the video, `,` and `.` go to the frame before and the next, `Ctrl+O` opens, `Ctrl+W` closes the tab.
+- Keys: `1` to `8` choose the view, `L` the lens, the left and right arrows the bit or the view under More. In Compare the up and down arrows choose the other picture, or all, and `Delete` takes it out. `0` fits the picture, `+` and `-` zoom, `Space` plays the frames or the video, `,` and `.` go to the frame before and the next, `Ctrl+O` opens, `Ctrl+W` closes the tab.
 - The debug log gets times, sizes and counts. It never gets a file name or text from a file.
 - Text from a file goes into the page only as `textContent`. The one exception is a web page, in its sealed frame.
 - In the explorer the arrow keys, `Home` and `End` choose a file, left and right fold a folder, `Enter` opens a ZIP, `Space` plays a sound and `Esc` closes. In a sound left and right move by five seconds, or a twentieth of a short one, `Page Up` and `Page Down` by a minute, and `Home` and `End` to its ends.
@@ -199,7 +235,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 
 ## Testing
 
-- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes,forensics-pixel-findings,forensics-frame-findings,forensics-unzip,forensics-pour,forensics-explorer,forensics-extraction,forensics-box` takes about 30 s. `forensics-scan` needs `native/bin/exiftool`, `forensics-box` `native/bin/forensic`.
+- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes,forensics-more,forensics-pixel-findings,forensics-frame-findings,forensics-unzip,forensics-pour,forensics-explorer,forensics-extraction,forensics-box` takes about 30 s. `forensics-scan` needs `native/bin/exiftool`, `forensics-box` `native/bin/forensic`.
 - `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about six minutes.
 
 ## Known limits
@@ -208,7 +244,9 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - Error levels, noise and the spectrum make no finding. What they show has ordinary causes as well, which **What am I looking at?** names.
 - The pixels of a still WebP or GIF, and those of the later pages of a TIFF, are not looked through for a finding. An animation is looked through only for what is too faint to see, and for 30 s at most. A GIF with 54,028 frames takes 11 s on an i7-10700K.
 - The video of many phones is HEVC, which Chromium plays only with the help of the graphics card. Without it the window says that the video can't be played here.
-- Of a picture with 16 bits a channel, the views show the upper eight. A BMP with partly clear pixels can lose low bits, because it is read through a canvas.
+- Of a picture with 16 bits a channel, the views show the upper eight, except Lower 8 bits. A BMP with partly clear pixels can lose low bits, because it is read through a canvas.
+- In a grid of large pictures, those beside the one on show get less sharp when they are zoomed in far. Choosing one of them shows its exact pixels.
+- Palette and Lower 8 bits are for a PNG only. A file is open once, so comparing a picture with itself needs a copy of it.
 - Strings finds letters of the Latin alphabet without accents. Text in other scripts is not listed.
 - The list of strings ends after 500,000 or 16 million letters and says so. Pictures stored as plain pixels, such as a large BMP, can reach that, and their pixels can look like flags by chance.
 - A file saved to a drive that is not NTFS, such as most USB sticks, does not get the mark of a downloaded file.

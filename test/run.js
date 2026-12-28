@@ -79,6 +79,7 @@ const SUITES = [
   { name: 'forensics-strings', file: 'unit/image-forensics/strings.test.js', tier: 'unit' },
   { name: 'forensics-findings', file: 'unit/image-forensics/findings.test.js', tier: 'unit' },
   { name: 'forensics-planes', file: 'unit/image-forensics/planes.test.js', tier: 'unit' },
+  { name: 'forensics-more', file: 'unit/image-forensics/more.test.js', tier: 'unit' },
   { name: 'forensics-pixel-findings', file: 'unit/image-forensics/pixel-findings.test.js', tier: 'unit' },
   { name: 'forensics-frame-findings', file: 'unit/image-forensics/frame-findings.test.js', tier: 'unit' },
   { name: 'forensics-unzip', file: 'unit/image-forensics/unzip.test.js', tier: 'unit' },

@@ -309,10 +309,9 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await start('light', ['plain.jpg']);
   await ready();
   check('nothing found is said plainly', (await text('.quiet')) === 'Nothing found by the first checks' && (await cards()) === '');
-  await click('.folds .sec:last-child .tog');
-  await sleep(350);
   const all = await lines('.folds');
   check('the checks say what each one said', all['After the picture'] === 'Nothing' && all['Parts of the file'] === 'As expected' && all['Small picture inside'] === 'None' && all['Kind of file'] === 'Matches', JSON.stringify(all));
+  check('and each of them can be seen', await js(win, `[...document.querySelectorAll('.folds .line')].every((n) => n.checkVisibility({ opacityProperty: true }))`) && (await readable('.folds .line.off span')) >= 4.5);
   await shot('light-nothing');
   const opened = logged.find((line) => line.startsWith('forensic window:'));
   check('the log says how long the window and each check took, and names no file', /page \d+ ms.*checked \d+ ms/.test(opened ?? '') && logged.some((line) => /layout of the file drawn in \d+ ms/.test(line)) && !logged.some((line) => /plain/.test(line)), logged.join('\n'));
@@ -813,12 +812,12 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   const tools = () => js(win, `[...document.querySelectorAll('.tool')].filter((n) => n.checkVisibility()).map((n) => n.title).join()`);
   // How bright a part of the picture is drawn, on average.
   const glow = ({ left, top, width, height }) => js(win, `(() => { const d = devicePixelRatio, u = document.getElementById('under').getBoundingClientRect(), c = document.getElementById('canvas').getBoundingClientRect(), k = u.width / ${PW} * d; const { data } = document.getElementById('canvas').getContext('2d').getImageData((u.left - c.left) * d + ${left} * k, (u.top - c.top) * d + ${top} * k, ${width} * k, ${height} * k); return data.reduce((sum, v, i) => sum + (i % 4 === 3 ? 0 : v), 0) / data.length * 4 / 3; })()`);
-  const corner = { left: 40, top: 40, width: 240, height: 240 }, ALL = 'Picture (1),Channels (2),Bit planes (3),Error levels (4),Noise (5),Spectrum (6)', drew = (what) => until(what, () => logged.some((line) => line.includes(`${what} drawn in`))).then(() => sleep(900));
+  const corner = { left: 40, top: 40, width: 240, height: 240 }, ALL = 'Picture (1),Channels (2),Bit planes (3),Error levels (4),Noise (5),Spectrum (6),Compare (7),More (8)', drew = (what) => until(what, () => logged.some((line) => line.includes(`${what} drawn in`))).then(() => sleep(900));
   for (const theme of ['light', 'dark']) {
     console.log(`${theme}: error levels, noise and the spectrum`);
     await start(theme, ['pasted.jpg']);
     await ready();
-    check('a JPG has all six ways to look at it', (await tools()) === ALL, await tools());
+    check('a JPG has every way to look at it', (await tools()) === ALL, await tools());
     await press('4');
     await drew('error levels');
     const [part, rest] = [await glow(put), await glow(corner)];
@@ -970,7 +969,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await ready();
   check(`that is to be seen for three seconds, however soon it is done (${Date.now() - seenAt} ms)`, Date.now() - seenAt > 2500 && !(await seen('#sweep')));
   check('then none waits, and an answer that was there was left alone', (await kinds())[0] === 0 && await js(win, `document.querySelector('.line.ok').kept === true`), JSON.stringify(await kinds()));
-  for (const part of ['hidden-content', 'explorer', 'explorer-files', 'explorer-large']) await require(`./forensics-${part}`)(shared);
+  for (const part of ['hidden-content', 'explorer', 'explorer-files', 'explorer-large', 'more']) await require(`./forensics-${part}`)(shared);
   console.log('a program that never ends');
   await start('light', ['plain.jpg']);
   await ready();
@@ -1005,7 +1004,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await shot('light-large');
   await press('W', ['control']);
   await ready();
-  check('Ctrl+W closes the tab and shows its neighbour', (await text('.tab.on')) === 'small.png' && (await js(win, `document.getElementById('under').classList.contains('clear')`)));
+  check('Ctrl+W closes the tab and shows its neighbour', (await text('.tab.on')) === 'small.png' && (await js(win, `document.getElementById('under').classList.contains('glass')`)));
   await shot('light-small');
   for (let i = 0; i < 3; i++) await press('W', ['control']);
   await sleep(400);
