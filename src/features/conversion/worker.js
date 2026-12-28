@@ -28,6 +28,7 @@ const REQUESTS = {
   probeLocked: ([file]) => isPath(file),
   checkPassword: ([file, password]) => isPath(file) && isBytes(password),
   countPages: ([file]) => isPath(file),
+  coverOf: ([file, longest]) => isPath(file) && Number.isInteger(longest) && longest > 0 && longest <= 1000,
 };
 
 const running = new Map();     // request id -> its AbortController

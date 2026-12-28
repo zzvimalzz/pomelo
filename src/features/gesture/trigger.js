@@ -10,9 +10,10 @@ const DRAG_THRESHOLD_PX = 8;
 const KEY_WHEELS = { ctrl: 'convert', shift: 'open' };       // the keys the helper reports, and the wheel each one shows
 
 class Trigger extends EventEmitter {
-  constructor(helper) {
+  constructor(helper, carried = () => []) {
     super();
     this.helper = helper;
+    this.carried = carried;
     this.enabled = true;
     this.state = 'idle';
     this.origin = null;
@@ -57,11 +58,13 @@ class Trigger extends EventEmitter {
       if (this.state !== 'dragging') return;
       this.state = 'wheel';
       this.wheel = wheel;
+      const own = this.carried();
+      if (own.length) { this.offer(own); return; }     // no promise settles while Pomelo itself drags
       const asked = this.files;
       asked.then(({ files, explorer }) => {
         log('selection:', files.length, 'explorer=' + explorer);
         if (this.state !== 'wheel' || this.files !== asked) return;    // released while we were looking, or this answer is an earlier drag's
-        if (files.length) { this.shown = true; this.emit('open', files, { wheel: this.wheel }); }
+        if (files.length) this.offer(files);
         else if (explorer) this.emit('unsupported');   // e.g. a folder: tell the user instead of staying silent
         else this.state = 'dragging';                  // not an Explorer drag; stay quiet
       });
@@ -72,6 +75,8 @@ class Trigger extends EventEmitter {
       if (wasWheel) this.emit('release');             // the drop event (if any) is delivered by the overlay window
     }
   }
+
+  offer(files) { this.shown = true; this.emit('open', files, { wheel: this.wheel }); }
 
   reset() { this.state = 'idle'; this.files = null; this.origin = null; this.wheel = null; this.shown = false; }
 }

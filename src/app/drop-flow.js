@@ -2,8 +2,8 @@
 // From the gesture to the jobs: the selection the user is dragging becomes a wheel of formats (or an explanation of why there is
 // none), and files dropped on a segment become one job each. Shift shows the tools: Open for PDFs (they are opened in the PDF
 // workspace), Edit for pictures (they are opened in the image editor), Collage for several pictures (they are put together in one
-// there), Forensic for pictures when it is switched on (they are examined) and Compress for files that can be made smaller. A
-// file that needs a password is held back: the wheel asks for it, and the job starts once it opens.
+// there), Forensic for pictures when it is switched on (they are examined), Compress for files that can be made smaller and Stack for
+// everything that is not on it. A file that needs a password is held back: the wheel asks for it, and the job starts once it opens.
 const crypto = require('crypto');
 const path = require('path');
 const { middleEllipsis } = require('#shared/core/text');
@@ -20,14 +20,15 @@ const EDIT = { id: 'edit', label: 'Edit', icon: 'pencil' };
 const COLLAGE = { id: 'collage', label: 'Collage', icon: 'collage' };
 const FORENSIC = { id: 'forensic', label: 'Forensic', icon: 'fingerprint' };
 const COMPRESS = { id: 'compress', label: 'Compress', icon: 'shrink' };
+const STACK = { id: 'stack', label: 'Stack', icon: 'stack' };
 const OPEN_VIEW = { wheel: 'open', switchable: true };
 
 // conversion: the conversion feature's public API. getWheel() / getJobs(): the wheel window and the job list, which are created
 // after this. openPdfs(paths): show PDFs in the PDF workspace. openImages(paths): show pictures in the image editor.
 // canEdit(file): the image editor can open this file. openCollage(paths): make a collage of these pictures. canCollage(files): it
 // takes these, and as many. examine(paths): show pictures in the Forensic window. canExamine(file): Forensic is switched on and
-// takes this file. keysSupported(): the input helper reports Shift, so the conversion wheel can name it. log(...)
-function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, canEdit, openCollage, canCollage, examine, canExamine, keysSupported, log }) {
+// takes this file. putOnStack(paths): keep them on the stack. fromStack(): the files being dragged come from it. keysSupported(): the input helper reports Shift, so the conversion wheel can name it. log(...)
+function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, canEdit, openCollage, canCollage, examine, canExamine, putOnStack, fromStack, keysSupported, log }) {
   let selection = [];            // the files the wheel on show was opened for
   let session = null;            // the protected files of the last drop that are still waiting for a password: { to, files: Map(token -> { file, kind }) }
   const isPdf = (file) => conversion.extOf(file) === 'pdf';
@@ -56,6 +57,7 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
     if (canCollage(files)) tools.push(COLLAGE);
     if (files.every(canExamine)) tools.push(FORENSIC);
     if (files.every(compressible)) tools.push(COMPRESS);
+    if (!fromStack()) tools.push(STACK);
     return tools;
   }
   let showing = null;
@@ -116,6 +118,10 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
       if (to === FORENSIC.id) {
         const pictures = paths.filter(canExamine);
         if (pictures.length) examine(pictures);
+        return [];
+      }
+      if (to === STACK.id) {
+        putOnStack(paths);
         return [];
       }
       if (to === COMPRESS.id) {

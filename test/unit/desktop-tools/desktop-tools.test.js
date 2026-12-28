@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What is on, and when the helper program runs, against a helper that only writes down what it is told.
+const fs = require('fs');
+const path = require('path');
 const { EventEmitter } = require('events');
 const Module = require('module');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
+const { dir } = require('../../support/tmp');
 
 const helpers = [];
 class LineProcess extends EventEmitter {
@@ -19,17 +22,28 @@ const { DesktopTools } = require('../../../src/features/desktop-tools');
 Module._load = realLoad;
 
 const kept = [], heard = [];
-const tools = new DesktopTools({ keepAwake: (on) => kept.push(on), exe: 'desktop.exe' });
+const lidRecord = path.join(dir('desktop-tools'), 'lid.txt');
+const tools = new DesktopTools({ keepAwake: (on) => kept.push(on), lidRecord, exe: 'desktop.exe' });
 for (const name of ['change', 'denied']) tools.on(name, () => heard.push(name));
+tools.on('glass', (on) => heard.push(`glass ${on}`));
+
+tools.restoreLid();
+expect('with nothing to put back, no helper is started', helpers.length === 0);
+fs.writeFileSync(lidRecord, '');
+tools.restoreLid();
+helpers[0].say({ ready: true });
+expect('a lid setting that was left behind starts the helper, which gets the record, and ends it again', helpers.length === 1 && helpers[0].options.args.join() === lidRecord && helpers[0].stopped && !tools.helper);
+helpers.length = 0;
 
 tools.setAwake(true);
 tools.setAwake(true);
-expect('Awake needs no helper, and is switched on once', helpers.length === 0 && kept.join() === 'true' && tools.awake);
-tools.setAwake(false);
-expect('and off', kept.join() === 'true,false' && !tools.awake);
+helpers[0].say({ ready: true });
+expect('Awake is switched on once, and the helper shows its tag', helpers.length === 1 && helpers[0].lines.join() === 'awake on' && kept.join() === 'true' && tools.awake);
 tools.focusOff();
-expect('Focus that is not on is not switched off', helpers.length === 0);
-tools.stop();
+expect('Focus that is not on is not switched off', helpers[0].lines.length === 1);
+helpers[0].say({ awake: false });
+expect('a click on the tag ends it, and the helper with it', kept.join() === 'true,false' && !tools.awake && helpers[0].stopped && !tools.helper);
+helpers.length = 0;
 
 tools.focusOn('10.20', 'dark');
 const [first] = helpers;
@@ -65,4 +79,34 @@ expect('and the next use starts another', helpers.length === 4 && helpers[3].sta
 third.say({ focus: '' });
 third.emit('gone', true);
 expect('which the old one cannot switch off', tools.focused && tools.helper === helpers[3]);
+
+const fourth = helpers[3];
+fourth.say({ ready: true });
+tools.focusOff();
+fourth.say({ focus: '' });
+heard.length = 0;
+tools.glassOff();
+tools.glassOn('70.80', 16, 22, 'dark');
+const fifth = helpers[4];
+fifth.say({ ready: true });
+expect('glass starts the helper too', fourth.stopped && helpers.length === 5 && fifth.lines.join() === 'glass 70.80 16 22 dark' && heard.length === 0);
+fifth.say({ glass: '70.80' });
+expect('and is said to be there only once it is drawn', heard.join() === 'glass true' && !fifth.stopped);
+tools.glassOff();
+expect('without it the helper ends', fifth.lines.at(-1) === 'glass off' && fifth.stopped);
+heard.length = 0;
+tools.glassOn('70.80', 16, 22, 'light');
+helpers[5].say({ ready: true });
+helpers[5].say({ glass: '' });
+expect('Windows without transparency has none, and the helper is not kept', heard.join() === 'glass false' && helpers[5].stopped);
+heard.length = 0;
+tools.glassOn('70.80', 16, 22, 'light');
+helpers[6].emit('gone', true);
+expect('a helper that ends by itself takes the glass with it', heard.join() === 'glass false' && !tools.glass);
+tools.layOnDesktop('70.80', true);
+const last = helpers.at(-1);
+last.say({ ready: true });
+expect('a window is laid on the desktop by the helper', helpers.length === 8 && last.lines.join() === 'desktop 70.80 on' && !last.stopped);
+last.say({ desktop: '70.80' });
+expect('which ends once that is done', last.stopped && !tools.helper);
 finish();

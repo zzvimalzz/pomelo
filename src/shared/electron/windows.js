@@ -20,12 +20,12 @@ function blockNetwork(session) {
 }
 
 // The small transparent windows that float above everything and never take focus: the wheel and the toast.
-// level: the always-on-top level ('screen-saver' goes above full-screen apps, 'status' stays under menus).
-function createFloatingWindow({ width, height, preload, level }) {
+// level: the always-on-top level ('screen-saver' goes above full-screen apps, 'status' stays under menus). type: 'toolbar' keeps it out of Alt+Tab.
+function createFloatingWindow({ width, height, preload, level, type }) {
   const win = new BrowserWindow({
     width, height, show: false, frame: false, transparent: true, backgroundColor: '#00000000',
     resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, hasShadow: false,
-    focusable: false, skipTaskbar: true, alwaysOnTop: true,
+    focusable: false, skipTaskbar: true, alwaysOnTop: true, type,
     webPreferences: { preload, contextIsolation: true, sandbox: true },
   });
   win.setAlwaysOnTop(true, level);
@@ -87,4 +87,4 @@ function createAppWindow({ asset, solid = Number(os.release().split('.')[2]) < W
   return win;
 }
 
-module.exports = { createAppWindow, createFloatingWindow, lockNavigation };
+module.exports = { createAppWindow, createFloatingWindow, lockNavigation, blockNetwork };

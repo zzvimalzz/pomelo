@@ -17,7 +17,8 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
   const helper = new EventEmitter();
   helper.down = () => {};
   helper.files = () => (release ? new Promise((resolve) => { release = () => resolve(selection); }) : Promise.resolve(selection));
-  const trigger = new Trigger(helper);
+  let own = [];
+  const trigger = new Trigger(helper, () => own);
   const events = [];
   trigger.on('open', (files, { wheel }) => events.push(`open ${wheel} ${files.join()}`));
   trigger.on('desktop', ({ window }) => events.push(`desktop ${window}`));
@@ -107,6 +108,16 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
   selection = { files: [], explorer: false };
   await drag(); await send('kd', 'shift');
   expect('a drag in another app stays silent', seen() === '' && trigger.state === 'dragging');
+  await send('mu'); seen();
+
+  console.log('files Pomelo itself drags');
+  own = ['C:\\from\\stack.pdf', 'C:\\other.jpg'];
+  await send('md', '500', '500'); await send('mm', '530', '530');
+  helper.emit('input', ['kd', 'ctrl']);
+  expect('the key opens the wheel for them at once, with no promise in between, because none settles during such a drag', seen() === 'open convert C:\\from\\stack.pdf,C:\\other.jpg');
+  await send('kd', 'shift');
+  expect('and the other key turns it', seen() === 'switch open');
+  own = [];
   await send('mu'); seen();
 
   console.log('turned off');

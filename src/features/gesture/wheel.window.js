@@ -36,6 +36,7 @@ class WheelWindow {
     this.gone = false;          // the page's process died; the next wheel loads it again
     this.waitForPage();
     this.hideTimer = null;
+    this.closeTimer = null;
     this.pickFiles = null;      // the files of a wheel opened from the right-click menu, which is clicked instead of dropped on
     this.desktop = null;
   }
@@ -64,7 +65,10 @@ class WheelWindow {
     this.win.loadFile(path.join(__dirname, 'ui', 'wheel.html'));
   }
 
-  waitForPage() { this.loaded = new Promise((resolve) => { this.markLoaded = resolve; }); }
+  waitForPage() {
+    this.ready = false;
+    this.loaded = new Promise((resolve) => { this.markLoaded = () => { this.ready = true; resolve(); }; });
+  }
 
   // Reloading when the next wheel is wanted, not when the process dies, so a page that cannot start does not reload in a loop.
   reload() {
@@ -170,8 +174,9 @@ class WheelWindow {
   // that names the key is shown.
   async openWheel(info, targets, pickFiles = null, view = {}) {
     if (this.gone) this.reload();
-    await this.loaded;
+    if (!this.ready) await this.loaded;       // no promise settles while Pomelo itself drags
     clearTimeout(this.hideTimer);
+    clearTimeout(this.closeTimer);
     this.endDesktop();
     if (this.asking) await this.dismiss();
     this.place();
@@ -244,7 +249,7 @@ class WheelWindow {
     this.shown = false;
     this.pickFiles = null;
     this.win.webContents.send('wheel:close');
-    this.hideTimer = setTimeout(() => { this.win.hide(); this.win.setFocusable(false); }, 140);
+    this.closeTimer = setTimeout(() => { this.win.hide(); this.win.setFocusable(false); }, 140);
   }
 }
 

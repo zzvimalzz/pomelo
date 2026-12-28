@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 sealed class Focus {
   const uint EVENT_SYSTEM_FOREGROUND = 3, GW_HWNDNEXT = 2, GW_HWNDPREV = 3;
-  const int Slow = 700, Quick = 150, Closing = 80, Grace = 300, Resting = 100, Awake = 15, BarMargin = 60;
+  const int Slow = 700, Quick = 150, Closing = 80, Grace = 300, Resting = 100, Alert = 15, BarMargin = 60;
   static readonly IntPtr HWND_TOP = IntPtr.Zero, HWND_TOPMOST = (IntPtr)(-1);
 
   delegate void EventProc(IntPtr hook, uint what, IntPtr h, int part, int child, uint thread, uint time);
@@ -27,11 +27,11 @@ sealed class Focus {
   sealed class Bar { public IntPtr Window; public Veil Veil; public Rectangle Area; public int Margin; public bool Clear; }
 
   readonly Action<string> tell;
+  readonly Tag tag;
   readonly Timer watch = new Timer { Interval = Resting }, landed = new Timer();
   readonly List<Bar> bars = new List<Bar>();
   readonly EventProc onFront;       // kept in a field so that the GC cannot collect it
   IntPtr hook;
-  Tag tag;
   IntPtr window;
   Rectangle screens;
   Frost frost, curtain;
@@ -40,14 +40,16 @@ sealed class Focus {
   bool drawn, ending;
   Action after;
 
-  public Focus(Action<string> tell) {
+  public Focus(Tag tag, Action<string> tell) {
+    this.tag = tag;
     this.tell = tell;
+    tag.ForFocus.Pressed = () => Off(() => { });
     onFront = (a, b, h, part, e, f, g) => CameToFront(h);
     watch.Tick += (s, e) => Watch();
     landed.Tick += (s, e) => Land();
   }
 
-  static bool Moves() { return SystemInformation.UIEffectsEnabled && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled; }
+  public static bool Moves() { return SystemInformation.UIEffectsEnabled && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled; }
 
   public void On(IntPtr target, bool dark) {
     Land();
@@ -70,7 +72,7 @@ sealed class Focus {
     foreach (string name in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
       for (IntPtr bar = IntPtr.Zero; (bar = FindWindowEx(IntPtr.Zero, bar, name, null)) != IntPtr.Zero;) bars.Add(new Bar { Window = bar, Veil = new Veil(plain ? 0 : 3, tint), Clear = true });
     hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, onFront, 0, 0, 0);
-    tag = new Tag(!moves, () => Off(() => { }));
+    tag.ForFocus.Announce("Focus", null);
     Watch();
     watch.Start();
     tell(AppWindows.Id(window));
@@ -86,10 +88,12 @@ sealed class Focus {
     curtain.Fade(0, quick);
     frost.Fade(0, slow);
     foreach (var bar in bars) bar.Veil.Fade(0, slow);
-    tag.Leave();
+    tag.Show(tag.ForFocus, false);
     tell("");
     Later(slow, () => { Remove(); then(); });
   }
+
+  public bool IsOn { get { return window != IntPtr.Zero; } }
 
   void Stop() {
     watch.Stop();
@@ -106,7 +110,6 @@ sealed class Focus {
     curtain.DestroyHandle();
     mirror.Hide();
     mirror.DestroyHandle();
-    tag.Destroy();
     foreach (var bar in bars) bar.Veil.Destroy();
     bars.Clear();
     frost = null;
@@ -192,7 +195,7 @@ sealed class Focus {
     IntPtr next = NextVisible(AppWindows.OnTop(window) ? LowestOnTop() : window);
     if ((next == mirror.Handle ? NextVisible(next) : next) != frost.Handle) frost.Restack(Behind(window));
     bool overChooser = AppWindows.IsChooser(WindowFromPoint(Cursor.Position));
-    watch.Interval = overChooser ? Awake : Resting;
+    watch.Interval = overChooser ? Alert : Resting;
     int now = Environment.TickCount;
     bool choosing = AppWindows.IsChooser(GetForegroundWindow()) || (overChooser && Control.MouseButtons == MouseButtons.Left);
     if (choosing && now - passed > Quick) chosen = now;
@@ -206,7 +209,7 @@ sealed class Focus {
     Rectangle inUse = AppWindows.Frame(window);
     Screen screen = Screen.FromHandle(window);
     tag.Place(new Point(screen.Bounds.X + screen.Bounds.Width / 2, screen.WorkingArea.Top), AppWindows.Scale(window));
-    tag.Show(!inUse.Contains(screen.Bounds));
+    tag.Show(tag.ForFocus, !inUse.Contains(screen.Bounds));
     foreach (var bar in bars) {
       Rectangle area = AppWindows.Frame(bar.Window);
       int margin = Math.Max(0, Math.Min(BarMargin, Gap(area, inUse)));

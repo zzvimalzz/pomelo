@@ -433,6 +433,17 @@ begin
   end;
 end;
 
+// The desktop helper puts the user's lid settings back when it starts, and ends at once because it has no input here.
+procedure RestoreLid;
+var
+  Saved: String;
+  Code: Integer;
+begin
+  Saved := ExpandConstant('{userappdata}\{#AppName}\lid.txt');
+  if FileExists(Saved) then
+    Exec(ExpandConstant('{app}\resources\app.asar.unpacked\native\bin\pomelo-desktop.exe'), '"' + Saved + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   EnginesFolder, Message: String;
@@ -445,6 +456,7 @@ begin
     StopPomelo;
     FailedEngines := RunEngineStep('--uninstall-engines', UninstallProgressForm.StatusLabel, UninstallProgressForm.StatusLabel, UninstallProgressForm.ProgressBar);
     StopPomelo;      // that Pomelo is still exiting when it reports it is done, and the files it holds would not be deleted
+    RestoreLid;
     KeepLogs;
     UninstallProgressForm.StatusLabel.Caption := 'Removing Pomelo...';
   end;

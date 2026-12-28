@@ -12,7 +12,7 @@ const image = (name) => ({ resize: () => image(name), toDataURL: () => name });
 const fakeElectron = {
   nativeTheme: { shouldUseDarkColors: true },
   powerSaveBlocker: { start: (kind) => { blockers.push(kind); return 7; }, stop: (id) => blockers.push(id) },
-  app: { getFileIcon: async (exe) => { if (exe.endsWith('slow.exe')) { await slow; return image('slow'); } if (!exe.endsWith('notes.exe')) throw new Error('no picture'); return image('notes'); } },
+  app: { getPath: () => 'C:\\nowhere', getFileIcon: async (exe) => { if (exe.endsWith('slow.exe')) { await slow; return image('slow'); } if (!exe.endsWith('notes.exe')) throw new Error('no picture'); return image('notes'); } },
   nativeImage: { createFromPath: image },
 };
 const lines = [];
@@ -37,34 +37,36 @@ Module._load = realLoad;
   const held = [], notes = [], logged = [];
   const log = Object.assign((...words) => logged.push(words.join(' ')), { took: () => '1 ms' });
   let changes = 0;
-  const { tools, onOpen } = createDesktopWheel({ getWheel: () => wheel, holdKeys: (on) => held.push(on), fruit: 'fruit', notify: (m) => notes.push(m.title), onChange: () => { changes++; }, log });
+  const stack = { shown: false, isShown: () => stack.shown, toggle: () => { stack.shown = !stack.shown; } };
+  const { tools, onOpen } = createDesktopWheel({ getWheel: () => wheel, getStack: () => stack, holdKeys: (on) => held.push(on), fruit: 'fruit', notify: (m) => notes.push(m.title), onChange: () => { changes++; }, log });
   const notepad = { window: '10.20', exe: 'C:\\notes.exe', app: 'A program with a very long name', top: false };
   const states = (targets) => targets.map((t) => `${t.label}${t.on ? ' on' : ''}${t.disabled ? ' pale' : ''}`).join();
 
   await onOpen(notepad);
-  expect('over a window: its picture, its shortened name and the three tools', shown.picture === 'notes' && shown.info.name.length <= 15 && states(shown.targets) === 'Focus,On top,Awake', JSON.stringify(shown));
+  expect('over a window: its picture, its shortened name and the four tools', shown.picture === 'notes' && shown.info.name.length <= 15 && states(shown.targets) === 'Focus,On top,Stack,Awake', JSON.stringify(shown));
   expect('the wheel holds its keys while it is up', held.join() === 'true');
   await onOpen(notepad);
   expect('the same key twice again closes it and lets go of them', wheel.desktop === null && held.join() === 'true,false');
 
   await onOpen(notepad);
-  expect('Focus: the segment is on at once, and the helper is asked in the colours of the theme', states(wheel.desktop.onPick('focus')) === 'Focus on,On top,Awake' && lines.at(-1) === 'focus 10.20 dark' && changes === 1, lines.join());
+  expect('Focus: the segment is on at once, and the helper is asked in the colours of the theme', states(wheel.desktop.onPick('focus')) === 'Focus on,On top,Stack,Awake' && lines.at(-1) === 'focus 10.20 dark' && changes === 1, lines.join());
   wheel.hide();
   await onOpen(notepad);
   expect('the next wheel shows it on, and a click ends it', states(shown.targets).startsWith('Focus on') && states(wheel.desktop.onPick('focus')).startsWith('Focus,') && lines.at(-1) === 'focus off');
-  expect('On top and Awake too', states(wheel.desktop.onPick('top')) === 'Focus,On top on,Awake' && lines.at(-1) === 'top 10.20 on' && states(wheel.desktop.onPick('awake')) === 'Focus,On top on,Awake on' && blockers.join() === 'prevent-display-sleep');
+  expect('On top and Awake too', states(wheel.desktop.onPick('top')) === 'Focus,On top on,Stack,Awake' && lines.at(-1) === 'top 10.20 on' && states(wheel.desktop.onPick('awake')) === 'Focus,On top on,Stack,Awake on' && blockers.join() === 'prevent-display-sleep');
   wheel.hide();
   await onOpen({ ...notepad, top: true });
-  expect('a window that is on top is shown so, and can be let go', states(wheel.desktop.onPick('top')) === 'Focus,On top,Awake on' && lines.at(-1) === 'top 10.20 off');
+  expect('a window that is on top is shown so, and can be let go', states(wheel.desktop.onPick('top')) === 'Focus,On top,Stack,Awake on' && lines.at(-1) === 'top 10.20 off');
   wheel.desktop.onPick('awake');
   expect('Awake off', blockers.join() === 'prevent-display-sleep,7' && !tools.awake);
+  expect('Stack shows the stack, and puts it away', states(wheel.desktop.onPick('stack')) === 'Focus,On top,Stack on,Awake' && stack.shown && states(wheel.desktop.onPick('stack')) === 'Focus,On top,Stack,Awake' && !stack.shown);
   const before = lines.length;
   wheel.desktop.onPick('nonsense');
   expect('a tool that does not exist does nothing', lines.length === before);
   wheel.hide();
 
   await onOpen({ window: '', exe: '', app: '', top: false });
-  expect('over the desktop: the fruit, Pomelo, and only Awake can be chosen', shown.picture === 'fruit' && shown.info.name === 'Pomelo' && states(shown.targets) === 'Focus pale,On top pale,Awake');
+  expect('over the desktop: the fruit, Pomelo, and only Stack and Awake can be chosen', shown.picture === 'fruit' && shown.info.name === 'Pomelo' && states(shown.targets) === 'Focus pale,On top pale,Stack,Awake');
   wheel.desktop.onPick('focus');
   expect('also when the page asks for another', lines.length === before);
   wheel.hide();

@@ -18,7 +18,7 @@ app.whenReady().then(async () => {
     const [window, pid, top, ...box] = line.split(' ');
     return { window, pid: +pid, top: top === 'top', box: box.map(Number) };
   });
-  const click = (w) => spawnSync(stackExe, [w.window], { windowsHide: true });
+  const click = (w, at = 0.5) => spawnSync(stackExe, [w.window, String(Math.round(w.box[2] * at))], { windowsHide: true });
   const open = (title, x, y, width = 420, height = 300) => {
     const win = new BrowserWindow({ x, y, width, height, title, backgroundColor: '#f4f1ea' });
     return { win, id: win.getNativeWindowHandle().readBigInt64LE().toString() };
@@ -109,7 +109,7 @@ app.whenReady().then(async () => {
   expect('a window that fills the screen is clear down to its last lines, where the taskbar was', await until('no frost over it', async () => await bottom() === colour), `${before} ${await bottom()}`);
   a.win.setFullScreen(false);
   await until('the taskbar is back', async () => await bottom() !== colour);
-  const main = screen.dipToScreenRect(null, screen.getPrimaryDisplay().bounds);
+  const main = screen.dipToScreenRect(null, screen.getPrimaryDisplay().bounds), scale = screen.getPrimaryDisplay().scaleFactor;
   const focusTag = () => stack().find((w) => isTag(w) && Math.abs(middle(w) - main.x - main.width / 2) <= 1);
   expect('a tag in the middle of the upper edge says that it is on', await until('the tag', focusTag));
   click(focusTag());
@@ -135,6 +135,68 @@ app.whenReady().then(async () => {
   await until('focus', () => last('focus').focus === id(a));
   expect('the frost of a window that is on top is not on top itself', await until('the frost', () => stack().some(isFrost)));
 
+  console.log('awake');
+  tell('focus off');
+  await until('no focus', () => last('focus').focus === '');
+  await until('no tag', () => !stack().some(isTag));
+  tell('awake on');
+  expect('a tag at the upper edge says that it is on', await until('the tag', focusTag));
+  expect('without a record of the lid setting it leaves the lid alone', await until('an answer', () => last('lid')?.lid === false));
+  tell(`focus ${id(a)} dark`);
+  const tags = () => stack().filter(isTag), atRest = (least, most) => tags().length === 1 && focusTag() && tags()[0].box[2] >= least * scale && tags()[0].box[2] <= most * scale;
+  expect('with Focus there is still one tag, which holds both icons', await until('both at rest', () => atRest(100, 116)), JSON.stringify(tags()));
+  click(focusTag(), 0.35);
+  expect('a click on the left one ends Focus and not Awake', await until('no focus', () => last('focus').focus === '') && !last('awake') && await until('one icon', () => atRest(66, 82)));
+  tell(`focus ${id(a)} dark`);
+  await until('both at rest', () => atRest(100, 116));
+  click(focusTag(), 0.65);
+  expect('a click on the right one ends Awake and not Focus', await until('an answer', () => last('awake')?.awake === false) && last('focus').focus === id(a));
+  tell('awake off');
+  expect('and leaves the one of Focus', await until('one icon', () => atRest(66, 82)));
+  tell('focus off');
+  expect('without either there is no tag', await until('no tag', () => !stack().some(isTag)));
+
+  console.log('on the desktop');
+  const c = open('Pomelo test C', 160, 140), place = (w) => stack().findIndex((x) => x.window === w.id);
+  a.win.moveTop();
+  await until('A is in front', () => place(c) > place(a));
+  tell(`desktop ${a.id}.1 on`);
+  tell(`desktop ${id(a)} on`);
+  expect('a window laid on the desktop is under the others', await until('an answer', () => last('desktop')?.desktop === id(a)) && place(a) > place(c));
+  tell(`desktop ${id(a)} off`);
+  await until('an answer', () => said.filter((m) => m.desktop === id(a)).length === 2);
+  a.win.moveTop();
+  expect('picked up it can lie over them again', await until('A is in front', () => place(c) > place(a)));
+  c.win.close();
+
+  console.log('glass');
+  tell('focus off');
+  await until('no focus', () => last('focus').focus === '');
+  const card = new BrowserWindow({ x: 600, y: 420, width: 300, height: 240, frame: false, transparent: true, resizable: false, alwaysOnTop: true, type: 'toolbar' });
+  const cardId = card.getNativeWindowHandle().readBigInt64LE().toString();
+  const inside = () => { const b = card.getBounds(); return [b.x + 16, b.y + 16, b.width - 32, b.height - 32].map((n) => Math.round(n * scale)); };
+  const isGlass = () => { const list = stack(), at = list.findIndex((w) => w.window === cardId), box = list.slice(at + 1).find((w) => w.pid === helper.pid)?.box; return !!box && box.every((n, i) => Math.abs(n - inside()[i]) <= 2); };
+  tell(`glass ${cardId}.${process.pid} 16`);
+  tell(`glass ${cardId}.1 16 22 dark`);
+  await until('an answer', () => last('glass'));
+  expect('a line that is not whole, or a window of another program, gets none', last('glass').glass === '' && !stack().some((w) => w.pid === helper.pid && w.box[2] === inside()[2]), JSON.stringify(last('glass')));
+  tell(`glass ${cardId}.${process.pid} 16 22 dark`);
+  if (await until('an answer', () => last('glass').glass === `${cardId}.${process.pid}`, 4000)) {
+    expect('glass lies right behind the window, inside its margin', await until('the glass', isGlass), JSON.stringify([inside(), stack().slice(0, 6)]));
+    card.setPosition(640, 300);
+    expect('it moves with the window', await until('the glass', isGlass));
+    card.setSize(300, 340);
+    expect('and grows with it', await until('the glass', isGlass));
+    const over = new BrowserWindow({ x: 300, y: 200, width: 700, height: 500, frame: false, alwaysOnTop: true, type: 'toolbar' });
+    over.focus();
+    await until('it is in front', () => stack().findIndex((w) => w.window === over.getNativeWindowHandle().readBigInt64LE().toString()) < stack().findIndex((w) => w.window === cardId));
+    over.destroy();
+    expect('and stays behind it when a window over it closes, which lets Windows lower the card', await until('the glass', isGlass, 3000));
+    card.hide();
+    expect('a window that is hidden has none, and that is said', await until('an answer', () => last('glass').glass === '') && !stack().some((w) => w.pid === helper.pid && w.box[2] === inside()[2]));
+  } else console.log('  skip  the glass: Windows shows no transparency here');
+  card.close();
+
   console.log('its end');
   expect('it ends when Pomelo closes its stdin', await end());
   const left = stack();
@@ -144,11 +206,11 @@ app.whenReady().then(async () => {
   await until('ready', () => other.said.length);
   other.tell(`top ${id(a)} on`);
   await until('an answer', () => other.said.some((m) => m.on === true));
-  const c = open('Pomelo test C', 700, 80);
-  other.tell(`top ${id(c)} on`);
-  await until('an answer', () => other.said.some((m) => m.top === id(c) && m.on === true));
-  c.win.close();
-  expect('a window on top that is closed is reported', await until('it is told', () => other.said.some((m) => m.top === id(c) && m.on === false)));
+  const d = open('Pomelo test D', 700, 80);
+  other.tell(`top ${id(d)} on`);
+  await until('an answer', () => other.said.some((m) => m.top === id(d) && m.on === true));
+  d.win.close();
+  expect('a window on top that is closed is reported', await until('it is told', () => other.said.some((m) => m.top === id(d) && m.on === false)));
   await other.end();
   finish();
 }).catch((e) => { console.error(e); finish(2); });

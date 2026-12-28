@@ -7,9 +7,10 @@ const log = require('./log');
 const LONGEST = 2 * 1024 * 1024;
 
 class LineProcess extends EventEmitter {
-  constructor(exe, options = {}) {
+  constructor(exe, { args = [], ...options } = {}) {
     super();
     this.exe = exe;
+    this.args = args;
     this.options = options;
     this.name = exe.split(/[\\/]/).pop().replace(/\.exe$/, '');
     this.proc = null;
@@ -19,7 +20,7 @@ class LineProcess extends EventEmitter {
 
   start() {
     this.buf = '';
-    const proc = spawn(this.exe, [], { windowsHide: true, ...this.options });
+    const proc = spawn(this.exe, this.args, { windowsHide: true, ...this.options });
     this.proc = proc;
     const gone = (started) => {
       if (this.proc !== proc) return;

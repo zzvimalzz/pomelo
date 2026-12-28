@@ -54,12 +54,13 @@ function sweepTempDirs(tag, unwanted) {
 }
 
 // Text file -> string: handles UTF-8/UTF-16 BOMs, and falls back to Windows-1252 for legacy files.
-function readText(file) {
-  const b = fs.readFileSync(file);
+const readText = (file) => decodeText(fs.readFileSync(file));
+
+function decodeText(b, onlyStart = false) {
   if (b[0] === 0xff && b[1] === 0xfe) return b.slice(2).toString('utf16le');
   if (b[0] === 0xfe && b[1] === 0xff) return Buffer.from(b.slice(2)).swap16().toString('utf16le');
   if (b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) return b.slice(3).toString('utf8');
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); }
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(b, { stream: onlyStart }); } catch { return new TextDecoder('windows-1252').decode(b); }
 }
 
 // What a JSON file holds, or {} when there is none yet. A damaged one gives {} too, and a copy of it is kept as <name>.damaged. Throws when
@@ -207,4 +208,4 @@ async function replaceFile(src, target, expected, { complete = PDF_END, prepare 
   }
 }
 
-module.exports = { sleep, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, readJson, writeWhole, dirBytes, removeDirReliably, renameReliably, fileIdentity, sameFile, keepDownloadMark, replaceFile };
+module.exports = { sleep, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, decodeText, readJson, writeWhole, dirBytes, removeDirReliably, renameReliably, fileIdentity, sameFile, keepDownloadMark, replaceFile };

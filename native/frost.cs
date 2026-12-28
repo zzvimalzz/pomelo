@@ -32,6 +32,8 @@ sealed class Frost : NativeWindow {
   readonly ContainerVisual root;
   readonly List<SpriteVisual> blurs = new List<SpriteVisual>();
   readonly Action pressed;
+  Vector2 size;
+  CompositionRoundedRectangleGeometry corners;
 
   public Frost(int steps, Color tint, Action pressed) {
     this.pressed = pressed;
@@ -78,7 +80,14 @@ sealed class Frost : NativeWindow {
       blurs[i].Offset = new Vector3(left, top, 0);
       blurs[i].Size = new Vector2(area.Right + reach - whole.Right - left, area.Bottom + reach - whole.Bottom - top);
     }
+    size = new Vector2(whole.Width, whole.Height);
     SetWindowPos(Handle, after, whole.X, whole.Y, whole.Width, whole.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  }
+
+  public void Round(float radius) {
+    if (corners == null) root.Clip = compositor.CreateGeometricClip(corners = compositor.CreateRoundedRectangleGeometry());
+    corners.Size = size;
+    corners.CornerRadius = new Vector2(radius);
   }
 
   public void Restack(IntPtr after) { SetWindowPos(Handle, after, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE); }
