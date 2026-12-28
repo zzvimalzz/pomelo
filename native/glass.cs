@@ -28,7 +28,6 @@ sealed class Glass {
 
   public readonly string Id;
 
-  // tell gets the ink that can be read on the glass, or null when there is none.
   public Glass(IntPtr window, Padding inside, int radius, Action<Glass, string> tell) {
     this.window = window;
     this.inside = inside;
@@ -47,7 +46,6 @@ sealed class Glass {
 
   public void On(bool dark) { Show(new Tone(!dark, dark ? Color.FromArgb(70, 60, 60, 68) : Color.FromArgb(90, 255, 255, 255))); }
 
-  // It grows out of one side, where `covered` pixels are under something else, and takes the tint that what lies behind it needs.
   public void Grow(bool fromLeft, int covered) {
     grows = true;
     this.fromLeft = fromLeft;

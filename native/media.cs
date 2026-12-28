@@ -129,8 +129,6 @@ sealed class Media {
 
   void Later() { if (IsOn) soon.Start(); }
 
-  static bool IsPlaying(GlobalSystemMediaTransportControlsSession session) { return session.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; }
-
   void Tell() {
     if (!IsOn) return;
     string line;
@@ -141,7 +139,10 @@ sealed class Media {
   }
 
   string Now() {
-    bool playing = session != null && song != null && IsPlaying(session);
+    // Both are null, without an error, once the program has ended.
+    var state = session != null ? session.GetPlaybackInfo() : null;
+    var time = session != null ? session.GetTimelineProperties() : null;
+    bool known = song != null && state != null && time != null, playing = known && state.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
     bool sound = !playing && sounds.AnyActive;
     listen.Enabled = sound;
     if (!sound) { heard = 0; only = null; }
@@ -149,11 +150,10 @@ sealed class Media {
       own = sounds.From(only);
       return "{\"app\":" + Quote(AppWindows.NameOf(only)) + ",\"exe\":" + Quote(only) + ",\"only\":true,\"playing\":true," + Volume() + "}";
     }
-    if (session == null || song == null) { own.Clear(); return "null"; }
+    if (!known) { own.Clear(); return "null"; }
     own = sounds.Of(session.SourceAppUserModelId);
     if (own.Count == 0 && playing) own = sounds.Loudest();
-    var keys = session.GetPlaybackInfo().Controls;
-    var time = session.GetTimelineProperties();
+    var keys = state.Controls;
     double length = (time.EndTime - time.StartTime).TotalSeconds, at = (time.Position - time.StartTime).TotalSeconds;
     if (playing && length > 0) at = Math.Min(length, at + Math.Max(0, (DateTimeOffset.Now - time.LastUpdatedTime).TotalSeconds));
     return "{\"app\":" + Quote(own.Count > 0 ? AppWindows.NameOf(own[0].Exe) : "") + ",\"exe\":" + Quote(own.Count > 0 ? own[0].Exe : "")

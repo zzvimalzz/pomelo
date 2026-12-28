@@ -150,6 +150,8 @@ static class PomeloDesktop {
     }
     awake = new Awake(focus, tag, lid, runs => Say("{\"lid\":" + (runs ? "true" : "false") + "}"), () => Say("{\"awake\":false}"));
     media = new Media(Say);
+    // Without this, WinForms opens an error window when a program that plays ends while it is being asked.
+    Application.ThreadException += (s, e) => Console.Error.WriteLine(e.Exception);
     var closed = new System.Windows.Forms.Timer { Interval = 2000, Enabled = true };
     closed.Tick += (s, e) => { if (kept != null && AppWindows.Find(kept) == IntPtr.Zero) LetGo(kept); if (laying != null) Lay(laying); if (media.IsOn) SayFull(AppWindows.FillsScreen()); };
     var reader = new Thread(() => {
