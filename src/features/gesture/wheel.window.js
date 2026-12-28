@@ -11,6 +11,7 @@ const { createFloatingWindow, floatingFrom } = require('#shared/electron/windows
 const log = require('#shared/node/log');
 
 const WHEEL = 400;
+const RENEW_MS = 1000;
 const BAND = 64;        // room over the wheel for the pill that names the other wheel's key, and under it for the one with the page
 const IDLE_MS = 5 * 60 * 1000;
 const DESKTOP_MS = 10 * 1000, PICKED_MS = 260;      // how long the wheel without a file stays up, and stays after a click
@@ -92,7 +93,8 @@ class WheelWindow {
     this.openWindow(page, options, (win) => {
       this.used = true;
       this.beside.add(win);
-      win.once('closed', () => { this.beside.delete(win); this.renew(); });
+      // Renewed while its windows close because Pomelo quits, the page would keep Pomelo from ending.
+      win.once('closed', () => { this.beside.delete(win); setTimeout(() => this.renew(), RENEW_MS); });
       onMade(win);
     });
   }

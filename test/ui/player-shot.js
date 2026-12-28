@@ -31,7 +31,7 @@ app.whenReady().then(async () => {
   const settings = { player: { shown: false } }, told = [], glass = [], music = [];
   let focused = false, ink = 'light', broken = false;
   const player = createPlayer({
-    openWindow: (page, options, onMade) => { if (broken) return; const win = createFloatingWindow(options); onMade(win); win.loadFile(page); }, fruit: path.join(__dirname, '..', '..', 'assets', 'icon.png'), isFocused: () => focused,
+    openWindow: (page, options, onMade) => { if (broken) return; const win = createFloatingWindow(options); win.setIgnoreMouseEvents(true); onMade(win); win.loadFile(page); }, fruit: path.join(__dirname, '..', '..', 'assets', 'icon.png'), isFocused: () => focused,
     getSaved: () => settings.player, save: (patch) => { settings.player = { ...settings.player, ...patch }; },
     glass: { on: (window, ...place) => { glass.push(place.join(' ')); setImmediate(() => player.setGlass(ink === 'plain' ? { window, on: false } : { window, on: true, ink })); }, off: () => {} },
     media: { on: (on) => music.push(on), tell: (...what) => told.push(what.join(' ')) },
