@@ -1,63 +1,40 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Client for native/pomelo-input.cs: global input events plus "which files are being dragged?".
-const { spawn } = require('child_process');
-const { EventEmitter } = require('events');
 const log = require('#shared/node/log');
 const { inApp } = require('#shared/node/paths');
+const { LineProcess } = require('#shared/node/line-process');
 const { KEY_WHEELS } = require('./trigger');
 
-const EXE = inApp('native', 'bin', 'pomelo-input.exe');
+const NO_FILES = { files: [], explorer: false };
 
-class InputHelper extends EventEmitter {
+class InputHelper extends LineProcess {
   constructor() {
-    super();
-    this.proc = null;
-    this.ready = false;
+    super(inApp('native', 'bin', 'pomelo-input.exe'));
     this.keysSupported = false;     // the helper took the trigger keys: an older helper ignores `keys` and reports Ctrl only
     this.nextId = 1;
     this.pending = new Map();
-    this.buf = '';
     this.stopped = false;
-  }
-
-  start() {
-    this.stopped = false;
-    this.proc = spawn(EXE, [], { windowsHide: true });
-    this.proc.on('error', (e) => { log('input helper could not start:', e.message, '(run npm run build:helper)'); console.warn('[pomelo-input]', e.message); });
-    this.proc.stdout.setEncoding('utf8');
-    this.proc.stdout.on('data', (d) => this.onData(d));
-    this.proc.stderr.on('data', (d) => console.warn('[pomelo-input]', String(d).trim().slice(0, 300)));
-    this.proc.on('exit', () => {
-      this.ready = false;
+    this.on('ready', ({ keys }) => {
+      this.keysSupported = !!keys;
+      this.send(`keys ${Object.keys(KEY_WHEELS).join(' ')}`);
+    });
+    this.on('line', (words) => this.emit('input', words));       // md/mm/mu/kd events
+    this.on('message', (message) => this.answer(message));
+    this.on('gone', (started) => {
       this.keysSupported = false;
-      for (const done of this.pending.values()) done({ files: [], explorer: false });
+      for (const done of this.pending.values()) done(NO_FILES);
       this.pending.clear();
-      if (!this.stopped) setTimeout(() => this.start(), 2000);   // helper died: bring it back
+      if (started && !this.stopped) setTimeout(() => { if (!this.stopped) this.start(); }, 2000);   // helper died: bring it back
     });
   }
 
-  onData(chunk) {
-    this.buf += chunk;
-    let i;
-    while ((i = this.buf.indexOf('\n')) >= 0) {
-      const line = this.buf.slice(0, i).trim();
-      this.buf = this.buf.slice(i + 1);
-      if (!line) continue;
-      if (line[0] !== '{') { this.emit('input', line.split(' ')); continue; }   // md/mm/mu/kd events
-      let msg;
-      try { msg = JSON.parse(line); } catch { continue; }
-      if (msg.ready) {
-        this.ready = true;
-        this.keysSupported = !!msg.keys;
-        this.send(`keys ${Object.keys(KEY_WHEELS).join(' ')}`);
-        continue;
-      }
-      const done = this.pending.get(msg.id);
-      if (done) { this.pending.delete(msg.id); if (!(msg.files || []).length && msg.why) log('no files:', msg.why); done({ files: msg.files || [], explorer: !!msg.explorer }); }
-    }
+  answer({ id, files = [], why, explorer }) {
+    const done = this.pending.get(id);
+    if (!done) return;
+    this.pending.delete(id);
+    if (!files.length && why) log('no files:', why);
+    done({ files, explorer: !!explorer });
   }
-
-  send(line) { if (this.ready) this.proc.stdin.write(`${line}\n`); }
 
   // Call at mouse-down: remembers which Explorer item is under (x, y), in physical screen pixels.
   down(x, y) { this.send(`down ${Math.round(x)} ${Math.round(y)}`); }
@@ -65,10 +42,10 @@ class InputHelper extends EventEmitter {
   // Call once a drag is under way. Resolves { files, explorer }: the selected files of the item's window, and
   // whether the drag started on an Explorer/desktop item at all (so we can say "can't convert that" for folders).
   files(timeoutMs = 3000) {
-    if (!this.proc || !this.ready) return Promise.resolve({ files: [], explorer: false });
+    if (!this.ready) return Promise.resolve(NO_FILES);
     return new Promise((resolve) => {
       const id = this.nextId++;
-      const timer = setTimeout(() => { this.pending.delete(id); resolve({ files: [], explorer: false }); }, timeoutMs);
+      const timer = setTimeout(() => { this.pending.delete(id); resolve(NO_FILES); }, timeoutMs);
       this.pending.set(id, (files) => { clearTimeout(timer); resolve(files); });
       this.send(`files ${id}`);
     });
@@ -76,7 +53,9 @@ class InputHelper extends EventEmitter {
 
   stop() {
     this.stopped = true;
-    try { this.proc?.stdin.end(); this.proc?.kill(); } catch { /* already gone */ }
+    const { proc } = this;
+    super.stop();
+    proc?.kill();
   }
 }
 
