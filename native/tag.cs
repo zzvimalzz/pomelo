@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The black tag of Focus and of Awake. It hangs from the upper edge of the screen, draws in to its icon, opens under the pointer, and a click ends what it stands for.
+// The black tag at the upper edge of the screen. It holds the icons of Focus and Awake, opens at the one under the pointer, and a click there ends that tool.
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -12,8 +12,8 @@ sealed class Tag : NativeWindow {
   const int WS_POPUP = unchecked((int)0x80000000), WS_EX_TOPMOST = 8, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
   const int WM_SETCURSOR = 0x20, WM_MOUSEACTIVATE = 0x21, WM_MOUSEMOVE = 0x200, WM_LBUTTONUP = 0x202, WM_MOUSELEAVE = 0x2A3, MA_NOACTIVATE = 3;
   const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40, SWP_HIDEWINDOW = 0x80, TME_LEAVE = 2, ULW_ALPHA = 2;
-  const float Stiffness = 230, Damping = 21, Curve = 0.5523f;
-  const float RestHalf = 25, RestDepth = 28, OpenDepth = 36, Room = 6, Pad = 17, IconSize = 17, Between = 8, Capital = 9.1f, Gap = 21, Beside = 94;
+  const float Curve = 0.5523f;
+  const float RestHalf = 25, RestDepth = 28, OpenDepth = 36, Room = 6, Beside = 12, IconSize = 17, IconsApart = 34, Between = 8, Capital = 9.1f;
   const int Introduced = 2200, Moving = 15, Waiting = 100, OwnTransparency = 0x01FF0000;
   static readonly Color Black = Color.FromArgb(14, 14, 17), Edge = Color.FromArgb(41, 255, 255, 255), Green = Color.FromArgb(76, 208, 138), Pale = Color.FromArgb(196, 255, 255, 255);
 
@@ -27,66 +27,42 @@ sealed class Tag : NativeWindow {
   [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr what);
   [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr what);
 
-  sealed class Spring {
-    public float At, Speed;
-    public bool Move(float to, float seconds, bool jump) {
-      for (float left = seconds; !jump && left > 0; left -= 0.004f) {
-        Speed += (Stiffness * (to - At) - Damping * Speed) * Math.Min(left, 0.004f);
-        At += Speed * Math.Min(left, 0.004f);
-      }
-      if (!jump && (Math.Abs(to - At) > 0.002f || Math.Abs(Speed) > 0.02f)) return true;
-      At = to;
-      Speed = 0;
-      return false;
-    }
-  }
-
   readonly Timer timer = new Timer();
   readonly Stopwatch clock = Stopwatch.StartNew();
-  readonly Spring depth = new Spring(), open = new Spring(), aside = new Spring();
-  readonly string word, more;
-  readonly GraphicsPath icon;
-  readonly bool still;
-  readonly Action pressed;
+  readonly Spring depth = new Spring();
+  readonly TagPart left = new TagPart(TagPart.FrameIcon()), right = new TagPart(TagPart.CupIcon());
   Point edge;
   float scale = 1;
-  bool shown, over, ends, moved;
-  long last, introduced = -1;
+  int windowLeft, pointer;
+  bool over, still;
+  long last;
 
-  public Tag(string word, string more, GraphicsPath icon, bool still, Action pressed) {
-    this.word = word;
-    this.more = more;
-    this.icon = icon;
-    this.still = still;
-    this.pressed = pressed;
+  public Tag() {
     CreateHandle(new CreateParams { Style = WS_POPUP, ExStyle = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED });
     timer.Tick += (s, e) => Step();
   }
+
+  public TagPart ForFocus { get { return left; } }
+
+  public TagPart ForAwake { get { return right; } }
+
+  bool Shown { get { return left.On || right.On; } }
 
   public void Place(Point at, float zoom) {
     if (at == edge && zoom == scale) return;
     edge = at;
     scale = zoom;
-    if (shown || timer.Enabled) Draw();
+    if (Shown || timer.Enabled) Draw();
   }
 
-  public void Show(bool on) {
-    if (on == shown) return;
-    shown = on;
-    if (on && introduced < 0) introduced = clock.ElapsedMilliseconds;
+  public void Show(TagPart part, bool on) {
+    if (on == part.On) return;
+    part.On = on;
+    still = !Focus.Moves();
+    if (on && part.Introduced < 0) part.Introduced = clock.ElapsedMilliseconds;
     if (on) SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
     Start();
   }
-
-  public void Aside(bool on) {
-    if (on == moved) return;
-    moved = on;
-    Start();
-  }
-
-  public void Leave() { ends = true; Show(false); Start(); }
-
-  public void Destroy() { timer.Dispose(); DestroyHandle(); }
 
   void Start() {
     if (timer.Enabled && timer.Interval == Moving) return;
@@ -99,15 +75,26 @@ sealed class Tag : NativeWindow {
     long now = clock.ElapsedMilliseconds;
     float seconds = Math.Min(now - last, 50) / 1000f;
     last = now;
-    bool introducing = now - introduced < Introduced;
-    bool moving = depth.Move(shown ? 1 : 0, seconds, still) | open.Move(shown && (over || introducing) ? 1 : 0, seconds, still) | aside.Move(moved ? 1 : 0, seconds, still || !shown);
+    TagPart hovered = over ? Under(pointer) : null;
+    bool fresh = depth.At == 0, introducing = false, moving = depth.Move(Shown ? 1 : 0, seconds, still);
+    foreach (var part in new[] { left, right }) {
+      bool introduced = part.On && now - part.Introduced < Introduced;
+      introducing |= introduced;
+      moving |= part.Open.Move(introduced || (part.On && part == hovered) ? 1 : 0, seconds, still);
+      if (Shown) moving |= part.There.Move(part.On ? 1 : 0, seconds, still || fresh);
+    }
     if (moving || timer.Interval == Moving) Draw();
     timer.Interval = moving ? Moving : Waiting;
-    if (moving || (shown && introducing)) return;
+    if (moving || introducing) return;
     timer.Stop();
-    if (ends) Destroy();
-    else if (!shown) SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_HIDEWINDOW);
+    if (!Shown) SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_HIDEWINDOW);
   }
+
+  float Together { get { return Whole(left.There.At * right.There.At); } }
+
+  TagPart Under(int x) { return Together > 0.5f ? (x < edge.X ? left : right) : left.On ? left : right; }
+
+  static float Whole(float t) { return Math.Max(0, Math.Min(1, t)); }
 
   static float Mix(float a, float b, float t) { return a + (b - a) * t; }
 
@@ -122,61 +109,60 @@ sealed class Tag : NativeWindow {
     return path;
   }
 
+  // Side by side the icons stay where they are and each opens outwards, so the pointer never ends up on the other one.
   void Draw() {
-    float half;
-    using (var picture = Picture(out half)) Put(picture, (int)Math.Round(aside.At * (Beside + half - RestHalf) * scale));
-  }
-
-  Bitmap Picture(out float half) {
-    using (var words = new GraphicsPath())
-    using (var also = new GraphicsPath())
-    using (var family = new FontFamily("Segoe UI Semibold"))
-    using (var light = new FontFamily("Segoe UI")) {
-      words.AddString(word, family, 0, 13, PointF.Empty, StringFormat.GenericTypographic);
-      RectangleF text = words.GetBounds();
-      if (more != null) also.AddString(more, light, 0, 13, new PointF(text.Right + Gap, 0), StringFormat.GenericTypographic);
-      float wide = more == null ? text.Width : also.GetBounds().Right - text.X;
-      float openHalf = (Pad * 2 + IconSize + Between + wide) / 2, o = open.At, seen = Math.Max(0, Math.Min(1, o * 4 - 3));
-      half = Mix(RestHalf, openHalf, o);
-      float deep = Math.Max(0, depth.At) * Mix(RestDepth, OpenDepth, o);
-      int width = (int)Math.Ceiling((openHalf + 20) * 2 * scale), height = (int)Math.Ceiling((OpenDepth + Room) * scale);
-      var picture = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
+    float together = Together, deep = Math.Max(0, depth.At) * Mix(RestDepth, OpenDepth, Math.Max(left.Open.At, right.Open.At));
+    float leftGrows = Grows(left), before = leftGrows * together, behind = Grows(right) + leftGrows * (1 - together);
+    float middle = (before - behind) / 2 * (1 - together), apart = IconsApart / 2 * together;
+    float from = middle - apart - RestHalf - before, to = middle + apart + RestHalf + behind;
+    int start = (int)Math.Floor((from - Beside) * scale), end = (int)Math.Ceiling((to + Beside) * scale);
+    using (var picture = new Bitmap(end - start, (int)Math.Ceiling((OpenDepth + Room) * scale), PixelFormat.Format32bppPArgb)) {
       using (var g = Graphics.FromImage(picture))
-      using (var shape = Outline(half, deep))
+      using (var shape = Outline((to - from) / 2, deep))
       using (var fill = new SolidBrush(Black))
-      using (var line = new Pen(Edge, 1))
-      using (var green = new SolidBrush(Color.FromArgb((int)(255 * seen), Green)))
-      using (var pale = new SolidBrush(Color.FromArgb((int)(Pale.A * seen), Pale)))
-      using (var bar = new Pen(Color.FromArgb((int)(70 * seen), 255, 255, 255), 1)) {
+      using (var line = new Pen(Edge, 1)) {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        g.TranslateTransform(width / 2f, 0);
+        g.TranslateTransform(-start, 0);
         g.ScaleTransform(scale, scale);
+        using (var centre = new Matrix(1, 0, 0, 1, (from + to) / 2, 0)) shape.Transform(centre);
         g.FillPath(fill, shape);
         g.DrawPath(line, shape);
-        g.SetClip(new RectangleF(-half, 0, half * 2, deep));
-        float middle = deep / 2, at = Mix(0, -openHalf + Pad + IconSize / 2, o);
-        var place = g.Save();
-        g.TranslateTransform(at, middle);
-        g.ScaleTransform(IconSize / 24, IconSize / 24);
-        g.TranslateTransform(-12, -12);
-        using (var drawn = new Pen(Green, 2) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round }) g.DrawPath(drawn, icon);
-        g.Restore(place);
-        g.TranslateTransform(at + IconSize / 2 + Between - text.X, middle - text.Y - Capital / 2);
-        g.FillPath(green, words);
-        if (more != null) {
-          g.FillPath(pale, also);
-          float x = text.Right + Gap / 2 + 0.5f, y = text.Y + Capital / 2;
-          g.DrawLine(bar, x, y - 7, x, y + 7);
-        }
+        g.SetClip(new RectangleF(from, 0, to - from, deep));
+        bool outwards = together > 0.5f;
+        Draw(g, left, middle - apart, deep / 2, outwards, Math.Abs(2 * together - 1));
+        Draw(g, right, middle + apart, deep / 2, false, 1);
       }
-      return picture;
+      Put(picture, edge.X + start);
     }
   }
 
-  void Put(Bitmap picture, int right) {
+  static float Grows(TagPart part) { return part.Open.At * Whole(part.There.At) * (IconSize / 2 + part.Text.Width); }
+
+  static void Draw(Graphics g, TagPart part, float at, float middle, bool wordsFirst, float clear) {
+    float there = Whole(part.There.At * 2 - 1), seen = Whole(part.Open.At * 4 - 3) * there * clear;
+    var whole = g.Save();
+    g.TranslateTransform(at, middle);
+    g.ScaleTransform(IconSize / 24, IconSize / 24);
+    g.TranslateTransform(-12, -12);
+    using (var drawn = new Pen(Color.FromArgb((int)(255 * there), Green), 2) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round }) g.DrawPath(drawn, part.Icon);
+    g.Restore(whole);
+    whole = g.Save();
+    float beside = IconSize / 2 + Between;
+    g.TranslateTransform(at + (wordsFirst ? -beside - part.Text.Width : beside) - part.Text.X, middle - part.Text.Y - Capital / 2);
+    using (var green = new SolidBrush(Color.FromArgb((int)(255 * seen), Green))) g.FillPath(green, part.Word);
+    if (part.More.PointCount > 0) {
+      using (var pale = new SolidBrush(Color.FromArgb((int)(Pale.A * seen), Pale))) g.FillPath(pale, part.More);
+      float y = part.Text.Y + Capital / 2;
+      using (var bar = new Pen(Color.FromArgb((int)(70 * seen), 255, 255, 255), 1)) g.DrawLine(bar, part.Bar, y - 7, part.Bar, y + 7);
+    }
+    g.Restore(whole);
+  }
+
+  void Put(Bitmap picture, int x) {
     IntPtr dc = CreateCompatibleDC(IntPtr.Zero), bits = picture.GetHbitmap(Color.FromArgb(0)), before = SelectObject(dc, bits);
-    var at = new Pair { X = edge.X - picture.Width / 2 + right, Y = edge.Y };
+    windowLeft = x;
+    var at = new Pair { X = x, Y = edge.Y };
     var size = new Pair { X = picture.Width, Y = picture.Height };
     var from = new Pair();
     int blend = OwnTransparency;
@@ -186,48 +172,26 @@ sealed class Tag : NativeWindow {
     DeleteDC(dc);
   }
 
+  // A second click must not reach the other tool, which moves under the pointer when the first one leaves.
+  void Press() {
+    TagPart part = Under(pointer);
+    if (part.On && left.There.Speed == 0 && right.There.Speed == 0) part.Pressed();
+  }
+
   void Hover(bool on) {
-    if (on == over) return;
+    if (on && !over) { var track = new Track { Size = Marshal.SizeOf(typeof(Track)), Flags = TME_LEAVE, Window = Handle }; TrackMouseEvent(ref track); }
     over = on;
-    if (on) { var track = new Track { Size = Marshal.SizeOf(typeof(Track)), Flags = TME_LEAVE, Window = Handle }; TrackMouseEvent(ref track); }
     Start();
   }
 
   protected override void WndProc(ref Message m) {
     if (m.Msg == WM_MOUSEACTIVATE) { m.Result = (IntPtr)MA_NOACTIVATE; return; }
     if (m.Msg == WM_SETCURSOR) { Cursor.Current = Cursors.Hand; m.Result = (IntPtr)1; return; }
+    if (m.Msg == WM_MOUSEMOVE || m.Msg == WM_LBUTTONUP) pointer = windowLeft + (short)((long)m.LParam & 0xFFFF);
     if (m.Msg == WM_MOUSEMOVE) Hover(true);
     if (m.Msg == WM_MOUSELEAVE) Hover(false);
-    if (m.Msg == WM_LBUTTONUP && shown) { pressed(); return; }
+    if (m.Msg == WM_LBUTTONUP) { Press(); return; }
     base.WndProc(ref m);
   }
 
-  public static GraphicsPath CupIcon() {
-    var path = new GraphicsPath();
-    path.AddLines(new[] { new PointF(5, 9), new PointF(16, 9), new PointF(16, 15) });
-    path.AddArc(8, 11, 8, 8, 0, 90);
-    path.AddArc(5, 11, 8, 8, 90, 90);
-    path.CloseFigure();
-    path.AddArc(13, 10, 6.5f, 5.5f, -90, 180);
-    path.StartFigure();
-    path.AddLine(8, 3, 8, 5.5f);
-    path.StartFigure();
-    path.AddLine(12.5f, 3, 12.5f, 5.5f);
-    return path;
-  }
-
-  public static GraphicsPath FrameIcon() {
-    var path = new GraphicsPath();
-    foreach (int[] corner in new[] { new[] { 3, 3, 180, 3, 8 }, new[] { 15, 3, 270, 16, 3 }, new[] { 15, 15, 0, 21, 16 }, new[] { 3, 15, 90, 8, 21 } }) {
-      path.StartFigure();
-      path.AddLine(corner[3], corner[4], corner[3], corner[4]);
-      path.AddArc(corner[0], corner[1], 6, 6, corner[2], 90);
-      if (corner[2] == 180) path.AddLine(6, 3, 8, 3);
-      if (corner[2] == 270) path.AddLine(21, 6, 21, 8);
-      if (corner[2] == 0) path.AddLine(18, 21, 16, 21);
-      if (corner[2] == 90) path.AddLine(3, 18, 3, 16);
-    }
-    path.AddRectangle(new RectangleF(8, 8.5f, 8, 7));
-    return path;
-  }
 }

@@ -109,14 +109,15 @@ static class PomeloDesktop {
     SetProcessDpiAwarenessContext((IntPtr)(-4));     // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
     output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
     var ui = new WindowsFormsSynchronizationContext();
-    focus = new Focus(id => Say("{\"focus\":\"" + id + "\"}"));
+    var tag = new Tag();
+    focus = new Focus(tag, id => Say("{\"focus\":\"" + id + "\"}"));
     glass = new Glass(id => Say("{\"glass\":\"" + id + "\"}"));
     Lid lid = args.Length == 1 ? new Lid(args[0]) : null;
     if (lid != null) {
       lid.Restore();
       SystemEvents.SessionEnded += (s, e) => lid.Restore();
     }
-    awake = new Awake(focus, lid, runs => Say("{\"lid\":" + (runs ? "true" : "false") + "}"), () => Say("{\"awake\":false}"));
+    awake = new Awake(focus, tag, lid, runs => Say("{\"lid\":" + (runs ? "true" : "false") + "}"), () => Say("{\"awake\":false}"));
     var closed = new System.Windows.Forms.Timer { Interval = 2000, Enabled = true };
     closed.Tick += (s, e) => { if (kept != null && AppWindows.Find(kept) == IntPtr.Zero) LetGo(kept); if (laying != null) Lay(laying); };
     var reader = new Thread(() => {

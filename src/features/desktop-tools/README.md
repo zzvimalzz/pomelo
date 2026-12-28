@@ -18,11 +18,13 @@ A veil (`native/veil.cs`) lies over the taskbar. It is two windows: the tint, ex
 
 - A click on the frost brings the window under it to the front. With no window there, or a click on the desktop, Focus ends.
 - When the window is closed or minimised, the next one gets the focus. With none left, Focus ends.
-- A black tag in the middle of the upper edge says **Focus**. After 2.2 s it draws in to its icon and opens again under the pointer. A click on it ends Focus. It is not there while a window fills the screen.
+- The tag at the upper edge of the screen says **Focus**. It is not there while a window fills the screen.
 - The taskbar has a veil of its own, whose blur reaches up to 60 px above it, but never over the window in use. It clears while the pointer is over it or a window fills the screen.
 - With Windows' animations off everything is instant. With transparency off the frost is a plain, thicker tint.
 
-**Awake** hangs a tag like the one of Focus at the upper edge of the main screen (`native/awake.cs`): **Awake | You can close the lid** on a laptop, **Awake | Screen stays on** elsewhere. A click on it ends Awake. It moves aside for the tag of Focus and is not there while a program fills the screen.
+**Awake** (`native/awake.cs`) says in the same tag: **Awake | You can close the lid** on a laptop, **Awake | Screen stays on** elsewhere. The tag hangs at the main screen, or with Focus at the screen of the window in use. It is not there while a program fills the screen.
+
+**The tag** (`native/tag.cs`) is one black window in the middle of the upper edge for both tools. Each part (`native/tag-part.cs`) shows its words for 2.2 s, draws in to its icon and opens again under the pointer, and a click on it ends that tool. With both on, the icon of Focus is left of the middle and the one of Awake right of it, and each opens outwards, so that no icon moves away from the pointer. While a part comes or goes a click does nothing: the other one is about to move under the pointer.
 
 Closing a lid ends every request to stay awake, so on a laptop the helper changes Windows' own settings (`native/lid.cs`): **When I close the lid** to **Do nothing**, and sleep after a time to **Never**, plugged in and on battery. It writes the user's values to a file before it changes them and puts them back when Awake ends, Pomelo quits or the user signs out. After a crash or a power cut the file is still there: `restoreLid` starts the helper for it at the next start of Pomelo, and the uninstaller does the same before it deletes the file. A value the user has changed in the meantime is left alone. An ordinary account may change these settings. Where a company's policy forbids it, the tag says **Screen stays on**.
 
@@ -44,7 +46,8 @@ A program that runs as administrator refuses **On top**; the helper says `denied
 | `native/focus.cs` | Focus |
 | `native/frost.cs`, `native/mirror.cs`, `native/veil.cs` | One window of blur or tint, the live picture of a window, the frost of the taskbar |
 | `native/glass.cs` | The glass behind a window of Pomelo's own |
-| `native/tag.cs`, `native/awake.cs` | The black tag of Focus and Awake, and when the one of Awake is there |
+| `native/awake.cs` | Awake: the lid, and when its part of the tag is there |
+| `native/tag.cs`, `native/tag-part.cs` | The black tag, and what one tool shows in it |
 | `native/lid.cs` | The lid and sleep settings of Windows, and the file with the user's own |
 | `native/app-windows.cs` | Which windows belong to an app, and what it is called. The input helper uses it too |
 

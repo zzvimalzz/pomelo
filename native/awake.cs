@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Awake: keeps a laptop running with its lid closed, and the tag that says so. It hangs at the main screen, beside the one of Focus, and is not there while a program fills the screen.
+// Awake: keeps a laptop running with its lid closed, and says so in the tag, which hangs at the main screen while Focus is off.
 using System;
 using System.Drawing;
 using System.Windows.Forms;
@@ -8,39 +8,40 @@ sealed class Awake {
   readonly Timer watch = new Timer { Interval = 250 };
   readonly Focus focus;
   readonly Lid lid;
+  readonly Tag tag;
   readonly Action<bool> started;
-  readonly Action pressed;
-  Tag tag;
+  bool on;
 
-  public Awake(Focus focus, Lid lid, Action<bool> started, Action pressed) {
+  public Awake(Focus focus, Tag tag, Lid lid, Action<bool> started, Action pressed) {
     this.focus = focus;
+    this.tag = tag;
     this.lid = lid;
     this.started = started;
-    this.pressed = pressed;
+    tag.ForAwake.Pressed = pressed;
     watch.Tick += (s, e) => Watch();
   }
 
   public void On() {
-    if (tag != null) return;
+    if (on) return;
+    on = true;
     bool closed = lid != null && Lid.IsThere() && lid.StayOn();
     started(closed);
-    tag = new Tag("Awake", closed ? "You can close the lid" : "Screen stays on", Tag.CupIcon(), !Focus.Moves(), pressed);
+    tag.ForAwake.Announce("Awake", closed ? "You can close the lid" : "Screen stays on");
     Watch();
     watch.Start();
   }
 
   public void Off() {
-    if (tag == null) return;
+    if (!on) return;
+    on = false;
     if (lid != null) lid.Restore();
     watch.Stop();
-    tag.Leave();
-    tag = null;
+    tag.Show(tag.ForAwake, false);
   }
 
   void Watch() {
     Screen screen = Screen.PrimaryScreen;
-    tag.Aside(focus.HasTagOn(screen));
-    tag.Place(new Point(screen.Bounds.X + screen.Bounds.Width / 2, screen.WorkingArea.Top), AppWindows.Scale(tag.Handle));
-    tag.Show(!AppWindows.FillsScreen());
+    if (!focus.IsOn) tag.Place(new Point(screen.Bounds.X + screen.Bounds.Width / 2, screen.WorkingArea.Top), AppWindows.Scale(tag.Handle));
+    tag.Show(tag.ForAwake, !AppWindows.FillsScreen());
   }
 }

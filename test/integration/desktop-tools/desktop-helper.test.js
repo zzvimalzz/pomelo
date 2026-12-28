@@ -18,7 +18,7 @@ app.whenReady().then(async () => {
     const [window, pid, top, ...box] = line.split(' ');
     return { window, pid: +pid, top: top === 'top', box: box.map(Number) };
   });
-  const click = (w) => spawnSync(stackExe, [w.window], { windowsHide: true });
+  const click = (w, at = 0.5) => spawnSync(stackExe, [w.window, String(Math.round(w.box[2] * at))], { windowsHide: true });
   const open = (title, x, y, width = 420, height = 300) => {
     const win = new BrowserWindow({ x, y, width, height, title, backgroundColor: '#f4f1ea' });
     return { win, id: win.getNativeWindowHandle().readBigInt64LE().toString() };
@@ -109,7 +109,7 @@ app.whenReady().then(async () => {
   expect('a window that fills the screen is clear down to its last lines, where the taskbar was', await until('no frost over it', async () => await bottom() === colour), `${before} ${await bottom()}`);
   a.win.setFullScreen(false);
   await until('the taskbar is back', async () => await bottom() !== colour);
-  const main = screen.dipToScreenRect(null, screen.getPrimaryDisplay().bounds);
+  const main = screen.dipToScreenRect(null, screen.getPrimaryDisplay().bounds), scale = screen.getPrimaryDisplay().scaleFactor;
   const focusTag = () => stack().find((w) => isTag(w) && Math.abs(middle(w) - main.x - main.width / 2) <= 1);
   expect('a tag in the middle of the upper edge says that it is on', await until('the tag', focusTag));
   click(focusTag());
@@ -143,13 +143,18 @@ app.whenReady().then(async () => {
   expect('a tag at the upper edge says that it is on', await until('the tag', focusTag));
   expect('without a record of the lid setting it leaves the lid alone', await until('an answer', () => last('lid')?.lid === false));
   tell(`focus ${id(a)} dark`);
-  expect('it makes room for the one of Focus', await until('two tags', () => stack().filter(isTag).length === 2 && focusTag() && stack().filter(isTag).some((w) => middle(w) > main.x + main.width / 2 + 80)));
-  tell('focus off');
-  await until('the middle again', () => stack().filter(isTag).length === 1 && focusTag());
-  click(focusTag());
-  expect('a click on it is told', await until('an answer', () => last('awake')?.awake === false));
+  const tags = () => stack().filter(isTag), atRest = (least, most) => tags().length === 1 && focusTag() && tags()[0].box[2] >= least * scale && tags()[0].box[2] <= most * scale;
+  expect('with Focus there is still one tag, which holds both icons', await until('both at rest', () => atRest(100, 116)), JSON.stringify(tags()));
+  click(focusTag(), 0.35);
+  expect('a click on the left one ends Focus and not Awake', await until('no focus', () => last('focus').focus === '') && !last('awake') && await until('one icon', () => atRest(66, 82)));
+  tell(`focus ${id(a)} dark`);
+  await until('both at rest', () => atRest(100, 116));
+  click(focusTag(), 0.65);
+  expect('a click on the right one ends Awake and not Focus', await until('an answer', () => last('awake')?.awake === false) && last('focus').focus === id(a));
   tell('awake off');
-  expect('and it goes', await until('no tag', () => !stack().some(isTag)));
+  expect('and leaves the one of Focus', await until('one icon', () => atRest(66, 82)));
+  tell('focus off');
+  expect('without either there is no tag', await until('no tag', () => !stack().some(isTag)));
 
   console.log('on the desktop');
   const c = open('Pomelo test C', 160, 140), place = (w) => stack().findIndex((x) => x.window === w.id);
@@ -168,7 +173,7 @@ app.whenReady().then(async () => {
   tell('focus off');
   await until('no focus', () => last('focus').focus === '');
   const card = new BrowserWindow({ x: 600, y: 420, width: 300, height: 240, frame: false, transparent: true, resizable: false, alwaysOnTop: true, type: 'toolbar' });
-  const cardId = card.getNativeWindowHandle().readBigInt64LE().toString(), scale = screen.getPrimaryDisplay().scaleFactor;
+  const cardId = card.getNativeWindowHandle().readBigInt64LE().toString();
   const inside = () => { const b = card.getBounds(); return [b.x + 16, b.y + 16, b.width - 32, b.height - 32].map((n) => Math.round(n * scale)); };
   const isGlass = () => { const list = stack(), at = list.findIndex((w) => w.window === cardId), box = list.slice(at + 1).find((w) => w.pid === helper.pid)?.box; return !!box && box.every((n, i) => Math.abs(n - inside()[i]) <= 2); };
   tell(`glass ${cardId}.${process.pid} 16`);
