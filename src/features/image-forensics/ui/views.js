@@ -250,7 +250,7 @@
     function open(shown) {
       if (at.view === 'compare') stays = at.part;
       end();
-      compare.show(null);
+      compare.show(null, !!stays);
       picture = shown;
       at = START;
       lens.setAttribute('aria-pressed', 'false');

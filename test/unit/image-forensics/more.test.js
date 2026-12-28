@@ -59,17 +59,22 @@ function colours() {
 function difference() {
   console.log('the difference between two pictures');
   const first = draw((x, y) => [x, y, 90]), other = (change) => { const copy = Uint8Array.from(first.pixels); change(copy); return copy.buffer; }, planes = create(first, {});
-  expect('a copy is the same, and its difference is black', planes.compare(other(() => {}), true) === 0 && planes.difference({ ...whole, factor: 1 }).data.every((v, i) => v === (i % 4 === 3 ? 255 : 0)));
+  expect('a copy is the same, and its difference is black', planes.compare(other(() => {}), 'first').count === 0 && planes.difference({ ...whole, factor: 1 }).data.every((v, i) => v === (i % 4 === 3 ? 255 : 0)));
   const dot = other((copy) => { copy[(77 * W + 101) * 4 + 1]++; });
-  expect('one pixel that is one step apart counts', planes.compare(dot, true) === 1);
+  expect('one pixel that is one step apart counts', planes.compare(dot, 'first').count === 1);
   const small = planes.difference({ ...whole, factor: 7 });
   expect('and is white however small it is drawn', small.width === 35 && small.height === 23 && small.data[(11 * 35 + 14) * 4] === 255 && small.data.filter((v, i) => i % 4 === 0 && v).length === 1);
   const clear = other((copy) => { for (let i = 0; i < 1000; i++) copy[i * 4 + 3] = 254; });
-  expect('so does what differs in transparency alone', planes.compare(clear, true) === 1000);
-  expect('counting another picture leaves the difference that is kept', planes.compare(dot, false) === 1 && planes.difference({ ...whole, factor: 1 }).data[0] === 255);
-  planes.compare(other((copy) => { copy[0] += 200; copy[8] += 50; }), true);
+  expect('so does what differs in transparency alone', planes.compare(clear, 'first').count === 1000);
+  expect('counting another picture leaves the difference that is kept', planes.compare(dot).count === 1 && planes.difference({ ...whole, factor: 1 }).data[0] === 255);
+  planes.compare(other((copy) => { copy[0] += 200; copy[8] += 50; }), 'first');
   const { data } = planes.difference({ x: 0, y: 0, w: 3, h: 1, factor: 1 });
   expect('the furthest value is white and the others are as far as they are', [data[0], data[4], data[8]].join() === '255,0,64', [data[0], data[4], data[8]].join());
+  const firsts = () => { const { data: found } = planes.difference({ x: 0, y: 0, w: 4, h: 1, factor: 1 }); return [0, 4, 8, 12].map((at) => found[at]).join(); };
+  const both = planes.compare(other((copy) => { copy[0] += 2; copy[4]++; }), 'next');
+  expect('two pictures together show where one of them differs, a faint one as strong as the other', both.count === 2 && both.any === 3 && firsts() === '255,128,64,0', `${JSON.stringify(both)} ${firsts()}`);
+  expect('a copy adds nothing to them', planes.compare(other(() => {}), 'next').any === 3 && firsts() === '255,128,64,0');
+  expect('and another first one begins again', planes.compare(other((copy) => { copy[12]++; }), 'first').any === 1 && firsts() === '0,0,0,255', firsts());
 }
 
 const part = (name, data) => { const body = Buffer.concat([Buffer.from(name), data]), ends = Buffer.alloc(8); ends.writeUInt32BE(data.length); ends.writeUInt32BE(zlib.crc32(body), 4); return Buffer.concat([ends.subarray(0, 4), body, ends.subarray(4)]); };
@@ -161,13 +166,18 @@ function offered() {
 }
 
 function places() {
-  console.log('two pictures that move together');
-  const { fit, relative, placed } = loadPageScripts(script('placing.js')).forensicsPlacing, room = { w: 600, h: 700, d: 1.5, foot: 84 }, large = { width: 4000, height: 3000 }, small = { width: 400, height: 300 }, tall = { width: 300, height: 900 };
+  console.log('pictures that stand and move together');
+  const { fit, relative, placed, grid } = loadPageScripts(script('placing.js')).forensicsPlacing, room = { w: 600, h: 700, d: 1.5, foot: 84 }, large = { width: 4000, height: 3000 }, small = { width: 400, height: 300 }, tall = { width: 300, height: 900 };
   const near = (a, b) => ['scale', 'x', 'y'].every((name) => Math.abs(a[name] - b[name]) < 1e-6), at1 = { scale: 1.25, x: -900, y: -40 };
   expect('one that fits makes the other fit', near(placed(relative(fit(large, room), large, room), tall, room), fit(tall, room)));
   const there = placed(relative(at1, large, room), small, room), point = ({ scale, x }, { width }) => (300 - x) / scale / width;
   expect('the same part of both is in the middle, whatever their sizes', Math.abs(point(at1, large) - point(there, small)) < 1e-6, `${point(at1, large)} ${point(there, small)}`);
   expect('there and back is where it was', near(placed(relative(there, small, room), large, room), at1));
+  const columns = (n, w, h, ratio = 1.5) => new Set(grid(Array(n).fill(ratio), w, h).map(({ left }) => Math.round(left))).size, inside = (all, w, h) => all.every(({ left, top, width, height }) => left >= 0 && top >= 0 && left + width <= w + 1e-6 && top + height <= h + 1e-6);
+  expect('a grid has the columns that make the pictures largest', columns(4, 900, 700) === 2 && columns(3, 1500, 400) === 3 && columns(3, 700, 400, .4) === 3 && columns(2, 300, 900) === 2, [columns(4, 900, 700), columns(3, 1500, 400), columns(3, 700, 400, .4), columns(2, 300, 900)].join());
+  const ten = grid(Array(10).fill(1.5), 860, 600), three = grid([1.5, 1.5, 1.5], 800, 700);
+  expect('ten fit, none over another', inside(ten, 860, 600) && ten.every((a, i) => ten.every((b, j) => i === j || a.left + a.width <= b.left + 1e-6 || b.left + b.width <= a.left + 1e-6 || a.top + a.height <= b.top + 1e-6 || b.top + b.height <= a.top + 1e-6)));
+  expect('a last row that is not full stands in the middle', Math.abs(three[2].left + three[2].width / 2 - 400) < 1e-6, JSON.stringify(three));
 }
 
 (async () => {

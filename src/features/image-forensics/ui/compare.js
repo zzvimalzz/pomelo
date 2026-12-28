@@ -1,109 +1,124 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Compare: the panel with the other open pictures, each with how much of it differs from the one on show, and the chosen one beside that one.
-// A classic script that adds window.forensicsCompare.
+// Compare: the list of the pictures that are compared with the one on show, each with how much of it differs, and which of them are chosen: one,
+// or all. A classic script that adds window.forensicsCompare.
 (() => {
   const { el, icon } = window.pomeloUi;
-  const { contain, free } = window.forensicsPictures;
-  const WIDE = 106, HIGH = 71, OVER = 26, LEAST = 6;
+  const { contain } = window.forensicsPictures;
+  const WIDE = 106, HIGH = 71, GAP = 2;
   const PARTS = {
-    side: { name: 'Side by side', about: 'Two pictures that move and zoom together.' },
-    difference: { name: 'Difference', about: 'Where the two pictures differ, made as strong as it gets. Black is the same.', limit: 'A JPG that was saved again differs everywhere.' },
+    side: { name: 'Side by side', about: 'The pictures move and zoom together.' },
+    difference: { name: 'Difference', about: 'Where a picture differs from the one on show, made as strong as it gets. Black is the same.', limit: 'A JPG that was saved again differs everywhere.' },
   };
-  const MISSING = "Can't be shown", OTHER_SIZE = 'Different size';
+  const MISSING = "Can't be shown", LARGE = 'Over 100 MB', OTHER_SIZE = 'Different size';
+  // Stands in the list for all the pictures in it together.
+  const ALL = { name: 'All' };
 
   function toldOf(count, all) {
     if (!count) return 'The same';
     if (count / all >= .01) return `${Math.round(count * 100 / all)} % differs`;
     return count === 1 ? '1 pixel differs' : `${count.toLocaleString('en')} pixels differ`;
   }
-  const sizeOf = ({ width, height }) => `${width.toLocaleString('en')} × ${height.toLocaleString('en')}`;
 
-  // panel, pile: the panel and its list. well: what holds the picture on show and `twin`, the place for the other one, with its canvas and what
-  // lies under it; `empty` stands there when there is none. names: the words over each. tabs(): all of them. shown(): the one on show.
-  // pictures: see pictures.js. pic: the picture on show, of picture.js. close(t), open(): a tab, and the Open dialog. ask(what, transfer): the
-  // worker of the views. want(part): the views are to show that one of PARTS. told(): something more is known. took(what, ms, count): for the log.
-  function create({ panel, pile, well, twin, canvas, under, empty, names, tabs, shown, pictures, pic, close, open, ask, want, told, took }) {
+  // panel, pile: the panel and its list. well, name, empty, pic, beside: see beside.js. tabs(): the pictures with a tab. shown(): the one on show.
+  // most(): how many pictures there can be. pictures: see pictures.js. close(token), open(): a picture, and the Open dialog. examine(t): show it in a
+  // tab. ask(what, transfer): the worker of the views. want(part): the views are to show that one of PARTS. told(): something more is known.
+  // took(what, ms, count): for the log.
+  function create({ panel, pile, well, name, empty, beside, tabs, shown, most, pictures, close, open, examine, ask, want, told, took }) {
     const side = window.pomeloSidePanel.create(panel), tiles = new Map(), add = button('th', 'Drop or open…', open), lack = el('span'), light = (lit) => well.classList.toggle('over', lit), opener = el('button', 'btn', 'Open…');
-    const second = window.forensicsPicture.create({ well: twin, canvas, frames: [under], zoomed: () => {}, moved: (at) => pic.follow(at), placed: (at) => label(names[1], at) });
-    // on: which of the PARTS is shown, or null. known: what is said of each. held: the one whose difference the worker has.
-    let on = null, other = null, order = [], known = new Map(), held = null, measuring = null, working = false;
-    // beside: what stands beside, and own: the same when no tab has it.
-    let beside = null, own = null;
+    // on: which of the PARTS is shown, or null. pick: the chosen one, or ALL. order: the list as it was. extra: the pictures without a tab. out: the
+    // tabs that were taken out. known: what is said of each. held: those whose difference the worker has, and any: in how many pixels one of them differs.
+    let on = null, pick = null, order = [], extra = [], known = new Map(), held = new Set(), any = 0, measuring = null, working = false;
+    const out = new WeakSet();
 
-    const others = () => tabs().filter((t) => t !== shown() && !t.tooLarge);
-    const fits = () => !!other && ![MISSING, OTHER_SIZE].includes(known.get(other));
+    const others = () => [...tabs(), ...extra].filter((t) => t !== shown() && !out.has(t));
+    const chosen = () => (pick === ALL ? others() : pick ? [pick] : []);
+    const visible = () => chosen().filter((t) => !t.tooLarge && known.get(t) !== MISSING);
+    const fitting = () => visible().filter((t) => known.get(t) !== OTHER_SIZE);
+    const fits = () => fitting().length > 0;
+    const isHeld = () => fits() && held.size === fitting().length && fitting().every((t) => held.has(t));
 
-    function button(cls, name, run) {
+    function button(cls, label, run) {
       const made = Object.assign(el('button', cls), { type: 'button', onclick: run });
-      made.setAttribute('aria-label', name);
+      made.setAttribute('aria-label', label);
       return made;
-    }
-
-    function label(box, { y, h }) {
-      box.style.top = `${Math.max(LEAST, y - OVER)}px`;
-      box.classList.toggle('over', y - OVER < LEAST);
-      if (box === names[0]) Object.assign(empty.style, { top: `${y}px`, height: `${h}px` });
     }
 
     function tileOf(t) {
       if (tiles.has(t)) return tiles.get(t);
-      const box = el('div', 'other'), made = button('th', t.name, () => choose(t)), face = el('canvas'), words = el('small'), cross = button('off', `Close ${t.name}`, () => remove(t)), d = window.devicePixelRatio || 1;
+      const box = el('div', 'other'), made = button('th', t.name, () => choose(t)), face = el('canvas'), words = el('small'), d = window.devicePixelRatio || 1;
       [face.width, face.height] = [WIDE * d, HIGH * d].map(Math.round);
       made.setAttribute('role', 'radio');
       made.title = t.name;
       made.append(face, el('span', '', t.name), words);
-      cross.title = 'Close (Delete)';
-      cross.innerHTML = icon('close');
-      box.append(made, cross);
-      tiles.set(t, { box, made, face, words, drawn: false });
+      box.append(made);
+      const does = (cls, glyph, title, run) => { const one = button(cls, `${title} ${t.name}`, () => run(t)); one.title = title === 'Remove' ? 'Remove (Delete)' : title; one.innerHTML = icon(glyph); box.append(one); };
+      if (t !== ALL) {
+        does('off look', 'fingerprint', 'Examine', examine);
+        does('off', 'close', 'Remove', remove);
+      }
+      tiles.set(t, { box, made, face, words, area: null });
       return tiles.get(t);
     }
 
     function paintPile(list) {
-      for (const t of tiles.keys()) if (!list.includes(t) && t !== shown()) tiles.delete(t);
-      const boxes = [...list.map((t) => tileOf(t).box), add];
+      const rows = list.length > 1 ? [ALL, ...list] : list;
+      for (const t of tiles.keys()) if (!rows.includes(t) && t !== shown()) tiles.delete(t);
+      const boxes = rows.map((t) => tileOf(t).box);
+      if (tabs().length + extra.length < most()) boxes.push(add);
       if (boxes.length !== pile.children.length || boxes.some((box, i) => box !== pile.children[i])) pile.replaceChildren(...boxes);
-      for (const t of list) {
-        const { made, words } = tileOf(t), said = known.get(t) ?? '';
+      for (const t of rows) {
+        const { made, words } = tileOf(t), said = t === ALL ? `${list.length} pictures` : known.get(t) ?? '';
         words.textContent = said;
-        made.setAttribute('aria-checked', String(t === other));
+        made.setAttribute('aria-checked', String(t === pick));
         made.setAttribute('aria-label', [t.name, said].filter(Boolean).join(', '));
       }
+      if (rows !== list) mosaic(list);
+    }
+    function mosaic(list) {
+      const { face } = tileOf(ALL), { width, height } = face, ctx = face.getContext('2d'), n = list.length, w = (width - GAP) / 2;
+      ctx.clearRect(0, 0, width, height);
+      list.slice(0, 4).map(tileOf).forEach(({ face: from, area }, i) => {
+        const tall = n === 2 || (n === 3 && !i), h = tall ? height : (height - GAP) / 2, right = n === 3 ? i > 0 : i % 2, low = i > 1;
+        if (!area) return;
+        const [left, top, long, high] = area, k = Math.max(w / long, h / high);
+        ctx.drawImage(from, left + (long - w / k) / 2, top + (high - h / k) / 2, w / k, h / k, right ? w + GAP : 0, low ? h + GAP : 0, w, h);
+      });
     }
 
     function paint() {
-      if (side.isOpen() !== (!!on && !!other)) side.set(!!on && !!other);
-      const halves = on === 'side', said = known.get(other) ?? '';
-      well.classList.toggle('halves', halves);
-      twin.hidden = !halves;
-      names[0].hidden = !on;
-      names[1].hidden = !halves || !other;
-      under.hidden = !beside;
-      empty.hidden = !halves || (!!other && said !== MISSING);
+      const list = others(), many = !!on && list.length > 0, seen = on === 'side' ? visible() : [], none = on === 'side' && !seen.length;
+      if (side.isOpen() !== many) side.set(many);
+      name.hidden = !on;
+      empty.hidden = !none;
+      if (on === 'side') beside.show(shown().picture, seen);
+      else beside.hide();
       if (!on) return;
-      paintPile(others());
-      lack.textContent = other ? MISSING : 'Drop a picture to compare';
-      opener.hidden = !!other;
-      const say = (box, name, more) => box.replaceChildren(el('b', '', name), el('span', '', more));
-      say(names[0], halves ? shown().name : `${shown().name} and ${other.name}`, halves ? sizeOf(shown().picture) : said);
-      if (halves && other) say(names[1], other.name, beside ? sizeOf(beside.full) : '');
+      paintPile(list);
+      lack.textContent = pick ? known.get(chosen()[0]) : 'Drop pictures to compare';
+      opener.hidden = !!pick;
+      if (on === 'side') beside.say(shown().name, seen.length > 1 ? '' : beside.sizeOf(shown().picture));
+      else beside.say(...compared(fitting().length, chosen().length));
+    }
+    function compared(used, n) {
+      const { width, height } = shown().picture;
+      return [`${shown().name} and ${pick !== ALL ? pick.name : `${used < n ? `${used} of ${n}` : n} others`}`, isHeld() ? toldOf(any, width * height) : 'Comparing…'];
     }
 
     async function measure(t) {
-      const keep = t === other, mine = known, { width, height } = shown().picture, started = performance.now(), found = await pictures.exact(t, 'other').catch(() => null);
+      const keep = fitting().includes(t) && (held.size ? 'next' : 'first'), mine = known, { width, height } = shown().picture, started = performance.now(), found = t.tooLarge ? null : await pictures.exact(t, 'other').catch(() => null);
       pictures.end('other');
       if (mine !== known) return;
-      let said = MISSING;
+      let said = t.tooLarge ? LARGE : MISSING;
       if (found) {
         await draw(tileOf(t), found);
         said = OTHER_SIZE;
         if (found.width === width && found.height === height) {
-          const count = await ask({ compare: found.data.buffer, keep }, [found.data.buffer]);
+          const told = await ask({ compare: found.data.buffer, keep }, [found.data.buffer]);
           if (mine !== known) return;
-          if (count === null) said = MISSING;
-          else {
-            if (keep) held = t;
-            said = toldOf(count, width * height);
+          said = told ? toldOf(told.count, width * height) : MISSING;
+          if (told && keep) {
+            held.add(t);
+            ({ any } = told);
           }
         }
       }
@@ -113,14 +128,18 @@
       if (on) told();
     }
     async function draw(tile, { data, width, height }) {
-      if (tile.drawn) return;
-      tile.drawn = true;
+      if (tile.area) return;
       const small = await createImageBitmap(new ImageData(new Uint8ClampedArray(data.buffer), width, height), { ...(width / height > WIDE / HIGH ? { resizeWidth: tile.face.width } : { resizeHeight: tile.face.height }), resizeQuality: 'medium' });
-      contain(tile.face, small);
+      tile.area = contain(tile.face, small);
       small.close();
     }
 
-    const next = () => (!on ? null : fits() && held !== other ? other : others().find((t) => !known.has(t)));
+    function next() {
+      if (!on) return null;
+      const list = fitting();
+      if ([...held].some((t) => !list.includes(t))) held = new Set();
+      return list.find((t) => !held.has(t)) ?? others().find((t) => !known.has(t));
+    }
     async function work() {
       if (working) return;
       working = true;
@@ -132,83 +151,79 @@
     }
 
     async function ready() {
-      const t = other;
+      const mine = pick;
       work();
-      while (on && t === other && held !== t && fits()) await measuring;
-      return t === other && held === t;
+      while (on && mine === pick && fits() && !isHeld()) await measuring;
+      return mine === pick && isHeld();
     }
 
-    async function showBeside() {
-      const t = other;
-      if (!t || on !== 'side') { leave(); return; }
-      if (beside && beside === t.picture) return;
-      let found = t.picture?.full ? t.picture : null;
-      leave();
-      if (!found) {
-        found = await pictures.decode(t, t.frame).catch(() => null);
-        if (t !== other || on !== 'side' || beside) { if (found?.full) free(found); return; }
-        if (!found?.full) return;
-        own = found;
-      }
-      beside = found;
-      under.classList.toggle('clear', !!found.alpha);
-      second.show(found);
-      pic.redraw();
-      paint();
-    }
-    function leave() {
-      second.show(null);
-      under.hidden = true;
-      if (own) free(own);
-      own = beside = null;
-    }
-
+    const stay = () => want(on === 'difference' && fits() ? on : 'side');
     function choose(t) {
-      if (!others().includes(t)) return;
-      other = t;
-      want(on === 'difference' && fits() ? on : 'side');
+      pick = t;
+      stay();
     }
-    function remove(t) {
-      const inside = pile.contains(document.activeElement);
-      close(t);
-      if (inside && other) tileOf(other).made.focus();
+    function settle() {
+      const list = others(), at = order.indexOf(pick);
+      if (pick === ALL ? list.length < 2 : !list.includes(pick)) pick = (at < 0 ? null : order.slice(at + 1).find((t) => list.includes(t)) ?? list.at(-1)) ?? (list.length > 1 ? ALL : list[0] ?? null);
+      order = list;
     }
 
-    function show(part) {
+    // keep: the choice is to stay, because another tab is about to be shown.
+    function show(part, keep) {
       if (!part && !on) return;
       on = part;
-      const list = others();
-      if (!list.includes(other)) other = list[0] ?? null;
-      order = list;
+      if (part) settle();
+      else {
+        order = [];
+        if (!keep) pick = null;
+      }
       paint();
-      showBeside();
       work();
     }
 
     function renew() {
       if (!on || !shown()?.picture?.full) return;
-      const list = others(), at = order.indexOf(other);
-      if (other && !list.includes(other)) other = order.slice(at + 1).find((t) => list.includes(t)) ?? list.at(-1) ?? null;
-      else if (!other && !list.length) return;
-      else if (list.length === order.length) { paint(); return; }
-      other ??= list[0];
-      order = list;
-      want(other && fits() ? on : 'side');
+      const [was, { length }] = [pick, order];
+      settle();
+      if (pick === was && order.length === length) paint();
+      else stay();
     }
 
     function forget() {
       known = new Map();
-      held = null;
+      held = new Set();
     }
 
+    function put(infos) {
+      const all = [...tabs(), ...extra], mine = infos.map((info) => all.find(({ token }) => token === info.token) ?? { ...info, frame: 0 }).filter((t) => t !== shown());
+      extra.push(...mine.filter((t) => !all.includes(t)));
+      for (const t of mine) out.delete(t);
+      if (mine.length) choose(mine.length > 1 || pick === ALL ? ALL : mine[0]);
+    }
+    function take(token) {
+      const t = extra.find((one) => one.token === token);
+      extra = extra.filter((one) => one !== t);
+      return t;
+    }
+    function remove(t) {
+      const inside = pile.contains(document.activeElement);
+      if (take(t.token)) close(t.token);
+      else out.add(t);
+      renew();
+      if (inside && pick) tileOf(pick).made.focus();
+    }
+    function clear() { for (const { token } of extra.splice(0)) close(token); }
+
     function press(key) {
-      const list = others(), step = { arrowup: -1, arrowdown: 1 }[key];
-      if (!on || !other) return false;
+      const list = others().length > 1 ? [ALL, ...others()] : others(), step = { arrowup: -1, arrowdown: 1 }[key];
+      if (!on || !pick) return false;
       if (step) {
-        choose(list[(list.indexOf(other) + step + list.length) % list.length]);
-        tileOf(other).box.scrollIntoView({ block: 'nearest' });
-      } else if (key === 'delete') remove([...tiles].find(([, { box }]) => box.contains(document.activeElement))?.[0] ?? other);
-      else return false;
+        choose(list[(list.indexOf(pick) + step + list.length) % list.length]);
+        tileOf(pick).box.scrollIntoView({ block: 'nearest' });
+      } else if (key === 'delete') {
+        const t = list.find((one) => tileOf(one).box.contains(document.activeElement)) ?? pick;
+        if (t !== ALL) remove(t);
+      } else return false;
       return true;
     }
 
@@ -229,7 +244,7 @@
     window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) light(false); });
     window.addEventListener('drop', () => light(false));
 
-    return { show, renew, forget, press, ready, choose, prefer: (t) => { other = t; }, hasOther: () => !!other, fits, placed: (at) => { if (on) label(names[0], at); }, moved: (at) => { if (on === 'side') second.follow(at); } };
+    return { show, renew, forget, press, ready, put, take, clear, hasOther: () => !!pick, fits };
   }
 
   window.forensicsCompare = { create, PARTS };

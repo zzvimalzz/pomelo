@@ -4,7 +4,7 @@
 // { id, view, channel, bit } for each drawing, which it answers with { id, answer }, a bitmap, or with { failed: true } when there is no memory
 // for it. The whole picture is drawn `factor` times smaller, or with `thumb` { width, height } in that size. An `area` { x, y, w, h, factor } asks
 // for a part of it. The spectrum has a size of its own and no parts. { id, kept } gives it what views under More need besides the pixels, and
-// { id, compare, keep } the pixels of another picture of the same size, which it answers with how many differ; keep: that difference can be drawn.
+// { id, compare, keep } the pixels of another picture of the same size, for compare in more-planes.js.
 self.importScripts('spectrum.js', 'more-planes.js');
 (() => {
   // The bits 0 to 3 of a value, and the bits 4 to 7, each in a byte of its own. Adding these up counts four bits in one pass over the

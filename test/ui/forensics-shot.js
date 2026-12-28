@@ -1005,7 +1005,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await shot('light-large');
   await press('W', ['control']);
   await ready();
-  check('Ctrl+W closes the tab and shows its neighbour', (await text('.tab.on')) === 'small.png' && (await js(win, `document.getElementById('under').classList.contains('clear')`)));
+  check('Ctrl+W closes the tab and shows its neighbour', (await text('.tab.on')) === 'small.png' && (await js(win, `document.getElementById('under').classList.contains('glass')`)));
   await shot('light-small');
   for (let i = 0; i < 3; i++) await press('W', ['control']);
   await sleep(400);

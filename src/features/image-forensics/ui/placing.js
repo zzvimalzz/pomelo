@@ -4,11 +4,13 @@
 (() => {
   // The room kept free round the picture, and how much of it stays in the well however far it is dragged.
   const AIR = 28, EDGE = 80;
+  // Between two pictures of a grid. A place has half of it beside its picture.
+  const GAP = 16;
 
   // size: { width, height } of the picture. room: { w, h } of the well with d, the pixels of the screen for one of the page, and foot, what is
-  // kept free under the picture.
-  function fit({ width, height }, { w, h, d, foot }) {
-    const scale = Math.max(.001, Math.min(1, (w - 2 * AIR * d) / width, (h - (AIR + foot) * d) / height));
+  // kept free under the picture. side: what is kept free beside it.
+  function fit({ width, height }, { w, h, d, foot, side = AIR }) {
+    const scale = Math.max(.001, Math.min(1, (w - 2 * side * d) / width, (h - (AIR + foot) * d) / height));
     return { scale, x: (w - width * scale) / 2, y: AIR * d + (h - (AIR + foot) * d - height * scale) / 2 };
   }
 
@@ -33,7 +35,23 @@
     return { scale, x: whole.x + size.width * (whole.scale / 2 - across * scale), y: whole.y + size.height * (whole.scale / 2 - down * scale) };
   }
 
+  // The places of pictures in a room of w x h, in as many columns as make them largest. ratios: the width of each for a height of 1.
+  function grid(ratios, w, h) {
+    const n = ratios.length, inside = w - GAP;
+    let best = { area: -1 };
+    for (let across = Math.min(2, n); across <= n; across++) {
+      const width = inside / across, height = h / Math.ceil(n / across), wide = Math.max(1, width - GAP), high = Math.max(1, height - AIR - GAP / 2);
+      const area = ratios.reduce((sum, ratio) => sum + Math.min(wide, high * ratio) ** 2 / ratio, 0);
+      if (area > best.area) best = { area, across, width, height };
+    }
+    const { across, width, height } = best;
+    return ratios.map((_, i) => {
+      const row = Math.floor(i / across), empty = across - Math.min(across, n - row * across);
+      return { left: GAP * 3 / 4 + (i % across + empty / 2) * width, top: row * height, width: width - GAP / 2, height: height - GAP / 2 };
+    });
+  }
+
   const covers = (area, { x, y, w, h }) => area.x <= x && area.y <= y && area.x + area.w >= x + w && area.y + area.h >= y + h;
 
-  window.forensicsPlacing = { fit, held, inWell, relative, placed, covers };
+  window.forensicsPlacing = { fit, held, inWell, relative, placed, grid, covers, IN_GRID: { foot: 0, side: GAP / 4 } };
 })();

@@ -18,7 +18,7 @@ const MAX_TABS = 10;
 const TEMP_TAG = 'forensic';
 // The longest side of a picture that is shown, the same as in the image editor.
 const MAX_EDGE = 16384;
-const MAX_SMALL = 512 * 512;
+const MAX_COPY = 128e6;
 const OPENING_STEPS = ['page', 'scripts', 'file read', 'picture', 'findings', 'checked'];
 const TOOK = { layout: 'layout of the file drawn', rows: 'rows of the JPG counted', strings: 'strings read', inside: 'small picture compared', whole: 'hidden rows shown', view: 'first view drawn', strip: 'small views drawn', unseen: 'pixels looked through', levels: 'error levels drawn', noise: 'noise drawn', spectrum: 'spectrum drawn', files: 'files inside looked for', bits: 'lowest bits looked through', extract: 'extraction finished', unzip: 'ZIP listed', shown: 'file of a ZIP shown', wave: 'wave of a sound drawn', pages: 'first page of a PDF drawn', 'tab moved': 'tab dragged', frame: 'first frame shown', played: 'frames played', film: 'small frames drawn', faint: 'frames looked through', movie: 'video opened', more: 'view under More drawn', stored: 'stored values read', mixed: 'frames mixed', compare: 'difference drawn', compared: 'pictures compared' };
 const TOOLS = ['binwalk.wasm', 'ruby.wasm', 'ruby.files', 'extract.wasm'];
@@ -164,20 +164,20 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
 
   // Resolves { length, width, height, alpha, pages, exact } of the decoded picture, or { failed: true } for one that cannot be shown. exact: the
   // values as they are in the file, for the views; the answer says whether they are, as they always are without a colour profile. page: which one
-  // of several, from 0. most: about how many pixels it may have, for a small picture. After the first time it has to be the same file, because the
-  // page puts it with what it has.
+  // of several, from 0. most: about how many pixels it may have, for a copy; `size` is then what the picture has.
+  // After the first time it has to be the same file, because the page puts it with what it has.
   async function pixels(token, exact, page, most) {
     if (!Number.isInteger(page) || page < 0) throw new Error('unknown page');
-    if (most !== undefined && !(Number.isInteger(most) && most > 0 && most <= MAX_SMALL)) throw new Error('unknown size');
+    if (most !== undefined && !(Number.isInteger(most) && most > 0 && most <= MAX_COPY)) throw new Error('unknown size');
     const picture = examined(token), started = Date.now(), again = !!picture.identity;
     try {
       const identity = await fileIdentity(picture.file);
       if (again && !sameFile(identity, picture.identity)) throw Object.assign(new Error('the file changed'), { code: 'CHANGED' });
-      const { data, width, height, hasAlpha, pages, profile } = await readImage(picture.file, { maxEdge: MAX_EDGE, exact, page, part: most && { most } });
+      const { data, width, height, hasAlpha, pages, profile, cut } = await readImage(picture.file, { maxEdge: MAX_EDGE, exact, page, part: most && { most } });
       if (!most) log(`forensic: ${exact ? 'exact pixels' : 'picture'} decoded in ${took(started)}: ${width}x${height}`);
       picture.identity = identity;
       picture.pixels = data;
-      return { length: data.length, width, height, alpha: hasAlpha, pages, exact: exact || !profile };
+      return { length: data.length, width, height, alpha: hasAlpha, pages, exact: exact || !profile, size: cut && { width: cut.width, height: cut.height } };
     } catch (e) {
       log(`forensic: picture not decoded after ${took(started)}:`, e.code || e.name);
       if (again && !most) notify({ title: exact ? "Can't show this view" : "Can't show this page", detail: e.code === 'CHANGED' ? CHANGED : 'The file could not be read.' });
@@ -259,7 +259,7 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
   }
 
   const registerIpc = () => registerForensicsIpc({
-    state: () => ({ pictures: [...pictures.values()].map(info), piece: PIECE }),
+    state: () => ({ pictures: [...pictures.values()].map(info), piece: PIECE, most: MAX_TABS }),
     file, pixels, video, found, done, save, tool, identify,
     details: (token) => scan.details(examined(token)),
     carried: (token) => scan.carried(examined(token)),

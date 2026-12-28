@@ -196,7 +196,7 @@
       open(t, levelOf({ take: async (_n, signal) => (signal?.aborted ? null : { bytes: bytes.slice() }), end: () => {} }, { count: 1, files: [one] }, { name: method, sign: 'fingerprint', method, place }), from);
     }
 
-    return { openZip, openFile, close };
+    return { openZip, openFile, close, isOpen: () => !!now };
   }
 
   window.forensicsExplorer = { create };

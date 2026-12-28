@@ -135,11 +135,12 @@ module.exports = async function explorerFiles({ at, start, open: openPictures, r
   fs.writeFileSync(at('both.jpg'), Buffer.concat([jpg, await zipOf({ 'deeper.txt': 'deeper' })]));
   await page(`document.querySelector('.tab').click()`);
   await ready();
+  await press('7');
   await open();
   await choose('a.jpg');
   await push('Examine');
   await pictureTab('a.jpg');
-  check('asked for again, its tab is shown and none is added', await page(`document.querySelectorAll('.tab').length`) === 2 && mine().length === 1);
+  check('asked for again, over Compare, its tab is shown and none is added', await text('#tools .on') === 'Picture' && await page(`document.querySelectorAll('.tab').length`) === 2 && mine().length === 1);
   await press('W', ['control']);
   check('its file goes with the tab', await until('the folder', () => mine().length === 0));
   const outcome = (tried) => page(`(async () => { const { pictures: [{ token }] } = await forensicsApi.state(); return (await Promise.all(${tried}.map((one) => one().then((got) => String(got), () => 'refused')))).join(); })()`);

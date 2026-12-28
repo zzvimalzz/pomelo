@@ -44,7 +44,7 @@
   // (x, y, w, h) => RGBA.
   function create(picture, kept) {
     const { pixels, width, height } = picture;
-    let step, shift, apart = null;
+    let step, shift, apart = null, any = 0;
 
     const each = (of) => (x, y, w, h) => {
       const out = new Uint32Array(w * h);
@@ -60,7 +60,8 @@
       return each(channels === 1 ? (at) => grey(data[at]) : (at) => 0xff000000 | data[at * 3 + 2] << 16 | data[at * 3 + 1] << 8 | data[at * 3])(...area);
     };
 
-    // How many pixels differ from the other picture, which has the same size. keep: remember how far the furthest value of each pixel is from it.
+    // count: in how many pixels the other picture, which has the same size, differs. keep: 'first' or 'next', for difference() to show it alone or
+    // with those before it; any: in how many pixels one of them differs.
     function compare(other, keep) {
       const one = new Uint32Array(pixels.buffer), two = new Uint32Array(other), values = new Uint8Array(other), far = keep && new Uint8Array(one.length);
       let count = 0, most = 0;
@@ -72,18 +73,23 @@
         far[i] = max(abs(pixels[at] - values[at]), abs(pixels[at + 1] - values[at + 1]), abs(pixels[at + 2] - values[at + 2]), abs(pixels[at + 3] - values[at + 3]));
         if (far[i] > most) most = far[i];
       }
-      if (keep) apart = { far, most };
-      return count;
+      if (!keep) return { count };
+      if (keep === 'first') [apart, any] = [new Uint8Array(one.length), 0];
+      const strong = Uint8Array.from({ length: 256 }, (_, value) => round(value * 255 / (most || 1)));
+      for (let i = 0; i < far.length; i++) if (far[i]) {
+        if (!apart[i]) any++;
+        if (strong[far[i]] > apart[i]) apart[i] = strong[far[i]];
+      }
+      return { count, any };
     }
     // Each point shows the furthest pixel under it: a mean would hide a single one.
     function difference({ x, y, w, h, factor }) {
-      const across = ceil(w / factor), image = new ImageData(across, ceil(h / factor)), out = new Uint32Array(image.data.buffer).fill(grey(0)), { far, most } = apart;
-      const points = new Uint8Array(out.length);
-      for (let row = 0; row < h; row++) for (let column = 0, at = (y + row) * width + x, first = floor(row / factor) * across; column < w; column++, at++) if (far[at]) {
+      const across = ceil(w / factor), image = new ImageData(across, ceil(h / factor)), out = new Uint32Array(image.data.buffer), points = new Uint8Array(out.length);
+      for (let row = 0; row < h; row++) for (let column = 0, at = (y + row) * width + x, first = floor(row / factor) * across; column < w; column++, at++) if (apart[at]) {
         const point = first + floor(column / factor);
-        if (far[at] > points[point]) points[point] = far[at];
+        if (apart[at] > points[point]) points[point] = apart[at];
       }
-      for (let i = 0; i < out.length; i++) if (points[i]) out[i] = grey(round(points[i] * 255 / most));
+      for (let i = 0; i < out.length; i++) out[i] = grey(points[i]);
       return image;
     }
 

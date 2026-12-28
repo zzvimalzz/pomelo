@@ -5,7 +5,7 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 ## How it works
 
 1. `src/app/drop-flow.js` offers the tool when the setting `forensics` is on and `examines(file)` holds for every dragged file. A drop calls `open(paths)`. A drop after the setting was switched off does nothing. An open window stays until it is closed.
-2. `open(paths)` in `index.js` is served one call at a time. It looks only at the size of each file, gives it a random 32-byte token and shows the window at once. At most ten pictures are open. The page is told the name, the format and the size, never the path.
+2. `open(paths)` in `index.js` is served one call at a time. It looks only at the size of each file, gives it a random 32-byte token and shows the window at once. At most ten pictures are open, with those that are only compared. The page is told the name, the format and the size, never the path.
 3. A tab is examined when it is first shown (`examine` in `ui/forensics.js`). The checks run side by side, and each fills in its part of the panel when it is done. **Checks** is open from the start: a check has a turning ring until its answer is there, then a tick, a dash when it is not for this kind of file, or a red cross when it failed or took too long. The answers come one after the other over the three seconds that the ribbon moves at least, but at once with `prefers-reduced-motion`. A file over 100 MB (`MAX_FILE`) is not read at all.
 
 | Check | Where | What it gives |
@@ -141,14 +141,18 @@ A phone can save a photo with a second or two of video. The bar over the tools (
 
 ### Compare
 
-`ui/compare.js` puts another open picture beside the one on show. The panel at the left, in the place of the frames, lists the other tabs with what is said about each: **The same**, **1 pixel differs**, **2,310 pixels differ**, from one per cent on **15 % differs**, or **Different size**. Transparency counts too. The tab that was last on show is chosen first. A picture that is opened or dropped on the window meanwhile becomes the chosen one, and another tab stays in Compare with the one that was left.
+`ui/compare.js` compares the picture on show with others. The panel at the left, in the place of the frames, lists the other tabs with what is said about each: **The same**, **1 pixel differs**, **2,310 pixels differ**, from one per cent on **15 % differs**, or **Different size**. Transparency counts too.
 
-- **Side by side** has a second `forensicsPicture` in the other half of the well. Each tells the other where it moved, as the zoom against its own fit and the point in the middle, so pictures of two sizes move together as well.
-- **Difference** is there for two pictures of the same size. It shows how far the furthest value of each pixel is from the other picture, stretched to the largest there is. When it is drawn smaller each point shows the furthest pixel under it and not the mean, or a single pixel would vanish.
-- The other pictures are read one after the other, the chosen one first. The exact pixels of each go to the worker of the views, which counts what differs and lets them go. Of the chosen one it keeps the difference, a byte for each pixel.
-- The cross on a picture, or `Delete`, closes its tab. The file stays, and the picture on show has no cross.
+- A picture that is dropped or opened while Compare is on joins the list without a tab. One that is dropped alone is chosen, several are shown together. The button with the fingerprint, **Examine**, gives it a tab. Its file in the main process is let go when it is taken out or the last tab closes.
+- The cross on a picture, or `Delete`, takes it out of the list. A tab stays open, and dropping its file puts it back. The picture on show has no cross.
+- **All** is at the top from two others on, and is what Compare opens with.
+- **Side by side** (`ui/beside.js`) shows two halves, or all the pictures in a grid with as many columns as make them largest (`grid` in `ui/placing.js`). Each has a `forensicsPicture` of its own. The one that is moved tells the others its zoom against its own fit and the point in the middle, so pictures of different sizes move together as well.
+- The pictures beside it are first decoded as copies of the size they are shown in. When one is zoomed past its copy, the picture itself is read. In a grid all of them together have at most 48 megapixels.
+- The canvases beside it are drawn without the graphics card while the well has under two megapixels, because Chromium keeps a second copy of every picture that the card has drawn.
+- **Difference** is there for pictures of the same size. It shows how far the furthest value of each pixel is from the other picture, stretched to the largest there is. For all of them each is stretched by itself and the strongest is shown, so a faint one stays visible beside a strong one. The words over it say how many were used, as in **a.png and 3 of 4 others**. When it is drawn smaller each point shows the furthest pixel under it and not the mean, or a single pixel would vanish.
+- The others are read one after the other. The exact pixels of each go to the worker of the views, which counts what differs and lets them go. It keeps one difference, a byte for each pixel.
 
-Measured on 12 megapixels with an i7-10700K: the first view after 0.3 s, then about 30 ms from bit to bit, and 40 ms at 100%. Error levels take about 0.8 s, noise 0.4 s and the spectrum 0.3 s. A view under More takes about 0.4 s. The first picture to compare with takes 0.5 s, each further one 0.2 s and the difference 40 ms. The window then takes up to 0.7 GB with four pictures of that size open.
+Measured on 12 megapixels with an i7-10700K: the first view after 0.3 s, then about 30 ms from bit to bit, and 40 ms at 100%. Error levels take about 0.8 s, noise 0.4 s and the spectrum 0.3 s. A view under More takes about 0.4 s. The first picture to compare with takes 0.5 s, each further one 0.2 s and the difference 40 ms. The window then takes up to 0.7 GB with four pictures of that size, and 0.9 GB with ten of them zoomed in together.
 
 ## When something is worth a look
 
@@ -213,7 +217,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/picture.js`, `ui/placing.js` | The picture with its zoom, the view laid over it and the lens, and the sums of where it stands |
 | `ui/views.js` | The tools, the strip and the words of the views |
 | `ui/more.js`, `ui/more-planes.js` | Which views More has and what they read from the file, and drawing them and the difference |
-| `ui/compare.js` | The other open pictures, side by side with the one on show and how much of each differs |
+| `ui/compare.js`, `ui/beside.js` | The list of the pictures to compare with and how much of each differs, and those pictures beside the one on show |
 | `ui/frames.js`, `frame-reader.js` | The panel with the frames and pages, with playing them, and the worker that decodes a frame |
 | `ui/movie.js` | The bar that plays the video of a photo |
 | `ui/worker.js` | Keeps a worker that answers questions about one picture: `frame-reader.js`, `planes.js`, `png-rows.js`, `pixel-findings.js` and `frame-findings.js` |
@@ -223,7 +227,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 
 - Settings: `forensics` (a boolean, off by default) and `forensicsView.window` (where the window was last).
 - A tab is dragged to another place in the row (`src/ui-shared/reorder.js`).
-- Keys: `1` to `8` choose the view, `L` the lens, the left and right arrows the bit or the view under More. In Compare the up and down arrows choose the other picture and `Delete` closes it. `0` fits the picture, `+` and `-` zoom, `Space` plays the frames or the video, `,` and `.` go to the frame before and the next, `Ctrl+O` opens, `Ctrl+W` closes the tab.
+- Keys: `1` to `8` choose the view, `L` the lens, the left and right arrows the bit or the view under More. In Compare the up and down arrows choose the other picture, or all, and `Delete` takes it out. `0` fits the picture, `+` and `-` zoom, `Space` plays the frames or the video, `,` and `.` go to the frame before and the next, `Ctrl+O` opens, `Ctrl+W` closes the tab.
 - The debug log gets times, sizes and counts. It never gets a file name or text from a file.
 - Text from a file goes into the page only as `textContent`. The one exception is a web page, in its sealed frame.
 - In the explorer the arrow keys, `Home` and `End` choose a file, left and right fold a folder, `Enter` opens a ZIP, `Space` plays a sound and `Esc` closes. In a sound left and right move by five seconds, or a twentieth of a short one, `Page Up` and `Page Down` by a minute, and `Home` and `End` to its ends.
@@ -241,6 +245,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - The pixels of a still WebP or GIF, and those of the later pages of a TIFF, are not looked through for a finding. An animation is looked through only for what is too faint to see, and for 30 s at most. A GIF with 54,028 frames takes 11 s on an i7-10700K.
 - The video of many phones is HEVC, which Chromium plays only with the help of the graphics card. Without it the window says that the video can't be played here.
 - Of a picture with 16 bits a channel, the views show the upper eight, except Lower 8 bits. A BMP with partly clear pixels can lose low bits, because it is read through a canvas.
+- In a grid of large pictures, those beside the one on show get less sharp when they are zoomed in far. Choosing one of them shows its exact pixels.
 - Palette and Lower 8 bits are for a PNG only. A file is open once, so comparing a picture with itself needs a copy of it.
 - Strings finds letters of the Latin alphabet without accents. Text in other scripts is not listed.
 - The list of strings ends after 500,000 or 16 million letters and says so. Pictures stored as plain pixels, such as a large BMP, can reach that, and their pixels can look like flags by chance.

@@ -20,7 +20,9 @@
 
   function contain(canvas, bitmap) {
     const k = Math.min(canvas.width / bitmap.width, canvas.height / bitmap.height), w = bitmap.width * k, h = bitmap.height * k;
-    canvas.getContext('2d').drawImage(bitmap, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+    const area = [(canvas.width - w) / 2, (canvas.height - h) / 2, w, h];
+    canvas.getContext('2d').drawImage(bitmap, ...area);
+    return area;
   }
 
   function free(picture) {
@@ -37,6 +39,14 @@
     async function decode(t, page) {
       const found = await pixels(t, false, page);
       return found.failed ? found : shownOf(found);
+    }
+
+    // The frame on show in at most so many pixels, or itself without `most`, for picture.js, or null.
+    async function copy(t, most) {
+      const found = await pixels(t, false, t.frame, most);
+      if (found.failed) return null;
+      const full = await bitmapOf(found);
+      return { full, small: full, factor: 1, alpha: found.alpha, size: found.size };
     }
 
     // Resolves what decode gives for a frame of an animated picture, or null.
@@ -80,7 +90,7 @@
       return found.failed ? null : found;
     }
 
-    return { decode, frameOf, smallOf, read, exact, end, endAll: () => { for (const name of Object.keys(readers)) end(name); } };
+    return { decode, copy, frameOf, smallOf, read, exact, end, endAll: () => { for (const name of Object.keys(readers)) end(name); } };
   }
 
   window.forensicsPictures = { create, shownOf, free, contain };

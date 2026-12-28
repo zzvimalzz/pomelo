@@ -11,7 +11,7 @@
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const MOVIE = 54;
   const tabs = [];
-  let active = null, reported = false, piece = 0, shownBefore = null;
+  let active = null, reported = false, piece = 0, most = 0, shownBefore = null;
   const isOpen = (t) => tabs.includes(t);
   const kindOf = (t) => t.details?.kind ?? t.ext;
   // The times of an animated picture, or null.
@@ -19,7 +19,7 @@
   const { take, bytes: bytesOf, video, found, pixels } = window.forensicsFetch.create({ api, piece: () => piece });
 
   const strip = window.pomeloTabs.create($('tabs'));
-  const picture = window.forensicsPicture.create({ well: $('stage'), canvas: $('canvas'), frames: [$('under'), $('video'), $('sweep')], ring: $('ring'), zoomed: (text) => { $('zoomval').textContent = text; }, sharpen: (look, area) => views.sharpen(look, area), placed: (at) => compare.placed(at), moved: (at) => compare.moved(at) });
+  const picture = window.forensicsPicture.create({ well: $('stage'), canvas: $('canvas'), frames: [$('under'), $('video'), $('sweep')], ring: $('ring'), zoomed: (text) => { $('zoomval').textContent = text; }, sharpen: (look, area) => views.sharpen(look, area), placed: (at) => beside.placed(at), moved: (at) => beside.moved(at) });
   const pictures = window.forensicsPictures.create({ pixels, bytesOf, kindOf, timesOf, say: (text) => views.say(text), took: api.took });
   const side = window.pomeloSidePanel.create($('panel'), { button: $('panelbtn'), shut: () => side.set(false) });
   const byteChecks = window.forensicsBytes.create({ api, bytesOf, foundOf: found, pixels, isOpen });
@@ -31,7 +31,8 @@
   const movie = window.forensicsMovie.create({ bar: $('movie'), play: $('run'), seek: $('seek'), count: $('played'), video: $('video'), load: () => video(active), starting: conceal, failed: () => views.say("This video can't be played here"), took: api.took });
 
   const more = window.forensicsMore.create({ bytesOf, pictures, kindOf, timesOf, took: api.took });
-  const compare = window.forensicsCompare.create({ panel: $('others'), pile: $('pile'), well: $('well'), twin: $('twin'), canvas: $('second'), under: $('beneath'), empty: $('empty'), names: [...document.querySelectorAll('.whose')], tabs: () => tabs, shown: () => active, pictures, pic: picture, close: (t) => close(t.token), open: () => api.openDialog(), ask: (...what) => views.ask(...what), want: (part) => views.show({ view: 'compare', part }), told: () => views.paint(), took: api.took });
+  const places = { well: $('well'), stage: $('stage'), name: $('whose'), empty: $('empty') }, beside = window.forensicsBeside.create({ ...places, pic: picture, pictures });
+  const compare = window.forensicsCompare.create({ ...places, beside, panel: $('others'), pile: $('pile'), tabs: () => tabs, shown: () => active, most: () => most, pictures, close: api.close, open: () => api.openDialog(), examine: (t) => { if (compare.take(t.token)) tabs.push(t); views.close(); select(t); }, ask: (...what) => views.ask(...what), want: (part) => views.show({ view: 'compare', part }), told: () => views.paint(), took: api.took });
   const views = window.forensicsViews.create({ tools: $('tools'), strip: $('strip'), lens: $('lens'), what: $('what'), how: $('how'), pic: picture, load: () => pictures.exact(active), isJpg: () => !!active && kindOf(active) === 'jpg', more, compare, shown: () => active, opening, took: api.took });
 
   function turn(name) {
@@ -66,7 +67,7 @@
     $('panelbtn').hidden = lone;
     $('pill').hidden = $('under').hidden = $('canvas').hidden = !shown;
     $('pill').classList.toggle('plain', !own);
-    $('under').classList.toggle('clear', own && t.picture.alpha);
+    $('under').classList.toggle('glass', own && t.picture.alpha);
     $('sweep').hidden = !shown || (t.done && t.played);
     views.paint();
     paintFrames(shownBefore === t);
@@ -186,7 +187,6 @@
       if (before?.whole) conceal();
       frames.pause();
       pictures.endAll();
-      if (isOpen(before)) compare.prefer(before);
     }
     active = t;
     paint();
@@ -252,12 +252,10 @@
   }
 
   function add(infos) {
-    for (const info of infos) if (!tabs.some((t) => t.token === info.token)) tabs.push({ ...info, frame: 0 });
-    const opened = infos.map(({ token }) => tabs.find((t) => t.token === token));
-    if (!opened.length) return;
-    if (!views.isCompared()) { select(opened.at(-1)); return; }
-    paint();
-    compare.choose(opened.findLast((t) => !t.tooLarge));
+    if (views.isCompared() && !explorer.isOpen()) { compare.put(infos); return; }
+    if (views.isCompared()) views.close();
+    for (const info of infos) if (!tabs.some((t) => t.token === info.token)) tabs.push(compare.take(info.token) ?? { ...info, frame: 0 });
+    select(tabs.find((t) => t.token === infos.at(-1).token));
   }
 
   function close(token) {
@@ -268,6 +266,7 @@
     gone.job?.stop.abort();
     byteChecks.close(gone);
     gone.looking?.end();
+    if (!tabs.length) { views.close(); compare.clear(); }
     if (gone === active) select(tabs[at] ?? tabs[at - 1] ?? null);
     else paint();
     free(gone.picture);
@@ -311,7 +310,7 @@
 
   api.onOpened(add);
   const state = await api.state();
-  piece = state.piece;
+  ({ piece, most } = state);
   if (state.pictures.length) add(state.pictures);
   else select(null);
 })();

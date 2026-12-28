@@ -41,20 +41,20 @@
     // so a frame that takes the place of another is drawn without the card, on `kept`.
     const screen = canvas.getContext('2d'), kept = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
     let ctx = screen, another = false, many = false;
-    let shown = null, view = { scale: 1, x: 0, y: 0 }, fitted = true, glide = 0, drag = null, asked = false, led = false, foot = FOOT, rooms = {};
+    let shown = null, view = { scale: 1, x: 0, y: 0 }, fitted = true, glide = 0, drag = null, asked = false, led = false, foot = FOOT, rooms = {}, inGrid = false;
     let layer = null, iris = null, lens = false, pointed = null, sharpening = false;
     // The picture, and how it was seen, while something with a size of its own stands in its place.
     let behind = null;
     const dpr = () => window.devicePixelRatio || 1;
 
-    const room = () => { const d = dpr(); return { w: well.clientWidth * d, h: well.clientHeight * d, d, foot }; };
-    const fitView = () => placing.fit(shown.full, room());
-    const held = (at) => placing.held(at, shown.full, room());
-    const inWell = () => placing.inWell(view, shown.full, room());
+    const room = () => { const d = dpr(); return { w: well.clientWidth * d, h: well.clientHeight * d, d, ...(inGrid ? placing.IN_GRID : { foot }) }; };
+    const size = () => shown.size ?? shown.full, fitView = () => placing.fit(size(), room());
+    const held = (at) => placing.held(at, size(), room());
+    const inWell = () => placing.inWell(view, size(), room());
 
     // The area to draw a view of for this zoom, with room to drag, or null when its small copy is sharp enough.
     function wanted(most) {
-      const factor = Math.max(1, Math[most ? 'ceil' : 'floor'](1 / view.scale)), { x, y, w, h } = inWell(), { width, height } = shown.full;
+      const factor = Math.max(1, Math[most ? 'ceil' : 'floor'](1 / view.scale)), { x, y, w, h } = inWell(), { width, height } = size();
       if ((!most && factor >= shown.factor) || w < 1 || h < 1) return null;
       const left = Math.max(0, Math.floor((x - w / 4) / factor) * factor), top = Math.max(0, Math.floor((y - h / 4) / factor) * factor);
       return { x: left, y: top, w: Math.min(width, Math.ceil(x + w * 1.25)) - left, h: Math.min(height, Math.ceil(y + h * 1.25)) - top, factor };
@@ -88,8 +88,8 @@
 
     // The picture itself for null.
     function drawView(one) {
-      const { full, small, factor } = shown, whole = { x: 0, y: 0, w: full.width, h: full.height };
-      if (!one) { put(full.width * view.scale <= small.width ? small : full, whole); return; }
+      const { full, small, factor } = shown, { width, height } = size(), whole = { x: 0, y: 0, w: width, h: height };
+      if (!one) { put(width * view.scale <= small.width ? small : full, whole); return; }
       const part = one.most || view.scale * factor > 1 ? one.part : null;
       if (!part || !fillsWell(part.area)) put(one.small, whole);
       if (part) put(part.bitmap, part.area);
@@ -111,7 +111,7 @@
     function paint() {
       asked = false;
       if (!shown) return;
-      const { scale, x, y } = view, d = dpr(), w = shown.full.width * scale, h = shown.full.height * scale, lensed = lens && !!layer, still = another;
+      const { scale, x, y } = view, d = dpr(), w = size().width * scale, h = size().height * scale, lensed = lens && !!layer, still = another;
       another = false;
       ctx = still ? kept : screen;
       if (still) [kept.canvas.width, kept.canvas.height] = [canvas.width, canvas.height];
@@ -128,7 +128,7 @@
       for (const frame of frames) Object.assign(frame.style, { transform: `translate(${x / d}px, ${y / d}px)`, width: `${w / d}px`, height: `${h / d}px` });
       zoomed(fitted ? 'Fit' : `${Math.round(scale * 100)}%`);
       placed({ x: x / d, y: y / d, w: w / d, h: h / d });
-      if (!led) moved({ ...placing.relative(view, shown.full, room()), fitted, foot });
+      if (!led) moved({ ...placing.relative(view, size(), room()), fitted, foot, inGrid });
     }
     function draw() { if (!asked) { asked = true; requestAnimationFrame(paint); } }
     function drawAnother() { another = many; draw(); }
@@ -261,7 +261,7 @@
       if (shown && fitted && foot !== was) go(fitView(), true);
     }
 
-    // picture: { full, small, factor }, or null for none.
+    // picture: { full, small, factor }, or null for none. size: what the picture has when `full` is only a copy.
     function show(picture) {
       look(null, false);
       [shown, lens, rooms, foot] = [picture, false, {}, FOOT];
@@ -296,13 +296,13 @@
     function follow(at) {
       if (!shown) return;
       stop();
-      ({ foot, fitted } = at);
-      [view, led] = [placing.placed(at, shown.full, room()), true];
+      ({ foot, fitted, inGrid } = at);
+      [view, led] = [placing.placed(at, size(), room()), true];
       paint();
       led = false;
     }
 
-    return { show, follow, redraw: draw, setMany: (on) => { many = on; }, swap, grow, look, stand, setLens, reserve, wanted, fit: () => fit(true), closer: () => zoomTo(view.scale * STEP), further: () => zoomTo(view.scale / STEP), toggle: () => { if (fitted) zoomTo(1); else fit(true); } };
+    return { show, follow, redraw: draw, setInGrid: (on) => { if (inGrid !== on) { inGrid = on; if (shown) go(fitted ? fitView() : view, false); } }, setMany: (on) => { many = on; }, swap, grow, look, stand, setLens, reserve, wanted, fit: () => fit(true), closer: () => zoomTo(view.scale * STEP), further: () => zoomTo(view.scale / STEP), toggle: () => { if (fitted) zoomTo(1); else fit(true); } };
   }
 
   window.forensicsPicture = { create, shrunk, factorOf, free };

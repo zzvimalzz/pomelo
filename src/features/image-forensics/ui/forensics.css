@@ -28,7 +28,7 @@
 .shot.on canvas { box-shadow: 0 0 0 2px var(--solid), 0 0 0 4px var(--accent); }
 
 #others h3 { padding-left: 5px; }
-#pile { display: grid; align-content: start; gap: 12px; padding: 5px 0 5px 5px; }
+#pile { display: grid; align-content: start; gap: 12px; padding: 5px; }
 #pile .th { width: 112px; gap: 6px; }
 #pile :is(canvas, i) { width: 106px; height: 71px; border-radius: 6px; }
 #pile i { display: grid; place-items: center; box-sizing: border-box; border: 1.5px dashed var(--muted); }
@@ -39,6 +39,7 @@
 .off { position: absolute; top: 5px; right: 8px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 7px; background: rgba(0, 0, 0, .66); color: #fff; opacity: 0; cursor: pointer; transition: opacity .15s, background .15s; }
 .off .i { width: 12px; height: 12px; }
 .other:is(:hover, :focus-within) .off, .other:has([aria-checked="true"]) .off { opacity: 1; }
+.off.look { right: 33px; }
 .off:hover { background: #000; }
 .off:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
 
@@ -46,26 +47,26 @@
 .well:has(+ .panel.open) { margin-right: 0; }
 .well.over::after { content: ''; position: absolute; z-index: 5; inset: 0; border: 3px solid var(--accent); border-radius: inherit; pointer-events: none; }
 .panel.open ~ .well { margin-left: 0; }
-/* The two pictures of Compare have the same room each, with a gap between them. */
+/* The pictures of Compare: two halves with a gap between them, or a grid, whose places beside.js sets. */
 .half { position: absolute; inset: 0; overflow: hidden; }
-.half[hidden] { display: none; }
 .half.panning { cursor: grabbing; }
 .halves #stage { right: calc(50% + 4px); }
-#twin { left: calc(50% + 4px); }
+.halves .half + .half { left: calc(50% + 4px); }
+.grid:not(.zoomed) .half { overflow: visible; }
 .whose { position: absolute; left: 28px; right: 28px; display: flex; justify-content: center; gap: 8px; font-size: 12.5px; line-height: 18px; font-weight: 600; white-space: nowrap; pointer-events: none; }
 .whose[hidden], #empty[hidden] { display: none; }
-.halves #twin + .whose { right: calc(50% + 32px); }
-.whose + .whose, #empty { left: calc(50% + 32px); }
+.grid .whose { left: 8px; right: 8px; }
+#empty { left: calc(50% + 32px); }
 .whose b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .whose span { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
-.whose.over { width: fit-content; margin: 0 auto; padding: 2px 10px; border-radius: 8px; background: var(--dock); }
+.whose.over { box-sizing: border-box; width: fit-content; margin: 0 auto; padding: 2px 10px; border-radius: 8px; background: var(--dock); }
 #empty { position: absolute; right: 28px; box-sizing: border-box; min-height: 130px; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 0 12px; border: 1.5px dashed var(--muted); border-radius: 12px; color: var(--muted); font-size: 13px; font-weight: 600; text-align: center; }
 #empty > .i { width: 22px; height: 22px; }
 .half canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-#under, #beneath, #video, #sweep { position: absolute; left: 0; top: 0; pointer-events: none; }
-#under, #beneath { box-shadow: 0 12px 40px rgba(0, 0, 0, .18); }
-.halves :is(#under, #beneath) { box-shadow: 0 4px 24px rgba(0, 0, 0, .18); }
-:is(#under, #beneath).clear { background-color: var(--check-a); background-image: conic-gradient(var(--check-b) 25%, transparent 0 50%, var(--check-b) 0 75%, transparent 0); background-size: 16px 16px; }
+.under, #video, #sweep { position: absolute; left: 0; top: 0; pointer-events: none; }
+.under { box-shadow: 0 12px 40px rgba(0, 0, 0, .18); }
+.halves .under { box-shadow: 0 4px 24px rgba(0, 0, 0, .18); }
+.under.glass { background-color: var(--check-a); background-image: conic-gradient(var(--check-b) 25%, transparent 0 50%, var(--check-b) 0 75%, transparent 0); background-size: 16px 16px; }
 #video { background: #000; object-fit: contain; animation: fade .2s; }
 #video[hidden] { display: none; }
 #ring { position: absolute; left: -120px; top: -120px; width: 240px; height: 240px; border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 0 0 4px rgba(0, 0, 0, .3), 0 14px 40px rgba(0, 0, 0, .5); pointer-events: none; animation: fade .25s; }
