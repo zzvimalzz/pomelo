@@ -31,6 +31,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const keys = await ask(3);
   expect('takes the keys command with one, two or repeated names, ignores a bad one, and keeps answering', keys && keys.id === 3 && Array.isArray(keys.files));
 
+  proc.stdin.write('tap\ntap nonsense\ntap both both\ntap off\ngrab\ngrab wheel wheel\ngrab off\ngrab wheel\ngrab nonsense\n');
+  const taps = await ask(4);
+  expect('takes the lines for the wheel without a file, ignores bad ones, and keeps answering', taps && taps.id === 4 && !lines.some((l) => l.startsWith('held') || l.startsWith('{"wheel"')));
+
   const closed = new Promise((r) => proc.on('exit', r));
   proc.stdin.end();
   expect('exits when Pomelo closes its stdin', await Promise.race([closed.then(() => true), sleep(10000).then(() => false)]));

@@ -6,12 +6,11 @@ const log = require('./log');
 
 const LONGEST = 2 * 1024 * 1024;
 
-// Emits 'ready' (the JSON line with ready: true), 'message' (any other JSON line), 'line' (the rest, split into words) and 'gone' (started:
-// false when the program could not be started at all).
 class LineProcess extends EventEmitter {
-  constructor(exe) {
+  constructor(exe, options = {}) {
     super();
     this.exe = exe;
+    this.options = options;
     this.name = exe.split(/[\\/]/).pop().replace(/\.exe$/, '');
     this.proc = null;
     this.ready = false;
@@ -20,7 +19,7 @@ class LineProcess extends EventEmitter {
 
   start() {
     this.buf = '';
-    const proc = spawn(this.exe, [], { windowsHide: true });
+    const proc = spawn(this.exe, [], { windowsHide: true, ...this.options });
     this.proc = proc;
     const gone = (started) => {
       if (this.proc !== proc) return;

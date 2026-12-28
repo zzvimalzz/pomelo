@@ -14,12 +14,14 @@ class InputHelper extends LineProcess {
     this.nextId = 1;
     this.pending = new Map();
     this.stopped = false;
+    this.tapKeys = 'off';
     this.on('ready', ({ keys }) => {
       this.keysSupported = !!keys;
       this.send(`keys ${Object.keys(KEY_WHEELS).join(' ')}`);
+      this.send(`tap ${this.tapKeys}`);
     });
-    this.on('line', (words) => this.emit('input', words));       // md/mm/mu/kd events
-    this.on('message', (message) => this.answer(message));
+    this.on('line', (words) => this.emit('input', words));       // md/mm/mu/kd/held events
+    this.on('message', (message) => { if (message.wheel) this.emit('wheel', message.wheel); else this.answer(message); });
     this.on('gone', (started) => {
       this.keysSupported = false;
       for (const done of this.pending.values()) done(NO_FILES);
@@ -38,6 +40,13 @@ class InputHelper extends LineProcess {
 
   // Call at mouse-down: remembers which Explorer item is under (x, y), in physical screen pixels.
   down(x, y) { this.send(`down ${Math.round(x)} ${Math.round(y)}`); }
+
+  setTap(keys) {
+    this.tapKeys = keys;
+    this.send(`tap ${keys}`);
+  }
+
+  holdKeys(on) { this.send(`grab ${on ? 'wheel' : 'off'}`); }
 
   // Call once a drag is under way. Resolves { files, explorer }: the selected files of the item's window, and
   // whether the drag started on an Explorer/desktop item at all (so we can say "can't convert that" for folders).

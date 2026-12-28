@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Renders the real wheel page with sample data: segments, hover, drop-target behaviour, and per-kind icon colours.
 //   npx electron test/ui/overlay-shot.js
-const { app, ipcMain, nativeTheme } = require('electron');
+const path = require('path');
+const { app, ipcMain, nativeImage, nativeTheme } = require('electron');
 const { targetsForFiles, groupOf, TARGET_ORDER } = require('../../src/features/conversion/catalog/formats');
 const { middleEllipsis } = require('../../src/shared/core/text');
 
@@ -272,6 +273,59 @@ app.whenReady().then(async () => {
     l = await look();
     check(`${theme}: and the pill changes at once`, l.wheel === 'convert' && l.segs === docx.length && l.pill === 'Shift Tools', JSON.stringify(l));
     await motion('no-preference');
+  }
+
+  console.log('the wheel without a file');
+  const symbol = nativeImage.createFromPath(path.join(__dirname, '..', '..', 'assets', 'icon.png')).resize({ width: 80 }).toDataURL();
+  const app3 = (focus, top, awake, pale = false) => [['focus', 'Focus', focus, pale], ['top', 'On top', top, pale], ['awake', 'Awake', awake, false]].map(([id, label, on, disabled]) => ({ id, label, icon: id, on, disabled }));
+  const openDesktop = async (targets, name = 'Notepad') => { win.webContents.send('wheel:open', { info: { name }, targets, wheel: 'desktop', pick: true }); win.webContents.send('wheel:picture', symbol); await sleep(900); };
+  const press = async (...keys) => { for (const k of keys) win.webContents.send('wheel:key', k); await sleep(200); };
+  const state = () => page(`({ hot: document.querySelector('.seg.hot .label')?.textContent ?? '', lit: [...document.querySelectorAll('.seg.lit .label')].map((l) => l.textContent).join(), pale: document.querySelectorAll('.seg.off').length,
+    said: [...document.querySelectorAll('.seg')].map((s) => s.getAttribute('aria-label')).join('|'), name: document.querySelector('#center .name').textContent, pill: ${PILL_TEXT} })`);
+  for (const theme of ['light', 'dark']) {
+    nativeTheme.themeSource = theme;
+    await sleep(300);
+    picked.length = cancelled.length = 0;
+    await openDesktop(app3(true, false, false));
+    let s = await state();
+    check(`${theme}: three tools round the program in front, the one that is on is lit, and there is no pill`, s.lit === 'Focus' && s.name === 'Notepad' && s.pill === '' && s.said === 'Focus, on|On top|Awake', JSON.stringify(s));
+    await shot(`wheel-desktop-${theme}.png`);
+    const look2 = await page(`(() => { ${SEEN} const css = (el, prop) => getComputedStyle(el)[prop], plate = seen(css(document.getElementById('plate'), 'fill'));
+      const lit = document.querySelector('.seg.lit'), idle = document.querySelector('.seg:not(.lit)');
+      const fill = seen(css(lit.querySelector('path'), 'fill'), \`rgb(\${plate})\`), other = seen(css(idle.querySelector('path'), 'fill'), \`rgb(\${plate})\`);
+      return { fill, other, word: seen(css(lit.querySelector('.label'), 'fill'), \`rgb(\${fill})\`), icon: seen(css(lit.querySelector('.ticon path'), 'stroke'), \`rgb(\${fill})\`), dot: seen(css(lit.querySelector('.live'), 'fill'), \`rgb(\${fill})\`),
+        dots: [...document.querySelectorAll('.live')].map((d) => css(d, 'scale')).join() }; })()`);
+    const ratios = [contrast(look2.word, look2.fill), contrast(look2.icon, look2.fill), contrast(look2.dot, look2.fill)].map((n) => +n.toFixed(2));
+    check(`${theme}: on the lit tool the word reaches 4.5:1, the icon and the dot 3:1 (${ratios.join(', ')}), and only it has a dot`, ratios[0] >= 4.5 && ratios[1] >= 3 && ratios[2] >= 3 && look2.dots === '1,0,0', JSON.stringify(look2));
+    await mouse('mousemove', 330, 205);
+    await sleep(300);
+    s = await state();
+    check(`${theme}: pointing at a tool lights it up and names it in the centre`, s.hot === 'On top' && s.name === 'On top', JSON.stringify(s));
+    await shot(`wheel-desktop-hover-${theme}.png`);
+    await mouse('click', 330, 205);
+    win.webContents.send('wheel:targets', app3(true, true, false));
+    await sleep(400);
+    s = await state();
+    check(`${theme}: a click picks it, and its new state is shown at once`, picked.join() === 'top' && s.hot === '' && s.lit === 'Focus,On top', JSON.stringify({ picked, s }));
+    await shot(`wheel-desktop-picked-${theme}.png`);
+    await openDesktop(app3(false, false, false, true), 'Pomelo');
+    s = await state();
+    check(`${theme}: over the desktop Focus and On top are pale`, s.pale === 2 && s.name === 'Pomelo', JSON.stringify(s));
+    await shot(`wheel-desktop-empty-${theme}.png`);
+    await mouse('mousemove', 200, 85);
+    check(`${theme}: and cannot be pointed at`, (await state()).hot === '');
+    await press('ArrowRight');
+    const only = (await state()).hot;
+    await press('ArrowRight', 'Home', 'End', 'ArrowLeft');
+    check(`${theme}: nor reached with the keys`, only === 'Awake' && (await state()).hot === 'Awake');
+    await press('Space');
+    check(`${theme}: Space picks`, picked.join() === 'top,awake', picked.join());
+    await openDesktop(app3(false, false, false));
+    await press('ArrowLeft', 'Enter');
+    check(`${theme}: so does Enter, on the tool the arrows chose`, picked.at(-1) === 'awake' && picked.length === 3, picked.join());
+    await openDesktop(app3(false, false, false));
+    await press('Escape');
+    check(`${theme}: Esc asks to close`, cancelled.length === 1);
   }
   nativeTheme.themeSource = 'system';
 

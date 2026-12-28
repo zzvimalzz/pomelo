@@ -3,9 +3,11 @@
 const Module = require('module');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
+const until = require('../../support/until');
 
+const screen = { getCursorScreenPoint: () => ({ x: 900, y: 500 }), getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1040 } }), screenToDipPoint: (p) => p };
 const realLoad = Module._load;
-Module._load = (request, ...rest) => (request === 'electron' ? { ipcMain: { on() {}, handle() {} }, screen: {}, BrowserWindow: class {}, app: {} } : realLoad(request, ...rest));
+Module._load = (request, ...rest) => (request === 'electron' ? { ipcMain: { on() {}, handle() {} }, screen, BrowserWindow: class {}, app: {} } : realLoad(request, ...rest));
 const { WheelWindow } = require('../../../src/features/gesture/wheel.window');
 Module._load = realLoad;
 
@@ -28,5 +30,39 @@ Module._load = realLoad;
 
   await wheel.drop(['C:\\a.jpg'], 'compress');
   expect('a drop that arrives after the wheel closed starts nothing', dropped.length === 1);
+
+  console.log('the wheel without a file');
+  let bounds = null;
+  Object.assign(wheel.win, { getBounds: () => bounds, setBounds: (b) => { bounds = b; }, showInactive() { sent.push('shown'); }, focus() { sent.push('focused'); }, setAlwaysOnTop() {} });
+  wheel.win.webContents.send = (channel, data) => sent.push(channel === 'wheel:key' ? `key ${data}` : channel);
+  wheel.markLoaded();
+  let ended = 0;
+  const picked = [];
+  const openTools = () => { sent.length = 0; return wheel.openDesktop({ name: 'Notes' }, [], { onPick: (id) => { picked.push(id); return []; }, onEnd: () => { ended++; } }); };
+  expect('it opens without taking focus', (await openTools()) === true && sent.join() === 'wheel:open,shown' && wheel.shown);
+  wheel.pressAt({ x: 900, y: 500 });
+  wheel.pressKey('ArrowUp');
+  expect('a click on it leaves it open, and its keys reach the page', wheel.shown && sent.at(-1) === 'key ArrowUp');
+  wheel.pickTool('focus');
+  expect('a click on a tool shows its new state first', picked.join() === 'focus' && sent.at(-1) === 'wheel:targets' && wheel.shown);
+  await until('it folds', () => !wheel.shown);
+  expect('and then it folds by itself, and says so once', ended === 1 && !wheel.desktop);
+  await openTools();
+  wheel.pressAt({ x: 10, y: 10 });
+  expect('a click elsewhere folds it', !wheel.shown && ended === 2);
+  await openTools();
+  wheel.pressKey('Other');
+  expect('so does any other key', !wheel.shown && ended === 3);
+  await openTools();
+  await wheel.openWheel({ name: 'a.pdf' }, []);
+  expect('a wheel for files takes its place', ended === 4 && !wheel.desktop && wheel.shown);
+  wheel.pressAt({ x: 10, y: 10 });
+  wheel.pressKey('Other');
+  expect('and is not folded by a click or a key', wheel.shown);
+  wheel.hide();
+  wheel.asking = true;
+  expect('it leaves the password card alone', (await openTools()) === false && ended === 4 && sent.length === 0);
+  wheel.asking = false;
+  clearTimeout(wheel.hideTimer);
   finish();
 })();

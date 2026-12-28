@@ -54,7 +54,7 @@ const slider = (key, title, formats, kind) =>
     `<span class="ticks" aria-hidden="true">${'<i></i>'.repeat(LEVELS.length)}</span><span class="bubble" aria-hidden="true"></span></div>` +
     `<div class="ends" aria-hidden="true"><span>${LEVELS[0]}</span><span>${LEVELS[4]}</span></div></div>`;
 
-const customize = () => group([row('Forensic', '', toggle('forensics', 'Forensic'), { tip: 'See what the file of a picture holds besides the picture' })], 'Tools on the wheel') + group([
+const customize = () => group([row('Open the wheel', '', '<span id="desktopKey"></span>')], 'Desktop') + group([row('Forensic', '', toggle('forensics', 'Forensic'), { tip: 'See what the file of a picture holds besides the picture' })], 'Tools on the wheel') + group([
   slider('compressImageLevel', 'Images', 'JPG, WEBP, AVIF, HEIC and GIF', 'images'),
   slider('compressPdfLevel', 'Documents', 'PDF, Word, Excel, PowerPoint, OpenDocument and EPUB', 'pdf'),
   slider('compressAudioLevel', 'Audio', 'MP3, M4A, AAC, OGG, OPUS and FLAC', 'audio'),
@@ -188,6 +188,7 @@ function build() {
     `<section class="page" id="page-${s.id}" hidden><header class="page-head"><h1>${s.title}</h1></header><div class="page-body">${s.render()}</div></section>`).join('') +
     '<p class="empty" id="empty" hidden></p>';
   $('#outputNote').closest('.row').append(output.el);
+  $('#desktopKey').replaceWith(desktopKey.el);
   sync();
   applySearch();
 }
@@ -266,6 +267,7 @@ function sync() {
   paintInstall();
   paintUpdate();
   renderOutput(settings.outputDir);
+  desktopKey.set(DESKTOP_KEYS, settings.desktopKey);
   $$('.slider').forEach((slider) => paintLevel(slider, settings[slider.dataset.level]));
 }
 
@@ -319,6 +321,9 @@ const folderName = (dir) => dir.split(/[\\/]/).filter(Boolean).pop() || dir;
 const output = window.pomeloDropdown.create('Save conversions to', pickOutput);
 output.button.id = 'output';
 output.menu.id = 'outputMenu';
+
+const DESKTOP_KEYS = [['both', 'Ctrl or Shift twice'], ['ctrl', 'Ctrl twice'], ['shift', 'Shift twice'], ['off', 'Off']];
+const desktopKey = window.pomeloDropdown.create('Open the wheel', (value) => save({ desktopKey: value }));
 
 // Default, the folder in use when there is one, and Choose folder. Picking a new folder replaces the old one, so there are never more than three.
 function renderOutput(dir) {

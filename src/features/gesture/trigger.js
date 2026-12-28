@@ -23,7 +23,10 @@ class Trigger extends EventEmitter {
 
   setEnabled(on) { this.enabled = on; if (!on) this.reset(); }
 
-  start() { this.helper.on('input', (ev) => this.onInput(ev)); }
+  start() {
+    this.helper.on('input', (ev) => this.onInput(ev));
+    this.helper.on('wheel', (window) => { if (this.enabled && this.state === 'idle') this.emit('desktop', window); });
+  }
 
   onInput([type, a, b]) {
     if (type === 'md') {
@@ -31,6 +34,9 @@ class Trigger extends EventEmitter {
       this.origin = { x: +a, y: +b };
       this.files = null;
       this.helper.down(this.origin.x, this.origin.y);
+      this.emit('press', this.origin);
+    } else if (type === 'held') {
+      this.emit('key', a);
     } else if (type === 'mm') {
       if (this.state !== 'pressed' || !this.enabled) return;
       if (Math.hypot(+a - this.origin.x, +b - this.origin.y) < DRAG_THRESHOLD_PX) return;
