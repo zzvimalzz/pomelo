@@ -36,6 +36,7 @@ class WheelWindow {
     this.gone = false;          // the page's process died; the next wheel loads it again
     this.waitForPage();
     this.hideTimer = null;
+    this.closeTimer = null;
     this.pickFiles = null;      // the files of a wheel opened from the right-click menu, which is clicked instead of dropped on
     this.desktop = null;
   }
@@ -172,6 +173,7 @@ class WheelWindow {
     if (this.gone) this.reload();
     await this.loaded;
     clearTimeout(this.hideTimer);
+    clearTimeout(this.closeTimer);
     this.endDesktop();
     if (this.asking) await this.dismiss();
     this.place();
@@ -244,7 +246,7 @@ class WheelWindow {
     this.shown = false;
     this.pickFiles = null;
     this.win.webContents.send('wheel:close');
-    this.hideTimer = setTimeout(() => { this.win.hide(); this.win.setFocusable(false); }, 140);
+    this.closeTimer = setTimeout(() => { this.win.hide(); this.win.setFocusable(false); }, 140);
   }
 }
 

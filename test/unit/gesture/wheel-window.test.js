@@ -28,6 +28,11 @@ Module._load = realLoad;
   await wheel.drop(['C:\\a.jpg'], 'compress');
   expect('a drop on the wheel on show is passed on, and the wheel folds away', dropped.length === 1 && dropped[0][1] === 'compress' && wheel.shown === false && sent.join() === 'wheel:close', JSON.stringify([dropped, sent]));
 
+  let away = 0;
+  wheel.win.hide = () => { away++; };
+  wheel.releaseSoon();
+  expect('a mouse button reported released just after the drop does not keep its window there', await until('the window to go', () => away === 1, 2000));
+
   await wheel.drop(['C:\\a.jpg'], 'compress');
   expect('a drop that arrives after the wheel closed starts nothing', dropped.length === 1);
 
@@ -64,5 +69,6 @@ Module._load = realLoad;
   expect('it leaves the password card alone', (await openTools()) === false && ended === 4 && sent.length === 0);
   wheel.asking = false;
   clearTimeout(wheel.hideTimer);
+  clearTimeout(wheel.closeTimer);
   finish();
 })();
