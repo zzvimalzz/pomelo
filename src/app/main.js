@@ -170,6 +170,7 @@ app.whenReady().then(async () => {
 
   const { tools } = desktopWheel;
   stack = createStack({
+    openWindow: (...window) => wheel.openBeside(...window),
     file: userDataFile('stack.json'), dir: userDataFile('stack'), temp: os.tmpdir(), uniquePath: conversion.uniquePath, icon: asset('icon.png'),
     getSaved: () => settings.get().stack, save: (patch) => settings.set({ stack: { ...settings.get().stack, ...patch } }), notify: (message) => jobs.addInfo(message), log,
     glass: { on: (...place) => tools.glassOn(...place), off: () => tools.glassOff() }, layOnDesktop: (window, on) => tools.layOnDesktop(window, on),

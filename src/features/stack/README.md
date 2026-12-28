@@ -4,7 +4,7 @@ A pile of files that floats above every window, or lies on the desktop once it i
 
 ## How it works
 
-`createStack` (`index.js`) joins three parts: the list (`Stack`), the pile and its card (`StackWindow`), and the large view of one file (`LookWindow`). The app hands in what comes from other features: the glass, the picture editor, the toast.
+`createStack` (`index.js`) joins three parts: the list (`Stack`), the pile and its card (`StackWindow`), and the large view of one file (`LookWindow`). The app hands in what comes from other features: the glass, the picture editor, the toast, and `openWindow`, which opens the pile in the process of the wheel's page.
 
 **The list** (`stack.js`) keeps paths, not files. It holds up to 100, takes each path once and writes them to `stack.json` at every change. `check()` marks the files that are gone, when the pile is shown and when the card opens. Chromium puts what is dropped from a browser, a mail or a ZIP file in the temp folder and deletes it when Pomelo ends, so files from there are copied into the stack's own folder. A picture that has no file at all is drawn again as PNG by the page and saved there too. Only these copies and pictures, marked `own`, are ever deleted, when they are taken off. `isInside` tells the app that a file lies in that folder, so that what is converted from it goes to Downloads.
 

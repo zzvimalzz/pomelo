@@ -3,7 +3,6 @@
 const fs = require('fs');
 const path = require('path');
 const { app, nativeImage, nativeTheme, screen } = require('electron');
-const { createFloatingWindow } = require('#shared/electron/windows');
 const log = require('#shared/node/log');
 const { PILE, MARGIN, RADIUS, cardSize, within, middle, around, pilePlace } = require('./places');
 const { PutAway } = require('./put-away.window');
@@ -23,9 +22,10 @@ async function previewOf(file, size) {
 }
 
 class StackWindow {
-  constructor({ stack, getSaved, save, glass, layOnDesktop, icon, kindOf, coverOf, isLooking }) {
-    Object.assign(this, { stack, getSaved, save, glass, layOnDesktop, icon, kindOf, coverOf, isLooking });
+  constructor({ stack, openWindow, getSaved, save, glass, layOnDesktop, icon, kindOf, coverOf, isLooking }) {
+    Object.assign(this, { stack, openWindow, getSaved, save, glass, layOnDesktop, icon, kindOf, coverOf, isLooking });
     this.win = null;
+    this.shown = false;
     this.opened = false;
     this.carried = [];
     this.turn = Promise.resolve();
@@ -34,8 +34,6 @@ class StackWindow {
     nativeTheme.on('updated', () => this.layGlass());
     for (const event of ['display-removed', 'display-metrics-changed']) screen.on(event, () => { if (this.win && !this.opened) this.place(); });
   }
-
-  get shown() { return !!this.win; }
 
   get pinned() { return !!this.getSaved().pinned; }
 
@@ -47,23 +45,27 @@ class StackWindow {
   }
 
   show() {
-    if (this.win) return;
+    if (this.shown) return;
+    this.shown = true;
+    this.save({ shown: true });
     const startedAt = Date.now();
-    this.opened = false;
     // At a level below this one Windows puts the pile behind the taskbar, which a full-screen program takes behind every window with it.
-    const win = createFloatingWindow({ ...PILE, preload: path.join(__dirname, 'ui', 'preload.js'), level: 'screen-saver', type: 'toolbar' });
+    this.openWindow(path.join(__dirname, 'ui', 'stack.html'), { ...PILE, preload: path.join(__dirname, 'ui', 'preload.js'), level: 'screen-saver', type: 'toolbar' }, (win) => this.begin(win, startedAt));
+  }
+
+  begin(win, startedAt) {
+    if (!this.shown || this.win) { win.destroy(); return; }
     this.win = win;
+    this.opened = false;
     win.on('blur', () => this.rest());
     win.webContents.on('render-process-gone', (_e, { reason }) => {
       if (win !== this.win) return;
       log('stack page gone:', reason);
       this.close();
-      if (Date.now() - startedAt > RESTED_MS) this.show();
+      if (Date.now() - startedAt > RESTED_MS) setImmediate(() => this.show());
     });
     this.onReady = () => { this.draw(); win.showInactive(); this.settle(); log('stack shown in', log.took(startedAt)); };
     this.place();
-    this.save({ shown: true });
-    win.loadFile(path.join(__dirname, 'ui', 'stack.html'));
     this.stack.check();
   }
 
@@ -72,6 +74,7 @@ class StackWindow {
     this.putAway.hide();
     const { win } = this;
     this.win = null;
+    this.shown = false;
     for (const item of this.stack.items) item.cover = undefined;
     win?.destroy();
   }
@@ -81,7 +84,7 @@ class StackWindow {
   empty() { this.hide(); this.save({ pinned: false }); this.stack.clear(); }
 
   toggle() {
-    if (!this.win) this.show();
+    if (!this.shown) this.show();
     else if (!this.pinned) this.hide();
     else if (this.stack.items.length) this.open();
     else this.lift();

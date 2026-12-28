@@ -184,6 +184,29 @@ app.whenReady().then(async () => {
   check('the page is loaded again and the wheel opens', overlay.gone === false && overlay.win.isVisible() && (await showing()).startsWith('convert '), await showing());
   send('mu'); await folded();
 
+  console.log('windows beside the wheel');
+  const beside = path.join(__dirname, '..', '..', 'src', 'features', 'stack', 'ui', 'stack.html');
+  const made = [], openBeside = () => overlay.openBeside(beside, { width: 100, height: 100, level: 'screen-saver', preload: path.join(path.dirname(beside), 'preload.js') }, (win) => made.push(win));
+  const processOf = (win) => win.webContents.getOSProcessId(), loaded = (win) => until('its page', () => win.webContents.executeJavaScript(`typeof stack === 'object' && !!document.getElementById('pile')`).catch(() => false));
+  openBeside();
+  openBeside();
+  await until('two windows', () => made.length === 2);
+  check('two that are asked for at once both open, in the process of the wheel', await loaded(made[0]) && await loaded(made[1]) && made.every((win) => processOf(win) === processOf(overlay.win)));
+  check('the page of the wheel itself can open none', await page(`window.open('about:blank') === null`));
+  const before = processOf(overlay.win);
+  made[0].destroy();
+  await sleep(300);
+  check('while one is left the wheel keeps its process', processOf(overlay.win) === before);
+  made[1].destroy();
+  check('without any it gets a new one', await until('a new process', () => overlay.ready && processOf(overlay.win) !== before) && !overlay.gone);
+  send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'ctrl');
+  check('and the wheel opens', await shown('convert'));
+  send('mu'); await folded();
+  overlay.win.webContents.forcefullyCrashRenderer();
+  await until('its page is gone', () => overlay.gone);
+  openBeside();
+  check('a page that died is loaded again for them', await until('a third window', () => made.length === 3) && await loaded(made[2]));
+
   console.log(failed() ? `\n${failed()} failed` : '\nall passed');
   finish();
 }).catch((e) => { console.error(e); finish(2); });

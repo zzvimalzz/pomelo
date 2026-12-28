@@ -6,6 +6,7 @@ const os = require('os');
 const path = require('path');
 const { app, BrowserWindow, nativeTheme, screen } = require('electron');
 const sharp = require('sharp');
+const { createFloatingWindow } = require('../../src/shared/electron/windows');
 const { createStack } = require('../../src/features/stack');
 const { cardSize, PILE } = require('../../src/features/stack/places');
 const { extOf, groupOf } = require('../../src/features/conversion/catalog/formats');
@@ -53,6 +54,7 @@ app.whenReady().then(async () => {
 
   const settings = { stack: { shown: false } }, notes = [], opened = [], glass = [], laid = [];
   const make = () => createStack({
+    openWindow: (page, options, onMade) => { const win = createFloatingWindow(options); onMade(win); win.loadFile(page); },
     file: path.join(dir, 'kept', 'stack.json'), dir: path.join(dir, 'kept', 'stack'), temp: path.join(os.tmpdir(), 'pomelo-nothing-is-here'), uniquePath, icon: path.join(__dirname, '..', '..', 'assets', 'icon.png'),
     getSaved: () => settings.stack, save: (patch) => { settings.stack = { ...settings.stack, ...patch }; }, notify: (note) => notes.push(note), log: console.log,
     glass: { on: (...place) => glass.push(place.join(' ')), off: () => glass.push('off') }, layOnDesktop: (window, on) => laid.push(on),

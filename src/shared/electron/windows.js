@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Window setup that Pomelo's windows share.
 const os = require('os');
+const { pathToFileURL } = require('url');
 const { BrowserWindow, nativeTheme, screen, session } = require('electron');
 const { startBounds, MIN } = require('../core/bounds');
 const log = require('../node/log');
@@ -21,16 +22,35 @@ function blockNetwork(session) {
 
 // The small transparent windows that float above everything and never take focus: the wheel and the toast.
 // level: the always-on-top level ('screen-saver' goes above full-screen apps, 'status' stays under menus). type: 'toolbar' keeps it out of Alt+Tab.
-function createFloatingWindow({ width, height, preload, level, type }) {
-  const win = new BrowserWindow({
-    width, height, show: false, frame: false, transparent: true, backgroundColor: '#00000000',
-    resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, hasShadow: false,
-    focusable: false, skipTaskbar: true, alwaysOnTop: true, type,
-    webPreferences: { preload, contextIsolation: true, sandbox: true },
-  });
-  win.setAlwaysOnTop(true, level);
+const floating = ({ width, height, preload, type }) => ({
+  width, height, show: false, frame: false, transparent: true, backgroundColor: '#00000000',
+  resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, hasShadow: false,
+  focusable: false, skipTaskbar: true, alwaysOnTop: true, type,
+  webPreferences: { preload, contextIsolation: true, sandbox: true },
+});
+
+function createFloatingWindow(options) {
+  const win = new BrowserWindow(floating(options));
+  win.setAlwaysOnTop(true, options.level);
   lockNavigation(win);
   return win;
+}
+
+// Lets `host` open floating windows whose pages run in its own process, which saves the 15 MB of another one.
+// Returns open(page, options, onMade): onMade gets the window before its page has loaded.
+function floatingFrom(host) {
+  const asked = [];
+  host.webContents.setWindowOpenHandler(() => (asked.length ? { action: 'allow', overrideBrowserWindowOptions: floating(asked[0].options) } : { action: 'deny' }));
+  host.webContents.on('did-create-window', (win) => {
+    const { options, onMade } = asked.shift();
+    win.setAlwaysOnTop(true, options.level);
+    win.webContents.once('did-navigate', () => lockNavigation(win));       // its first page counts as a navigation too
+    onMade(win);
+  });
+  return (page, options, onMade) => {
+    asked.push({ options, onMade });
+    host.webContents.executeJavaScript(`void window.open(${JSON.stringify(pathToFileURL(page).href)})`).catch((e) => { asked.shift(); log('floating window not opened:', e.message); });
+  };
 }
 
 const TITLE_ROW = 44;
@@ -87,4 +107,4 @@ function createAppWindow({ asset, solid = Number(os.release().split('.')[2]) < W
   return win;
 }
 
-module.exports = { createAppWindow, createFloatingWindow, lockNavigation, blockNetwork };
+module.exports = { createAppWindow, createFloatingWindow, floatingFrom, lockNavigation, blockNetwork };
