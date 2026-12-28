@@ -5,6 +5,11 @@
   const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   const hexOf = (rgb) => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
 
+  function luminance(rgb) {
+    const [r, g, b] = rgb.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
   // Hue in degrees, the others from 0 to 1.
   function toHsv(hex) {
     const [r, g, b] = channels(hex).map((v) => v / 255), most = Math.max(r, g, b), range = most - Math.min(r, g, b);
@@ -42,5 +47,5 @@
     return numbers.every((v) => v <= 255) ? hexOf(numbers) : null;
   }
 
-  window.pomeloColour = { FORMATS, toHsv, fromHsv, write, read };
+  window.pomeloColour = { FORMATS, channels, luminance, toHsv, fromHsv, write, read };
 })();

@@ -4,8 +4,7 @@ window.pomeloCover = (() => {
   const SIDE = 24, HUES = 12;
   const LIGHTNESS = { black: { least: 0.12 }, dark: { least: 0.53 }, light: { most: 0.125 } };
 
-  const linear = (v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
-  const luminance = ([r, g, b]) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  const { luminance } = window.pomeloColour;
 
   function hue([r, g, b], most, chroma) {
     if (most === r) return ((g - b) / chroma + 6) % 6;
