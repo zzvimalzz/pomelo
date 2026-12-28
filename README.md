@@ -162,7 +162,7 @@ Not supported: Apple Pages (`.pages`) and RTFD, because Apple's own software is 
 - **On your device.** Files are converted, read and edited locally and nothing is uploaded. There is no telemetry and no account.
 - **No remote fetches while working.** The PDF window, the image editor, the conversion process, the PDF print window and Pandoc are blocked from loading remote resources, so a document that links to an online image does not make a request. LibreOffice can still fetch linked content in some Office files.
 - **Network use is your choice.** The only requests Pomelo makes itself are installing an engine from Settings and the update check, which runs when you click **Check for updates** or, only if you turn it on, once a day (**Check automatically**, off by default; it only tells you, the download starts when you press the button, and goes straight to GitHub; an engine that the new version changes is downloaded as part of the update).
-- **No keylogging.** Drag detection uses a Windows input hook in a small helper, `pomelo-input.exe` ([source](native/pomelo-input.cs), one short file, no network code). It reports only the left mouse button and the mouse position while that button is held, plus Ctrl, Shift and Esc while that button is held. Other keys are never recorded, and nothing it sees is stored or logged.
+- **No keylogging.** Pomelo notices a drag, and Ctrl or Shift pressed twice, with a Windows input hook in a small helper, `pomelo-input.exe` ([source](native/pomelo-input.cs), no network code). It reports the left mouse button, the mouse position and Ctrl, Shift and Esc while that button is held, and that Ctrl or Shift was pressed twice, with the program in front. While the wheel you opened that way is up, at most 10 seconds, its own keys (arrows, Home, End, Enter, Space, Esc) go to it instead of to that program. Which other keys you press is never reported, and no key is stored or logged.
 
 Found a vulnerability? Please report it privately, see [SECURITY.md](SECURITY.md).
 
@@ -237,7 +237,7 @@ npm install
 npm start
 ```
 
-`npm install` also downloads FFmpeg, 7-Zip, oxipng and ExifTool into `native/bin` and checks each against its published SHA-256 (`tools/fetch-tools.js`). `npm start` first compiles the small input helper (`native/pomelo-input.cs`) with the C# compiler that ships with Windows, so nothing else needs installing. The app lives in the tray; Settings opens on every manual start.
+`npm install` also downloads FFmpeg, 7-Zip, oxipng and ExifTool into `native/bin` and checks each against its published SHA-256 (`tools/fetch-tools.js`). `npm start` first compiles the two small helpers in `native/` with the C# compiler that ships with Windows, so nothing else needs installing. The app lives in the tray; Settings opens on every manual start.
 
 To build the installer yourself (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)):
 

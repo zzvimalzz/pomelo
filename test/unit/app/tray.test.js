@@ -30,7 +30,8 @@ const opened = [];
 let quit = 0;
 let pdfs = 0;
 let pictures = 0;
-const menu = createTray({ icon: 'tray.png', getSettings: () => settings, onChange: (p) => changes.push(p), onOpen: (t) => opened.push(t), onOpenPdf: () => { pdfs++; }, onEditPicture: () => { pictures++; }, onQuit: () => { quit++; } });
+let focused = false;
+const menu = createTray({ icon: 'tray.png', getSettings: () => settings, onChange: (p) => changes.push(p), isFocused: () => focused, onFocusOff: () => { focused = false; }, onOpen: (t) => opened.push(t), onOpenPdf: () => { pdfs++; }, onEditPicture: () => { pictures++; }, onQuit: () => { quit++; } });
 menu.refreshMenu();
 
 const labels = () => tray.menu.filter((i) => i.type !== 'separator').map((i) => i.label);
@@ -42,6 +43,13 @@ expect('the switches show what is stored', item('Enabled').checked === true && i
 item('Enabled').click({ checked: false });
 item('Start with Windows').click({ checked: true });
 expect('a switch reports its new value', JSON.stringify(changes) === JSON.stringify([{ enabled: false }, { openAtLogin: true }]), JSON.stringify(changes));
+
+focused = true;
+menu.refreshMenu();
+expect('Focus has a ticked row while it is on', item('Focus').checked === true);
+item('Focus').click({ checked: false });
+menu.refreshMenu();
+expect('a click on it ends Focus, and the row is gone', !focused && !item('Focus'));
 
 item('Settings').click();
 item('How Pomelo works').click();

@@ -25,6 +25,7 @@ const { createEditor } = require('../features/image-editor');
 const { createForensics } = require('../features/image-forensics');
 const { createTray } = require('./tray');
 const { createDropFlow } = require('./drop-flow');
+const { createDesktopWheel } = require('./desktop-wheel');
 const { createConverter } = require('./converter');
 const { createOutputDir, folderName } = require('./output-dir');
 const { installShellMenu, removeShellMenu, convertPathsFromArgv, openPathsFromArgv, editPathsFromArgv, createBatcher } = require('./shell-menu');
@@ -114,7 +115,8 @@ const autoUpdate = new updates.AutoUpdate({
     updateTray();
   },
 });
-const updateTray = () => tray?.setTooltip(autoUpdate.available ? `Pomelo: version ${autoUpdate.available.latest} is available` : 'Pomelo');
+const desktopWheel = createDesktopWheel({ getWheel: () => wheel, holdKeys: (on) => helper.holdKeys(on), fruit: asset('icon.png'), notify: (message) => jobs?.addInfo(message), onChange: () => { updateTray(); tray?.refreshMenu(); }, log });
+const updateTray = () => tray?.setTooltip(desktopWheel.tools.awake ? 'Pomelo: keeping this PC awake' : autoUpdate.available ? `Pomelo: version ${autoUpdate.available.latest} is available` : 'Pomelo');
 
 // Login starts are silent (tray only). Running from source, Windows must be told which app folder to open.
 const setLoginItem = (openAtLogin) => app.setLoginItemSettings({ openAtLogin, args: [...(app.isPackaged ? [] : [app.getAppPath()]), '--hidden'] });
@@ -122,6 +124,7 @@ const setLoginItem = (openAtLogin) => app.setLoginItemSettings({ openAtLogin, ar
 function applySettings() {
   const s = settings.get();
   trigger.setEnabled(s.enabled);
+  helper.setTap(s.enabled ? s.desktopKey : 'off');
   nativeTheme.themeSource = ['light', 'dark'].includes(s.theme) ? s.theme : 'system';
   setLoginItem(s.openAtLogin);
   tray?.refreshMenu();
@@ -164,6 +167,9 @@ app.whenReady().then(async () => {
 
   trigger = new Trigger(helper);
   trigger.on('open', (files, { wheel: kind }) => openWheel(files, false, kind).catch((e) => log('wheel failed to open:', e.message)));
+  trigger.on('desktop', (window) => desktopWheel.onOpen(window).catch((e) => log('wheel failed to open:', e.message)));
+  trigger.on('key', (key) => wheel.pressKey(key));
+  trigger.on('press', (point) => wheel.pressAt(point));
   trigger.on('switch', flow.onSwitch);
   trigger.on('page', flow.onPage);
   trigger.on('unsupported', () => jobs.addInfo({ title: 'Nothing to convert here', detail: 'Drag a file or folder from Explorer or the desktop.' }));
@@ -172,7 +178,7 @@ app.whenReady().then(async () => {
   trigger.start();
 
   tray = createTray({
-    icon: asset('tray.png'), getSettings: () => settings.get(), onOpen: openSettings, onOpenPdf: () => workspace.openDialog().catch((e) => log('PDF window failed:', e.message)),
+    icon: asset('tray.png'), getSettings: () => settings.get(), isFocused: () => desktopWheel.tools.focused, onFocusOff: () => desktopWheel.tools.focusOff(), onOpen: openSettings, onOpenPdf: () => workspace.openDialog().catch((e) => log('PDF window failed:', e.message)),
     onEditPicture: () => editor.openDialog().catch((e) => log('image window failed:', e.message)), onQuit: () => app.quit(),
     onChange: (patch) => { settings.set(patch); applySettings(); sendToSettings('settings:changed', settings.get()); },
   });
@@ -204,7 +210,7 @@ app.whenReady().then(async () => {
     current: app.getVersion(), autoCheck: autoUpdate, onChecked: updateTray, isPackaged: app.isPackaged, execPath: process.execPath,
     sendToSettings, downloader, unsaved: () => editor.unsaved() || workspace.unsaved(),
     busy: () => jobs.active().length > 0 || !!setup.getInstalling() || anyRunning() || converter.busy() || editor.busy() || workspace.busy(),
-    closeEditors: async () => (await Promise.all([editor.closeIfSaved(), workspace.closeIfSaved()])).every(Boolean), stopForUpdate: () => stopAll(helper, converter), exit: (code) => app.exit(code), allowed: fromUpdates, log,
+    closeEditors: async () => (await Promise.all([editor.closeIfSaved(), workspace.closeIfSaved()])).every(Boolean), stopForUpdate: () => stopAll(helper, converter, desktopWheel.tools), exit: (code) => app.exit(code), allowed: fromUpdates, log,
   });
 
   timed('IPC');
@@ -239,4 +245,4 @@ app.whenReady().then(async () => {
   }
 });
 
-app.on('will-quit', () => { stopAll(helper, converter); workspace.closeAll(); workspace.dropSessions(); editor.closeAll(); forensics.closeAll(); });
+app.on('will-quit', () => { stopAll(helper, converter, desktopWheel.tools); workspace.closeAll(); workspace.dropSessions(); editor.closeAll(); forensics.closeAll(); });

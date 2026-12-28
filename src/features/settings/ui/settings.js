@@ -3,7 +3,7 @@
 // (its sidebar item, title and a render function), so a new section needs no other change.
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const { el, icon } = window.pomeloUi;
+const { icon } = window.pomeloUi;
 const api = window.settingsApi;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -36,9 +36,7 @@ const general = () =>
   `<div class="steps" aria-label="How it works">${window.pomeloHelp.steps.map((step, i) => `<div class="step"><span class="n">${i + 1}</span><span>${step}</span></div>`).join('')}</div></section>` +
   group([
     row('Start with Windows', '', toggle('openAtLogin', 'Start with Windows')),
-    '<div class="row"><span class="info"><b>Save conversions to</b><small id="outputNote" hidden></small></span><span class="dd">' +
-      '<button type="button" id="output" class="dd-btn" data-action="menu" aria-haspopup="listbox" aria-expanded="false" aria-label="Save conversions to"><span id="outputText"></span></button>' +
-      '<ul id="outputMenu" class="dd-menu" role="listbox" aria-label="Save conversions to" hidden></ul></span></div>',
+    '<div class="row"><span class="info"><b>Save conversions to</b><small id="outputNote" hidden></small></span></div>',
   ]);
 
 const appearance = () => group([`<div class="themes" role="radiogroup" aria-label="Appearance">${['system', 'light', 'dark'].map((t) =>
@@ -56,7 +54,7 @@ const slider = (key, title, formats, kind) =>
     `<span class="ticks" aria-hidden="true">${'<i></i>'.repeat(LEVELS.length)}</span><span class="bubble" aria-hidden="true"></span></div>` +
     `<div class="ends" aria-hidden="true"><span>${LEVELS[0]}</span><span>${LEVELS[4]}</span></div></div>`;
 
-const customize = () => group([row('Forensic', '', toggle('forensics', 'Forensic'), { tip: 'See what the file of a picture holds besides the picture' })], 'Tools on the wheel') + group([
+const customize = () => group([row('Open the wheel', '', '<span id="desktopKey"></span>')], 'Desktop') + group([row('Forensic', '', toggle('forensics', 'Forensic'), { tip: 'See what the file of a picture holds besides the picture' })], 'Tools on the wheel') + group([
   slider('compressImageLevel', 'Images', 'JPG, WEBP, AVIF, HEIC and GIF', 'images'),
   slider('compressPdfLevel', 'Documents', 'PDF, Word, Excel, PowerPoint, OpenDocument and EPUB', 'pdf'),
   slider('compressAudioLevel', 'Audio', 'MP3, M4A, AAC, OGG, OPUS and FLAC', 'audio'),
@@ -189,6 +187,8 @@ function build() {
   $('#content').innerHTML = SECTIONS.map((s) =>
     `<section class="page" id="page-${s.id}" hidden><header class="page-head"><h1>${s.title}</h1></header><div class="page-body">${s.render()}</div></section>`).join('') +
     '<p class="empty" id="empty" hidden></p>';
+  $('#outputNote').closest('.row').append(output.el);
+  $('#desktopKey').replaceWith(desktopKey.el);
   sync();
   applySearch();
 }
@@ -267,6 +267,7 @@ function sync() {
   paintInstall();
   paintUpdate();
   renderOutput(settings.outputDir);
+  desktopKey.set(DESKTOP_KEYS, settings.desktopKey);
   $$('.slider').forEach((slider) => paintLevel(slider, settings[slider.dataset.level]));
 }
 
@@ -317,39 +318,22 @@ function applySearch() {
 }
 
 const folderName = (dir) => dir.split(/[\\/]/).filter(Boolean).pop() || dir;
-const outputOptions = () => $$('#outputMenu [role="option"]');
+const output = window.pomeloDropdown.create('Save conversions to', pickOutput);
+output.button.id = 'output';
+output.menu.id = 'outputMenu';
+
+const DESKTOP_KEYS = [['both', 'Ctrl or Shift twice'], ['ctrl', 'Ctrl twice'], ['shift', 'Shift twice'], ['off', 'Off']];
+const desktopKey = window.pomeloDropdown.create('Open the wheel', (value) => save({ desktopKey: value }));
 
 // Default, the folder in use when there is one, and Choose folder. Picking a new folder replaces the old one, so there are never more than three.
 function renderOutput(dir) {
-  const choices = [['default', 'Default'], ...(dir ? [['current', folderName(dir)]] : [])];
-  const selected = dir ? 'current' : 'default';
-  const option = ([value, text]) => {
-    const li = el('li', '', text);
-    li.setAttribute('role', 'option');
-    li.dataset.action = 'pick';
-    li.dataset.v = value;
-    li.tabIndex = -1;
-    return li;
-  };
-  const separator = el('li');
-  separator.setAttribute('role', 'separator');
-  $('#outputMenu').replaceChildren(...choices.map(option), separator, option(['choose', 'Choose folder…']));
-  for (const o of outputOptions()) o.setAttribute('aria-selected', String(o.dataset.v === selected));
-  $('#outputText').textContent = choices.find(([value]) => value === selected)[1];
-  $('#output').title = dir || '';
+  output.set([['default', 'Default'], ...(dir ? [['current', folderName(dir)]] : []), null, ['choose', 'Choose folder…']], dir ? 'current' : 'default');
+  output.button.title = dir || '';
   $('#outputNote').hidden = !dir;
   $('#outputNote').textContent = dir || '';
 }
 
-function toggleOutputMenu(open, focus = true) {
-  $('#outputMenu').hidden = !open;
-  $('#output').setAttribute('aria-expanded', String(open));
-  if (open) (outputOptions().find((o) => o.getAttribute('aria-selected') === 'true') || outputOptions()[0]).focus();
-  else if (focus) $('#output').focus();
-}
-
 async function pickOutput(value) {
-  toggleOutputMenu(false);
   if (value === 'default') await save({ outputDir: '' });
   else if (value === 'choose') { state = { ...state, settings: await api.chooseOutput() }; sync(); }
 }
@@ -423,8 +407,6 @@ function copyDiagnostics() {
 
 const ACTIONS = {
   nav: (_, v) => go(v),
-  menu: () => toggleOutputMenu($('#outputMenu').hidden),
-  pick: (_, v) => pickOutput(v),
   theme: (_, v) => save({ theme: v }),
   install: (_, v) => install(v),
   update: updateClick,
@@ -441,7 +423,6 @@ function openTarget(target) {
 }
 
 document.addEventListener('click', (e) => {
-  if (!e.target.closest('.dd')) toggleOutputMenu(false, false);
   const t = e.target.closest('[data-action]');
   if (t) ACTIONS[t.dataset.action]?.(t, t.dataset.v);
 });
@@ -455,21 +436,7 @@ document.addEventListener('change', async (e) => {
   if (key === 'autoUpdate' && e.target.checked && update.state !== 'available') checkNow();      // switching it on looks straight away, so the answer is on screen
 });
 document.addEventListener('keydown', (e) => {
-  const menu = e.target.closest?.('#outputMenu');
-  if (menu) {
-    const options = outputOptions();
-    const at = options.indexOf(document.activeElement);
-    const to = { ArrowDown: (at + 1) % options.length, ArrowUp: (at - 1 + options.length) % options.length, Home: 0, End: options.length - 1 }[e.key];
-    if (to !== undefined) options[to].focus();
-    else if (e.key === 'Enter' || e.key === ' ') pickOutput(document.activeElement.dataset.v);
-    else if (e.key === 'Escape') toggleOutputMenu(false);
-    else if (e.key === 'Tab') { toggleOutputMenu(false, false); return; }
-    else return;
-    e.preventDefault();
-  } else if (e.target.id === 'output' && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
-    e.preventDefault();
-    toggleOutputMenu(true);
-  } else if (e.key === 'Escape' && e.target.id === 'q') {
+  if (e.key === 'Escape' && e.target.id === 'q') {
     e.target.value = '';
     applySearch();
   } else if (e.key === 'f' && e.ctrlKey) {
@@ -478,7 +445,6 @@ document.addEventListener('keydown', (e) => {
   }
 });
 $('#q').addEventListener('input', applySearch);
-window.addEventListener('blur', () => toggleOutputMenu(false, false));
 
 api.onUpdateProgress((p) => { if (update.state === 'downloading') { update = { ...update, progress: p }; renderUpdates(); } });
 api.onUpdateFound((result) => { update = result; renderUpdates(); });         // the automatic check found something: show the button, do not download

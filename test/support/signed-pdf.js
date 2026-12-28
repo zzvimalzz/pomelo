@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { buildCSharp } = require('./csharp');
 const tmp = require('./tmp');
 
 const ROOM = 12000;
@@ -12,11 +13,7 @@ let built = null;
 
 function tool() {
   if (built) return built;
-  const csc = path.join(process.env.windir || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
-  const exe = path.join(tmp.dir('pdf-cms'), 'pdf-cms.exe');
-  const made = spawnSync(csc, ['/nologo', '/target:exe', `/out:${exe}`, '/r:System.Security.dll', path.join(__dirname, 'pdf-cms.cs')], { encoding: 'utf8', windowsHide: true });
-  if (made.status !== 0) throw new Error(`the signing tool did not build: ${made.error?.message ?? made.stdout}`);
-  built = exe;
+  built = buildCSharp('pdf-cms', [path.join(__dirname, 'pdf-cms.cs')], ['System.Security.dll']);
   return built;
 }
 

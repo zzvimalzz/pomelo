@@ -13,6 +13,7 @@ const log = require('#shared/node/log');
 const WHEEL = 400;
 const BAND = 64;        // room over the wheel for the pill that names the other wheel's key, and under it for the one with the page
 const IDLE_MS = 5 * 60 * 1000;
+const DESKTOP_MS = 10 * 1000, PICKED_MS = 260;      // how long the wheel without a file stays up, and stays after a click
 
 class WheelWindow {
   // onDrop(paths, targetId) resolves with the files that need a password (the page asks for them), or none. onUnlock(request) answers
@@ -36,6 +37,7 @@ class WheelWindow {
     this.waitForPage();
     this.hideTimer = null;
     this.pickFiles = null;      // the files of a wheel opened from the right-click menu, which is clicked instead of dropped on
+    this.desktop = null;
   }
 
   create() {
@@ -47,7 +49,7 @@ class WheelWindow {
       onLog: (msg) => log('overlay:', msg),
       onReady: () => this.markLoaded(),
       onDrop: (paths, targetId) => this.drop(paths, targetId),
-      onPick: (targetId) => { if (this.pickFiles) this.drop(this.pickFiles, targetId); else this.hide(); },
+      onPick: (targetId) => { if (this.desktop) this.pickTool(targetId); else if (this.pickFiles) this.drop(this.pickFiles, targetId); else this.hide(); },
       onCancel: () => this.hide(),
       onUnlock: (request) => this.onUnlock(request),
       onCard: (rect) => this.setCard(rect),
@@ -164,12 +166,13 @@ class WheelWindow {
 
   // info = { name, ext, group, count } describes the selection (built by the app from the format catalog); the name is already shortened.
   // pickFiles: set when the wheel comes from the right-click menu. It then takes focus, so that a click elsewhere or Esc closes it.
-  // view: { wheel: 'convert' (the default) | 'open', switchable }. switchable: the other wheel can be reached with its key, so the pill
+  // view: { wheel: 'convert' (the default) | 'open' | 'desktop', switchable, pick }. switchable: the other wheel can be reached with its key, so the pill
   // that names the key is shown.
   async openWheel(info, targets, pickFiles = null, view = {}) {
     if (this.gone) this.reload();
     await this.loaded;
     clearTimeout(this.hideTimer);
+    this.endDesktop();
     if (this.asking) await this.dismiss();
     this.place();
     this.pickFiles = pickFiles;
@@ -180,6 +183,39 @@ class WheelWindow {
     this.win.setAlwaysOnTop(true, 'screen-saver');   // The topmost flag can be set while Windows keeps the wheel under the folder being dragged from; applying it again lifts it.
     this.shown = true;
     log('wheel shown', this.win.getBounds(), targets.map((t) => t.id));
+  }
+
+  async openDesktop(info, targets, { onPick, onEnd }) {
+    if (this.asking || this.busy) return false;
+    await this.openWheel(info, targets, null, { wheel: 'desktop', pick: true });
+    this.desktop = { onPick, onEnd };
+    this.hideTimer = setTimeout(() => this.hide(), DESKTOP_MS);
+    return true;
+  }
+
+  setPicture(picture) { if (this.desktop) this.win.webContents.send('wheel:picture', picture); }
+
+  pickTool(targetId) {
+    clearTimeout(this.hideTimer);
+    this.win.webContents.send('wheel:targets', this.desktop.onPick(targetId));
+    this.hideTimer = setTimeout(() => this.hide(), PICKED_MS);
+  }
+
+  pressKey(key) {
+    if (!this.desktop) return;
+    if (key === 'Other') this.hide(); else this.win.webContents.send('wheel:key', key);
+  }
+
+  pressAt(point) {
+    if (!this.desktop) return;
+    const p = screen.screenToDipPoint(point), b = this.win.getBounds();
+    if (p.x < b.x || p.x >= b.x + b.width || p.y < b.y || p.y >= b.y + b.height) this.hide();
+  }
+
+  endDesktop() {
+    const { desktop } = this;
+    this.desktop = null;
+    desktop?.onEnd();
   }
 
   // The wheel that is showing turns into the other one, same view options as openWheel.
@@ -202,6 +238,7 @@ class WheelWindow {
     clearTimeout(this.hideTimer);
     this.busy = false;
     if (this.asking) this.endAsking();
+    this.endDesktop();
     this.onUnlockEnd();
     if (!this.shown) return;
     this.shown = false;

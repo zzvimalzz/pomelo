@@ -30,6 +30,22 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 .seg .ticon * { fill: none; stroke: var(--txt); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; transition: stroke 0.12s; }
 .seg.hot .ticon * { stroke: #fff; }
 
+.stage[data-wheel="desktop"] .label { font-size: 14px; }
+.stage.open .seg.off { opacity: 0.45; }
+.stage.picking .seg.off { cursor: default; }
+.live { fill: var(--to); scale: 0; transform-box: fill-box; transform-origin: center; transition: scale 0.26s cubic-bezier(0.2, 0.9, 0.25, 1.12), fill 0.12s; }
+.seg.lit .live { scale: 1; }
+.seg.hot .live { fill: #fff; }
+.seg.lit:not(.hot) path { --lit: color-mix(in srgb, var(--accent) 17%, #fff); fill: var(--lit); stroke: var(--lit); }
+.seg.lit:not(.hot) .label { fill: var(--to); }
+.seg.lit:not(.hot) .ticon * { fill: none; stroke: var(--to); }
+@media (prefers-color-scheme: dark) {
+  .seg.lit:not(.hot) path { --lit: color-mix(in srgb, var(--accent) 34%, #2e2e32); }
+  .seg.lit:not(.hot) .label { fill: #fff; }
+  .seg.lit:not(.hot) .ticon * { stroke: color-mix(in srgb, var(--accent) 34%, #fff); }
+}
+@media (prefers-reduced-motion: reduce) { .live { transition: none; } }
+
 :root {
   --bar: rgba(255, 255, 255, 0.9); --bar-line: rgba(0, 0, 0, 0.07); --bar-hi: rgba(255, 255, 255, 0.95);
   --key-1: #fff; --key-2: #f1f1f4; --key-edge: rgba(0, 0, 0, 0.11); --key-depth: #d4d4db; --key-hi: #fff; --key-ink: rgba(0, 0, 0, 0.55);

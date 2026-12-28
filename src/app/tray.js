@@ -14,10 +14,10 @@ function dimmed(image) {
 }
 
 // icon: path of the tray image. getSettings(): the stored settings. onChange(patch): a switch in the menu was flipped.
-// onOpen(target): open Settings, on { page } or { page, check } for an update check. onOpenPdf(): choose a PDF to read.
+// isFocused(), onFocusOff(): Focus is on, and its row was clicked. onOpen(target): open Settings, on { page } or { page, check } for an update check. onOpenPdf(): choose a PDF to read.
 // onEditPicture(): choose pictures to edit. onQuit().
 // -> { setTooltip(text), refreshMenu() }
-function createTray({ icon, getSettings, onChange, onOpen, onOpenPdf, onEditPicture, onQuit }) {
+function createTray({ icon, getSettings, onChange, isFocused, onFocusOff, onOpen, onOpenPdf, onEditPicture, onQuit }) {
   const normal = nativeImage.createFromPath(icon);
   const paused = dimmed(normal);
   const small = normal.resize({ width: 16, height: 16 });
@@ -32,6 +32,7 @@ function createTray({ icon, getSettings, onChange, onOpen, onOpenPdf, onEditPict
       { label: `Pomelo  ·  ${s.enabled ? 'Running' : 'Paused'}`, icon: small, enabled: false },
       { type: 'separator' },
       { label: 'Enabled', type: 'checkbox', checked: s.enabled, click: (i) => onChange({ enabled: i.checked }) },
+      ...(isFocused() ? [{ label: 'Focus', type: 'checkbox', checked: true, click: onFocusOff }] : []),
       { label: 'Start with Windows', type: 'checkbox', checked: s.openAtLogin, click: (i) => onChange({ openAtLogin: i.checked }) },
       { type: 'separator' },
       { label: 'Open a PDF…', click: onOpenPdf },

@@ -340,6 +340,7 @@ begin
   end;
   Kill('/F /T /IM {#AppExe}');
   Kill('/F /IM pomelo-input.exe');          // the mouse helper; it can outlive a Pomelo that was ended abruptly
+  Kill('/F /IM pomelo-desktop.exe');
 end;
 
 // ---- install -------------------------------------------------------------------------------------------------
