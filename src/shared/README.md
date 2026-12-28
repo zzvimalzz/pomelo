@@ -4,9 +4,9 @@ Helpers that more than one part of the app needs, split by what they may depend 
 
 | Folder | May use | Files |
 |---|---|---|
-| `core/` | nothing | `text.js`: `middleEllipsis`, `capitalize`, `escapeHtml`; `colours.js`: `recentColours`, `keepRecentColour`; `bounds.js`: `startBounds`, `MIN`; `links.js`: `linkTarget`; `pieces.js`: `PIECE`, `pieceOf`; `gif.js`: `gifBlocks` |
+| `core/` | nothing | `text.js`: `middleEllipsis`, `capitalize`, `escapeHtml`; `colours.js`: `recentColours`, `keepRecentColour`; `bounds.js`: `startBounds`, `MIN`, `crossPlace`, `isOver`; `links.js`: `linkTarget`; `pieces.js`: `PIECE`, `pieceOf`; `gif.js`: `gifBlocks` |
 | `node/` | Node built-ins and `core/` | `paths.js`, `which.js`, `fs.js`, `process.js`, `line-process.js`, `download.js` |
-| `electron/` | Electron | `windows.js`, `user-data.js` |
+| `electron/` | Electron | `windows.js`, `user-data.js`, `put-away/` |
 
 `tools/check-boundaries.js` fails `npm run check` on imports that break these rules. Code outside `shared/` imports it as `require('#shared/node/fs')`; the alias is the `imports` field of `package.json`.
 
@@ -20,11 +20,12 @@ Helpers that more than one part of the app needs, split by what they may depend 
 | `node/process.js` | `isRunning(pid)` says whether a process is still there; `runCapture` resolves with stdout and rejects with the program's last meaningful line; `runStatus` never throws and resolves `{ code, out }` (`env` adds variables for the child, `cwd` sets its folder, `input` is a promise of its standard input). At its `timeout` each stops the program with everything that started; the error of `runCapture` then has `exitCode` null. `track` and `killAll` keep a list of every child so quitting Pomelo stops them, and `killTreeNow(pid)` ends one with everything it started; `killOnAbort` ties a child to an `AbortSignal`; `lastMeaningfulLine` and `parsePercent` read program output |
 | `node/line-process.js` | `LineProcess(exe, options)`: a helper program that is spoken to in lines (`options` are those of `spawn`, and `args` its arguments). `start()`, `send(line)` once it has said it is ready, and `stop()`, which closes its stdin so that it ends by itself. It emits `ready`, `message` (a line of JSON), `line` (any other, split into words) and `gone`. A line of JSON that cannot be read is dropped, and so is one of over 2 MB |
 | `node/download.js` | `download({ url, sha256, size, dir, name, allowed })` keeps a file only when it is the one expected: every redirect hop passes `allowed`, and size and SHA-256 must match. Its `signal` also ends a download that waits for the disk. `githubUrl(url)` allows GitHub and its storage hosts. The updater and the engine installs use it |
-| `core/bounds.js` | `startBounds(saved, workAreas)` says where an app window opens: the place it was saved in the last 24 hours if at least 100 px of its title row is still on a screen, otherwise 1200 x 800 in the middle of the main screen; `MIN` is the smallest size, 900 x 600 |
+| `core/bounds.js` | `startBounds(saved, workAreas)` says where an app window opens: the place it was saved in the last 24 hours if at least 100 px of its title row is still on a screen, otherwise 1200 x 800 in the middle of the main screen; `MIN` is the smallest size, 900 x 600. `crossPlace(workArea)` and `isOver(point, cross)` are for the cross |
 | `core/colours.js` | `recentColours(kept, added)`: the last seven colours chosen, newest first; `keepRecentColour({ getSettings, setSettings }, added)` keeps them in the settings, for every window |
 | `core/gif.js` | `gifBlocks(data)` goes through a GIF and gives each frame's place and size, each extension with its bytes, and last where the file ends. It throws a `RangeError` on a file that is cut off |
 | `core/links.js` | `linkTarget(url)`: the web or mail address a link in a file may open, as the URL parser reads it, or `null` |
 | `electron/windows.js` | `createAppWindow({ asset, solid, saved, onBounds, onGone, partition, preload, page })` makes a resizable window whose title row is part of the page (acrylic on Windows 11 or opaque with `solid`, caption buttons that follow the theme, a session that blocks the network and refuses every permission, saved place reported after a 400 ms pause) and loads `page`. When the page's process crashes it calls `onGone()` and destroys the window, which could not be closed otherwise if it asks its page first; `lockNavigation(win)` (a page never navigates away or opens a window) `createFloatingWindow` for the wheel and the toast (`type: 'toolbar'` keeps it out of Alt+Tab), `floatingFrom(host)` for floating windows that share the process of `host`'s page, and `blockNetwork(session)` |
+| `electron/put-away/put-away.window.js` | `PutAway`: the round red cross at the bottom of the screen while a floating window is moved. `show(workArea)`, `follow()` with every movement, and `hide()`, which says whether the pointer was let go on it |
 | `core/pieces.js` | `pieceOf(data, begin, end)`: a copy of part of a large buffer for a page that asks for it, at most `PIECE` (16 MiB) at a time |
 | `core/text.js` | Text helpers |
 

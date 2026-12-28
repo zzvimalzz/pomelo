@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Where the pile, the open card and the cross are on the screens. The sizes are those of ui/stack.css.
+// Where the pile and the open card are on the screens. The sizes are those of ui/stack.css.
 const PILE = { width: 160, height: 172 };
 const MARGIN = 32;
 const RIM = 7;
 const RADIUS = 26;
 const SHADOW = 20;
-const CROSS = { width: 128, height: 128 };
 const HEAD = 44, TILE = 114, GAP = 8, FOOT = 12, ROWS = 3;
 const CORNER = { x: 20, y: 24 };
 
@@ -31,7 +30,4 @@ function pilePlace(saved, areas) {
   return within(pile, areas.find((a) => x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height) ?? main);
 }
 
-const crossPlace = (area) => within({ x: area.x + (area.width - CROSS.width) / 2, y: area.y + area.height - CROSS.height + 4, ...CROSS }, area);
-const isOver = (point, cross) => Math.hypot(point.x - middle(cross).x, point.y - middle(cross).y) < 48;
-
-module.exports = { PILE, MARGIN, RADIUS, cardSize, within, middle, around, pilePlace, crossPlace, isOver };
+module.exports = { PILE, MARGIN, RADIUS, cardSize, within, middle, around, pilePlace };

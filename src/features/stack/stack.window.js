@@ -4,8 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const { app, nativeImage, nativeTheme, screen } = require('electron');
 const log = require('#shared/node/log');
+const { PutAway } = require('#shared/electron/put-away/put-away.window');
 const { PILE, MARGIN, RADIUS, cardSize, within, middle, around, pilePlace } = require('./places');
-const { PutAway } = require('./put-away.window');
 
 const STIR_PX = 4;
 const RESTED_MS = 1000;

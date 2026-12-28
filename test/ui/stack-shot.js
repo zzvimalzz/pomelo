@@ -62,7 +62,7 @@ app.whenReady().then(async () => {
   });
   fs.mkdirSync(path.join(dir, 'kept'));
   const stack = make();
-  const windowWith = (page) => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL().endsWith(`/stack/ui/${page}.html`));
+  const windowWith = (page) => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL().endsWith(`/${page}.html`));
   const run = (code, page = 'stack') => windowWith(page).webContents.executeJavaScript(`(() => { ${SEEN} const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)]; return (${code}); })()`);
   const is = (what, code, page) => until(what, async () => !!windowWith(page ?? 'stack') && run(code, page).catch(() => false));
   const shot = async (name, page = 'stack') => {
