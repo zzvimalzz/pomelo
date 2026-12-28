@@ -4,7 +4,7 @@ Focus, On top and Awake: what the wheel does when it is opened without a file. *
 
 ## How it works
 
-`src/app/desktop-wheel.js` offers these tools, with **Stack** (`src/features/stack`), for the window that was in front when the wheel opened, and calls `DesktopTools`. Awake is a function the app hands in (Electron's `powerSaveBlocker`). The rest, the tag of Awake included, needs `native/bin/pomelo-desktop.exe`, which `DesktopTools` starts at the first use and stops when nothing is on any more, so nothing runs in the tray for them.
+`src/app/desktop-wheel.js` offers these tools, with **Stack** (`src/features/stack`) and **Music** (`src/features/player`), for the window that was in front when the wheel opened, and calls `DesktopTools`. Awake is a function the app hands in (Electron's `powerSaveBlocker`). The rest, the tag of Awake included, needs `native/bin/pomelo-desktop.exe`, which `DesktopTools` starts at the first use and stops when nothing is on any more, so nothing runs in the tray for them.
 
 A window is named by its number and its process (`1234.56`), because Windows gives the number of a closed window to a new one.
 

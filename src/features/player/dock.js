@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Where the player is on the screens. It hangs from a point on a free edge, and that point is the middle of its window at rest.
+const WINDOW = { width: 760, height: 400 };
+const BOX = { width: 324, height: 100 };
+const PANE = { x: 0, y: 8, width: 310, height: 84, radius: 42, underBall: 86 };
+const GAP = 12, SHADOW = 26;
+const SIDES = ['right', 'left', 'top', 'bottom'];
+const CORNER = { right: 62, left: 62, top: 150, bottom: 150 };
+const FIRST = { side: 'right', part: 0.38 };
+const TASKBAR = 120;
+
+const clamp = (v, low, high) => Math.max(low, Math.min(v, high));
+const isFlat = (side) => side === 'top' || side === 'bottom';
+const holds = (r, { x, y }) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
+const touches = (r, point) => holds({ ...r, width: r.width + 1, height: r.height + 1 }, point);
+
+function onEdge({ workArea: a }, side, { x, y }) {
+  const corner = CORNER[side];
+  if (isFlat(side)) return { x: Math.round(clamp(x, a.x + corner, a.x + a.width - corner)), y: side === 'top' ? a.y : a.y + a.height };
+  return { x: side === 'left' ? a.x : a.x + a.width, y: Math.round(clamp(y, a.y + corner, a.y + a.height - corner)) };
+}
+
+function isShared(screen, side, { x, y }, screens) {
+  const b = screen.bounds;
+  const beyond = { left: { x: b.x - 1, y }, right: { x: b.x + b.width, y }, top: { x, y: b.y - 1 }, bottom: { x, y: b.y + b.height } }[side];
+  return screens.some((other) => holds(other.bounds, beyond));
+}
+
+const distance = (a, side, { x, y }) => ({ left: x - a.x, right: a.x + a.width - x, top: y - a.y, bottom: a.y + a.height - y })[side];
+
+function nearest(point, screens) {
+  const screen = screens.find((s) => holds(s.bounds, point)) ?? screens[0];
+  const docks = SIDES.map((side) => ({ side, ...onEdge(screen, side, point), away: distance(screen.workArea, side, point) }));
+  const free = docks.filter((dock) => !isShared(screen, dock.side, dock, screens));
+  return (free.length ? free : docks).reduce((best, dock) => (dock.away < best.away ? dock : best));
+}
+
+function dockFor(saved, screens) {
+  const known = SIDES.includes(saved?.side) && Number.isFinite(saved.x) && Number.isFinite(saved.y);
+  const screen = known && screens.find((s) => touches(s.bounds, saved) && distance(s.bounds, saved.side, saved) < TASKBAR && !isShared(s, saved.side, saved, screens));
+  if (screen) return { side: saved.side, ...onEdge(screen, saved.side, saved) };
+  const { x, y, height } = screens[0].workArea;
+  return { side: FIRST.side, ...onEdge(screens[0], FIRST.side, { x, y: y + height * FIRST.part }) };
+}
+
+const windowAt = ({ x, y }) => ({ x: x - WINDOW.width / 2, y: y - WINDOW.height / 2, ...WINDOW });
+
+function boxFrom({ side, x, y }, screens) {
+  const { workArea: a } = screens.find((s) => touches(s.workArea, { x, y }) && distance(s.workArea, side, { x, y }) === 0) ?? screens[0];
+  if (isFlat(side)) return { x: clamp(x - BOX.width / 2, a.x + GAP, a.x + a.width - BOX.width - GAP) - x, y: side === 'top' ? GAP : -BOX.height - GAP };
+  return { x: side === 'left' ? GAP : -BOX.width - GAP, y: clamp(y - BOX.height / 2, a.y + GAP, a.y + a.height - BOX.height - GAP) - y };
+}
+
+function paneInside(side, box) {
+  const left = WINDOW.width / 2 + box.x + (side === 'left' ? BOX.width - PANE.width : PANE.x), top = WINDOW.height / 2 + box.y + PANE.y;
+  return [left, top, WINDOW.width - left - PANE.width, WINDOW.height - top - PANE.height];
+}
+
+function shapeFor(mode, side, box) {
+  const middle = { x: WINDOW.width / 2, y: WINDOW.height / 2 };
+  if (mode === 'open') return { x: middle.x + box.x - SHADOW, y: middle.y + box.y - SHADOW, width: BOX.width + 2 * SHADOW, height: BOX.height + 2 * SHADOW };
+  const [depth, reach] = mode === 'rest' ? [40, 58] : isFlat(side) ? [54, 148] : [256, 46];
+  if (isFlat(side)) return { x: middle.x - reach, y: side === 'top' ? middle.y : middle.y - depth, width: 2 * reach, height: depth };
+  return { x: side === 'left' ? middle.x : middle.x - depth, y: middle.y - reach, width: depth, height: 2 * reach };
+}
+
+module.exports = { WINDOW, PANE, nearest, dockFor, windowAt, boxFrom, paneInside, shapeFor };

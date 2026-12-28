@@ -46,6 +46,7 @@ Each feature is a folder in `src/features/<feature>/`. Its `index.js` is the onl
 | `src/features/gesture/` | The input-helper client, the drag + key state machine, and the wheel window (also the drop target) |
 | `src/features/desktop-tools/` | Focus, On top and Awake, the tools of the wheel without a file |
 | `src/features/stack/` | The stack: files from anywhere on a floating pile, dragged out together |
+| `src/features/player/` | What is playing in any program, at the edge of the screen |
 | `src/features/jobs/` | Parallel conversions, time estimates and the bottom-right toast stack |
 | `src/features/conversion/` | Everything about converting: the format catalog, which engines handle a pair, running them with fallback, and one folder per engine under `engines/`. See its `README.md` |
 | `src/features/settings/` | The stored settings and the Settings window |

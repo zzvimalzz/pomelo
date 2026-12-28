@@ -25,6 +25,7 @@ const { createWorkspace } = require('../features/pdf-workspace');
 const { createEditor } = require('../features/image-editor');
 const { createForensics } = require('../features/image-forensics');
 const { createStack } = require('../features/stack');
+const { createPlayer } = require('../features/player');
 const { createTray } = require('./tray');
 const { createDropFlow } = require('./drop-flow');
 const { createDesktopWheel } = require('./desktop-wheel');
@@ -92,7 +93,7 @@ const forensics = createForensics({
 });
 const examine = (paths) => forensics.open(paths).catch((e) => log('forensic window failed:', e.message));
 const installer = engineSetup.createInstaller({ redetect: () => conversion.detectEngines() });
-let tray, wheel, jobs, trigger, helper, setup, stack;
+let tray, wheel, jobs, trigger, helper, setup, stack, player;
 
 const openSettings = (target) => openSettingsWindow(asset, target);
 const sendToSettings = (channel, payload) => getSettingsWindow()?.webContents.send(channel, payload);
@@ -118,7 +119,7 @@ const autoUpdate = new updates.AutoUpdate({
     updateTray();
   },
 });
-const desktopWheel = createDesktopWheel({ getWheel: () => wheel, getStack: () => stack, holdKeys: (on) => helper.holdKeys(on), fruit: asset('icon.png'), notify: (message) => jobs?.addInfo(message), onChange: () => { updateTray(); tray?.refreshMenu(); }, log });
+const desktopWheel = createDesktopWheel({ getWheel: () => wheel, getStack: () => stack, getPlayer: () => player, holdKeys: (on) => helper.holdKeys(on), fruit: asset('icon.png'), notify: (message) => jobs?.addInfo(message), onChange: () => { updateTray(); tray?.refreshMenu(); }, log });
 const updateTray = () => tray?.setTooltip(desktopWheel.tools.awake ? 'Pomelo: keeping this PC awake' : autoUpdate.available ? `Pomelo: version ${autoUpdate.available.latest} is available` : 'Pomelo');
 
 // Login starts are silent (tray only). Running from source, Windows must be told which app folder to open.
@@ -177,8 +178,19 @@ app.whenReady().then(async () => {
     kindOf: (file) => { const ext = conversion.extOf(file); return { ext, group: conversion.groupOf(ext) }; }, coverOf: converter.coverOf, canEdit: editor.editable,
     open: (file) => { if (editor.editable(file)) showImages([file]); else if (conversion.extOf(file) === 'pdf') showPdf([file]); else shell.openPath(file); },
   });
-  tools.on('glass', (glass) => stack.setGlass(glass));
   timed('stack');
+  player = createPlayer({
+    openWindow: (...window) => wheel.openBeside(...window), fruit: asset('icon.png'), isFocused: () => tools.focused,
+    getSaved: () => settings.get().player, save: (patch) => settings.set({ player: { ...settings.get().player, ...patch } }),
+    glass: { on: (...place) => tools.glassOn(...place), off: (window) => tools.glassOff(window) }, media: { on: (on) => tools.setMusic(on), tell: (...what) => tools.tellMusic(...what) },
+  });
+  tools.on('glass', (glass) => { stack.setGlass(glass); player.setGlass(glass); });
+  tools.on('media', (media) => player.setMedia(media));
+  tools.on('cover', (cover) => player.setCover(cover));
+  tools.on('loud', (loud) => player.setLoud(loud));
+  tools.on('full', (full) => player.setFull(full));
+  tools.on('music-lost', () => player.lost());
+  timed('player');
 
   trigger = new Trigger(helper, () => stack.carried());
   trigger.on('open', (files, { wheel: kind }) => openWheel(files, false, kind).catch((e) => log('wheel failed to open:', e.message)));

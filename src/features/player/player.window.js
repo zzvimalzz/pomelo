@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The window of the player: a bud at the edge of the screen, a pill for a new song, the open player on glass, and the ball in the hand.
+const path = require('path');
+const { app, nativeImage, screen } = require('electron');
+const log = require('#shared/node/log');
+const { PutAway } = require('#shared/electron/put-away/put-away.window');
+const { WINDOW, PANE, nearest, dockFor, windowAt, boxFrom, paneInside, shapeFor } = require('./dock');
+
+const SONG_MS = 3200;
+const SETTLED_MS = 700;
+const RESTED_MS = 1000;
+const NEAR = { from: 190, over: 150 };
+const STEP_MS = 10;
+const MIDDLE = { x: WINDOW.width / 2, y: WINDOW.height / 2 };
+
+function screens() {
+  const main = screen.getPrimaryDisplay();
+  return [main, ...screen.getAllDisplays().filter((d) => d.id !== main.id)];
+}
+
+class PlayerWindow {
+  constructor({ playing, openWindow, getSaved, save, glass, tell, fruit, isFocused, onPutAway }) {
+    Object.assign(this, { playing, openWindow, getSaved, save, glass, tell, fruit, isFocused, onPutAway });
+    this.putAway = new PutAway();
+    this.win = null;
+    this.opening = false;
+    this.on = false;
+    this.hidden = false;
+    this.cover = '';
+    this.exe = '';
+    for (const event of ['display-removed', 'display-metrics-changed']) screen.on(event, () => { if (this.ready && this.mode !== 'held') this.anchor(); });
+  }
+
+  get handle() { return `${this.win.getNativeWindowHandle().readBigInt64LE()}.${process.pid}`; }
+
+  start(greets) {
+    this.on = true;
+    this.greets = greets;
+  }
+
+  stop() {
+    this.on = false;
+    this.opening = false;
+    this.hidden = false;
+    this.cover = '';
+    this.close();
+  }
+
+  changed() {
+    if (this.on && !this.win && !this.opening && (this.playing.here || this.greets)) this.openAt(Date.now());
+    const exe = this.playing.media?.exe;
+    if (exe !== this.exe) { this.exe = exe; this.sendCover(); }
+    this.draw();
+    this.leave();
+  }
+
+  announce() { if (this.ready && ['rest', 'song'].includes(this.mode) && !this.hidden && !this.isFocused()) this.show('song'); }
+
+  openAt(startedAt) {
+    this.mode = 'rest';
+    this.ready = false;
+    this.opening = true;
+    this.openWindow(path.join(__dirname, 'ui', 'player.html'), { ...WINDOW, preload: path.join(__dirname, 'ui', 'preload.js'), level: 'screen-saver', type: 'toolbar' }, (win) => this.begin(win, startedAt));
+  }
+
+  begin(win, startedAt) {
+    this.opening = false;
+    if (!this.on || this.win) { win.destroy(); return; }
+    this.win = win;
+    win.webContents.on('render-process-gone', (_e, { reason }) => {
+      if (win !== this.win) return;
+      log('player page gone:', reason);
+      this.close();
+      if (Date.now() - startedAt > RESTED_MS) setImmediate(() => this.changed());
+    });
+    this.onReady = () => {
+      this.ready = true;
+      this.anchor();
+      this.sendCover();
+      if (!this.hidden) win.showInactive();
+      this.show(this.greets || !this.isFocused() ? 'song' : 'rest');
+      this.greets = false;
+      log('player shown in', log.took(startedAt));
+    };
+  }
+
+  close() {
+    const { win } = this;
+    if (win) {
+      this.glass.off(this.handle);
+      this.tell('loud', 'off');
+      this.putAway.hide();
+      win.destroy();
+    }
+    for (const timer of [this.shrinking, this.passing, this.flying]) clearTimeout(timer);
+    this.held = null;
+    this.flying = null;
+    this.win = null;
+    this.ready = false;
+  }
+
+  leave() { if (this.ready && this.mode === 'rest' && !this.playing.here) this.close(); }
+
+  anchor() {
+    this.dock = dockFor(this.getSaved(), screens());
+    this.box = boxFrom(this.dock, screens());
+    this.win.setBounds(windowAt(this.dock));
+    if (this.mode === 'open') this.show('rest'); else { this.shape(); this.draw(); }
+  }
+
+  shape() {
+    clearTimeout(this.shrinking);
+    if (this.mode === 'held') { this.win.setShape([]); this.drawn = []; return; }
+    const next = shapeFor(this.mode, this.dock.side, this.box);
+    this.win.setShape([...this.drawn ?? [], next]);
+    this.drawn = [next];
+    this.shrinking = setTimeout(() => this.win.setShape([next]), SETTLED_MS);
+  }
+
+  show(mode) {
+    clearTimeout(this.passing);
+    if (mode !== 'open') {
+      this.openedAt = 0;
+      this.glass.off(this.handle);
+    }
+    this.mode = mode;
+    if (mode === 'song') this.passing = setTimeout(() => this.show('rest'), SONG_MS);
+    this.shape();
+    this.draw();
+    this.leave();
+  }
+
+  open() {
+    if (this.openedAt || this.mode === 'open' || this.mode === 'held') return;
+    clearTimeout(this.passing);
+    this.openedAt = Date.now();
+    this.glass.on(this.handle, paneInside(this.dock.side, this.box), PANE.radius, this.dock.side === 'left' ? 'left' : 'right', PANE.underBall);
+  }
+
+  setGlass({ window, on, ink }) {
+    if (!this.ready || window !== this.handle) return;
+    this.ink = on ? ink : 'plain';
+    if (this.openedAt) {
+      this.show('open');
+      log('player opened in', log.took(this.openedAt));
+      this.openedAt = 0;
+    } else this.draw();
+  }
+
+  fold() { if (this.mode === 'open') this.show('rest'); }
+
+  setFull(full) {
+    this.hidden = full;
+    if (!this.ready) return;
+    if (!full) { this.win.showInactive(); return; }
+    if (this.mode !== 'held') this.show('rest');
+    this.win?.hide();
+  }
+
+  draw() {
+    if (!this.ready) return;
+    const { side } = this.dock;
+    this.win.webContents.send('player:view', { mode: this.mode, side, box: this.box, ink: this.ink, now: this.playing.view() });
+  }
+
+  setCover(bytes) {
+    this.cover = bytes && `data:image/png;base64,${bytes}`;
+    this.sendCover();
+  }
+
+  async sendCover() {
+    const { cover, exe } = this;
+    const icon = !cover && exe && await app.getFileIcon(exe, { size: 'large' }).catch(() => null);
+    if (!this.ready || cover !== this.cover || exe !== this.exe) return;
+    const picture = exe && cover ? { kind: 'cover', src: cover } : icon ? { kind: 'icon', src: icon.toDataURL() } : { kind: 'fruit', src: nativeImage.createFromPath(this.fruit).resize({ width: 160 }).toDataURL() };
+    this.win.webContents.send('player:cover', picture);
+  }
+
+  setLoud(loud) { if (this.ready) this.win.webContents.send('player:loud', loud); }
+
+  hold() {
+    if (!this.ready || this.held || this.flying) return;
+    const at = screen.getCursorScreenPoint(), from = this.win.getBounds();
+    this.held = { at, from };
+    this.grip = { x: at.x - from.x - MIDDLE.x, y: at.y - from.y - MIDDLE.y };
+    this.show('held');
+    this.putAway.show(screen.getDisplayNearestPoint(at).workArea);
+  }
+
+  move() {
+    if (!this.held) return;
+    const { at, from } = this.held, now = screen.getCursorScreenPoint();
+    this.carry({ x: from.x + now.x - at.x, y: from.y + now.y - at.y });
+    this.putAway.follow();
+  }
+
+  carry(to) {
+    const x = Math.round(to.x), y = Math.round(to.y);
+    const ball = { x: x + MIDDLE.x + this.grip.x, y: y + MIDDLE.y + this.grip.y }, dock = nearest(ball, screens());
+    this.win.setBounds({ x, y, ...WINDOW });
+    this.win.webContents.send('player:edge', { side: dock.side, x: dock.x - x - MIDDLE.x, y: dock.y - y - MIDDLE.y, near: Math.max(0, Math.min(1 - (dock.away - NEAR.from + NEAR.over) / NEAR.over, 1)) });
+    return dock;
+  }
+
+  letGo() {
+    if (!this.held) return;
+    this.held = null;
+    if (this.putAway.hide()) { this.onPutAway(); return; }
+    const { x, y } = this.win.getBounds(), dock = this.carry({ x, y });
+    this.save({ side: dock.side, x: dock.x, y: dock.y });
+    this.fly({ x, y }, { x: dock.x - MIDDLE.x - this.grip.x, y: dock.y - MIDDLE.y - this.grip.y });
+  }
+
+  fly(from, to) {
+    const startedAt = Date.now(), ms = Math.max(120, Math.min(Math.hypot(to.x - from.x, to.y - from.y) * 0.6, 360));
+    const step = () => {
+      const part = Math.min((Date.now() - startedAt) / ms, 1), eased = part * part * (3 - 2 * part);
+      this.carry({ x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased });
+      if (part < 1) this.flying = setTimeout(step, STEP_MS); else this.win.webContents.send('player:arrived');
+    };
+    step();
+  }
+
+  // Moved before the page has drawn an empty frame, the window is seen to jump.
+  land() {
+    if (!this.flying) return;
+    this.flying = null;
+    this.mode = 'rest';
+    this.anchor();
+    this.leave();
+  }
+}
+
+module.exports = { PlayerWindow };

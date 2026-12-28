@@ -36,8 +36,6 @@ function createFloatingWindow(options) {
   return win;
 }
 
-// Lets `host` open floating windows whose pages run in its own process, which saves the 15 MB of another one.
-// Returns open(page, options, onMade): onMade gets the window before its page has loaded.
 function floatingFrom(host) {
   const asked = [];
   host.webContents.setWindowOpenHandler(() => (asked.length ? { action: 'allow', overrideBrowserWindowOptions: floating(asked[0].options) } : { action: 'deny' }));

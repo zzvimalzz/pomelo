@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src data:">
+  <title>Pomelo</title>
+  <link rel="stylesheet" href="../../../ui-shared/tokens.css">
+  <link rel="stylesheet" href="../../../ui-shared/controls.css">
+  <link rel="stylesheet" href="../../../ui-shared/window.css">
+  <link rel="stylesheet" href="player.css">
+</head>
+<body>
+  <svg id="ink" class="ink" viewBox="-380 -200 760 400"><path id="bud" class="bud" role="button" aria-label="Open the player"/><g id="slice" class="slice"></g></svg>
+  <div id="song" class="song"><img alt="" draggable="false"><div><b dir="auto"></b><i dir="auto"></i></div></div>
+  <div id="pane" class="pane"></div>
+  <div id="deck" class="deck">
+    <div class="meta"><b dir="auto"></b><i dir="auto"></i></div>
+    <button id="sound" class="key" title="Volume" aria-label="Volume"></button>
+    <div id="line" class="line" role="slider" aria-valuemin="0" aria-valuemax="100"><div class="fill"></div><svg class="fruit" viewBox="-8 -8 16 16"><circle r="8"/><g></g></svg></div>
+    <div class="keys">
+      <button id="previous" class="key" title="Previous" aria-label="Previous"></button>
+      <button id="play" class="key"></button>
+      <button id="next" class="key" title="Next" aria-label="Next"></button>
+    </div>
+  </div>
+  <div id="ball" class="ball" role="button" aria-label="Close the player"><div id="drop" class="drop"><svg id="arcs" viewBox="0 0 100 100"></svg><img class="cover" alt="" draggable="false"></div></div>
+  <script src="../../../ui-shared/dom.js"></script>
+  <script src="../../../ui-shared/icons.js"></script>
+  <script src="colour.js"></script>
+  <script src="bud.js"></script>
+  <script src="player.js"></script>
+</body>
+</html>

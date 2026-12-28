@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The player: what plays in any program, at the edge of the screen.
+const { NowPlaying } = require('./now-playing');
+const { PlayerWindow } = require('./player.window');
+const { registerPlayerIpc } = require('./player.ipc');
+
+function createPlayer({ openWindow, getSaved, save, glass, media, isFocused, fruit }) {
+  const playing = new NowPlaying();
+  const player = new PlayerWindow({ playing, openWindow, getSaved, save, glass, tell: media.tell, isFocused, fruit, onPutAway: () => set(false, false) });
+  playing.on('change', () => player.changed());
+  playing.on('song', () => player.announce());
+  registerPlayerIpc(player);
+
+  function set(on, greets) {
+    save({ shown: on });
+    playing.clear();
+    if (on) player.start(greets); else player.stop();
+    media.on(on);
+  }
+
+  if (getSaved().shown) set(true, false);
+  return {
+    toggle: () => set(!player.on, true),
+    isOn: () => player.on,
+    lost: () => { playing.clear(); player.stop(); },
+    setGlass: (glassNow) => player.setGlass(glassNow),
+    setFull: (full) => player.setFull(full),
+    setLoud: (loud) => player.setLoud(loud),
+    setCover: (cover) => player.setCover(cover),
+    setMedia: (now) => playing.take(now),
+  };
+}
+
+module.exports = { createPlayer };

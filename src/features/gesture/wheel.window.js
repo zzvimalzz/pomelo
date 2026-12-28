@@ -39,7 +39,7 @@ class WheelWindow {
     this.closeTimer = null;
     this.pickFiles = null;      // the files of a wheel opened from the right-click menu, which is clicked instead of dropped on
     this.desktop = null;
-    this.beside = new Set();    // the windows that run in the process of this page
+    this.beside = new Set();
     this.used = false;
   }
 
