@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The sizes are those of ../places.js. */
+body { user-select: none; }
+
+.pile { position: relative; width: 144px; height: 168px; }
+.sheets, .hole { position: absolute; left: 24px; top: 20px; width: 96px; height: 96px; }
+.sheets { cursor: grab; }
+.sheet { position: absolute; inset: 4px; display: grid; place-items: center; overflow: hidden; border: 3px solid var(--raise); border-radius: 14px; background: var(--raise);
+  box-shadow: 0 4px 12px rgba(20, 12, 6, .3); rotate: var(--turn); translate: calc(var(--turn) / 1deg * 1px) 0; transition: rotate .26s var(--spring), translate .26s var(--spring); }
+.sheets:hover .sheet { rotate: calc(var(--turn) * 1.5); translate: calc(var(--turn) / 1deg * 1.9px) 0; }
+.sheet img, .picture img { width: 100%; height: 100%; object-fit: cover; }
+.sheet img:not([src]), .picture img:not([src]) { visibility: hidden; }
+.sheet img.icon, .picture img.icon { width: 48px; height: 48px; object-fit: contain; }
+:is(.sheet, .picture) .i { width: 44px; height: 44px; stroke-width: 1.4; }
+.sheet.gone > * { opacity: .3; filter: grayscale(1); }
+
+.hole { display: grid; place-content: center; justify-items: center; gap: 6px; padding: 8px; border-radius: 16px; background: var(--dock); box-shadow: 0 4px 12px rgba(20, 12, 6, .3);
+  font-size: 11.5px; font-weight: 600; text-align: center; }
+.hole::before { content: ""; position: absolute; inset: 5px; border: 1.5px dashed color-mix(in srgb, var(--txt) 50%, transparent); border-radius: 12px; }
+
+.grip { position: absolute; left: 50%; bottom: 20px; translate: -50% 0; display: grid; place-items: center; min-width: 44px; height: 24px; padding: 0 12px; border-radius: 12px; background: var(--dock);
+  box-shadow: 0 0 0 1px var(--line), 0 2px 8px rgba(20, 12, 6, .25); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: move; }
+
+.opencard { position: absolute; inset: 16px; display: flex; flex-direction: column; border-radius: 22px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 4px 14px rgba(20, 12, 6, .28); transition: background .2s;
+  animation: unfold .18s var(--out); }
+.glass .opencard { background: transparent; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28), 0 4px 14px rgba(20, 12, 6, .28); }
+@keyframes unfold { from { opacity: 0; } }
+.opencard header { flex: none; display: flex; align-items: center; height: 44px; padding: 0 8px 0 18px; cursor: move; }
+.opencard header span { flex: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.opencard .sm { color: inherit; }
+.opencard .sm:hover { background: color-mix(in srgb, var(--txt) 14%, transparent); }
+.opencard .sm .i { width: 16px; height: 16px; }
+
+.tiles { flex: none; display: grid; grid-template-columns: repeat(3, 100px); grid-auto-rows: 114px; gap: 8px; max-height: 358px; margin: 0 0 12px 12px; padding-right: 2px; overflow: hidden auto; }
+.tile { position: relative; }
+.show { display: block; width: 100%; height: 100%; padding: 4px 4px 0; border: 0; border-radius: 10px; background: none; text-align: center; cursor: grab; }
+.show:hover:not(:disabled) { background: color-mix(in srgb, var(--txt) 12%, transparent); }
+.show:focus-visible, .off:focus-visible { outline-offset: -2px; }
+.tile.on .show { background: color-mix(in srgb, var(--txt) 16%, transparent); box-shadow: inset 0 0 0 2px var(--accent); }
+.picture { display: grid; place-items: center; width: 100%; height: 82px; overflow: hidden; border-radius: 8px; }
+.name { display: block; margin-top: 5px; font-size: 11.5px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.off { position: absolute; right: 0; top: 0; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--menu); box-shadow: 0 1px 4px rgba(0, 0, 0, .3); opacity: 0; cursor: pointer;
+  transition: opacity .15s; }
+.off .i { width: 12px; height: 12px; }
+.tile:hover .off, .off:focus-visible, .gone .off { opacity: 1; }
+.off:hover { background: var(--accent-2); color: #fff; }
+.gone .show { cursor: default; color: inherit; }
+.gone .picture { opacity: .3; filter: grayscale(1); }
+
+.over .sheet, .over .hole { outline: 3px solid var(--accent); outline-offset: 1px; }
+.over .opencard { outline: 3px solid var(--accent); outline-offset: -1px; }
+.landed .sheets, .landed .hole { animation: land .38s var(--spring); }
+@keyframes land { 0% { scale: .86; } 60% { scale: 1.05; } }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

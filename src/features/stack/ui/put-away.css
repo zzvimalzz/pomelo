@@ -1,0 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+body { display: grid; place-items: center; }
+#cross { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--dock); box-shadow: 0 0 0 1px var(--line), 0 4px 14px rgba(20, 12, 6, .3); transition: scale .18s var(--out), background .15s, color .15s; }
+#cross.near { scale: 1.2; background: var(--accent-2); color: #fff; }
+@media (prefers-reduced-motion: reduce) { #cross { transition: none; } }

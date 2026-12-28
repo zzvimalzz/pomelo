@@ -21,6 +21,7 @@ Module._load = realLoad;
 const kept = [], heard = [];
 const tools = new DesktopTools({ keepAwake: (on) => kept.push(on), exe: 'desktop.exe' });
 for (const name of ['change', 'denied']) tools.on(name, () => heard.push(name));
+tools.on('glass', (on) => heard.push(`glass ${on}`));
 
 tools.setAwake(true);
 tools.setAwake(true);
@@ -65,4 +66,28 @@ expect('and the next use starts another', helpers.length === 4 && helpers[3].sta
 third.say({ focus: '' });
 third.emit('gone', true);
 expect('which the old one cannot switch off', tools.focused && tools.helper === helpers[3]);
+
+const fourth = helpers[3];
+fourth.say({ ready: true });
+tools.focusOff();
+fourth.say({ focus: '' });
+heard.length = 0;
+tools.glassOff();
+tools.glassOn('70.80', 16, 22, 'dark');
+const fifth = helpers[4];
+fifth.say({ ready: true });
+expect('glass starts the helper too', fourth.stopped && helpers.length === 5 && fifth.lines.join() === 'glass 70.80 16 22 dark' && heard.length === 0);
+fifth.say({ glass: '70.80' });
+expect('and is said to be there only once it is drawn', heard.join() === 'glass true' && !fifth.stopped);
+tools.glassOff();
+expect('without it the helper ends', fifth.lines.at(-1) === 'glass off' && fifth.stopped);
+heard.length = 0;
+tools.glassOn('70.80', 16, 22, 'light');
+helpers[5].say({ ready: true });
+helpers[5].say({ glass: '' });
+expect('Windows without transparency has none, and the helper is not kept', heard.join() === 'glass false' && helpers[5].stopped);
+heard.length = 0;
+tools.glassOn('70.80', 16, 22, 'light');
+helpers[6].emit('gone', true);
+expect('a helper that ends by itself takes the glass with it', heard.join() === 'glass false' && !tools.glass);
 finish();

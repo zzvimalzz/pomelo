@@ -135,6 +135,34 @@ app.whenReady().then(async () => {
   await until('focus', () => last('focus').focus === id(a));
   expect('the frost of a window that is on top is not on top itself', await until('the frost', () => stack().some(isFrost)));
 
+  console.log('glass');
+  tell('focus off');
+  await until('no focus', () => last('focus').focus === '');
+  const card = new BrowserWindow({ x: 600, y: 420, width: 300, height: 240, frame: false, transparent: true, resizable: false, alwaysOnTop: true, type: 'toolbar' });
+  const cardId = card.getNativeWindowHandle().readBigInt64LE().toString(), scale = screen.getPrimaryDisplay().scaleFactor;
+  const inside = () => { const b = card.getBounds(); return [b.x + 16, b.y + 16, b.width - 32, b.height - 32].map((n) => Math.round(n * scale)); };
+  const isGlass = () => { const list = stack(), at = list.findIndex((w) => w.window === cardId), box = list.slice(at + 1).find((w) => w.pid === helper.pid)?.box; return !!box && box.every((n, i) => Math.abs(n - inside()[i]) <= 2); };
+  tell(`glass ${cardId}.${process.pid} 16`);
+  tell(`glass ${cardId}.1 16 22 dark`);
+  await until('an answer', () => last('glass'));
+  expect('a line that is not whole, or a window of another program, gets none', last('glass').glass === '' && !stack().some((w) => w.pid === helper.pid && w.box[2] === inside()[2]), JSON.stringify(last('glass')));
+  tell(`glass ${cardId}.${process.pid} 16 22 dark`);
+  if (await until('an answer', () => last('glass').glass === `${cardId}.${process.pid}`, 4000)) {
+    expect('glass lies right behind the window, inside its margin', await until('the glass', isGlass), JSON.stringify([inside(), stack().slice(0, 6)]));
+    card.setPosition(760, 300);
+    expect('it moves with the window', await until('the glass', isGlass));
+    card.setSize(300, 340);
+    expect('and grows with it', await until('the glass', isGlass));
+    const over = new BrowserWindow({ x: 500, y: 200, width: 700, height: 500, frame: false, alwaysOnTop: true, type: 'toolbar' });
+    over.focus();
+    await until('it is in front', () => stack().findIndex((w) => w.window === over.getNativeWindowHandle().readBigInt64LE().toString()) < stack().findIndex((w) => w.window === cardId));
+    over.destroy();
+    expect('and stays behind it when a window over it closes, which lets Windows lower the card', await until('the glass', isGlass, 3000));
+    card.hide();
+    expect('a window that is hidden has none, and that is said', await until('an answer', () => last('glass').glass === '') && !stack().some((w) => w.pid === helper.pid && w.box[2] === inside()[2]));
+  } else console.log('  skip  the glass: Windows shows no transparency here');
+  card.close();
+
   console.log('its end');
   expect('it ends when Pomelo closes its stdin', await end());
   const left = stack();

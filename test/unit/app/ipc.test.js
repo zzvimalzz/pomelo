@@ -68,6 +68,12 @@ const examine = (name) => (...args) => { examined.push([name, ...args]); };
 require(path.join(features, 'image-forensics', 'forensics.ipc')).registerForensicsIpc({
   ...Object.fromEntries(['state', 'file', 'details', 'carried', 'pixels', 'piece', 'done', 'save', 'close', 'openDropped', 'openDialog', 'copy', 'timings', 'took'].map((name) => [name, examine(name)])), isForensics: (sender) => sender === 'the forensic page',
 });
+const stacked = [];
+const did = (name) => (...args) => { stacked.push([name, ...args]); };
+const windowOf = (page, names) => ({ win: { webContents: page }, ...Object.fromEntries(names.map((name) => [name, did(name)])) });
+const { registerStackIpc, registerLookIpc } = require(path.join(features, 'stack', 'stack.ipc'));
+registerStackIpc({ stack: { clear: did('clear'), remove: did('remove') }, pile: windowOf('the stack page', ['onReady', 'open', 'fold', 'hold', 'move', 'letGo', 'press', 'drag', 'picture']), look: did('look'), add: did('add'), addPicture: did('addPicture') });
+registerLookIpc(windowOf('the look page', ['onReady', 'step', 'act', 'leave', 'picture']));
 require(path.join(features, 'engine-setup', 'engine-setup.ipc')).registerEngineSetupIpc({ installer: {}, getEngines: noop, allowed: fromSettings, ...quiet });
 require(path.join(features, 'updates', 'updates.ipc')).registerUpdatesIpc({ current: '0.0.0', autoCheck: {}, onChecked: noop, isPackaged: false, execPath: '', downloader: {}, stopForUpdate: noop, exit: noop, allowed: fromSettings, ...quiet });
 require(path.join(features, 'uninstall', 'uninstall.ipc')).registerUninstallIpc({ installer: {}, getWindow: noop, setLoginItem: noop, isPackaged: false, execPath: '', quit: noop, allowed: fromSettings, log: noop });
@@ -135,6 +141,21 @@ const forensicCalls = [['state'], ['file', 'token'], ['details', 'token'], ['car
 expect('another page cannot ask the Forensic window for anything', forensicCalls.every(([channel, ...args]) => refused(() => handlers[`forensics:${channel}`]({ sender: 'another page' }, ...args))) && examined.length === 0);
 for (const [channel, ...args] of forensicCalls) handlers[`forensics:${channel}`]({ sender: 'the forensic page' }, ...args);
 expect('its own page can', JSON.stringify(examined.map((c) => c[0])) === '["state","file","details","carried","pixels","piece","done","save","close","openDropped","openDialog","copy","timings","took"]' && examined[5].length === 5 && examined[4][2] === false, JSON.stringify(examined));
+
+// Only the stack's own page may add, take off or drag files, and only the large view steps through them.
+const ask = (page, calls) => calls.map(([channel, ...args]) => refused(() => handlers[channel]({ sender: page }, ...args)));
+const stackCalls = [['stack:ready'], ['stack:add', ['C:/a.png']], ['stack:add-picture', new Uint8Array(4)], ['stack:open'], ['stack:fold'], ['stack:hold'], ['stack:move'], ['stack:let-go'], ['stack:clear'], ['stack:remove', 1], ['stack:press', 2], ['stack:look', 3], ['stack:drag', [1, '2', 3]], ['stack:picture', 4]];
+const lookCalls = [['look:ready'], ['look:step', 1], ['look:act'], ['look:close'], ['look:picture']];
+for (const page of ['another page', 'the look page']) ask(page, stackCalls);
+for (const page of ['another page', 'the stack page']) ask(page, lookCalls);
+expect('another page cannot touch the stack or the large view, and neither can do the other\'s work', stacked.length === 0, JSON.stringify(stacked));
+ask('the stack page', stackCalls);
+ask('the look page', lookCalls);
+expect('their own pages can, and only numbers name a file', stacked.length === stackCalls.length + lookCalls.length && JSON.stringify(stacked[12]) === '["drag",[1,3]]', JSON.stringify(stacked));
+stacked.length = 0;
+ask('the stack page', [['stack:add', 'C:/a.png'], ['stack:remove', 'C:/a.png'], ['stack:remove', -1], ['stack:press', {}], ['stack:look', 1.5], ['stack:drag', 'all'], ['stack:picture', '1']]);
+ask('the look page', [['look:step', 5], ['look:step', 'C:/a.png']]);
+expect('anything else is dropped', stacked.length === 0, JSON.stringify(stacked));
 
 // Only the wheel page may send a password, and only in the one shape the card uses.
 const unlockBad = [['another page', { token: 't', password: 'p', all: false }], ['the wheel page', null], ['the wheel page', { token: 1, password: 'p', all: false }], ['the wheel page', { token: 't', password: 5, all: false }], ['the wheel page', { token: 't', password: 'p', all: 'yes' }]];

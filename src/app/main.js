@@ -2,6 +2,7 @@
 // Pomelo's entry point (package.json "main"): starts the features and connects them. Features never import each other; what one
 // needs from another is handed in here.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { app, clipboard, nativeTheme, shell, utilityProcess } = require('electron');
 const log = require('#shared/node/log');
@@ -23,6 +24,7 @@ const { registerUninstallIpc } = require('../features/uninstall');
 const { createWorkspace } = require('../features/pdf-workspace');
 const { createEditor } = require('../features/image-editor');
 const { createForensics } = require('../features/image-forensics');
+const { createStack } = require('../features/stack');
 const { createTray } = require('./tray');
 const { createDropFlow } = require('./drop-flow');
 const { createDesktopWheel } = require('./desktop-wheel');
@@ -90,7 +92,7 @@ const forensics = createForensics({
 });
 const examine = (paths) => forensics.open(paths).catch((e) => log('forensic window failed:', e.message));
 const installer = engineSetup.createInstaller({ redetect: () => conversion.detectEngines() });
-let tray, wheel, jobs, trigger, helper, setup;
+let tray, wheel, jobs, trigger, helper, setup, stack;
 
 const openSettings = (target) => openSettingsWindow(asset, target);
 const sendToSettings = (channel, payload) => getSettingsWindow()?.webContents.send(channel, payload);
@@ -100,6 +102,7 @@ const fromUpdates = (sender) => fromSettings(sender) || sender === downloader.wi
 const outputDir = createOutputDir({
   getDir: () => settings.get().outputDir,
   notify: (dir) => jobs?.addInfo({ title: "Can't save to the chosen folder", detail: `${folderName(dir)} is not available, so files are saved next to the original instead.` }),
+  instead: (src) => (stack.isInside(src) ? app.getPath('downloads') : undefined),
 });
 
 // Looks for a newer version when the user has switched "Check automatically" on, and only says so: the toast opens Settings,
@@ -115,7 +118,7 @@ const autoUpdate = new updates.AutoUpdate({
     updateTray();
   },
 });
-const desktopWheel = createDesktopWheel({ getWheel: () => wheel, holdKeys: (on) => helper.holdKeys(on), fruit: asset('icon.png'), notify: (message) => jobs?.addInfo(message), onChange: () => { updateTray(); tray?.refreshMenu(); }, log });
+const desktopWheel = createDesktopWheel({ getWheel: () => wheel, getStack: () => stack, holdKeys: (on) => helper.holdKeys(on), fruit: asset('icon.png'), notify: (message) => jobs?.addInfo(message), onChange: () => { updateTray(); tray?.refreshMenu(); }, log });
 const updateTray = () => tray?.setTooltip(desktopWheel.tools.awake ? 'Pomelo: keeping this PC awake' : autoUpdate.available ? `Pomelo: version ${autoUpdate.available.latest} is available` : 'Pomelo');
 
 // Login starts are silent (tray only). Running from source, Windows must be told which app folder to open.
@@ -151,7 +154,7 @@ app.whenReady().then(async () => {
   helper.start();
   timed('input helper');
 
-  flow = createDropFlow({ conversion: { ...conversion, probeLocked: converter.probeLocked, checkPassword: converter.checkPassword }, getWheel: () => wheel, getJobs: () => jobs, openPdfs: showPdf, openImages: showImages, canEdit: editor.editable, openCollage: editor.openCollage, canCollage: editor.canCollage, examine, canExamine: (file) => settings.get().forensics === true && forensics.examines(file), keysSupported: () => helper.keysSupported, log });
+  flow = createDropFlow({ conversion: { ...conversion, probeLocked: converter.probeLocked, checkPassword: converter.checkPassword }, getWheel: () => wheel, getJobs: () => jobs, openPdfs: showPdf, openImages: showImages, canEdit: editor.editable, openCollage: editor.openCollage, canCollage: editor.canCollage, examine, canExamine: (file) => settings.get().forensics === true && forensics.examines(file), putOnStack: (paths) => stack.add(paths), fromStack: () => stack.carried().length > 0, keysSupported: () => helper.keysSupported, log });
   wheel = new WheelWindow({ onDrop: flow.onDrop, onUnlock: flow.onUnlock, onUnlockEnd: flow.onUnlockEnd, onExpire: flow.onExpire, icon: asset('icon.png') });
   wheel.create();
   const LEVEL_KEY = { image: 'compressImageLevel', audio: 'compressAudioLevel', video: 'compressVideoLevel' };
@@ -159,13 +162,24 @@ app.whenReady().then(async () => {
   jobs = new Jobs({
     formats: conversion.timingFormats,
     timings: new Timings(userDataFile('timings.json')),
-    convert: (src, to, opts) => converter.convertFile(src, to, { ...opts, outDir: outputDir(), level: compressLevel(src) }).catch((e) => { log('convert failed:', path.extname(src), e.message); throw e; }),
+    convert: (src, to, opts) => converter.convertFile(src, to, { ...opts, outDir: outputDir(src), level: compressLevel(src) }).catch((e) => { log('convert failed:', path.extname(src), e.message); throw e; }),
   });
   const toast = new Toast({ onRemove: (id) => jobs.remove(id), onCancel: (id) => jobs.cancel(id), onClick: (id) => jobs.activate(id) });
   jobs.on('change', (view) => toast.update(view));
   timed('wheel window');
 
-  trigger = new Trigger(helper);
+  const { tools } = desktopWheel;
+  stack = createStack({
+    file: userDataFile('stack.json'), dir: userDataFile('stack'), temp: os.tmpdir(), uniquePath: conversion.uniquePath, icon: asset('icon.png'),
+    getSaved: () => settings.get().stack, save: (patch) => settings.set({ stack: { ...settings.get().stack, ...patch } }), notify: (message) => jobs.addInfo(message), log,
+    glass: { on: (...place) => tools.glassOn(...place), off: () => tools.glassOff() },
+    groupOf: (file) => conversion.groupOf(conversion.extOf(file)), canEdit: editor.editable,
+    open: (file) => { if (editor.editable(file)) showImages([file]); else if (conversion.extOf(file) === 'pdf') showPdf([file]); else shell.openPath(file); },
+  });
+  tools.on('glass', (on) => stack.setGlass(on));
+  timed('stack');
+
+  trigger = new Trigger(helper, () => stack.carried());
   trigger.on('open', (files, { wheel: kind }) => openWheel(files, false, kind).catch((e) => log('wheel failed to open:', e.message)));
   trigger.on('desktop', (window) => desktopWheel.onOpen(window).catch((e) => log('wheel failed to open:', e.message)));
   trigger.on('key', (key) => wheel.pressKey(key));

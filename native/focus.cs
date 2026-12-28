@@ -47,7 +47,7 @@ sealed class Focus {
     landed.Tick += (s, e) => Land();
   }
 
-  static bool Moves() { return SystemInformation.UIEffectsEnabled && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled; }
+  public static bool Moves() { return SystemInformation.UIEffectsEnabled && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled; }
 
   public void On(IntPtr target, bool dark) {
     Land();

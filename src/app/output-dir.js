@@ -12,15 +12,15 @@ function isUsable(dir) {
 }
 
 // getDir(): the folder from the settings ('' for none). notify(dir): called once each time that folder stops working.
-// -> () => the folder to save into, or undefined for next to the original.
-function createOutputDir({ getDir, notify }) {
+// instead(src): the folder for an original that lies where nobody looks. -> (src) => the folder to save into, or undefined for next to the original.
+function createOutputDir({ getDir, notify, instead }) {
   let told = '';
-  return () => {
+  return (src) => {
     const dir = getDir();
-    if (!dir) return undefined;
+    if (!dir) return instead(src);
     if (isUsable(dir)) { told = ''; return dir; }
     if (told !== dir) { told = dir; notify(dir); }
-    return undefined;
+    return instead(src);
   };
 }
 

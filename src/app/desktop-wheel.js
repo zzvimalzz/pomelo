@@ -11,7 +11,7 @@ function createKeepAwake() {
   };
 }
 
-function createDesktopWheel({ getWheel, holdKeys, fruit, notify, onChange, log }) {
+function createDesktopWheel({ getWheel, getStack, holdKeys, fruit, notify, onChange, log }) {
   const tools = new DesktopTools({ keepAwake: createKeepAwake() });
   let front = {};
   tools.on('change', onChange);
@@ -20,12 +20,14 @@ function createDesktopWheel({ getWheel, holdKeys, fruit, notify, onChange, log }
   const RUN = {
     focus: () => { if (tools.focused) tools.focusOff(); else tools.focusOn(front.window, nativeTheme.shouldUseDarkColors ? 'dark' : 'light'); },
     top: () => { front.top = !front.top; tools.setOnTop(front.window, front.top); },
+    stack: () => getStack().toggle(),
     awake: () => tools.setAwake(!tools.awake),
   };
 
   const targets = () => [
     { id: 'focus', label: 'Focus', icon: 'focus', on: tools.focused, disabled: !front.window },
     { id: 'top', label: 'On top', icon: 'top', on: !!front.top, disabled: !front.window },
+    { id: 'stack', label: 'Stack', icon: 'stack', on: getStack().isShown(), disabled: false },
     { id: 'awake', label: 'Awake', icon: 'awake', on: tools.awake, disabled: false },
   ];
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// pomelo-desktop: Focus and On top, on the windows of other programs. Its commands and events are in src/features/desktop-tools/README.md.
+// pomelo-desktop: Focus and On top, on the windows of other programs, and glass behind Pomelo's own. Its commands and events are in src/features/desktop-tools/README.md.
 using System;
 using System.IO;
 using System.Linq;
@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Pomelo desktop helper")]
 [assembly: AssemblyProduct("Pomelo")]
-[assembly: AssemblyDescription("Frosts what lies behind the window in use and keeps a chosen window on top, for Pomelo.")]
+[assembly: AssemblyDescription("Frosts what lies behind the window in use, keeps a chosen window on top and draws glass, for Pomelo.")]
 
 static class PomeloDesktop {
   const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOACTIVATE = 0x10;
@@ -20,6 +20,7 @@ static class PomeloDesktop {
 
   static StreamWriter output;
   static Focus focus;
+  static Glass glass;
   static string kept;
 
   static void Say(string line) { try { output.WriteLine(line); } catch (IOException) { } }
@@ -50,6 +51,12 @@ static class PomeloDesktop {
   static void Run(string line) {
     string[] p = line.Trim().Split(' ');
     if (p.Length == 2 && p[0] == "focus" && p[1] == "off") focus.Off(() => { });
+    if (p.Length == 2 && p[0] == "glass" && p[1] == "off") glass.Off();
+    int margin, radius;
+    if (p.Length == 5 && p[0] == "glass" && int.TryParse(p[2], out margin) && int.TryParse(p[3], out radius) && (p[4] == "light" || p[4] == "dark")) {
+      IntPtr h = AppWindows.Find(p[1]);
+      if (h != IntPtr.Zero) glass.On(h, margin, radius, p[4] == "dark"); else Say("{\"glass\":\"\"}");
+    }
     if (p.Length != 3 || !p[1].All(c => c == '.' || (c >= '0' && c <= '9'))) return;
     if (p[0] == "focus" && (p[2] == "light" || p[2] == "dark")) {
       IntPtr h = AppWindows.Find(p[1]);
@@ -60,6 +67,7 @@ static class PomeloDesktop {
 
   static void End() {
     if (kept != null) LetGo(kept);
+    glass.Off();
     focus.Off(() => {
       var tagIsGone = new System.Windows.Forms.Timer { Interval = 400, Enabled = true };
       tagIsGone.Tick += (s, e) => Application.ExitThread();
@@ -72,6 +80,7 @@ static class PomeloDesktop {
     output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
     var ui = new WindowsFormsSynchronizationContext();
     focus = new Focus(id => Say("{\"focus\":\"" + id + "\"}"));
+    glass = new Glass(id => Say("{\"glass\":\"" + id + "\"}"));
     var closed = new System.Windows.Forms.Timer { Interval = 2000, Enabled = true };
     closed.Tick += (s, e) => { if (kept != null && AppWindows.Find(kept) == IntPtr.Zero) LetGo(kept); };
     var reader = new Thread(() => {

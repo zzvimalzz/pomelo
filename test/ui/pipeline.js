@@ -36,7 +36,9 @@ app.whenReady().then(async () => {
   const opened = [];
   const edited = [];
   const compressed = [];
-  const flow = createDropFlow({ conversion: convert, getWheel: () => overlay, getJobs: () => ({ addInfo: () => {}, addConversion: (...args) => compressed.push(args.join()) }), openPdfs: (paths) => opened.push(...paths), openImages: (paths) => edited.push(...paths), canEdit: (file) => editable(convert.extOf(file)), openCollage: () => {}, canCollage: () => false, examine: () => {}, canExamine: () => false, keysSupported: () => true, log: () => {} });
+  const stacked = [];
+  let ownDrag = false;
+  const flow = createDropFlow({ conversion: convert, getWheel: () => overlay, getJobs: () => ({ addInfo: () => {}, addConversion: (...args) => compressed.push(args.join()) }), openPdfs: (paths) => opened.push(...paths), openImages: (paths) => edited.push(...paths), canEdit: (file) => editable(convert.extOf(file)), openCollage: () => {}, canCollage: () => false, examine: () => {}, canExamine: () => false, putOnStack: (paths) => stacked.push(...paths), fromStack: () => ownDrag, keysSupported: () => true, log: () => {} });
   const trigger = new Trigger(helper);
   const events = [];
   const wheels = [];
@@ -69,13 +71,13 @@ app.whenReady().then(async () => {
   check('releasing without dropping folds it away', !overlay.win.isVisible() && events.includes('release'));
 
   console.log('drag a PDF, tap Shift: the Open wheel, and the other key turns it');
-  const tools = (ext, own) => own + (convert.canConvert(ext, 'compress') ? 1 : 0);
-  const shape = (n) => (n === 1 ? 'open 1 1 1' : `open ${n} 0 ${n}`);
+  const tools = (ext) => (convert.canConvert(ext, 'compress') ? 3 : 2);
+  const shape = (n) => `open ${n} 0 ${n}`;
   const dropEffect = (x, y) => page(`(() => { const e = new Event('dragover', { cancelable: true }); e.clientX = ${x}; e.clientY = ${y + 64}; e.dataTransfer = { dropEffect: '' }; window.dispatchEvent(e); return e.dataTransfer.dropEffect; })()`);
   events.length = 0; wheels.length = 0;
   selection = { files: [pdf], explorer: true };
   send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'shift'); await shown('open');
-  check('Shift opens the Open wheel (with Compress below it when the PDF engine is there)', wheels.join() === 'open' && overlay.win.isVisible() && (await showing()) === shape(tools('pdf', 1)) && overlay.win.getBounds().width === 400 && overlay.win.getBounds().height === 528, `${wheels} ${await showing()}`);
+  check('Shift opens the Open wheel (with Stack, and Compress when the PDF engine is there)', wheels.join() === 'open' && overlay.win.isVisible() && (await showing()) === shape(tools('pdf')) && overlay.win.getBounds().width === 400 && overlay.win.getBounds().height === 528, `${wheels} ${await showing()}`);
   check('a drop on the ring is allowed, and the centre refuses', (await dropEffect(200, 80)) === 'copy' && (await dropEffect(200, 200)) === 'none');
   send('kd', 'shift'); await sleep(200);
   check('Shift again does nothing', wheels.join() === 'open' && !events.includes('switch'));
@@ -83,7 +85,7 @@ app.whenReady().then(async () => {
   const [kind, count, rings, groups] = (await showing()).split(' ');
   check('Ctrl turns it into the conversion wheel, and the old segments are gone', wheels.join() === 'open,convert' && kind === 'convert' && +count > 1 && rings === '0' && groups === count, await showing());
   send('kd', 'shift'); await shown('open');
-  check('Shift turns it back', wheels.join() === 'open,convert,open' && (await showing()) === shape(tools('pdf', 1)), await showing());
+  check('Shift turns it back', wheels.join() === 'open,convert,open' && (await showing()) === shape(tools('pdf')), await showing());
   await page(`window.pomelo.drop('open', [${JSON.stringify(pdf)}, ${JSON.stringify(file)}])`);
   await sleep(300);
   check('a drop on Open hands the PDFs, and only them, to the PDF workspace', opened.join() === pdf, opened.join());
@@ -114,7 +116,7 @@ app.whenReady().then(async () => {
   selection = { files: [png], explorer: true };
   events.length = 0; wheels.length = 0;
   send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'shift'); await shown('open');
-  check('Shift opens the Edit wheel (with Compress below it when oxipng is there), and the pill names Ctrl Convert', wheels.join() === 'open' && (await showing()) === shape(tools('png', 1)) && (await pill()) === 'Ctrl Convert', `${wheels} ${await showing()} ${await pill()}`);
+  check('Shift opens the Edit wheel (with Stack, and Compress when oxipng is there), and the pill names Ctrl Convert', wheels.join() === 'open' && (await showing()) === shape(tools('png')) && (await pill()) === 'Ctrl Convert', `${wheels} ${await showing()} ${await pill()}`);
   send('kd', 'ctrl'); await shown('convert');
   check('Ctrl turns it into the conversion wheel, and the pill names Shift Tools', (await showing()).startsWith('convert ') && (await pill()) === 'Shift Tools', `${await showing()} ${await pill()}`);
   send('kd', 'shift'); await shown('open');
@@ -123,7 +125,16 @@ app.whenReady().then(async () => {
   check('a drop on the ring hands the pictures, and only them, to the image editor', edited.join() === png, edited.join());
   send('mu'); await folded();
 
-  console.log('drag a Word file, tap Shift: no wheel, and Ctrl then opens the conversion wheel without naming Shift');
+  console.log('drag a Word file, tap Shift: only Stack');
+  selection = { files: [file], explorer: true };
+  send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'shift'); await shown('open');
+  check('Stack is the whole ring', (await showing()) === 'open 1 1 1', await showing());
+  await page(`window.pomelo.drop('stack', [${JSON.stringify(file)}])`);
+  send('mu'); await folded();
+  check('a drop on it puts the file on the stack', stacked.join() === file, stacked.join());
+
+  console.log('the same file dragged from the stack, tap Shift: no wheel, and Ctrl then opens the conversion wheel without naming Shift');
+  ownDrag = true;
   selection = { files: [file], explorer: true };
   events.length = 0; wheels.length = 0;
   send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'shift'); await sleep(900);
@@ -134,6 +145,7 @@ app.whenReady().then(async () => {
   send('kd', 'shift'); await sleep(300);
   check('Shift again changes nothing', (await showing()).startsWith('convert '));
   send('mu'); await folded();
+  ownDrag = false;
   selection = { files: [file], explorer: true };
 
   console.log('keys pressed without dragging do nothing');

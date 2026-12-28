@@ -1,10 +1,10 @@
 # Desktop tools
 
-Focus, On top and Awake: what the wheel does when it is opened without a file. **Focus** keeps the window in use sharp and frosts everything behind it. **On top** keeps a window above the others. **Awake** keeps the screen on and the PC from going to sleep.
+Focus, On top and Awake: what the wheel does when it is opened without a file. **Focus** keeps the window in use sharp and frosts everything behind it. **On top** keeps a window above the others. **Awake** keeps the screen on and the PC from going to sleep. It also draws the glass behind a window of Pomelo's own.
 
 ## How it works
 
-`src/app/desktop-wheel.js` offers the three tools for the window that was in front when the wheel opened, and calls `DesktopTools`. Awake is a function the app hands in (Electron's `powerSaveBlocker`). Focus and On top need `native/bin/pomelo-desktop.exe`, which `DesktopTools` starts at the first use and stops when Focus is off and no window is kept on top, so nothing runs in the tray for them.
+`src/app/desktop-wheel.js` offers these tools, with **Stack** (`src/features/stack`), for the window that was in front when the wheel opened, and calls `DesktopTools`. Awake is a function the app hands in (Electron's `powerSaveBlocker`). Focus, On top and the glass need `native/bin/pomelo-desktop.exe`, which `DesktopTools` starts at the first use and stops when Focus is off, no window is kept on top and no glass is wanted, so nothing runs in the tray for them.
 
 A window is named by its number and its process (`1234.56`), because Windows gives the number of a closed window to a new one.
 
@@ -24,7 +24,9 @@ A veil (`native/veil.cs`) lies over the taskbar. It is two windows: the tint, ex
 
 **On top** sets Windows' own always-on-top mark. One window has it at a time: choosing another takes it off the first, which is then an ordinary window again.
 
-A program that runs as administrator refuses it; the helper says `denied` and the app shows **Can't change this window**. When Pomelo ends, also by a crash, the helper takes the mark off the window and fades the frost. For that it is started `detached`: Windows would end an ordinary child together with its parent.
+**Glass** (`native/glass.cs`) is the same blur right behind one window of Pomelo's own, inside its margin and with round corners. It follows that window when it moves, changes its size or gets another place among the windows, which Windows changes when a window over it closes, and goes when it is hidden. The tint is a fixed one for each theme, so strong that text on it has 4.5:1 over any picture, because the helper does not read the screen. `glassOn` starts it; the event `glass` says `true` once it is drawn, and `false` when Windows' transparency is off.
+
+A program that runs as administrator refuses **On top**; the helper says `denied` and the app shows **Can't change this window**. When Pomelo ends, also by a crash, the helper takes the mark off the window and fades the frost. For that it is started `detached`: Windows would end an ordinary child together with its parent.
 
 ## Files
 
@@ -35,6 +37,7 @@ A program that runs as administrator refuses it; the helper says `denied` and th
 | `native/pomelo-desktop.cs` | The helper: its commands, On top and the clean-up at the end |
 | `native/focus.cs` | Focus |
 | `native/frost.cs`, `native/mirror.cs`, `native/veil.cs` | One window of blur or tint, the live picture of a window, the frost of the taskbar |
+| `native/glass.cs` | The glass behind a window of Pomelo's own |
 | `native/tag.cs` | The black tag of Focus |
 | `native/app-windows.cs` | Which windows belong to an app, and what it is called. The input helper uses it too |
 
@@ -47,6 +50,8 @@ A program that runs as administrator refuses it; the helper says `denied` and th
 | | `{"ready":true}` once, at the start |
 | `focus <window> <light\|dark>` | `{"focus":"<window>"}`, and again with each window that gets the focus |
 | `focus off` | `{"focus":""}`, also when Focus ends by itself or the window is not there |
+| `glass <window> <margin> <radius> <light\|dark>` | `{"glass":"<window>"}` once it is drawn, `{"glass":""}` when there is none or the window was hidden |
+| `glass off` | |
 | `top <window> <on\|off>` | `{"top":"<window>","on":true,"denied":false}`, and with `"on":false` when a window that was kept on top is closed or another takes its place |
 
 The helper has no network code and reads nothing from the windows. The debug log gets `focus on in` with the time from the click to the frost, never the name of a program or a window.

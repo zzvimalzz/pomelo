@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Focus, On top and Awake: what is on, and the client of native/pomelo-desktop.cs, which runs only while Focus or On top needs it.
+// Focus, On top, Awake and glass: what is on, and the client of native/pomelo-desktop.cs, which runs only while Focus, On top or glass needs it.
 const { EventEmitter } = require('events');
 const log = require('#shared/node/log');
 const { inApp } = require('#shared/node/paths');
@@ -15,6 +15,7 @@ class DesktopTools extends EventEmitter {
     this.focused = false;
     this.onTop = new Set();
     this.awake = false;
+    this.glass = null;
   }
 
   focusOn(window, theme) {
@@ -41,6 +42,18 @@ class DesktopTools extends EventEmitter {
     this.emit('change');
   }
 
+  glassOn(window, margin, radius, theme) {
+    this.glass = window;
+    this.send(`glass ${window} ${margin} ${radius} ${theme}`);
+  }
+
+  glassOff() {
+    if (!this.glass) return;
+    this.glass = null;
+    this.send('glass off');
+    this.rest();
+  }
+
   setFocused(on) {
     if (on === this.focused) return;
     this.focused = on;
@@ -65,19 +78,27 @@ class DesktopTools extends EventEmitter {
       this.waiting = [];
       this.onTop.clear();
       this.setFocused(false);
+      if (this.glass) this.emit('glass', false);
+      this.glass = null;
     });
     helper.start();
   }
 
-  take({ focus, top, on, denied }) {
+  take({ focus, top, on, denied, glass }) {
     if (focus && this.askedAt) { log('focus on in', log.took(this.askedAt)); this.askedAt = 0; }
     if (focus === '') this.setFocused(false);
     if (top) {
       if (!on) this.onTop.delete(top);
       if (denied) this.emit('denied');
     }
-    if (!this.focused && !this.onTop.size) this.stop();
+    if (glass !== undefined && this.glass) {
+      this.emit('glass', glass === this.glass);
+      if (!glass) this.glass = null;
+    }
+    this.rest();
   }
+
+  rest() { if (!this.focused && !this.onTop.size && !this.glass) this.stop(); }
 
   stop() {
     this.helper?.stop();

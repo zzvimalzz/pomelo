@@ -13,11 +13,12 @@ const { dir: tmpDir } = require('../../support/tmp');
   const root = tmpDir('outdir');
   const chosen = path.join(root, 'Converted ünï');
   fs.mkdirSync(chosen);
+  const hidden = path.join(root, 'hidden', 'a.png');
 
   console.log('choosing the folder');
   let setting = '';
   const told = [];
-  const pick = createOutputDir({ getDir: () => setting, notify: (d) => told.push(d) });
+  const pick = createOutputDir({ getDir: () => setting, notify: (d) => told.push(d), instead: (src) => (src === hidden ? chosen : undefined) });
   expect('no folder chosen: next to the original', pick() === undefined && !told.length);
   setting = chosen;
   expect('a folder that exists is used', pick() === chosen);
@@ -34,6 +35,9 @@ const { dir: tmpDir } = require('../../support/tmp');
   fs.writeFileSync(file, 'x');
   setting = file;
   expect('a file where the folder should be falls back', pick() === undefined);
+
+  setting = '';
+  expect('a file that lies where nobody looks has a folder of its own, others none', pick(hidden) === chosen && pick(path.join(root, 'b.txt')) === undefined);
 
   console.log('converting into it');
   conversion.detectEngines();
