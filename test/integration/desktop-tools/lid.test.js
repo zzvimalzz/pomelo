@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { SYSTEM32 } = require('../../../src/shared/node/paths');
+const { SYSTEM32, inApp } = require('../../../src/shared/node/paths');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 const { dir } = require('../../support/tmp');
@@ -24,8 +24,8 @@ function test() {
   write(SLEEP, 1800, 600);
   expect('the lid does nothing and the PC never sleeps', lid('StayOn') === 'True' && now() === '0,0 0,0', now());
   expect("the user's own settings are written down", fs.readFileSync(record, 'utf8').trim().split(/\r?\n/).length === 4);
-  lid('Restore');
-  expect('another start of the program puts them back, as after a power cut', now() === '1,2 1800,600' && !fs.existsSync(record), now());
+  execFileSync(inApp('native', 'bin', 'pomelo-desktop.exe'), [record], { input: '', timeout: 15000 });
+  expect('the helper puts them back when it starts, as after a power cut, and ends without an input', now() === '1,2 1800,600' && !fs.existsSync(record), now());
 
   lid('StayOn');
   lid('StayOn');
