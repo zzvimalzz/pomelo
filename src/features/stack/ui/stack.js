@@ -60,9 +60,10 @@ const inView = new IntersectionObserver((seen) => {
   }
 }, { root: $('tiles') });
 
-function makeTile({ id, name }) {
+function makeTile({ id, name }, place) {
   const tile = el('div', 'tile'), open = el('button', 'show'), off = el('button', 'off');
   tile.dataset.id = id;
+  if (place < 9) { tile.classList.add('dealt'); tile.style.setProperty('--nth', place); }
   open.append(el('span', 'picture'), el('span', 'name', name));
   open.title = name;
   off.innerHTML = icon('close');
@@ -97,7 +98,7 @@ function drawCard() {
     chosen.delete(id);
   }
   for (const item of items) {
-    if (!tiles.has(item.id)) { tiles.set(item.id, makeTile(item)); tiles.get(item.id).style.setProperty('--nth', Math.min(tiles.size, 9)); $('tiles').append(tiles.get(item.id)); }
+    if (!tiles.has(item.id)) { tiles.set(item.id, makeTile(item, tiles.size)); $('tiles').append(tiles.get(item.id)); }
     const tile = tiles.get(item.id), show = tile.querySelector('.show');
     tile.classList.toggle('gone', item.gone);
     show.disabled = item.gone;
