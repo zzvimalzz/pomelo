@@ -7,8 +7,8 @@ const { runHelper } = require('../../engine-kit/python');
 const { withTempFile } = require('#shared/node/fs');
 const log = require('#shared/node/log');
 
-// Opening bracket, minus, currency sign, space, digits with their marks, a minus after the number (as banks print it) or %, closing bracket.
-const NUMBER = /^(\()?(-)?(?:(RM|[$€£¥])( )?)?([\d.,]+)([-%])?(\))?$/;
+// Opening bracket, sign, currency sign, space, digits with their marks, a minus after the number (as banks print it) or %, closing bracket.
+const NUMBER = /^(\()?([-+])?(?:(RM|[$€£¥])( )?)?([\d.,]+)([-%])?(\))?$/;
 // Whole digits, or whole digits in thousands, then decimals; by the decimal mark they are written with.
 const SHAPES = {
   '.': /^(?:(0|[1-9]\d*)|([1-9]\d{0,2}(?:,\d{3})+))(?:\.(\d+))?$/,
@@ -29,14 +29,29 @@ function decimalMark(pages) {
   return seen.size === 1 ? [...seen][0] : null;
 }
 
-function toCell(text, documentMark) {
+// 12 500.00 is one number in some countries, and a quantity beside a price elsewhere. It is one when it shares a column with smaller amounts
+// and nothing in that column is two numbers for sure.
+const SPACED = /^(-)?[1-9]\d{0,2}((?: \d{3})+)[.,](\d{2})$/;
+function spacedThousands(pages) {
+  return pages.some(({ rows }) => {
+    const columns = [];
+    for (const row of rows) row.forEach((cell, c) => { if (cell) (columns[c] ||= []).push(cell.replace(/\u2212/g, '-')); });
+    const count = (cells, shape) => cells.filter((cell) => shape.test(cell)).length;
+    return columns.some((cells) => cells && count(cells, SPACED) > 1 && count(cells, /^-?\d{1,3}[.,]\d{2}$/) > 1 && !count(cells, /^\d+ \d{1,2}[.,]\d/));
+  });
+}
+
+function toCell(text, documentMark, spaced) {
+  const parts = spaced && SPACED.exec(text.replace(/\u2212/g, '-'));
+  if (parts) return { t: 'n', v: Number(parts[0].replace(/ /g, '').replace(',', '.')), z: `#${'\\ ###'.repeat(parts[2].length / 4 - 1)}\\ ##0.00` };
   const m = parse(text);
   if (!m) return text;
-  const [, open, minus, currency, space, digits, tail, close] = m;
-  const negative = [open, minus, tail === '-'].filter(Boolean).length;
-  if (!open !== !close || negative > 1) return text;
+  const [, open, lead, currency, space, digits, tail, close] = m;
+  const negative = [open, lead === '-', tail === '-'].filter(Boolean).length;
+  if (!open !== !close || negative > 1 || lead === '+' && negative) return text;
   // Excel keeps 15 digits, and a long run without marks is an account or reference number
   if (digits.replace(/\D/g, '').length > 15 || /^\d{12,}$/.test(digits)) return text;
+  if (lead === '+' && /^\d{7,}$/.test(digits)) return text;       // a telephone number
   const marks = possibleMarks(digits);
   const ambiguous = marks.length === 2 && /\D/.test(digits);
   const mark = ambiguous ? documentMark : marks[0];
@@ -51,6 +66,7 @@ function toCell(text, documentMark) {
   // the brackets are quoted because SheetJS writes the plain form as a built-in format, which Excel shows as -1,234.56 in some regions
   if (open) return { t: 'n', v, z: `${z};"("${z}")"` };
   if (tail === '-') return { t: 'n', v, z: `${z};${z}"-"` };
+  if (lead === '+') return { t: 'n', v, z: `"+"${z}` };
   return z === '0' ? { t: 'n', v } : { t: 'n', v, z };
 }
 
@@ -61,9 +77,10 @@ const cut = (text) => (text.length > MAX_TEXT ? text.slice(0, MAX_TEXT).replace(
 function workbook(pages) {
   const XLSX = require('xlsx');
   const mark = decimalMark(pages);
+  const spaced = spacedThousands(pages);
   const wb = XLSX.utils.book_new();
   for (const { page, rows, merges } of pages) {
-    const sheet = XLSX.utils.aoa_to_sheet(rows.map((r) => r.map((c) => (c ? toCell(cut(c), mark) : null))));
+    const sheet = XLSX.utils.aoa_to_sheet(rows.map((r) => r.map((c) => (c ? toCell(cut(c), mark, spaced) : null))));
     // a line on its own runs on over the empty cells beside it, so it does not widen the first column of a table
     const shared = rows.filter((r) => r.length > 1);
     const widths = [];
@@ -90,4 +107,4 @@ async function pdfToXlsx({ src, dir, base, engines, onProgress }) {
   });
 }
 
-module.exports = { pdfToXlsx, workbook, decimalMark, toCell };
+module.exports = { pdfToXlsx, workbook, decimalMark, spacedThousands, toCell };

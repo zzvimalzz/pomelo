@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // PDF to Excel: which printed numbers become number cells, how they look, how a document's decimal mark is found, and the workbook.
 const XLSX = require('xlsx');
-const { decimalMark, toCell, workbook } = require('../../../src/features/conversion/engines/pdf-python/to-xlsx');
+const { decimalMark, spacedThousands, toCell, workbook } = require('../../../src/features/conversion/engines/pdf-python/to-xlsx');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
@@ -37,6 +37,9 @@ number('RM 500.00', null, 500);
 number('€ 99', null, 99);
 number('£5', null, 5);
 number('¥300', null, 300);
+number('+5.3%', null, 0.053);
+number('+27,917', '.', 27917);
+number('+13', null, 13);
 expect('brackets use no built-in format, which Excel shows by region', !Object.values(XLSX.SSF.get_table()).includes(toCell('(1,234.56)', null).z));
 
 console.log('1,234 and 1.234 follow the document');
@@ -50,8 +53,19 @@ text('1.234', null);
 text('(1,200)', null);
 text('¥ 128,000', ',');
 
+console.log('12 500.00 is one number where its column says so');
+const columnOf = (...cells) => [{ rows: cells.map((c) => ['', c]) }];
+expect('beside smaller amounts', spacedThousands(columnOf('12 500.00', '199.00', '1 245.67', '89.50')));
+expect('not when every cell has a first number', !spacedThousands(columnOf('2 415.00', '3 560.00', '6 192.00')));
+expect('not when a cell is two numbers for sure', !spacedThousands(columnOf('2 415.00', '3 560.00', '199.00', '89.50', '12 38.50')));
+for (const [printed, value] of [['12 500.00', 12500], ['-1 245.67', -1245.67], ['1 234 567.89', 1234567.89]]) {
+  const c = toCell(printed, null, true);
+  expect(`${printed} is ${value}`, c.v === value && XLSX.SSF.format(c.z, c.v) === printed, JSON.stringify(c));
+}
+text('12 500.00', '.');
+
 console.log('everything else stays as it is printed');
-for (const t of ['', '00123', '1234567890123456', '123456789012', '0.1234567890123456', '+60 12-345 6789', '2026-12-21', '21/12/2026', '3/4', '1e5', 'N/A', '24.91\u00b2', '1,23,456', '12,34.5', '(5', '5)', '(-5)', '-5-', '5 000', '18-', '.', '-', '$', '%', 'RM']) text(t, '.');
+for (const t of ['', '00123', '1234567890123456', '123456789012', '0.1234567890123456', '+60 12-345 6789', '2026-12-21', '21/12/2026', '3/4', '1e5', 'N/A', '24.91\u00b2', '1,23,456', '12,34.5', '(5', '5)', '(-5)', '-5-', '5 000', '18-', '+60123456789', '+-5', '+5-', '+(5)', '.', '-', '$', '%', 'RM']) text(t, '.');
 
 console.log('the decimal mark of a document');
 expect('two marks with the point last', markOf('1,234.56', '1,234') === '.');

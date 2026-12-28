@@ -19,14 +19,18 @@ from pdf_spans import BAD_XML, dominant_size, hexcolor, redact_text
 from .ahead import read_ahead, readers
 from .builder import Builder
 from .common import HI_DPI, NS, area, inside, overlap, tw
+from .diagrams import take_diagrams
 from .fonts import FontMeter
+from .hyphens import Hyphens
 from .join import join
 from .lines import HEADINGS, attach_markers, even_sizes, is_tagged, merge_rows, para_tag, read_lines
 from .lists import Lists
 from .maths import attach_scripts, equations
 from .page import Page, flat_colour, page_kind
 from .shapes import Fig, Img, Rule
+from .strokes import dash_style
 from .structure import ONE_POINT, Furniture, add_notes, attach, body_font, captions, contents, even_spacing, set_styles
+from .typeface import set_typeface, typeface
 
 
 def body_size(all_lines):
@@ -112,7 +116,7 @@ def convert(src, dst, progress=lambda f: None, log=lambda m: None, original=None
         sample += [l for l in read_lines(page) if not l.rot]
     body_pt = body_size(sample)
     meter.headed = any((para_tag(l) or (0, ""))[1] in HEADINGS for l in sample)     # then a large line tagged as a paragraph is no heading
-    meter.hyphenated = {w.lower() for l in sample for w in re.findall(r"[^\W\d_]+-[^\W\d_]+", l.text)}
+    meter.hyphens = Hyphens([l.text for l in sample])
     breaks = sum(1 for a, b in zip(sample, sample[1:]) if re.search(r"[^\W\d_]-$", a.text.rstrip()) and b.text.lstrip()[:1].islower())
     meter.hyphenating = breaks >= 10 and breaks >= 0.015 * len(sample)         # Word, which breaks lines greedily, sets such text over more lines unless it hyphenates too
     font = body_font(sample, body_pt, meter)
@@ -300,7 +304,7 @@ def ink_colour(pix, box):
     if len(seen) < 8:
         return None
     seen.sort(key=sum)
-    r, g, b = seen[len(seen) // 4][:3]                                 # the darker quarter, where the stroke's own colour is, not its antialiased edge
+    r, g, b = seen[len(seen) // 10][:3]                                # the darkest tenth, where the stroke's own colour is, not its antialiased edge
     return r << 16 | g << 8 | b
 
 
@@ -377,6 +381,7 @@ def scan_page(P, source):
     photo = photo or uneven(pix)
     text, shelved = [], list(lines) if photo else []
     kept = [l for l in P.hidden_lines if l.text.strip()]
+    face = None if photo else typeface(pix, k, lines, P.meter and P.meter.print_family)
     for l in [] if photo else lines:
         slant = angle(l)
         shape = (int((l.x0 - 1) * k), int((l.y0 - 1) * k), int((l.x1 + 1) * k), int((l.y1 + 1) * k))
@@ -387,10 +392,12 @@ def scan_page(P, source):
         if ink is not None:
             for sp in l.spans:
                 sp["color"] = ink
+        lead = l.x0 - l.left
         if abs(slant) > 0.3:
             thick, long = (l.asc - l.desc) * l.size, ((l.x1 - l.x0) * abs(l.dir[0]) + (l.y1 - l.y0) * abs(l.dir[1]) - 2 * (l.asc - l.desc) * l.size * abs(l.dir[0]) * abs(l.dir[1]))
             cx, cy, c, s_ = (l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2, math.cos(math.radians(slant)), math.sin(math.radians(slant))
-            quad = [((cx + sx * (long / 2 + 1) * c - sy * (0.625 * thick + 1) * s_) * k, (cy + sx * (long / 2 + 1) * s_ + sy * (0.625 * thick + 1) * c) * k) for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            quad = [((cx + along * c - sy * (0.625 * thick + 1) * s_) * k, (cy + along * s_ + sy * (0.625 * thick + 1) * c) * k)
+                    for along, sy in ((-long / 2 - 1 - lead, -1), (long / 2 + 1, -1), (long / 2 + 1, 1), (-long / 2 - 1 - lead, 1))]
             xs, ys = [q[0] for q in quad], [q[1] for q in quad]
             paint_quad(pix, quad, paper(pix, (int(min(xs)), int(min(ys)), int(max(xs)), int(max(ys)))))
         else:
@@ -399,7 +406,7 @@ def scan_page(P, source):
             halfway = [(mid + (m.y0 + m.y1) / 2) / 2 for m in kept if m.x0 < l.x1 and m.x1 > l.x0]        # tightly set lines have boxes that reach into each other's rows
             top = max([l.y0 - rise] + [y for y in halfway if y < mid - 0.3 * l.size])
             foot = min([l.y1 + 1] + [y for y in halfway if y > mid + 0.3 * l.size])
-            box = (int((l.x0 - 1) * k), int(top * k), int((l.x1 + 1) * k), int(foot * k))
+            box = (int((l.x0 - lead - 1) * k), int(top * k), int((l.x1 + 1) * k), int(foot * k))
             pix.set_rect(pymupdf.IRect(box), paper(pix, box))
         if P.layer:
             ox, oy = l.spans[0]["origin"]
@@ -415,8 +422,12 @@ def scan_page(P, source):
             if mates:                                                  # a recogniser that splits a line gives its pieces baselines of their own: a piece that starts within a word space of another stands on that one's row
                 a = max(mates, key=lambda m: m.x1)
                 b.y0, b.y1, b.base = b.y0 + a.base - b.base, b.y1 + a.base - b.base, a.base
+    if face:
+        set_typeface(text, face)
+        if P.meter:
+            P.meter.print_family = face.family
     P.upright, P.rotated = attach_markers(merge_rows(text, P.shapes)), []
-    if P.layer:
+    if P.layer and not face:
         even_sizes(P.upright)
     fig = Fig((0.0, 0.0, P.w, P.h), pix.tobytes("jpeg", jpg_quality=85), "jpg", floating=True)
     fig.overlay = True
@@ -431,6 +442,7 @@ def read_page(doc, work_all, work_keep, page, pno, meter, body_pt, part, ids, sa
         keep_in_picture(P, P.upright + P.rotated)
         P.upright, P.rotated = [], []
     P.tbls = []
+    P.diagrams = [] if safe or turn or P.layer else take_diagrams(P)
     if not safe:
         P.tables() if turn else P.tables_under_boxes()
     P.decorate()
@@ -469,6 +481,8 @@ def read_page(doc, work_all, work_keep, page, pno, meter, body_pt, part, ids, sa
     rot_boxes = []
     for l in P.rotated:
         b = list(l.bbox)
+        if area(b) > 0.25 * P.w * P.h:
+            continue
         for o in rot_boxes:
             if overlap(tuple(b), tuple(o)) > 0 or (abs(o[0] - b[0]) < 30 and abs(o[1] - b[1]) < 30):
                 o[:] = [min(o[0], b[0]), min(o[1], b[1]), max(o[2], b[2]), max(o[3], b[3])]
@@ -481,7 +495,7 @@ def read_page(doc, work_all, work_keep, page, pno, meter, body_pt, part, ids, sa
         P.figs = []
     else:
         P.leftovers()
-    P.figs = [f for f in P.figs if not any(overlap(f, r) > 0.8 * area(f) for r, _ in P.imgs)]
+    P.figs = [f for f in P.figs if not any(overlap(f, r) > 0.8 * area(f) for r, _ in P.imgs) and not any(overlap(f, g) > 0.5 * area(f) for g in P.diagrams)] + P.diagrams
     P.kind, P.why = page_kind(P)
     return P
 
@@ -549,7 +563,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
     # the labels of a chart (five or more short pieces on a drawing, none a sentence) are placed on it as text, not left in the picture as pixels
     chart = set()
     for f in P.figs:
-        if any(inside(f, t.bbox, 0) for t in P.tbls):
+        if f in P.diagrams or any(inside(f, t.bbox, 0) for t in P.tbls):
             continue
         inside_lines = [l for l in P.upright if inside(l.bbox, f, 1.0)]
         labelled = len(inside_lines) >= 5 and sum(len(l.text) for l in inside_lines) / len(inside_lines) <= 16 and 8000 < area(f) <= 0.35 * P.w * P.h and not any(len(l.text.split()) > 5 for l in inside_lines)
@@ -599,16 +613,24 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
         elements.append(Img(r, data[0], data[1], floating=under or sits_on(r) or ends_page(r) or in_margin(r), crop=info.get("crop"), ellipse=info.get("ellipse"), order=info.get("number") or 0))
         elements[-1].under_table = under
         elements[-1].in_front = under and before_panel(r)
+    drawn_by_reader = [tuple(a.rect) for a in page.annots()]
     for f in P.figs:
-        data = P.render_clip(f)
+        noted = any(overlap(f, a) >= 0.9 * area(f) for a in drawn_by_reader)
+        on_note = noted and before_panel(f)
+        data = P.render_clip(f, work=page if on_note else None)
         if not data:
+            continue
+        if f in P.diagrams:
+            elements.append(Fig(f, data[0], data[1]))
+            elements[-1].labels = [l for l in text_lines if inside(l.bbox, f, 1)]
+            text_lines = [l for l in text_lines if l not in elements[-1].labels]
             continue
         # art inside a table (a bar across days, an icon) cannot sit in a cell: it stays behind the table at its place on the sheet
         under = any(inside(f, t.bbox, 0) for t in tbls) and not any(inside(f, b.bbox, 0) for b in P.over)
         drawn_on = any(overlap(l.bbox, f) >= 0.5 * area(f) for l in text_lines)       # a mark drawn over a line of text (an underline) is not a block of its own between two lines
-        elements.append(Fig(f, data[0], data[1], floating=under or in_margin(f) or drawn_on or (sits_on(f) and area(f) > 600)))
+        elements.append(Fig(f, data[0], data[1], floating=under or in_margin(f) or drawn_on or (sits_on(f) and area(f) > 600) or noted))
         elements[-1].under_table = under
-        elements[-1].in_front = under and before_panel(f)
+        elements[-1].in_front = on_note or under and before_panel(f)
     pics = [e for e in elements if e.kind == "img"]
     layered = [a for a in pics if any(b is not a and overlap(a.bbox, b.bbox) >= 0.5 * min(area(a.bbox), area(b.bbox)) for b in pics)]
     for a in layered:
@@ -630,7 +652,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
     for i, (o, pos, a, b, width, color, d) in enumerate(P.segments):
         edge_of_box = any(bx.border and min(b, bx.x1) - max(a, bx.x0) >= 0.9 * (b - a) and (abs(pos - bx.y0) <= 2 or abs(pos - bx.y1) <= 2) for bx in boxes)
         if o == "h" and i not in P.used_segments and (b - a) >= 0.28 * P.w and width <= 4 and not edge_of_box:
-            rules.append(Rule((a, pos - width / 2, b, pos + width / 2), width, color))
+            rules.append(Rule((a, pos - width / 2, b, pos + width / 2), width, color, dash_style(d, width)))
         elif i not in P.used_segments and b - a >= 12 and not (safe or scan or turn):
             # a signature line or a separator; what a table, a box or a picture draws for itself is written already
             ends = (b - a) * 0.8
@@ -638,11 +660,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
                           or (o == "v" and (abs(pos - h[0]) <= 2.5 or abs(pos - h[2]) <= 2.5) and min(b, h[3]) - max(a, h[1]) >= ends) for h in holders)
             mid = (((a + b) / 2, pos) if o == "h" else (pos, (a + b) / 2))
             if not on_edge and not any(inside((*mid, *mid), r, 1.0) for r in art + [t.bbox for t in tbls]):
-                dashes = d.get("dashes")
-                dash = None
-                if dashes and "[]" not in str(dashes):
-                    dash = "sysDot" if float(re.findall(r"[\d.]+", str(dashes))[0]) <= 1.5 * width else "dash"
-                free.append((o, pos, a, b, width, color, dash))
+                free.append((o, pos, a, b, width, color, dash_style(d, width)))
     joined = []
     for seg in sorted(free, key=lambda s: (s[0], round(s[1]), s[4], s[5], str(s[6]), s[2])):       # the cells of a row draw their rule piece by piece: touching pieces are one rule
         if joined and joined[-1][0] == seg[0] and abs(joined[-1][1] - seg[1]) <= 0.6 and joined[-1][4:] == seg[4:] and seg[2] - joined[-1][3] <= 2:
@@ -684,17 +702,18 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
                 taken[band].append(l)
         text_lines = [l for l in text_lines if not any(l is t for ts in taken.values() for t in ts)]
     if not turn:
-        low = [l for l in text_lines if l not in framed and l.y0 >= 0.9 * P.h and owner(l) is None]
-        above = [l.y1 for l in text_lines if l not in framed and l not in low] + [e.bbox[3] for e in elements if not getattr(e, "floating", False)]
+        runs_on = lambda l, lines: any(m is not l and 0 < l.base - m.base <= 1.8 * l.size and abs(m.x0 - l.x0) <= 0.4 * l.size and abs(m.size - l.size) <= 0.1 * l.size for m in lines)
+        low, body = [], []
+        for l in sorted((l for l in text_lines if l not in framed), key=lambda l: l.base):
+            (low if l.y0 >= 0.9 * P.h and owner(l) is None and not runs_on(l, body) else body).append(l)
+        above = [l.y1 for l in body] + [e.bbox[3] for e in elements if not getattr(e, "floating", False)]
         # a footer sits at the foot of the sheet whatever the text above grows to, so it is placed, not set after a long gap
         # a line set lower than 30 pt from the foot also counts: Word may keep the printer's least margin there, and would move it to a new sheet
         if low and (not above or min(l.y0 for l in low) - max(above) >= 24 or any(l.y1 > P.h - 30 for l in low)):
             framed += low
         else:
-            # Word sets a full page a few percent taller than the PDF did, and the last line is the one that goes to a new sheet; a line that
-            # goes on from the line above stays with its paragraph, which would otherwise be printed over it
-            runs_on = lambda l: any(m is not l and 0 < l.base - m.base <= 1.8 * l.size and abs(m.x0 - l.x0) <= 2 and abs(m.size - l.size) <= 0.1 * l.size for m in text_lines)
-            framed += [l for l in low if l.y1 > 0.95 * P.h and not runs_on(l)]
+            # Word sets a full page a few percent taller than the PDF did, and the last line is the one that goes to a new sheet
+            framed += [l for l in low if l.y1 > 0.95 * P.h and not runs_on(l, low)]
     text_lines = [l for l in text_lines if l not in framed and l not in spilled]
     top = min((l.y1 for l in text_lines), default=P.h)
     for r in rules:
@@ -744,7 +763,7 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
     flow = [i for i in top_items if not (i.kind == "img" and i.floating)]
     end = max((i.y1 for i in flow if i.kind != "rule"), default=0.0)
     for rule in [i for i in flow if i.kind == "rule" and i.y0 >= end]:             # a rule below everything else would sit after a long gap that a taller page cannot give it, and push a sheet
-        free.append(("h", (rule.y0 + rule.y1) / 2, rule.x0, rule.x1, rule.width, rule.color, None))
+        free.append(("h", (rule.y0 + rule.y1) / 2, rule.x0, rule.x1, rule.width, rule.color, rule.dash))
         flow.remove(rule)
     for i in top_items:
         if i.kind == "img" and i.floating:
@@ -760,29 +779,34 @@ def convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt
         x0, x1 = 0.0, P.w
     B.page_x0, B.page_x1 = x0, x1
     B.slack = max(0.0, min(10.0, P.w - x1 - 0.5))
+    xml, cursor = B.emit(flow, x0, x1, None)
+    # Word keeps the rows of a table clear of a frame, so a label with text at its side is a text box. It wraps the text of a box at the width of the column or cell that the box hangs from
+    fits = not xml.startswith("<w:tbl>") and all(l.x1 - l.x0 < x1 - x0 for l in framed)
+    beside = [l for l in framed if fits and any(l.y0 < m.y1 and l.y1 > m.y0 for m in text_lines)]
+    framed = [l for l in framed if l not in beside]
     # Word puts a frame on the sheet where its paragraph falls, so frames written after a flow that fills the sheet land on the next one
     lead = (B.frames(framed) if framed else "") + "".join(B.frames([l]) for l in spilled)
-    xml, cursor = B.emit(flow, x0, x1, None)
     if notes and not scan and "<w:cols" in xml:
         del lists.notes[first_note:]                                   # Word lays a footnote out badly under columns: the page is written again with its notes as text
         return convert_page(doc, work_all, work_keep, out, page, pno, meter, lists, body_pt, n_pages, log, furniture, safe, turn, source, notes_ok=False)
     furn = tuple("".join(ONE_POINT % B.picture_xml(Img(r, b"", "png", floating=True), floating=True, name="Logo", rid=f"\x02{xref}", pid=furniture.pictures[xref][1]) for band, r, xref in logos if band == k)
                  + "".join(B.frames([l], 1.2 * l.size if any(sp.get("field") for sp in l.spans) else 0.0) for l in taken[k]) for k in ("header", "footer"))
+    top_margin = max(0.0, B.first_top if B.first_top is not None else 0.0)
+    room = P.h - (cursor if cursor is not None else top_margin)
+    bottom_margin = 0.0 if room < 70 else min(room - 14, 30.0)
+    feet = [l.y0 for l in framed + beside + taken["footer"] if l.y0 > 0.8 * P.h]
+    if notes and not scan and feet:
+        bottom_margin = max(bottom_margin, P.h - min(feet) + 2)       # Word stands a footnote at the foot of the text area, which must end above the page's own footer
+    floats = ""
+    B.placed = True
+    # larger pictures go underneath; pictures of about the same size are stacked as the PDF painted them
+    for it in sorted(P.floaters, key=lambda i: (-round(math.log(max(area(i.bbox), 1.0)) / 0.1), getattr(i, "order", 0))):
+        floats += B.picture_xml(it, floating=True, name="Picture")
+    floats += "".join(B.float_xml(g) for g in B.apart) + (B.text_boxes(beside)[1] if beside else "") + "".join(B.turned_text_box(l) for l in P.rotated)
     if os.environ.get("POMELO_DEBUG"):
         lost = [l for l in P.upright if id(l) not in B.emitted]
         if lost:
             sys.stderr.write("page %d: %d lines never written: %s\n" % (pno + 1, len(lost), " | ".join(l.text for l in lost)[:300]))
-    top_margin = max(0.0, B.first_top if B.first_top is not None else 0.0)
-    room = P.h - (cursor if cursor is not None else top_margin)
-    bottom_margin = 0.0 if room < 70 else min(room - 14, 30.0)
-    feet = [l.y0 for l in framed + taken["footer"] if l.y0 > 0.8 * P.h]
-    if notes and not scan and feet:
-        bottom_margin = max(bottom_margin, P.h - min(feet) + 2)       # Word stands a footnote at the foot of the text area, which must end above the page's own footer
-    floats = ""
-    # larger pictures go underneath; pictures of about the same size are stacked as the PDF painted them
-    for it in sorted(P.floaters, key=lambda i: (-round(math.log(max(area(i.bbox), 1.0)) / 0.1), getattr(i, "order", 0))):
-        floats += B.picture_xml(it, floating=True, name="Picture")
-    floats += "".join(B.turned_text_box(l) for l in P.rotated)
     for o, pos, a, b, width, color, dash in free:
         floats += B.shape_xml(*((a, pos, b - a, 0) if o == "h" else (pos, a, 0, b - a)), "line", None, (width, color, dash))
     for box, fill, border in P.field_boxes:
@@ -868,7 +892,7 @@ def design_page(P, out, meter, lists, pno, n_pages, turn=0):
     B.turn = turn
     floats = ""
     dpi = min(HI_DPI, int(72 * math.sqrt(25e6 / (P.w * P.h))))           # a poster-sized sheet stays under about 25 megapixels
-    data = P.render_clip((0.0, 0.0, P.w, P.h), dpi=dpi, from_keep=False)
+    data = P.render_clip((0.0, 0.0, P.w, P.h), dpi=dpi, work=P.work_all)
     if data:
         floats = B.picture_xml(Fig((0.0, 0.0, P.w, P.h), data[0], data[1], floating=True), floating=True, name="Picture")
     held = {id(l) for t in tables for c in t.cells for l in c["items"]}

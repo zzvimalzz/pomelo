@@ -4,16 +4,17 @@
 A word is (x0, y0, x1, y1, text). A line is a list of words from left to right."""
 import re
 from bisect import bisect
+from collections import Counter
 from itertools import groupby
 from statistics import median
 
 import pymupdf
 
-from pdf_spans import RTL
+from pdf_flow.letters import name_dingbats, recover_symbols
+from pdf_spans import FIGURE, RTL
 
 LEADER = re.compile(r"([.·…]{4,})")
 SUPERSCRIPT = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
-FIGURE = re.compile(r"[^\W\d_]*\W*\d[\d\W]*")          # no letters but a currency's before its digits
 CURRENCY = {"$", "€", "£", "¥", "RM"}
 
 
@@ -37,28 +38,74 @@ def without_leader(word):
     return out
 
 
+def page_lines(page, textpage):
+    """{(block, line): line} of a page, the signs of a symbol font read as the characters they show."""
+    blocks = page.get_text("dict", textpage=textpage)["blocks"]
+    spans = lambda blocks: [s for b in blocks for line in b.get("lines", ()) for s in line["spans"]]
+    if any(s["font"] == "ZapfDingbats" or "\ufffd" in s["text"] for s in spans(blocks)):
+        letters = page.get_text("rawdict", textpage=textpage)["blocks"]
+        recover_symbols(page, letters)
+        name_dingbats(page, letters)
+        for s, named in zip(spans(blocks), spans(letters)):
+            # rawdict gives half of a character beyond U+FFFF
+            s["text"] = "".join(c if "\ud800" <= n["c"] <= "\udfff" else n["c"] for c, n in zip(s["text"], named["chars"]))
+    return {(b["number"], n): line for b in blocks for n, line in enumerate(b.get("lines", ()))}
+
+
+def turn_of(lines):
+    """By how many degrees a page is to be turned for most of its letters to stand upright."""
+    letters = Counter()
+    for line in lines:
+        letters[tuple(map(round, line["dir"]))] += sum(len(s["text"]) for s in line["spans"])
+    return {(0, -1): 90, (-1, 0): 180, (0, 1): 270}.get(letters.most_common(1)[0][0], 0) if letters else 0
+
+
+def set_apart(lines):
+    """The lines that belong to no row, as words with their keys: slanted ones (a stamp, a watermark), and the letters of a text round a seal, each a line of its own."""
+    slanted = lambda line: min(map(abs, line["dir"])) > 0.1
+    out, ring, last = [], [], None
+    for key, line in [*lines.items(), (None, None)]:
+        text = "".join(s["text"] for s in line["spans"]) if line else ""
+        near = last and line and pymupdf.Rect(line["bbox"]).intersects(pymupdf.Rect(last) + (-3, -3, 3, 3))
+        if ring and not (len(text) == 1 and near):
+            if len(ring) > 2 and any(slanted(l) for _, _, l in ring):
+                out.append(([k for k, _, _ in ring], ring))
+            ring = []
+        if len(text) == 1:
+            ring.append((key, text, line))
+            last = line["bbox"]
+        elif line and slanted(line) and text.strip():
+            out.append(([key], [(key, text, line)]))
+    word = lambda part: (*map(min, zip(*(l["bbox"][:2] for _, _, l in part))), *map(max, zip(*(l["bbox"][2:] for _, _, l in part))), " ".join("".join(t for _, t, _ in part).split()))
+    return {key for keys, _ in out for key in keys}, [word(part) for _, part in out]
+
+
 def read_words(page):
-    """The words of a page, and its sideways lines as one word each."""
+    """The words of a page, its sideways lines as one word each, and so what belongs to no row."""
     textpage = page.get_textpage(flags=pymupdf.TEXTFLAGS_WORDS)
-    looks, sideways = {}, {}
-    for block in page.get_text("dict", textpage=textpage)["blocks"]:
-        for n, line in enumerate(block.get("lines", [])):
-            key = (block["number"], n)
-            if abs(line["dir"][1]) > 0.7:
-                text = " ".join("".join(s["text"] for s in line["spans"]).split())
-                if text:
-                    sideways[key] = (*line["bbox"], text)
-            looks[key] = iter([(s["size"], s["origin"][1]) for s in line["spans"] for c in s["text"] if not c.isspace()])
+    lines = page_lines(page, textpage)
+    turn = turn_of(lines.values())
+    if turn:
+        page.set_rotation(turn)
+        page.remove_rotation()
+        return read_words(page)
+    apart, slanted = set_apart(lines)
+    text_of = lambda line: " ".join("".join(s["text"] for s in line["spans"]).split())
+    sideways = {key: (*line["bbox"], text_of(line)) for key, line in lines.items() if key not in apart and abs(line["dir"][1]) > 0.7 and text_of(line)}
+    looks = {key: iter([(s["size"], s["origin"][1], c) for s in line["spans"] for c in s["text"] if not c.isspace()]) for key, line in lines.items()}
     words, seen = [], {}
     for x0, y0, x1, y1, text, block, line, _ in page.get_text("words", textpage=textpage):
-        text = " ".join(note_marks(text, [(0, 0) if c.isspace() else next(looks[block, line]) for c in text]).split())
+        looked = [(0, 0, c) if c.isspace() else next(looks[block, line]) for c in text]
+        if any(c == "\ufffd" or s["font"] == "ZapfDingbats" for c in text for s in lines[block, line]["spans"]):
+            text = "".join(c for _, _, c in looked)
+        text = " ".join(note_marks(text, [(size, y) for size, y, _ in looked]).split())
         spots = seen.setdefault(text, [])
-        if not text or (block, line) in sideways or any(abs(x - x0) < 1.5 and abs(y - y0) < 1.5 for x, y in spots):
+        if not text or (block, line) in sideways or (block, line) in apart or any(abs(x - x0) < 1.5 and abs(y - y0) < 1.5 for x, y in spots):
             continue
         spots.append((x0, y0))
         # the text layer of a scan holds a soft hyphen where the page shows a hyphen
         words += without_leader((x0, y0, x1, y1, re.sub(r"(?<=.)\u00ad(?=.)", "-", text)))
-    return words, list(sideways.values())
+    return words, list(sideways.values()), slanted
 
 
 def shared_height(a, b):
@@ -185,103 +232,3 @@ def around_columns(rows, start, end):
             gaps.append((start, a))
             start = b
     return gaps + [(start, end)]
-
-
-def run_rows(run):
-    """A run of lines as rows of {column: text}, and its columns as (left, right); no rows when it has one column only."""
-    rows = [pieces_of(line) for line in run]
-    edges = column_edges(rows, median(map(height, run)))
-    if not edges:
-        return [], []
-    out = []
-    for row in rows:
-        cells = {}
-        for piece in row:
-            for part in between_figures(piece, edges):
-                cells.setdefault(bisect(edges, centre(part)), []).extend(part)
-        out.append({c: join(words) for c, words in cells.items()})
-    ends = [w[0] for line in run for w in line] + [w[2] for line in run for w in line]
-    return out, list(zip([min(ends), *edges], [*edges, max(ends)]))
-
-
-def between_captions(run):
-    """A run cut at its unbroken lines that are wider than half of it: a caption or a sentence, not a row of the table beside it."""
-    widths = [(line[0][0], max(w[2] for w in line)) for line in run]
-    half = (max(b for _, b in widths) - min(a for a, _ in widths)) / 2
-    for alone, part in groupby(zip(run, widths), key=lambda l: len(pieces_of(l[0])) == 1 and l[1][1] - l[1][0] > half):
-        yield [line for line, _ in part]
-
-
-def between_tables(run):
-    """A run cut at its widest space, again and again, while that shows columns which the lines above and below it hide from each other."""
-    columns = lambda lines: len(column_edges([pieces_of(line) for line in lines], median(map(height, lines))))
-    todo, done = [run], []
-    while todo:
-        run = todo.pop()
-        if len(run) >= 6:
-            spaces = [min(w[1] for w in b) - max(w[3] for w in a) for a, b in zip(run, run[1:])]
-            at = max(range(2, len(spaces) - 2), key=lambda i: spaces[i]) + 1
-            if max(columns(run[:at]), columns(run[at:])) > columns(run):
-                todo += [run[at:], run[:at]]
-                continue
-        done.append(run)
-    return done
-
-
-def heading_rows(lines, columns):
-    """Lines that stand right above a table as rows of its columns, or None when they are not its headings: every piece has a column of its own,
-    and one line has three. A title on the left with a date on the right has two."""
-    rows = []
-    for line in lines:
-        row = {}
-        for piece in pieces_of(line):
-            (left, right), x = span(piece), centre(piece)
-            over = [c for c, (a, b) in enumerate(columns) if a <= x <= b] or [c for c, (a, b) in enumerate(columns) if left < b and a < right]
-            if not over or over[0] in row or not columns[0][0] <= x <= columns[-1][1]:
-                return None
-            row[over[0]] = join(piece)
-        rows.append(row)
-    return rows if max(map(len, rows), default=0) > 2 else None
-
-
-def page_blocks(words, tables):
-    """A page as (top, rows, merges) blocks: its ruled tables, given as (top, columns, rows, merges), the runs of lines that share columns, each
-    table with the headings above it, and every other line as a row of one cell."""
-    runs = []
-    for line in lines_of(words):
-        top, last = min(w[1] for w in line), runs[-1][-1] if runs else None
-        if last and top - max(w[3] for w in last) <= 2 * height(line) and not any(middle(last) < t[0] < middle(line) for t in tables):
-            runs[-1].append(line)
-        else:
-            runs.append([line])
-    runs = [part for run in runs for block in between_captions(run) for part in between_tables(block)]
-    parts = sorted([(t[0], None, t) for t in tables] + [(middle(run[0]), run, None) for run in runs], key=lambda part: round(part[0]))
-    blocks = []
-    while parts:
-        top, run, table = parts.pop()
-        before = 0
-        if run:
-            cut = [n for n, line in enumerate(run) if len(pieces_of(line)) > 1]
-            before, after = (cut[0], cut[-1] + 1) if len(cut) > 1 else (0, 0)
-            rows, columns = run_rows(run[before:after]) if after else ([], [])
-            blocks += [(middle(line), [{0: join(line)}], []) for n, line in enumerate(run) if not rows or not before <= n < after]
-            top, merges = middle(run[before]), []
-        else:
-            top, columns, rows, merges = table
-        if not rows:
-            continue
-        while parts and parts[-1][1] and not before:
-            above = parts[-1][1]
-            first = next((n for n, line in enumerate(above) if len(pieces_of(line)) > 1), None)
-            headings = first is not None and heading_rows(above[first:], columns)
-            if not headings:
-                break
-            top = middle(above[first])
-            merges = [[r0 + len(headings), c0, r1 + len(headings), c1] for r0, c0, r1, c1 in merges]
-            rows = headings + rows
-            del above[first:]
-            if above:
-                break
-            parts.pop()
-        blocks.append((top, rows, merges))
-    return blocks[::-1]

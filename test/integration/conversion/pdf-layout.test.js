@@ -1822,8 +1822,8 @@ if kind == "scale":                                # two picture panels with a g
     x0 = 120 if left else 100
     panel(pymupdf.Rect(x0, 200, x0 + 200, 300), 20)
     panel(pymupdf.Rect(x0 + 202, 200, x0 + 402, 300), 60)
-    panel(pymupdf.Rect(x0, 200, x0 + 200, 300), 90)
-    panel(pymupdf.Rect(x0 + 202, 200, x0 + 402, 300), 90)
+    panel(pymupdf.Rect(x0 + 5, 205, x0 + 195, 295), 90)
+    panel(pymupdf.Rect(x0 + 207, 205, x0 + 397, 295), 90)
     panel(pymupdf.Rect(x0 - 13, 200, x0 - 2, 300) if left else pymupdf.Rect(x0 + 404, 200, x0 + 415, 300), 140)
     page.insert_text((60, 330), "Figure 1. Two panels with a colour scale at the side.", fontname="helv", fontsize=9)
     for i in range(3):
@@ -2472,7 +2472,7 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
   const sects = d.xml.match(/<w:sectPr[ >].*?<\/w:sectPr>/gs) || [];
   expect('the columns are a Word section of two columns, not table cells', /<w:cols w:num="2"/.test(d.xml) && !/<w:tc>/.test(d.xml), (d.xml.match(/<w:cols [^>]*>/) || [''])[0]);
   expect('the section starts on the same sheet and the page keeps one size', sects.length === 3 && /<w:type w:val="continuous"\/>/.test(sects[1]) && new Set(sects.map((s) => (s.match(/<w:pgSz [^>]*>/) || [''])[0])).size === 1, sects.map((s) => s.slice(0, 60)).join(' | '));
-  expect('columns that end together have no column break, so Word balances them and typing runs on into the next', !/<w:br w:type="column"\/>/.test(d.xml));
+  expect('columns that end together are parted by a column break, so Word does not balance them', /<w:br w:type="column"\/>/.test(d.xml));
   expect('the left column is read before the right one', d.text.indexOf('Left column paragraph 3') > -1 && d.text.indexOf('Left column paragraph 3') < d.text.indexOf('Right column paragraph 1'), d.text.slice(0, 200));
   expect('the title stays above the columns, in the first section', d.xml.indexOf('Findings of the review') < d.xml.indexOf('<w:cols '));
   fs.rmSync(docx);
@@ -2985,8 +2985,9 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
   for (const [name, extra] of [['beyond', ''], ['beyond-low', 'low']]) {
     [docx] = await convert.convertFile(draw(name, 'beyond', extra), 'docx');
     d = await read(docx);
-    const frame = (new RegExp('<w:framePr([^>]*)/>(?:(?!</w:p>).)*Label on picture', 's').exec(d.xml) || [])[1] || '';
-    expect(`${name}: the frame of one line outside the text column has a width, which Word would otherwise cut at the margin`, /w:w="\d+"/.test(frame) && !missingFrom(d.text, ['Label on picture']).length, frame);
+    const box = /<wp:positionH relativeFrom="page"><wp:posOffset>(\d+)<(?:(?!<\/w:txbxContent>).)*Label on picture/s.exec(d.xml);
+    const frame = /<w:framePr([^>]*)\/>(?:(?!<\/w:p>).)*Label on picture/s.exec(d.xml);
+    expect(`${name}: a label outside the text column keeps its place, as a text box beside text and else as a frame with a width, which Word would otherwise cut at the margin`, extra ? /w:w="\d+"/.test(frame?.[1]) : box?.[1] > 0 && !frame, frame?.[1]);
     fs.rmSync(docx);
   }
 
@@ -3622,9 +3623,9 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
   }
 
   console.log('a font Windows does not have');
-  const named = execFileSync(engines.pdf, ['-c', 'import sys; sys.path.insert(0, sys.argv[1]); import pdf_fonts as f; print(f.latin("\u201cQuoted\u201d \u2014 and \ufb01ne\u2026"), f.latin("\u0395\u03bb"), f.stand_in("ABCDEF+PomeloVerdanaPro-Regular", 4, False, False, None))',
+  const named = execFileSync(engines.pdf, ['-c', 'import sys; sys.path.insert(0, sys.argv[1]); import pdf_fonts as f; print(f.latin("\u201cQuoted\u201d \u2014 and \ufb01ne\u2026"), f.latin("\u0395\u03bb"), f.stand_in("ABCDEF+PomeloVerdanaPro-Regular", 4, False, False, None, None), f.stand_in("ABCDEF+HelveticaLTStd-Roman", 4, False, False, None, None), f.stand_in("ABCDEF+HelveticaLTStd-Cond", 4, False, False, None, None) == "Arial")',
     path.join(__dirname, '..', '..', '..', 'python')], { encoding: 'utf8', windowsHide: true, env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } }).trim();
-  expect('curly quotes, dashes and ligatures are Latin text, and a name that holds an installed family takes that family', named === 'True False Verdana', named);
+  expect('curly quotes, dashes and ligatures are Latin text, a name that holds an installed family takes that family, and Helvetica but no narrow cut of it is Arial', named === 'True False Verdana Arial False', named);
 
   console.log('a drop capital drawn after, or before, the lines beside it');
   for (const [size, before] of [['48', ''], ['36', 'first']]) {
@@ -4300,7 +4301,7 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     const ports = [['Port', 'Name'], ['21', 'FTP'], ['22', 'SSH'], ['23', 'Telnet'], ['25', 'SMTP'], ['53', 'DNS'], ['80', 'HTTP'], ['1099', 'RMI']];
     const grid = (xs, y, high) => [...ports, 0].map((_, r) => [xs[0], y + high * r, xs.at(-1), y + high * r]).concat(xs.map((x) => [x, y, x, y + high * ports.length]));
     d = await loose('ports', { lines: grid([60, 150, 300], 140, 12), text: [...ports.flatMap((row, r) => row.map((t, c) => [[66, 156][c], 150 + 12 * r, 10, t])), [60, 300, 10, 'What follows the ports.']] });
-    const high = (d.xml.match(/<w:tr>.*?<\/w:tr>/gs) || []).map((row) => Math.max(number(row, 'trHeight w:val'), number(row, 'line')));
+    const high = (d.xml.match(/<w:tr>.*?<\/w:tr>/gs) || []).map((row) => Math.max(number(row, 'trHeight w:val'), number(row, 'before') + number(row, 'line')));
     const down = (high.reduce((sum, h) => sum + h, 0) + number(paraWith(d.xml, 'What follows'), 'before')) / 20;
     expect('a table whose rows Word sets taller: the gap under it is smaller by as much', high.length === 8 && Math.abs(down - 149.2) < 2, `${down} pt from the top of the table to the line under it, not 149.2`);
 
@@ -4413,12 +4414,11 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
       text: [...rows.flatMap((y, i) => [`${i + 1}.0`, '95.37', '94.91', '96.06', '95.14'].map((t, k) => [[70, 122, 156, 189, 263][k], y + 9, 10, t])),
         ...Array.from({ length: 12 }, (_, i) => [310, from + 12 * i, 10, 'The office reads every form that comes in here.'])],
     });
-    d = await loose('scores', scores(230));
-    const across = [...d.xml.matchAll(/<wp:positionV relativeFrom="page"><wp:posOffset>(\d+)<\/wp:posOffset><\/wp:positionV><wp:extent cx="(\d+)" cy="0"/g)].filter((m) => m[2] / 12700 > 200).map((m) => m[1] / 12700);
-    expect('the lines of a table whose words stand at fixed places are fixed as well', d.xml.includes('<w:framePr') && !/<w:(pBdr|tcBorders)>/.test(d.xml) && rows.every((y) => across.some((at) => Math.abs(at - y - 13.2) <= 1)), across.map(Math.round).join());
-
-    d = await loose('scores-first', scores(400));
-    expect('with no text above them that could move them they stay in the text', d.xml.includes('<w:framePr') && d.xml.includes('<w:pBdr>'));
+    for (const [name, from, place] of [['scores', 230, '<wps:txbx>'], ['scores-first', 400, '<w:framePr']]) {
+      d = await loose(name, scores(from));
+      const [, at, width, height] = (/<wp:positionV relativeFrom="page"><wp:posOffset>(\d+)<\/wp:posOffset><\/wp:positionV><wp:extent cx="(\d+)" cy="(\d+)"\/>(?:(?!<\/wp:anchor>).)*<pic:pic/s.exec(d.xml) || []).map((v) => v / 12700);
+      expect(`${name}: the lines of a table whose words stand at fixed places are fixed as well, and drawn once`, d.xml.includes(place) && !/<w:(pBdr|tcBorders)>/.test(d.xml) && at <= 249 && at + height >= 331 && width >= 239, [at, width, height].join());
+    }
 
     d = await loose('double', { lines: [[60, 204, 540, 204], [60, 208.8, 540, 208.8]], text: [...lead, [60, 198, 16, 'Culture'], [60, 230, 10, 'The town reads the forms that come in from the villages around it.']] });
     expect('a double rule under a heading is lines in the text and no picture', !d.xml.includes('<pic:pic') && (d.xml.match(/<w:pBdr>/g) || []).length === 2, `${(d.xml.match(/<pic:pic/g) || []).length} pictures, ${(d.xml.match(/<w:pBdr>/g) || []).length} lines`);
@@ -4429,7 +4429,7 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
         ...Array.from({ length: 14 }, (_, i) => [310, 210 + 12 * i, 10, 'The office reads every form that comes in here.'])],
     });
     const upright = [...d.xml.matchAll(/<wp:positionV relativeFrom="page"><wp:posOffset>(\d+)<\/wp:posOffset><\/wp:positionV><wp:extent cx="0" cy="(\d+)"/g)].filter((m) => Math.abs(m[1] / 12700 - 352) <= 1 && Math.abs(m[2] / 12700 - 14) <= 1);
-    expect('so are the lines of the small grid under a chart', d.xml.includes('<w:framePr') && upright.length >= 4, `${upright.length} upright lines`);
+    expect('so are the lines of the small grid under a chart', d.xml.includes('<wps:txbx>') && upright.length >= 4, `${upright.length} upright lines`);
 
     d = await loose('product', about([[60, 110, 10, 'We read the rate as the product of'], [60, 124, 10, '\u00b7', 'letters'], [68, 124, 10, 'and the length of the queue at each step.']]));
     expect('the dot of a product at the start of a line is not a bullet', !d.xml.includes('<w:numPr>') && seen(d.xml).includes('\u00b7'), seen(paraWith(d.xml, 'length of the queue')));
