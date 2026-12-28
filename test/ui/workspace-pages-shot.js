@@ -431,7 +431,9 @@ app.whenReady().then(async () => {
         await frames(win);
         await sleep(150);
         mouse(win, 'mouseMove', start);
+        await js(win, `void (window.pressed = new Promise((done) => window.addEventListener('pointerdown', () => done(true), { capture: true, once: true })))`);
         mouse(win, 'mouseDown', start);
+        await js(win, 'window.pressed');
         const to = await edge(win, n, side);
         await sleep(150);
         for (let i = 1; i <= 8; i++) { mouse(win, 'mouseMove', { x: start.x + (to.x - start.x) * i / 8, y: start.y + (to.y - start.y) * i / 8 }); await sleep(25); }
