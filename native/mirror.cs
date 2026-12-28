@@ -10,6 +10,7 @@ using System.Windows.Forms;
 sealed class Mirror : NativeWindow {
   const int WS_POPUP = unchecked((int)0x80000000), WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
   const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40, SWP_HIDEWINDOW = 0x80, LWA_ALPHA = 2;
+  static readonly IntPtr HWND_NOTOPMOST = (IntPtr)(-2);
   const int AT = 1, OPACITY = 4, VISIBLE = 8;
 
   [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
@@ -59,7 +60,7 @@ sealed class Mirror : NativeWindow {
 
   public void Hide() {
     fades++;
-    SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_HIDEWINDOW);
+    SetWindowPos(Handle, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_HIDEWINDOW);
     if (picture != IntPtr.Zero) DwmUnregisterThumbnail(picture);
     picture = IntPtr.Zero;
   }

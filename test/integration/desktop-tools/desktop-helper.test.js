@@ -85,10 +85,9 @@ app.whenReady().then(async () => {
   tell(`top ${id(b)} on`);
   await until('B is on top', () => last('top')?.on === true);
   b.win.focus();
-  const isPicture = (w) => w.pid === helper.pid && Math.abs(w.box[2] - stack().find((x) => x.window === a.id).box[2]) < 40;
-  let seen;
-  await until('the picture of A', () => { seen = stack(); return seen.some(isPicture); });
-  expect('the picture of the old window does not cover one that is on top', seen.findIndex(isPicture) > seen.findIndex((w) => w.window === b.id), JSON.stringify(seen.slice(0, 9)));
+  await until('focus on B', () => last('focus').focus === id(b));
+  const now = stack(), above = now.slice(0, now.findIndex((w) => w.window === b.id));
+  expect('a window on top that comes to the front is not covered', now.some(isFrost) && !above.some((w) => w.pid === helper.pid && w.box[2] > 300 && w.box[3] > 200), JSON.stringify(now.slice(0, 9)));
   tell(`top ${id(b)} off`);
   await until('B is let go', () => last('top').on === false);
   a.win.focus();
