@@ -2,26 +2,28 @@
 // The Hidden content section of the panel: the method, one passphrase, and what is running. The work is in extraction.js, and a tab keeps its
 // own while another is on show. Adds window.forensicsHiddenContent.
 (() => {
-  const { el, icon } = window.pomeloUi, { button } = window.forensicsLines;
+  const { el } = window.pomeloUi, { button } = window.forensicsLines;
   const PATIENCE_MS = 1000;
 
   // extraction: what extraction.js makes. changed(t): its job began, ended or moved on.
   function create({ extraction, changed }) {
     let tab = null;
-    const pick = el('label', 'pick'), drop = el('span', 'drop'), list = el('select'), field = el('input', 'tfield'), go = button('btn primary wide', '', 'Extract', extract), said = el('div', 'said');
+    const pick = el('div', 'pick'), method = window.pomeloDropdown.create('Method', offer), field = el('input', 'tfield'), go = button('btn primary wide', '', 'Extract', extract), said = el('div', 'said');
     const stop = button('btn soft', 'stop', 'Stop', () => tab.job.stop.abort()), row = window.forensicsJobRow.create(stop);
     const section = window.pomeloSection.create('Hidden content', { toggled: (on) => { if (on) field.focus(); else field.value = ''; } });
     section.el.classList.add('hiding');
-    list.append(...['Automatic', 'Steghide'].map((one) => new Option(one)));
-    drop.append(list);
-    drop.insertAdjacentHTML('beforeend', icon('down'));
-    pick.append(el('span', '', 'Method'), drop);
+    offer('Automatic');
+    pick.append(el('span', '', 'Method'), method.el);
     Object.assign(field, { type: 'password', autocomplete: 'off', placeholder: 'Passphrase' });
     field.setAttribute('aria-label', 'Passphrase');
     field.oninput = () => { tab.reply = null; said.textContent = ''; };
     field.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); extract(); } };
     said.setAttribute('role', 'status');
     section.inner.append(pick, row.el, field, go, said, el('div', 'fine', 'All processing stays on this device.'));
+
+    function offer(chosen) {
+      method.set(['Automatic', 'Steghide'].map((one) => [one, one]), chosen);
+    }
 
     async function extract() {
       if (go.disabled) return;
@@ -60,7 +62,7 @@
       section.el.hidden = !(busy || (t.picture && extraction.fits(t)));
       row.show(long ? t.job : null);
       field.hidden = go.hidden = long;
-      field.readOnly = list.disabled = busy;
+      field.readOnly = method.button.disabled = busy;
       go.disabled = !t.complete || !!t.job;
       said.classList.toggle('old', busy);
       said.textContent = long ? '' : t.reply?.say ?? '';
