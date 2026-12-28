@@ -37,8 +37,7 @@ sealed class Glass {
     window = target;
     this.margin = margin;
     this.radius = radius;
-    // Strong enough for text of 4.5:1 over any picture: black ink over black needs 52 %, white ink over white 61 %.
-    frost = new Frost(1, dark ? Color.FromArgb(158, 18, 18, 22) : Color.FromArgb(138, 255, 255, 255), null);
+    frost = new Frost(1, dark ? Color.FromArgb(70, 60, 60, 68) : Color.FromArgb(90, 255, 255, 255), null);
     frost.Restack(HWND_TOPMOST);       // Windows puts a window that is not on top itself below all that are
     Place();
     hook = SetWinEventHook(EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE, IntPtr.Zero, onChange, AppWindows.ProcessOf(window), 0, 0);

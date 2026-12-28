@@ -135,6 +135,21 @@ app.whenReady().then(async () => {
   await until('focus', () => last('focus').focus === id(a));
   expect('the frost of a window that is on top is not on top itself', await until('the frost', () => stack().some(isFrost)));
 
+  console.log('awake');
+  tell('focus off');
+  await until('no focus', () => last('focus').focus === '');
+  await until('no tag', () => !stack().some(isTag));
+  tell('awake on');
+  expect('a tag at the upper edge says that it is on', await until('the tag', focusTag));
+  tell(`focus ${id(a)} dark`);
+  expect('it makes room for the one of Focus', await until('two tags', () => stack().filter(isTag).length === 2 && focusTag() && stack().filter(isTag).some((w) => middle(w) > main.x + main.width / 2 + 80)));
+  tell('focus off');
+  await until('the middle again', () => stack().filter(isTag).length === 1 && focusTag());
+  click(focusTag());
+  expect('a click on it is told', await until('an answer', () => last('awake')?.awake === false));
+  tell('awake off');
+  expect('and it goes', await until('no tag', () => !stack().some(isTag)));
+
   console.log('glass');
   tell('focus off');
   await until('no focus', () => last('focus').focus === '');
@@ -149,11 +164,11 @@ app.whenReady().then(async () => {
   tell(`glass ${cardId}.${process.pid} 16 22 dark`);
   if (await until('an answer', () => last('glass').glass === `${cardId}.${process.pid}`, 4000)) {
     expect('glass lies right behind the window, inside its margin', await until('the glass', isGlass), JSON.stringify([inside(), stack().slice(0, 6)]));
-    card.setPosition(760, 300);
+    card.setPosition(640, 300);
     expect('it moves with the window', await until('the glass', isGlass));
     card.setSize(300, 340);
     expect('and grows with it', await until('the glass', isGlass));
-    const over = new BrowserWindow({ x: 500, y: 200, width: 700, height: 500, frame: false, alwaysOnTop: true, type: 'toolbar' });
+    const over = new BrowserWindow({ x: 300, y: 200, width: 700, height: 500, frame: false, alwaysOnTop: true, type: 'toolbar' });
     over.focus();
     await until('it is in front', () => stack().findIndex((w) => w.window === over.getNativeWindowHandle().readBigInt64LE().toString()) < stack().findIndex((w) => w.window === cardId));
     over.destroy();

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Focus, On top, Awake and glass: what is on, and the client of native/pomelo-desktop.cs, which runs only while Focus, On top or glass needs it.
+// Focus, On top, Awake and glass: what is on, and the client of native/pomelo-desktop.cs, which runs only while one of them needs it.
 const { EventEmitter } = require('events');
 const log = require('#shared/node/log');
 const { inApp } = require('#shared/node/paths');
@@ -39,7 +39,9 @@ class DesktopTools extends EventEmitter {
     if (on === this.awake) return;
     this.awake = on;
     this.keepAwake(on);
+    this.send(`awake ${on ? 'on' : 'off'}`);
     this.emit('change');
+    this.rest();
   }
 
   glassOn(window, margin, radius, theme) {
@@ -84,9 +86,10 @@ class DesktopTools extends EventEmitter {
     helper.start();
   }
 
-  take({ focus, top, on, denied, glass }) {
+  take({ focus, top, on, denied, glass, awake }) {
     if (focus && this.askedAt) { log('focus on in', log.took(this.askedAt)); this.askedAt = 0; }
     if (focus === '') this.setFocused(false);
+    if (awake === false) this.setAwake(false);
     if (top) {
       if (!on) this.onTop.delete(top);
       if (denied) this.emit('denied');
@@ -98,7 +101,7 @@ class DesktopTools extends EventEmitter {
     this.rest();
   }
 
-  rest() { if (!this.focused && !this.onTop.size && !this.glass) this.stop(); }
+  rest() { if (!this.focused && !this.onTop.size && !this.glass && !this.awake) this.stop(); }
 
   stop() {
     this.helper?.stop();

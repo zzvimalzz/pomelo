@@ -25,12 +25,13 @@ tools.on('glass', (on) => heard.push(`glass ${on}`));
 
 tools.setAwake(true);
 tools.setAwake(true);
-expect('Awake needs no helper, and is switched on once', helpers.length === 0 && kept.join() === 'true' && tools.awake);
-tools.setAwake(false);
-expect('and off', kept.join() === 'true,false' && !tools.awake);
+helpers[0].say({ ready: true });
+expect('Awake is switched on once, and the helper shows its tag', helpers.length === 1 && helpers[0].lines.join() === 'awake on' && kept.join() === 'true' && tools.awake);
 tools.focusOff();
-expect('Focus that is not on is not switched off', helpers.length === 0);
-tools.stop();
+expect('Focus that is not on is not switched off', helpers[0].lines.length === 1);
+helpers[0].say({ awake: false });
+expect('a click on the tag ends it, and the helper with it', kept.join() === 'true,false' && !tools.awake && helpers[0].stopped && !tools.helper);
+helpers.length = 0;
 
 tools.focusOn('10.20', 'dark');
 const [first] = helpers;

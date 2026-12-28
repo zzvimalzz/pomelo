@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// pomelo-desktop: Focus and On top, on the windows of other programs, and glass behind Pomelo's own. Its commands and events are in src/features/desktop-tools/README.md.
+// pomelo-desktop: Focus and On top, on the windows of other programs, the tag of Awake, and glass behind Pomelo's own. Its commands and events are in src/features/desktop-tools/README.md.
 using System;
 using System.IO;
 using System.Linq;
@@ -21,6 +21,7 @@ static class PomeloDesktop {
   static StreamWriter output;
   static Focus focus;
   static Glass glass;
+  static Awake awake;
   static string kept;
 
   static void Say(string line) { try { output.WriteLine(line); } catch (IOException) { } }
@@ -52,6 +53,8 @@ static class PomeloDesktop {
     string[] p = line.Trim().Split(' ');
     if (p.Length == 2 && p[0] == "focus" && p[1] == "off") focus.Off(() => { });
     if (p.Length == 2 && p[0] == "glass" && p[1] == "off") glass.Off();
+    if (p.Length == 2 && p[0] == "awake" && p[1] == "on") awake.On();
+    if (p.Length == 2 && p[0] == "awake" && p[1] == "off") awake.Off();
     int margin, radius;
     if (p.Length == 5 && p[0] == "glass" && int.TryParse(p[2], out margin) && int.TryParse(p[3], out radius) && (p[4] == "light" || p[4] == "dark")) {
       IntPtr h = AppWindows.Find(p[1]);
@@ -68,6 +71,7 @@ static class PomeloDesktop {
   static void End() {
     if (kept != null) LetGo(kept);
     glass.Off();
+    awake.Off();
     focus.Off(() => {
       var tagIsGone = new System.Windows.Forms.Timer { Interval = 400, Enabled = true };
       tagIsGone.Tick += (s, e) => Application.ExitThread();
@@ -81,6 +85,7 @@ static class PomeloDesktop {
     var ui = new WindowsFormsSynchronizationContext();
     focus = new Focus(id => Say("{\"focus\":\"" + id + "\"}"));
     glass = new Glass(id => Say("{\"glass\":\"" + id + "\"}"));
+    awake = new Awake(focus, () => Say("{\"awake\":false}"));
     var closed = new System.Windows.Forms.Timer { Interval = 2000, Enabled = true };
     closed.Tick += (s, e) => { if (kept != null && AppWindows.Find(kept) == IntPtr.Zero) LetGo(kept); };
     var reader = new Thread(() => {

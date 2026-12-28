@@ -19,7 +19,7 @@ const PROGRAMS = {
   },
   'pomelo-desktop': {
     target: 'winexe',
-    sources: ['pomelo-desktop.cs', 'focus.cs', 'mirror.cs', 'veil.cs', 'frost.cs', 'glass.cs', 'tag.cs', 'app-windows.cs'],
+    sources: ['pomelo-desktop.cs', 'focus.cs', 'mirror.cs', 'veil.cs', 'frost.cs', 'glass.cs', 'tag.cs', 'awake.cs', 'app-windows.cs'],
     references: ['System.Drawing.dll', 'System.Runtime.dll', 'System.Runtime.WindowsRuntime.dll', 'System.Runtime.InteropServices.WindowsRuntime.dll', 'System.Numerics.dll', 'System.Numerics.Vectors.dll', ...['Foundation', 'Graphics', 'System', 'UI'].map(winmd)],
   },
 };

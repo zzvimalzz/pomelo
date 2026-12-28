@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 sealed class Focus {
   const uint EVENT_SYSTEM_FOREGROUND = 3, GW_HWNDNEXT = 2, GW_HWNDPREV = 3;
-  const int Slow = 700, Quick = 150, Closing = 80, Grace = 300, Resting = 100, Awake = 15, BarMargin = 60;
+  const int Slow = 700, Quick = 150, Closing = 80, Grace = 300, Resting = 100, Alert = 15, BarMargin = 60;
   static readonly IntPtr HWND_TOP = IntPtr.Zero, HWND_TOPMOST = (IntPtr)(-1);
 
   delegate void EventProc(IntPtr hook, uint what, IntPtr h, int part, int child, uint thread, uint time);
@@ -70,7 +70,7 @@ sealed class Focus {
     foreach (string name in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
       for (IntPtr bar = IntPtr.Zero; (bar = FindWindowEx(IntPtr.Zero, bar, name, null)) != IntPtr.Zero;) bars.Add(new Bar { Window = bar, Veil = new Veil(plain ? 0 : 3, tint), Clear = true });
     hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, onFront, 0, 0, 0);
-    tag = new Tag(!moves, () => Off(() => { }));
+    tag = new Tag("Focus", null, Tag.FrameIcon(), !moves, () => Off(() => { }));
     Watch();
     watch.Start();
     tell(AppWindows.Id(window));
@@ -90,6 +90,8 @@ sealed class Focus {
     tell("");
     Later(slow, () => { Remove(); then(); });
   }
+
+  public bool HasTagOn(Screen screen) { return window != IntPtr.Zero && Screen.FromHandle(window).Equals(screen); }
 
   void Stop() {
     watch.Stop();
@@ -192,7 +194,7 @@ sealed class Focus {
     IntPtr next = NextVisible(AppWindows.OnTop(window) ? LowestOnTop() : window);
     if ((next == mirror.Handle ? NextVisible(next) : next) != frost.Handle) frost.Restack(Behind(window));
     bool overChooser = AppWindows.IsChooser(WindowFromPoint(Cursor.Position));
-    watch.Interval = overChooser ? Awake : Resting;
+    watch.Interval = overChooser ? Alert : Resting;
     int now = Environment.TickCount;
     bool choosing = AppWindows.IsChooser(GetForegroundWindow()) || (overChooser && Control.MouseButtons == MouseButtons.Left);
     if (choosing && now - passed > Quick) chosen = now;
