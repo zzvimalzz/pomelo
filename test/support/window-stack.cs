@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The visible windows of the screen from the front to the back, one a line: number, process, always on top or not, and its box.
+// With a number it lets go of the left mouse button over that window instead.
 using System;
 using System.Runtime.InteropServices;
 
@@ -13,7 +14,10 @@ static class WindowStack {
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 
-  static void Main() {
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint what, IntPtr w, IntPtr l);
+
+  static void Main(string[] args) {
+    if (args.Length == 1) { PostMessage(new IntPtr(long.Parse(args[0])), 0x202, IntPtr.Zero, IntPtr.Zero); return; }
     SetProcessDpiAwarenessContext((IntPtr)(-4));
     EnumWindows((h, l) => {
       if (!IsWindowVisible(h)) return true;

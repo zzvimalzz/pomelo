@@ -18,8 +18,9 @@ app.whenReady().then(async () => {
     const [window, pid, top, ...box] = line.split(' ');
     return { window, pid: +pid, top: top === 'top', box: box.map(Number) };
   });
-  const open = (title, x, y) => {
-    const win = new BrowserWindow({ x, y, width: 420, height: 300, title, backgroundColor: '#f4f1ea' });
+  const click = (w) => spawnSync(stackExe, [w.window], { windowsHide: true });
+  const open = (title, x, y, width = 420, height = 300) => {
+    const win = new BrowserWindow({ x, y, width, height, title, backgroundColor: '#f4f1ea' });
     return { win, id: win.getNativeWindowHandle().readBigInt64LE().toString() };
   };
   const a = open('Pomelo test A', 80, 80), b = open('Pomelo test B', 420, 260);
@@ -41,6 +42,8 @@ app.whenReady().then(async () => {
   const all = screen.getAllDisplays().map((d) => screen.dipToScreenRect(null, d.bounds));
   const whole = [Math.min(...all.map((r) => r.x)), Math.min(...all.map((r) => r.y)), Math.max(...all.map((r) => r.x + r.width)), Math.max(...all.map((r) => r.y + r.height))];
   const isFrost = (w) => w.pid === helper.pid && w.box[0] === whole[0] && w.box[1] === whole[1] && w.box[2] === whole[2] - whole[0] && w.box[3] === whole[3] - whole[1] - 1;
+  const middle = (w) => w.box[0] + w.box[2] / 2;
+  const isTag = (w) => w.pid === helper.pid && w.top && w.box[2] < 400 && w.box[3] < 120;
   const frostIsBehind = (w) => { const list = stack().filter((x) => x.pid !== helper.pid || isFrost(x)), at = list.findIndex((x) => x.window === w.id); return at >= 0 && isFrost(list[at + 1] ?? { box: [] }); };
 
   console.log('the desktop helper');
@@ -86,6 +89,13 @@ app.whenReady().then(async () => {
   expect('a window that fills the screen is clear down to its last lines, where the taskbar was', await until('no frost over it', async () => await bottom() === colour), `${before} ${await bottom()}`);
   a.win.setFullScreen(false);
   await until('the taskbar is back', async () => await bottom() !== colour);
+  const main = screen.dipToScreenRect(null, screen.getPrimaryDisplay().bounds);
+  const focusTag = () => stack().find((w) => isTag(w) && Math.abs(middle(w) - main.x - main.width / 2) <= 1);
+  expect('a tag in the middle of the upper edge says that it is on', await until('the tag', focusTag));
+  click(focusTag());
+  expect('a click on it ends Focus', await until('no frost', () => last('focus').focus === '' && !stack().some((w) => w.pid === helper.pid)));
+  tell(`focus ${id(a)} dark`);
+  await until('focus', () => last('focus').focus === id(a));
   tell('focus off');
   expect('off: the frost fades and is gone', await until('no frost', () => last('focus').focus === '' && !stack().some((w) => w.pid === helper.pid)));
 
@@ -94,8 +104,20 @@ app.whenReady().then(async () => {
   expect('the window stays above the others', await until('an answer', () => last('top')?.on === true) && last('top').denied === false && stack().find((w) => w.window === a.id).top);
   tell(`top ${id(a)} off`);
   expect('and no longer', await until('an answer', () => last('top').on === false) && !stack().find((w) => w.window === a.id).top);
+  const small = open('Pomelo test small', 180, 160, 260, 160);
+  const isAbove = (one, two) => { const list = stack().map((w) => w.window); return list.indexOf(one.id) < list.indexOf(two.id); };
+  tell(`top ${id(small)} on`);
+  await until('an answer', () => last('top').top === id(small));
   tell(`top ${id(a)} on`);
-  await until('an answer', () => last('top').on === true);
+  await until('an answer', () => last('top').top === id(a));
+  expect('of two, the smaller one stays above the larger one', await until('small above A', () => isAbove(small, a)));
+  a.win.focus();
+  expect('also when the larger one is used', await until('A has the focus', () => a.win.isFocused()) && await until('small above A', () => isAbove(small, a)));
+  const tags = () => stack().filter(isTag);
+  expect('each has a tag', await until('two tags', () => tags().length === 2), JSON.stringify(tags()));
+  click(tags()[0]);
+  expect('a click on the tag of the front one lets go of that one only', await until('an answer', () => last('top').top === id(small) && last('top').on === false) && stack().find((w) => w.window === a.id).top && await until('one tag', () => tags().length === 1));
+  small.win.close();
   tell(`focus ${id(a)} light`);
   await until('focus', () => last('focus').focus === id(a));
   expect('the frost of a window that is on top is not on top itself', await until('the frost', () => stack().some((w) => isFrost(w) && !w.top)));
@@ -113,7 +135,7 @@ app.whenReady().then(async () => {
   other.tell(`top ${id(c)} on`);
   await until('an answer', () => other.said.filter((m) => m.on === true).length === 2);
   c.win.close();
-  expect('a window on top that is closed is reported', await until('it is told', () => other.said.some((m) => m.top === id(c) && m.on === false), 6000));
+  expect('a window on top that is closed is reported', await until('it is told', () => other.said.some((m) => m.top === id(c) && m.on === false)));
   await other.end();
   finish();
 }).catch((e) => { console.error(e); finish(2); });

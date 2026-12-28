@@ -25,6 +25,8 @@ static class AppWindows {
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc each, IntPtr l);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder text, int max);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder text, int max);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint which);
+  [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int kind, out uint x, out uint y);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out int value, int size);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out RECT value, int size);
   [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
@@ -68,6 +70,8 @@ static class AppWindows {
     RECT r;
     return DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, out r, 16) == 0 ? Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : Rectangle.Empty;
   }
+
+  public static float Scale(IntPtr h) { uint x, y; return GetDpiForMonitor(MonitorFromWindow(h, 2), 0, out x, out y) == 0 ? x / 96f : 1; }
 
   // Windows gives the number of a closed window to a new one, so the program goes with it.
   public static string Id(IntPtr h) { return h == IntPtr.Zero ? "" : h.ToInt64() + "." + ProcessOf(h); }

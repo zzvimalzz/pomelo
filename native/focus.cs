@@ -10,12 +10,9 @@ using System.Windows.Forms;
 
 sealed class Focus {
   const uint EVENT_SYSTEM_FOREGROUND = 3, GW_HWNDNEXT = 2;
-  const int Slow = 700, Quick = 150, Margin = 100;
+  const int Slow = 700, Quick = 150, Margin = 100, BarMargin = 60;
   static readonly IntPtr HWND_TOP = IntPtr.Zero, HWND_TOPMOST = (IntPtr)(-1);
 
-  delegate void EventProc(IntPtr hook, uint what, IntPtr h, int part, int child, uint thread, uint time);
-  [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint from, uint to, IntPtr module, EventProc proc, uint process, uint thread, uint flags);
-  [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr hook);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern IntPtr GetLastActivePopup(IntPtr h);
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint which);
@@ -23,43 +20,49 @@ sealed class Focus {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string name, string title);
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int what);
 
-  sealed class Bar { public IntPtr Window; public Frost Frost; public Rectangle Area; public bool Clear; }
+  sealed class Bar { public IntPtr Window; public Veil Veil; public Rectangle Area; public int Margin; public bool Clear; }
 
   readonly Action<string> tell;
-  readonly EventProc onFront;        // kept in a field so that the GC cannot collect it
   readonly Timer watch = new Timer { Interval = 100 }, landed = new Timer();
   readonly List<Bar> bars = new List<Bar>();
-  IntPtr hook, window, left;
+  WinEvent fronts;
+  Tag tag;
+  IntPtr window, left;
   Rectangle screens;
-  Frost frost, leaving, arriving;
+  Frost frost;
+  Veil arriving;
   int slow, quick, began;
   bool ending;
   Action after;
 
   public Focus(Action<string> tell) {
     this.tell = tell;
-    onFront = (a, b, h, d, e, f, g) => CameToFront(h);
     watch.Tick += (s, e) => Watch();
     landed.Tick += (s, e) => Land();
   }
 
+  public static bool Moves() { return SystemInformation.UIEffectsEnabled && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled; }
+
   public void On(IntPtr target, bool dark) {
     Land();
     Remove();
-    bool moves = SystemInformation.UIEffectsEnabled && new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+    bool moves = Moves();
     bool plain = !new Windows.UI.ViewManagement.UISettings().AdvancedEffectsEnabled;
     slow = moves ? Slow : 0;
     quick = moves ? Quick : 0;
     window = target;
     screens = Screens();
-    frost = new Frost(dark, plain, Pressed);
-    leaving = new Frost(dark, plain, null);
-    arriving = new Frost(dark, plain, null);
+    int strength = (int)(255 * (plain ? 0.62 : dark ? 0.32 : 0.16));
+    Color tint = dark ? Color.FromArgb(strength, 22, 22, 28) : Color.FromArgb(strength, 255, 255, 255);
+    frost = new Frost(plain ? 0 : 1, tint, Pressed);
+    arriving = new Veil(plain ? 0 : 8, tint);
+    arriving.Show(1);
     frost.Place(Behind(window), Shorter(screens), 0);
     frost.Fade(1, slow);
     foreach (string name in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
-      for (IntPtr bar = IntPtr.Zero; (bar = FindWindowEx(IntPtr.Zero, bar, name, null)) != IntPtr.Zero;) bars.Add(new Bar { Window = bar, Frost = new Frost(dark, plain, null), Clear = true });
-    hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, onFront, 0, 0, 0);
+      for (IntPtr bar = IntPtr.Zero; (bar = FindWindowEx(IntPtr.Zero, bar, name, null)) != IntPtr.Zero;) bars.Add(new Bar { Window = bar, Veil = new Veil(plain ? 0 : 3, tint), Clear = true });
+    fronts = new WinEvent(EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, CameToFront);
+    tag = new Tag("Focus", Tag.FocusIcon(), !moves, () => Off(() => { }));
     Watch();
     watch.Start();
     left = IntPtr.Zero;
@@ -74,15 +77,16 @@ sealed class Focus {
     Stop();
     ending = true;
     frost.Fade(0, slow);
-    foreach (var bar in bars) bar.Frost.Fade(0, slow);
+    foreach (var bar in bars) bar.Veil.Fade(0, slow);
+    tag.Leave();
     tell("");
     Later(slow, () => { Remove(); then(); });
   }
 
   void Stop() {
     watch.Stop();
-    if (hook != IntPtr.Zero) UnhookWinEvent(hook);
-    hook = IntPtr.Zero;
+    if (fronts != null) fronts.Dispose();
+    fronts = null;
     window = IntPtr.Zero;
   }
 
@@ -90,9 +94,11 @@ sealed class Focus {
     Stop();
     ending = false;
     if (frost == null) return;
-    foreach (var pane in bars.Select(bar => bar.Frost).Concat(new[] { frost, leaving, arriving })) pane.DestroyHandle();
+    frost.DestroyHandle();
+    tag.Destroy();
+    foreach (var veil in bars.Select(bar => bar.Veil).Concat(new[] { arriving })) veil.Destroy();
     bars.Clear();
-    frost = leaving = arriving = null;
+    frost = null;
   }
 
   void Later(int ms, Action what) {
@@ -128,27 +134,14 @@ sealed class Focus {
     left = window;
     window = to;
     if (!AppWindows.OnTop(to)) {
+      arriving.Place(HWND_TOP, AppWindows.Frame(to), Margin);
       arriving.Show(nowSoft);
-      arriving.Place(HWND_TOP, AppWindows.Frame(to), 0);
       arriving.Fade(0, slow);
     }
-    if (AppWindows.IsApp(left) && !AppWindows.OnTop(left)) {
-      leaving.Show(stillSoft);
-      leaving.Place(Behind(to), AppWindows.Frame(left), Margin);
-      leaving.Fade(1, slow);
-    }
+    if (AppWindows.IsApp(left) && !AppWindows.OnTop(left)) frost.GrowOver(AppWindows.Frame(left), stillSoft, slow);
+    Frost.WhenDrawn(() => { if (window == to) frost.Restack(Behind(to)); });
     tell(AppWindows.Id(to));
-    Later(slow, Settle);
-  }
-
-  void Settle() {
-    frost.Restack(Behind(window));
-    arriving.Hide();
-    leaving.RemoveTint();
-    leaving.Restack(Behind(window));
-    leaving.Fade(0, quick * 2);
-    Later(quick * 2, leaving.Hide);
-    began -= slow;
+    Later(slow, () => { frost.Whole(); arriving.Hide(); arriving.Show(1); });
   }
 
   void CameToFront(IntPtr h) {
@@ -173,16 +166,22 @@ sealed class Focus {
       frost.Place(Behind(window), Shorter(screens), 0);
     }
     Rectangle inUse = AppWindows.Frame(window);
+    Screen screen = Screen.FromHandle(window);
+    tag.Place(new Point(screen.Bounds.X + screen.Bounds.Width / 2, screen.WorkingArea.Top), true, AppWindows.Scale(window));
+    tag.Show(!inUse.Contains(screen.Bounds));
     foreach (var bar in bars) {
       Rectangle area = AppWindows.Frame(bar.Window);
-      if (area != bar.Area) bar.Frost.Place(HWND_TOPMOST, bar.Area = area, 0);
+      int margin = Math.Max(0, Math.Min(BarMargin, Gap(area, inUse)));
+      if (area != bar.Area || margin != bar.Margin) bar.Veil.Place(HWND_TOPMOST, bar.Area = area, bar.Margin = margin);
       bool clear = area.Contains(Cursor.Position) || inUse.Contains(area);
       if (clear == bar.Clear) continue;
       bar.Clear = clear;
-      bar.Frost.Restack(HWND_TOPMOST);
-      bar.Frost.Fade(clear ? 0 : 1, clear ? quick : slow);
+      bar.Veil.Restack(HWND_TOPMOST);
+      bar.Veil.Fade(clear ? 0 : 1, clear ? quick : slow);
     }
   }
+
+  static int Gap(Rectangle a, Rectangle b) { return Math.Max(Math.Max(a.Left - b.Right, b.Left - a.Right), Math.Max(a.Top - b.Bottom, b.Top - a.Bottom)); }
 
   static IntPtr NextVisible(IntPtr h) {
     do h = GetWindow(h, GW_HWNDNEXT); while (h != IntPtr.Zero && !IsWindowVisible(h));
