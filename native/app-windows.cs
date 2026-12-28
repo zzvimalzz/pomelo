@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 
 static class AppWindows {
-  const uint GW_HWNDNEXT = 2, GW_OWNER = 4, PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+  const uint GW_HWNDNEXT = 2, GW_OWNER = 4, GA_ROOT = 2, PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
   const int GWL_EXSTYLE = -20, WS_EX_TOPMOST = 0x8, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x8000000;
   const int DWMWA_EXTENDED_FRAME_BOUNDS = 9, DWMWA_CLOAKED = 14;
   const int QUNS_BUSY = 2, QUNS_PRESENTATION_MODE = 4;
@@ -20,6 +20,7 @@ static class AppWindows {
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint which);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint which);
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc each, IntPtr l);
@@ -40,6 +41,11 @@ static class AppWindows {
   public static bool OnTop(IntPtr h) { return (GetWindowLong(h, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0; }
 
   public static bool IsDesktop(IntPtr h) { string name = ClassOf(h); return name == "Progman" || name == "WorkerW"; }
+
+  // Where another window is chosen: the taskbar with its previews, Alt+Tab and Task View (Windows 11, 10), Start and search.
+  static readonly string[] Choosers = { "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "TaskListThumbnailWnd", "XamlExplorerHostIslandWindow", "ForegroundStaging", "MultitaskingViewFrame", "Windows.UI.Core.CoreWindow" };
+
+  public static bool IsChooser(IntPtr h) { return Array.IndexOf(Choosers, ClassOf(GetAncestor(h, GA_ROOT))) >= 0; }
 
   public static bool IsApp(IntPtr h) {
     if (h == IntPtr.Zero || !IsWindowVisible(h) || IsIconic(h)) return false;

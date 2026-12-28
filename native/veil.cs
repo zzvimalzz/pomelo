@@ -20,8 +20,6 @@ sealed class Veil {
   }
 
   public void Restack(IntPtr after) { foreach (var pane in panes) pane.Restack(after); }
-  public void Show(float opacity) { foreach (var pane in panes) pane.Show(opacity); }
   public void Fade(float to, int ms) { foreach (var pane in panes) pane.Fade(to, ms); }
-  public void Hide() { foreach (var pane in panes) pane.Hide(); }
   public void Destroy() { foreach (var pane in panes) pane.DestroyHandle(); }
 }

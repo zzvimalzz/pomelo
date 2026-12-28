@@ -31,9 +31,7 @@ sealed class Frost : NativeWindow {
   readonly DesktopWindowTarget target;
   readonly ContainerVisual root;
   readonly List<SpriteVisual> blurs = new List<SpriteVisual>();
-  readonly List<ContainerVisual> sides = new List<ContainerVisual>();
   readonly Action pressed;
-  Rectangle place;
 
   public Frost(int steps, Color tint, Action pressed) {
     this.pressed = pressed;
@@ -53,51 +51,23 @@ sealed class Frost : NativeWindow {
     root.RelativeSizeAdjustment = Vector2.One;
     root.Opacity = 0;
     target.Root = root;
-    for (int side = 0; side < (pressed == null ? 1 : 5); side++) sides.Add(Filled(steps, tint));
-    Whole();
-  }
-
-  ContainerVisual Filled(int steps, Color tint) {
-    var side = compositor.CreateContainerVisual();
-    side.RelativeSizeAdjustment = Vector2.One;
-    root.Children.InsertAtTop(side);
     float covered = 0;
     for (int i = 1; i <= steps; i++) {
       float part = i / (float)steps, cover = part * part * (3 - 2 * part);
-      var sprite = Add(side, compositor.CreateHostBackdropBrush());
+      var sprite = Add(compositor.CreateHostBackdropBrush());
       sprite.Opacity = (cover - covered) / (1 - covered);
       covered = cover;
       blurs.Add(sprite);
     }
-    Add(side, compositor.CreateColorBrush(Windows.UI.Color.FromArgb(tint.A, tint.R, tint.G, tint.B)));
-    return side;
+    Add(compositor.CreateColorBrush(Windows.UI.Color.FromArgb(tint.A, tint.R, tint.G, tint.B)));
   }
 
-  SpriteVisual Add(ContainerVisual to, CompositionBrush brush) {
+  SpriteVisual Add(CompositionBrush brush) {
     var sprite = compositor.CreateSpriteVisual();
     sprite.Brush = brush;
     sprite.RelativeSizeAdjustment = Vector2.One;
-    to.Children.InsertAtTop(sprite);
+    root.Children.InsertAtTop(sprite);
     return sprite;
-  }
-
-  // Each piece is drawn whole and then cut: Windows blurs a smaller one differently at its edge, and the seams would show.
-  public void GrowOver(Rectangle hole, float from, int ms) {
-    hole.Intersect(place);
-    int left = hole.Left - place.Left, top = hole.Top - place.Top, right = place.Right - hole.Right, bottom = place.Bottom - hole.Bottom;
-    sides[0].Clip = compositor.CreateInsetClip(0, 0, 0, place.Height - top);
-    sides[1].Clip = compositor.CreateInsetClip(0, place.Height - bottom, 0, 0);
-    sides[2].Clip = compositor.CreateInsetClip(0, top, place.Width - left, bottom);
-    sides[3].Clip = compositor.CreateInsetClip(place.Width - right, top, 0, bottom);
-    sides[4].Clip = compositor.CreateInsetClip(left, top, right, bottom);
-    foreach (var side in sides) side.IsVisible = true;
-    Show(sides[4], from);
-    Fade(sides[4], 1, ms);
-  }
-
-  public void Whole() {
-    for (int i = 0; i < sides.Count; i++) sides[i].IsVisible = i == 0;
-    sides[0].Clip = null;
   }
 
   public void Place(IntPtr after, Rectangle area, int margin) {
@@ -108,7 +78,6 @@ sealed class Frost : NativeWindow {
       blurs[i].Offset = new Vector3(left, top, 0);
       blurs[i].Size = new Vector2(area.Right + reach - whole.Right - left, area.Bottom + reach - whole.Bottom - top);
     }
-    place = whole;
     SetWindowPos(Handle, after, whole.X, whole.Y, whole.Width, whole.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
   }
 
@@ -122,20 +91,17 @@ sealed class Frost : NativeWindow {
     compositor.RequestCommitAsync().Completed = (a, b) => ui.Post(_ => then(), null);
   }
 
-  public void Show(float opacity) { Show(root, opacity); }
-  public void Fade(float to, int ms) { Fade(root, to, ms); }
-
-  static void Show(Visual what, float opacity) {
-    what.StopAnimation("Opacity");
-    what.Opacity = opacity;
+  public void Show(float opacity) {
+    root.StopAnimation("Opacity");
+    root.Opacity = opacity;
   }
 
-  static void Fade(Visual what, float to, int ms) {
-    if (ms == 0) { Show(what, to); return; }
+  public void Fade(float to, int ms) {
+    if (ms == 0) { Show(to); return; }
     var frames = compositor.CreateScalarKeyFrameAnimation();
     frames.InsertKeyFrame(1, to, compositor.CreateCubicBezierEasingFunction(new Vector2(X1, 0), new Vector2(X2, 1)));
     frames.Duration = TimeSpan.FromMilliseconds(ms);
-    what.StartAnimation("Opacity", frames);
+    root.StartAnimation("Opacity", frames);
   }
 
   public static float Eased(float time) {

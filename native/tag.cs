@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A small black tag that grows out of an edge and says what is switched on. It draws in to its icon, opens under the pointer, and a
-// click on it switches the thing off.
+// The black tag of Focus. It hangs from the upper edge of the screen, draws in to its icon, opens under the pointer, and a click ends Focus.
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -14,7 +13,7 @@ sealed class Tag : NativeWindow {
   const int WM_SETCURSOR = 0x20, WM_MOUSEACTIVATE = 0x21, WM_MOUSEMOVE = 0x200, WM_LBUTTONUP = 0x202, WM_MOUSELEAVE = 0x2A3, MA_NOACTIVATE = 3;
   const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40, SWP_HIDEWINDOW = 0x80, TME_LEAVE = 2, ULW_ALPHA = 2;
   const float Stiffness = 230, Damping = 21, Curve = 0.5523f;
-  const float RestHalf = 17, RestDepth = 16, OpenDepth = 34, Room = 6, Pad = 15, IconSize = 16, SmallIcon = 10, Between = 7, Cross = 7, Capital = 9.1f;
+  const float RestHalf = 25, RestDepth = 28, OpenDepth = 36, Room = 6, Pad = 17, IconSize = 17, Between = 8, Capital = 9.1f;
   const int Introduced = 2200, Moving = 15, Waiting = 100, OwnTransparency = 0x01FF0000;
   static readonly Color Black = Color.FromArgb(14, 14, 17), Edge = Color.FromArgb(41, 255, 255, 255), Green = Color.FromArgb(76, 208, 138);
 
@@ -45,28 +44,24 @@ sealed class Tag : NativeWindow {
   readonly Timer timer = new Timer();
   readonly Stopwatch clock = Stopwatch.StartNew();
   readonly Spring depth = new Spring(), open = new Spring();
-  readonly string label;
-  readonly GraphicsPath icon;
+  readonly GraphicsPath icon = Icon();
   readonly bool still;
   readonly Action pressed;
   Point edge;
   float scale = 1;
-  bool down, shown, over, ends;
+  bool shown, over, ends;
   long last, introduced = -1;
 
-  public Tag(string label, GraphicsPath icon, bool still, Action pressed) {
-    this.label = label;
-    this.icon = icon;
+  public Tag(bool still, Action pressed) {
     this.still = still;
     this.pressed = pressed;
-    CreateHandle(new CreateParams { Caption = label, Style = WS_POPUP, ExStyle = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED });
+    CreateHandle(new CreateParams { Style = WS_POPUP, ExStyle = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED });
     timer.Tick += (s, e) => Step();
   }
 
-  public void Place(Point at, bool hangs, float zoom) {
-    if (at == edge && hangs == down && zoom == scale) return;
+  public void Place(Point at, float zoom) {
+    if (at == edge && zoom == scale) return;
     edge = at;
-    down = hangs;
     scale = zoom;
     if (shown || timer.Enabled) Draw();
   }
@@ -122,9 +117,9 @@ sealed class Tag : NativeWindow {
   Bitmap Picture() {
     using (var words = new GraphicsPath())
     using (var family = new FontFamily("Segoe UI Semibold")) {
-      words.AddString(label, family, 0, 13, PointF.Empty, StringFormat.GenericTypographic);
+      words.AddString("Focus", family, 0, 13, PointF.Empty, StringFormat.GenericTypographic);
       RectangleF text = words.GetBounds();
-      float openHalf = (Pad * 2 + IconSize + Between + text.Width + Between * 1.5f + Cross) / 2, o = open.At, seen = Math.Max(0, Math.Min(1, o * 4 - 3));
+      float openHalf = (Pad * 2 + IconSize + Between + text.Width) / 2, o = open.At, seen = Math.Max(0, Math.Min(1, o * 4 - 3));
       float half = Mix(RestHalf, openHalf, o), deep = Math.Max(0, depth.At) * Mix(RestDepth, OpenDepth, o);
       int width = (int)Math.Ceiling((openHalf + 20) * 2 * scale), height = (int)Math.Ceiling((OpenDepth + Room) * scale);
       var picture = new Bitmap(width, height, PixelFormat.Format32bppPArgb);
@@ -132,32 +127,23 @@ sealed class Tag : NativeWindow {
       using (var shape = Outline(half, deep))
       using (var fill = new SolidBrush(Black))
       using (var line = new Pen(Edge, 1))
-      using (var green = new SolidBrush(Color.FromArgb((int)(255 * seen), Green)))
-      using (var cross = new Pen(Color.FromArgb((int)((over ? 255 : 165) * seen), Color.White), 1.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round }) {
+      using (var green = new SolidBrush(Color.FromArgb((int)(255 * seen), Green))) {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        g.TranslateTransform(width / 2f, down ? 0 : height);
+        g.TranslateTransform(width / 2f, 0);
         g.ScaleTransform(scale, scale);
-        var upright = g.Save();
-        if (!down) g.ScaleTransform(1, -1);
         g.FillPath(fill, shape);
         g.DrawPath(line, shape);
-        g.Restore(upright);
-        g.SetClip(new RectangleF(-half, down ? 0 : -deep, half * 2, deep));
-        float middle = (down ? 1 : -1) * deep / 2, size = Mix(SmallIcon, IconSize, o), at = Mix(0, -openHalf + Pad + IconSize / 2, o);
+        g.SetClip(new RectangleF(-half, 0, half * 2, deep));
+        float middle = deep / 2, at = Mix(0, -openHalf + Pad + IconSize / 2, o);
         var place = g.Save();
         g.TranslateTransform(at, middle);
-        g.ScaleTransform(size / 24, size / 24);
+        g.ScaleTransform(IconSize / 24, IconSize / 24);
         g.TranslateTransform(-12, -12);
-        using (var drawn = new Pen(Green, Mix(2.6f, 2, o)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round }) g.DrawPath(drawn, icon);
+        using (var drawn = new Pen(Green, 2) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round }) g.DrawPath(drawn, icon);
         g.Restore(place);
-        place = g.Save();
         g.TranslateTransform(at + IconSize / 2 + Between - text.X, middle - text.Y - Capital / 2);
         g.FillPath(green, words);
-        g.Restore(place);
-        float x = half - Pad - Cross;
-        g.DrawLine(cross, x, middle - Cross / 2, x + Cross, middle + Cross / 2);
-        g.DrawLine(cross, x, middle + Cross / 2, x + Cross, middle - Cross / 2);
       }
       return picture;
     }
@@ -165,7 +151,7 @@ sealed class Tag : NativeWindow {
 
   void Put(Bitmap picture) {
     IntPtr dc = CreateCompatibleDC(IntPtr.Zero), bits = picture.GetHbitmap(Color.FromArgb(0)), before = SelectObject(dc, bits);
-    var at = new Pair { X = edge.X - picture.Width / 2, Y = down ? edge.Y : edge.Y - picture.Height };
+    var at = new Pair { X = edge.X - picture.Width / 2, Y = edge.Y };
     var size = new Pair { X = picture.Width, Y = picture.Height };
     var from = new Pair();
     int blend = OwnTransparency;
@@ -191,7 +177,7 @@ sealed class Tag : NativeWindow {
     base.WndProc(ref m);
   }
 
-  public static GraphicsPath FocusIcon() {
+  static GraphicsPath Icon() {
     var path = new GraphicsPath();
     foreach (int[] corner in new[] { new[] { 3, 3, 180, 3, 8 }, new[] { 15, 3, 270, 16, 3 }, new[] { 15, 15, 0, 21, 16 }, new[] { 3, 15, 90, 8, 21 } }) {
       path.StartFigure();
@@ -203,14 +189,6 @@ sealed class Tag : NativeWindow {
       if (corner[2] == 90) path.AddLine(3, 18, 3, 16);
     }
     path.AddRectangle(new RectangleF(8, 8.5f, 8, 7));
-    return path;
-  }
-
-  public static GraphicsPath PinIcon() {
-    var path = new GraphicsPath();
-    path.AddLine(12, 17, 12, 22);
-    path.StartFigure();
-    path.AddPolygon(new[] { new PointF(8.5f, 3), new PointF(15.5f, 3), new PointF(14.5f, 9.5f), new PointF(18, 13), new PointF(18, 16), new PointF(6, 16), new PointF(6, 13), new PointF(9.5f, 9.5f) });
     return path;
   }
 }
