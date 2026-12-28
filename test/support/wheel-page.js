@@ -11,6 +11,7 @@ app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 const out = path.join(__dirname, '..', 'shots');
 const ui = path.join(__dirname, '..', '..', 'src', 'features', 'gesture', 'ui');
 const BAND = 64;
+const PILL_TEXT = `[...document.querySelectorAll('#tips:not(.off) .tip:not(.off)')].map((t) => t.querySelector('kbd').textContent + ' ' + t.querySelector(t.matches('.next') ? '.turns' : '.opens').textContent).join(', ')`;
 
 async function wheelPage(options) {
   fs.mkdirSync(out, { recursive: true });
@@ -22,4 +23,4 @@ async function wheelPage(options) {
   return { win, page, shot };
 }
 
-module.exports = { wheelPage, BAND };
+module.exports = { wheelPage, BAND, PILL_TEXT };

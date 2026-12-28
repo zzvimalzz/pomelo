@@ -42,26 +42,36 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 }
 
 /* The pills float in 64 px bands above and below the wheel's box, about 28 px clear of the plate. */
-#tips, #pages { position: absolute; z-index: 2; left: 50%; translate: -50% 0; }
-#tips { bottom: calc(100% - 2px); interpolate-size: allow-keywords; }
-#pages { top: calc(100% - 2px); font-variant-numeric: tabular-nums; }
-#pages .pillin { padding: 0 24px; }
+#tips, #pages { position: absolute; z-index: 2; left: 50%; height: 38px; opacity: 0; transition: opacity 0.18s ease-out 0.08s; }
+.stage.open :is(#tips, #pages):not(.off) { opacity: 1; }
+.stage.closing :is(#tips, #pages) { opacity: 0; transition-duration: 0.12s; transition-delay: 0s; }
+#tips { bottom: calc(100% - 2px); }
+#pages { top: calc(100% - 2px); translate: -50% 0; display: grid; place-items: center; padding: 0 28px; font-variant-numeric: tabular-nums; }
 #pageCount { letter-spacing: 1.5px; margin-right: -1.5px; }
-.pill { display: flex; justify-content: center; padding: 3px; border-radius: 19px; overflow: hidden;
-  background: var(--bar); border: 1px solid var(--bar-line); box-shadow: inset 0 1px 0 var(--bar-hi), 0 1px 2px rgba(0, 0, 0, 0.08), 0 6px 14px var(--shadow);
-  opacity: 0; transition: opacity 0.18s ease-out 0.08s; }
-.tip { position: relative; overflow-x: clip; }
-.tip[hidden] { display: none; }
-#pill::after { content: ''; position: absolute; right: 6px; top: 7px; width: 1px; height: 16px; background: color-mix(in srgb, var(--txt) 16%, transparent); transition: opacity 0.18s ease-out; }
-#pill:has(+ .off)::after { opacity: 0; }
-#next.off { width: 0; opacity: 0; }
-.stage.picking #next { cursor: pointer; }
-.stage.open .pill { opacity: 1; }
-.stage.open .pill.off { opacity: 0; }
-.stage.open #next { transition: opacity 0.18s ease-out, width 0.3s var(--out); }
-.stage.closing .pill { opacity: 0; transition-duration: 0.12s; transition-delay: 0s; }
-.pillin { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 18px 0 5px; white-space: nowrap; }
-.pillin b { font-size: 14px; font-weight: 600; letter-spacing: 0.1px; }
+.pill { height: 38px; border-radius: 19px;
+  background: var(--bar); border: 1px solid var(--bar-line); box-shadow: inset 0 1px 0 var(--bar-hi), 0 1px 2px rgba(0, 0, 0, 0.08), 0 6px 14px var(--shadow); }
+#tips .pill { translate: -50% 0; }
+.tip { position: absolute; left: 0; top: 4px; display: flex; align-items: center; height: 30px; padding: 0 18px 0 5px; gap: 10px; white-space: nowrap; will-change: transform; }
+.tip.next .opens, .tip:not(.next) .turns { position: absolute; left: 61px; }
+#tips b, #pages b { font-size: 14px; font-weight: 600; letter-spacing: 0.1px; }
+#shiftTip { clip-path: inset(-4px 0 -8px -4px); }
+#shiftTip.off { clip-path: inset(-4px 100% -8px -4px); }
+.tip.off, .tip.next .opens, .tip:not(.next) .turns { opacity: 0; }
+.tip.next .opens { transform: translateY(-9px); }
+.tip:not(.next) .turns { transform: translateY(9px); }
+#ctrlTip::before { content: ''; position: absolute; left: -7px; top: 7px; width: 1px; height: 16px; background: color-mix(in srgb, var(--txt) 16%, transparent); }
+.tip.off + .tip::before { opacity: 0; }
+.stage.picking #tips { cursor: pointer; }
+@media (prefers-reduced-motion: no-preference) {
+  .stage.open #tips { --glide: 0.42s cubic-bezier(0.3, 0.7, 0.3, 1); }
+  .stage.open #tipsBack { transition: width var(--glide); }
+  .stage.open .tip { transition: transform var(--glide), clip-path var(--glide), opacity 0.2s ease-out; }
+  .stage.open .tip.off { transition: transform var(--glide), clip-path var(--glide), opacity 0.1s ease-out; }
+  .stage.open :is(#shiftTip:has(+ .off), .off + #ctrlTip) { transition: transform var(--glide), opacity 0.2s ease-out 0.08s; }
+  .stage.open .tip b { transition: transform var(--glide), opacity 0.22s ease-out 0.08s; }
+  .stage.open :is(.tip.next .opens, .tip:not(.next) .turns) { transition: transform var(--glide), opacity 0.12s ease-out; }
+  .stage.open #ctrlTip::before { transition: opacity 0.2s ease-out; }
+}
 .key { width: 46px; height: 22px; border-radius: 7px; display: grid; place-items: center; color: var(--key-ink); background: linear-gradient(180deg, var(--key-1), var(--key-2));
   box-shadow: 0 0 0 1px var(--key-edge), 0 2px 0 var(--key-depth), 0 3px 4px rgba(0, 0, 0, 0.12), inset 0 1px 0 var(--key-hi); transition: transform 0.12s, box-shadow 0.12s; }
 .key.down { transform: translateY(2px); box-shadow: 0 0 0 1px var(--key-edge), 0 0 0 var(--key-depth), 0 0 1px rgba(0, 0, 0, 0.1), inset 0 1px 0 var(--key-hi), 0 0 0 3px rgba(232, 77, 111, 0.2); }

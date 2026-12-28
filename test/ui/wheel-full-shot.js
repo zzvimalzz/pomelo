@@ -6,17 +6,35 @@ const { targetsForFiles } = require('../../src/features/conversion/catalog/forma
 const { expect: check } = require('../support/expect');
 const finish = require('../support/finish');
 const until = require('../support/until');
-const { wheelPage } = require('../support/wheel-page');
+const { wheelPage, PILL_TEXT } = require('../support/wheel-page');
 
 const TOOLS = [{ id: 'open', label: 'Open', icon: 'book' }, { id: 'compress', label: 'Compress', icon: 'shrink' }];
 const LOOK = `(() => {
   const box = (id) => document.getElementById(id).getBoundingClientRect(), shown = (id) => getComputedStyle(document.getElementById(id)).opacity === '1';
-  const [tips, pill, next, pages, plate] = ['tips', 'pill', 'next', 'pages', 'plate'].map(box);
-  return { next: shown('next') && document.querySelector('#next .pillin').textContent.replace('Next', ' Next'), page: shown('pages') && document.getElementById('pageCount').textContent,
-    tips: shown('tips'), line: getComputedStyle(document.getElementById('pill'), '::after').opacity === '1', middle: (tips.left + tips.right) / 2 - innerWidth / 2, below: pages.top - plate.bottom,
-    one: tips.left < pill.left && Math.abs(pill.right - next.left) < 1 && next.right < tips.right, inside: [tips, pages].every((b) => b.top >= 0 && b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight),
+  const [tips, shift, ctrl, pages, plate] = ['tipsBack', 'shiftTip', 'ctrlTip', 'pages', 'plate'].map(box);
+  return { pill: ${PILL_TEXT}, page: shown('pages') && document.getElementById('pageCount').textContent,
+    tips: shown('tips'), line: getComputedStyle(document.getElementById('ctrlTip'), '::before').opacity === '1', middle: (tips.left + tips.right) / 2 - innerWidth / 2, below: pages.top - plate.bottom,
+    one: tips.left < shift.left && Math.abs(shift.right - ctrl.left) < 1 && ctrl.right < tips.right, inside: [tips, pages].every((b) => b.top >= 0 && b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight),
     labels: [...document.querySelectorAll('.seg .label')].map((n) => n.textContent).join(), name: document.getElementById('wheel').getAttribute('aria-label'),
     still: document.getElementById('stage').classList.contains('open') && !document.getAnimations().length };
+})()`;
+
+const pillEvery40ms = (wheel, pages) => `(() => {
+  const back = document.getElementById('tipsBack'), widths = [back.getBoundingClientRect().width], out = [];
+  window.pomeloPills.turnWheel({ wheel: '${wheel}', page: 0, pages: ${pages} });
+  const moves = document.getElementById('tips').getAnimations({ subtree: true });
+  for (const move of moves) move.pause();
+  for (let at = 0; at <= 440; at += 40) {
+    for (const move of moves) move.currentTime = at;
+    const box = back.getBoundingClientRect();
+    widths.push(Math.round(box.width * 10) / 10);
+    for (const part of document.querySelectorAll('.tip .key, .tip b')) {
+      const r = part.getBoundingClientRect(), seen = getComputedStyle(part).opacity * getComputedStyle(part.parentElement).opacity;
+      if (seen > 0.05 && (r.left < box.left || r.right > box.right)) out.push(at + ' ' + part.textContent);
+    }
+  }
+  for (const move of moves) move.finish();
+  return { widths, out };
 })()`;
 
 app.whenReady().then(async () => {
@@ -34,13 +52,13 @@ app.whenReady().then(async () => {
     nativeTheme.themeSource = theme;
     open({ switchable: true });
     await settled(first);
-    check(`${theme}: a PDF has more formats than fit, so Ctrl Next stands beside Shift Tools and 1/2 below the wheel`, l.tips && formats.length > most && l.labels === first && l.next === 'Ctrl Next' && l.page === '1/2', JSON.stringify(l));
+    check(`${theme}: a PDF has more formats than fit, so Ctrl Next stands beside Shift Tools and 1/2 below the wheel`, l.tips && formats.length > most && l.labels === first && l.pill === 'Shift Tools, Ctrl Next' && l.page === '1/2', JSON.stringify(l));
     check(`${theme}: the two share one pill in the middle with a line between them, the page 20 px or more below the plate, all inside the window`, l.one && l.line && Math.abs(l.middle) <= 1 && l.below >= 20 && l.inside, JSON.stringify(l));
     check(`${theme}: the ring says which page it is`, l.name === 'Formats, page 1 of 2', l.name);
     await shot(`wheel-page-1-${theme}.png`);
     win.webContents.send('wheel:next-page');
     await settled(second);
-    check(`${theme}: the next page holds the formats that were left out`, l.labels === second && l.page === '2/2' && l.next === 'Ctrl Next' && l.name === 'Formats, page 2 of 2', JSON.stringify(l));
+    check(`${theme}: the next page holds the formats that were left out`, l.labels === second && l.page === '2/2' && l.pill === 'Shift Tools, Ctrl Next' && l.name === 'Formats, page 2 of 2', JSON.stringify(l));
     await shot(`wheel-page-2-${theme}.png`);
   }
   win.webContents.send('wheel:next-page');
@@ -50,7 +68,7 @@ app.whenReady().then(async () => {
   win.webContents.send('wheel:next-page');
   win.webContents.send('wheel:switch', { targets: TOOLS, wheel: 'open', switchable: true });
   await settled('Open,Compress');
-  check('the tools wheel has one page, so Ctrl Convert stands alone in the middle', l.labels === 'Open,Compress' && l.tips && !l.next && !l.page && !l.line && Math.abs(l.middle) <= 1 && l.name === 'Tools', JSON.stringify(l));
+  check('the tools wheel has one page, so Ctrl Convert stands alone in the middle', l.labels === 'Open,Compress' && l.pill === 'Ctrl Convert' && l.tips && !l.page && !l.line && Math.abs(l.middle) <= 1 && l.name === 'Tools', JSON.stringify(l));
   win.webContents.send('wheel:next-page');
   await settled('Open,Compress');
   check('and its key turns nothing', l.labels === 'Open,Compress' && !l.page, JSON.stringify(l));
@@ -60,13 +78,26 @@ app.whenReady().then(async () => {
 
   open({ pick: true });
   await settled(first);
-  check('from the right-click menu Ctrl Next stands alone in the middle', l.next === 'Ctrl Next' && Math.abs(l.middle) <= 1, JSON.stringify(l));
+  check('from the right-click menu Ctrl Next stands alone in the middle', l.pill === 'Ctrl Next' && Math.abs(l.middle) <= 1, JSON.stringify(l));
   await page(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control' }))`);
   await settled(second);
   check('there Ctrl turns the page', l.labels === second, l.labels);
-  await page(`document.querySelector('#next b').click()`);
+  await page(`document.querySelector('#ctrlTip .turns').click()`);
   await settled(first);
   check('and so does a click on Next, and the wheel stays open', l.labels === first && !calls.length, `${l.labels} ${calls}`);
+
+  await win.webContents.debugger.attach('1.3');
+  await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  for (const [what, targets, pages] of [['with a second page', formats, 2], ['with one page', formats.slice(0, most), 1]]) {
+    open({ targets, switchable: true });
+    await settled(first);
+    for (const to of ['open', 'convert']) {
+      const { widths, out } = await page(pillEvery40ms(to, to === 'open' ? 1 : pages));
+      const [from, ...rest] = widths, end = rest.at(-1), steps = rest.map((w, i) => Math.abs(w - widths[i]));
+      check(`${what}, turning to ${to === 'open' ? 'the tools' : 'the formats'}: the pill goes from one width to the other without a jump, its words inside it all the way`,
+        Math.abs(end - from) > 10 && Math.max(...steps) < Math.abs(end - from) / 2 && !out.length, JSON.stringify({ widths, out }));
+    }
+  }
 
   const sheets = targetsForFiles(['x.xlsx'], () => true);
   win.webContents.send('wheel:open', { info: { name: 'budget.xlsx', ext: 'xlsx', group: 'sheet', count: 1 }, targets: sheets });

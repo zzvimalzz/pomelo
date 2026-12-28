@@ -271,7 +271,7 @@ window.addEventListener('click', (e) => {
   const i = hitTest(e.clientX, e.clientY);
   if (i >= 0) { markSent(); api.pick(targets[i].id); } else api.cancel();
 });
-document.getElementById('next').addEventListener('click', (e) => { e.stopPropagation(); if (picking) nextPage(); });
+document.getElementById('tips').addEventListener('click', (e) => { e.stopPropagation(); if (picking) nextPage(); });
 const STEP = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 window.addEventListener('keydown', (e) => {
   if (!picking) return;

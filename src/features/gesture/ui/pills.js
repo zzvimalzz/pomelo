@@ -1,54 +1,57 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The pills round the wheel: the key of the other wheel, the key of the next page, and which page is showing.
+// The pills round the wheel: what Shift and Ctrl do now, and which page is showing.
 window.pomeloPills = (() => {
-  const KEYS = { convert: 'Ctrl', open: 'Shift' }, NAMES = { convert: 'Convert', open: 'Tools' };
-  const EASE_OUT = 'cubic-bezier(0.2, 0.9, 0.25, 1.12)';
+  const EDGE = 4;
   const $ = (id) => document.getElementById(id);
-  const other = $('pill'), next = $('next'), count = $('pages');
-  let now;
+  const count = $('pages'), number = $('pageCount');
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let switchable;
 
-  function fillOther() {
-    const name = now.wheel === 'open' ? 'convert' : 'open';
-    $('pillKbd').textContent = KEYS[name];
-    $('pillName').textContent = NAMES[name];
+  function place({ wheel, pages }) {
+    const tips = [[$('shiftTip'), 'open'], [$('ctrlTip'), 'convert']].map(([tip, opens]) => {
+      const next = wheel === opens, on = next ? pages > 1 : switchable;
+      tip.classList.toggle('off', !on);
+      if (on) tip.classList.toggle('next', next);
+      return { tip, on };
+    });
+    const none = tips.every(({ on }) => !on);
+    $('tips').classList.toggle('off', none);
+    if (none) return;
+    // Reading a size starts the transitions, so both keys have their classes by now.
+    const [shift, ctrl] = tips.map(({ tip, on }) => (on ? tip.offsetWidth : 0));
+    const half = Math.ceil((shift + ctrl) / 2) + EDGE;
+    $('tipsBack').style.width = `${2 * half}px`;
+    $('shiftTip').style.transform = `translateX(${EDGE - half}px)`;
+    $('ctrlTip').style.transform = `translateX(${EDGE - half + (ctrl && shift)}px)`;
   }
 
-  function fillPage() {
-    const many = now.pages > 1;
-    for (const part of [next, count]) part.classList.toggle('off', !many);
-    $('tips').classList.toggle('off', !many && other.hidden);
-    if (!many) return;
-    $('nextKbd').textContent = KEYS[now.wheel];
-    $('pageCount').textContent = `${now.page + 1}/${now.pages}`;
-  }
-
-  const stop = (pill) => { for (const a of [...pill.getAnimations(), ...pill.firstElementChild.getAnimations()]) a.cancel(); };
-
-  function turn(pressed, changed, fill) {
-    stop(changed);
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { fill(); return; }
-    const key = pressed.querySelector('.key');
+  function press(wheel) {
+    if (still()) return;
+    const key = $(wheel === 'open' ? 'shiftTip' : 'ctrlTip').querySelector('.key');
     key.classList.add('down');
     setTimeout(() => key.classList.remove('down'), 140);
-    const words = changed.firstElementChild, before = changed.offsetWidth;
-    words.animate([{ opacity: 0, transform: 'translateY(-9px)' }], { duration: 120, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' }).onfinish = () => {
-      fill();
-      stop(changed);
-      changed.animate([{ width: `${before}px` }, { width: `${changed.offsetWidth}px` }], { duration: 320, easing: EASE_OUT });
-      words.animate([{ opacity: 0, transform: 'translateY(9px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: EASE_OUT });
-    };
+  }
+
+  function write({ page, pages }) {
+    count.classList.toggle('off', pages < 2);
+    if (pages > 1) number.textContent = `${page + 1}/${pages}`;
   }
 
   return {
-    show(state, switchable) {
-      now = state;
-      stop(other);
-      stop(count);
-      other.hidden = !switchable;
-      fillOther();
-      fillPage();
+    show(state, other) {
+      switchable = other;
+      place(state);
+      write(state);
     },
-    turnWheel(state) { now = state; turn(other, other, fillOther); fillPage(); },
-    turnPage(state) { now = state; turn(next, count, fillPage); },
+    turnWheel(state) {
+      press(state.wheel);
+      place(state);
+      write(state);
+    },
+    turnPage(state) {
+      press(state.wheel);
+      write(state);
+      if (!still()) number.animate([{ opacity: 0, transform: 'translateY(9px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    },
   };
 })();

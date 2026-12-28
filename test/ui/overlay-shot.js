@@ -9,7 +9,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { expect: check, failed } = require('../support/expect');
 const finish = require('../support/finish');
 const { contrast, SEEN } = require('../support/contrast');
-const { wheelPage, BAND } = require('../support/wheel-page');
+const { wheelPage, BAND, PILL_TEXT } = require('../support/wheel-page');
 
 app.whenReady().then(async () => {
   const { win, page, shot } = await wheelPage({ focusable: false });
@@ -142,7 +142,7 @@ app.whenReady().then(async () => {
   const pdfInfo = { name: 'report.pdf', ext: 'pdf', group: 'pdf', count: 1 };
   const docxInfo = { name: 'report.docx', ext: 'docx', group: 'doc', count: 1 };
   const look = () => page(`({ wheel: document.getElementById('stage').dataset.wheel, segs: document.querySelectorAll('.seg').length, rings: document.querySelectorAll('.seg.ring').length,
-    spins: document.querySelectorAll('#segments .spin').length, pill: document.getElementById('pill').hidden ? '' : document.getElementById('pillKbd').textContent + ' ' + document.getElementById('pillName').textContent,
+    spins: document.querySelectorAll('#segments .spin').length, pill: ${PILL_TEXT},
     label: document.querySelector('.seg .label')?.textContent, name: document.querySelector('#center .name').textContent, icon: document.querySelectorAll('.seg.ring .ticon path').length })`);
   const turnEnd = () => page(`Math.max(0, ...document.getAnimations().map((a) => a.effect.getComputedTiming().endTime))`);
   win.webContents.debugger.attach('1.3');
@@ -155,7 +155,7 @@ app.whenReady().then(async () => {
     win.webContents.send('wheel:open', { info: docxInfo, targets: docx, switchable: true });
     await sleep(900);
     let l = await look();
-    const box = await page(`(() => { const r = document.getElementById('tips').getBoundingClientRect(); return [r.top, r.bottom, r.left, r.right, document.getElementById('plate').getBoundingClientRect().top]; })()`);
+    const box = await page(`(() => { const r = document.getElementById('tipsBack').getBoundingClientRect(); return [r.top, r.bottom, r.left, r.right, document.getElementById('plate').getBoundingClientRect().top]; })()`);
     check(`${theme}: the conversion wheel names Shift in a pill that floats at least 20 px above the plate, inside the window`, l.wheel === 'convert' && l.pill === 'Shift Tools' && box[0] >= 0 && box[1] - box[0] >= 36 && box[4] - box[1] >= 20 && box[2] >= 100 && box[3] <= 300, `${l.pill} ${box}`);
     await shot(`wheel-pill-${theme}.png`);
     win.webContents.send('wheel:open', { info: docxInfo, targets: docx });
