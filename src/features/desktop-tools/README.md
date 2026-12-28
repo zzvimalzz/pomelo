@@ -1,6 +1,6 @@
 # Desktop tools
 
-Focus, On top and Awake: what the wheel does when it is opened without a file. **Focus** keeps the window in use sharp and frosts everything behind it. **On top** keeps a window above the others. **Awake** keeps the screen on and the PC from going to sleep, and shows a tag while it does. It also draws the glass behind a window of Pomelo's own.
+Focus, On top and Awake: what the wheel does when it is opened without a file. **Focus** keeps the window in use sharp and frosts everything behind it. **On top** keeps a window above the others. **Awake** keeps the screen on and the PC running, also with the lid of a laptop closed, and shows a tag while it does. For Pomelo's own windows it also draws the glass and lays one on the desktop.
 
 ## How it works
 
@@ -22,11 +22,15 @@ A veil (`native/veil.cs`) lies over the taskbar. It is two windows: the tint, ex
 - The taskbar has a veil of its own, whose blur reaches up to 60 px above it, but never over the window in use. It clears while the pointer is over it or a window fills the screen.
 - With Windows' animations off everything is instant. With transparency off the frost is a plain, thicker tint.
 
-**Awake** hangs a tag like the one of Focus at the upper edge of the main screen (`native/awake.cs`): **Awake | Screen stays on**. A click on it ends Awake. It moves aside for the tag of Focus and is not there while a program fills the screen. A laptop can still go to sleep when its lid is closed.
+**Awake** hangs a tag like the one of Focus at the upper edge of the main screen (`native/awake.cs`): **Awake | You can close the lid** on a laptop, **Awake | Screen stays on** elsewhere. A click on it ends Awake. It moves aside for the tag of Focus and is not there while a program fills the screen.
+
+Closing a lid ends every request to stay awake, so on a laptop the helper changes Windows' own settings (`native/lid.cs`): **When I close the lid** to **Do nothing**, and sleep after a time to **Never**, plugged in and on battery. It writes the user's values to a file before it changes them and puts them back when Awake ends, Pomelo quits or the user signs out. After a crash or a power cut the file is still there: `restoreLid` starts the helper for it at the next start of Pomelo, and the uninstaller does the same before it deletes the file. A value the user has changed in the meantime is left alone. An ordinary account may change these settings. Where a company's policy forbids it, the tag says **Screen stays on**.
 
 **On top** sets Windows' own always-on-top mark. One window has it at a time: choosing another takes it off the first, which is then an ordinary window again.
 
 **Glass** (`native/glass.cs`) is the same blur right behind one window of Pomelo's own, inside its margin and with round corners. It follows that window when it moves, changes its size or gets another place among the windows, which Windows changes when a window over it closes, and goes when it is hidden. The tint is a thin, fixed one for each theme. The helper does not read the screen, so a page that puts text on the glass needs a plate of its own behind it. `glassOn` starts it; the event `glass` says `true` once it is drawn, and `false` when Windows' transparency is off.
+
+**The desktop.** `layOnDesktop` puts one of Pomelo's own windows under all others and makes the window of the desktop its owner. Without that owner Windows + D would hide it. The helper is needed for a moment only, because the owner stays when it ends.
 
 A program that runs as administrator refuses **On top**; the helper says `denied` and the app shows **Can't change this window**. When Pomelo ends, also by a crash, the helper takes the mark off the window and fades the frost. For that it is started `detached`: Windows would end an ordinary child together with its parent.
 
@@ -41,11 +45,14 @@ A program that runs as administrator refuses **On top**; the helper says `denied
 | `native/frost.cs`, `native/mirror.cs`, `native/veil.cs` | One window of blur or tint, the live picture of a window, the frost of the taskbar |
 | `native/glass.cs` | The glass behind a window of Pomelo's own |
 | `native/tag.cs`, `native/awake.cs` | The black tag of Focus and Awake, and when the one of Awake is there |
+| `native/lid.cs` | The lid and sleep settings of Windows, and the file with the user's own |
 | `native/app-windows.cs` | Which windows belong to an app, and what it is called. The input helper uses it too |
 
 ## Contracts
 
-`pomelo-desktop.exe` reads one command a line and ignores what it does not know. It ends when its stdin closes.
+`pomelo-desktop.exe [file]` puts back the lid settings that the file holds when it starts, and keeps them there while Awake is on. Without a file it leaves the lid alone. The app gives it `%APPDATA%\Pomelo\lid.txt`, one `<plan> <lid-plugged|lid-battery|sleep-plugged|sleep-battery> <value>` a line; the uninstaller relies on that name too.
+
+It reads one command a line and ignores what it does not know. It ends when its stdin closes.
 
 | Command | Answer |
 |---|---|
@@ -54,7 +61,8 @@ A program that runs as administrator refuses **On top**; the helper says `denied
 | `focus off` | `{"focus":""}`, also when Focus ends by itself or the window is not there |
 | `glass <window> <margin> <radius> <light\|dark>` | `{"glass":"<window>"}` once it is drawn, `{"glass":""}` when there is none or the window was hidden |
 | `glass off` | |
-| `awake <on\|off>` | `{"awake":false}` when the tag is clicked |
+| `awake <on\|off>` | `{"lid":<true\|false>}` after `on`: whether the lid can be closed. `{"awake":false}` when the tag is clicked |
+| `desktop <window> <on\|off>` | `{"desktop":"<window>"}` once it lies there or is picked up |
 | `top <window> <on\|off>` | `{"top":"<window>","on":true,"denied":false}`, and with `"on":false` when a window that was kept on top is closed or another takes its place |
 
 The helper has no network code and reads nothing from the windows. The debug log gets `focus on in` with the time from the click to the frost, never the name of a program or a window.
@@ -62,13 +70,17 @@ The helper has no network code and reads nothing from the windows. The debug log
 ## Testing
 
 - `node test/unit/desktop-tools/desktop-tools.test.js`: what is on, and when the helper runs.
+- `node test/integration/desktop-tools/lid.test.js`: the real power settings. It changes them, so it runs only on GitHub and prints `skip` elsewhere.
 - `node test/unit/app/desktop-wheel.test.js`: what the wheel offers and what a click does.
 - `npx electron test/integration/desktop-tools/desktop-helper.test.js`: the helper on windows of its own. It takes the focus for about 8 s, so leave the mouse alone.
 
-A second screen, screens with different scaling and a window that runs as administrator are checked by hand.
+A lid that is really closed, a second screen, screens with different scaling and a window that runs as administrator are checked by hand.
 
 ## Known limits
 
 - The frost shows what happens behind it, so the graphics chip works when something moves there. Measured on an Intel UHD 630 at 1920 x 1080: 3 to 10 points more with nothing moving in the window behind, 14 with a full-screen video there.
+- Windows still sleeps or hibernates when the battery is critically low, also with Awake on.
+- With another power plan chosen while Awake is on, the lid does what that plan says.
+- After Explorer has crashed, Windows + D hides the window that was laid on the desktop until it is laid there again.
 - A window that is on top stays sharp in Focus.
 - A game that draws the screen by itself, a presentation and any other full-screen program get no wheel.

@@ -11,6 +11,7 @@ function registerStackIpc({ stack, pile, look, add, addPicture }) {
   ipcMain.on('stack:add-picture', (_e, bytes) => addPicture(bytes));
   ipcMain.on('stack:open', () => pile.open());
   ipcMain.on('stack:fold', () => pile.fold());
+  ipcMain.on('stack:pin', () => pile.pin());
   ipcMain.on('stack:hold', () => pile.hold());
   ipcMain.on('stack:move', () => pile.move());
   ipcMain.on('stack:let-go', () => pile.letGo());

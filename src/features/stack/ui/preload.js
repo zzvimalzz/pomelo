@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('stack', {
   addPicture: (bytes) => ipcRenderer.send('stack:add-picture', bytes),
   open: () => ipcRenderer.send('stack:open'),
   fold: () => ipcRenderer.send('stack:fold'),
+  pin: () => ipcRenderer.send('stack:pin'),
   hold: () => ipcRenderer.send('stack:hold'),
   move: () => ipcRenderer.send('stack:move'),
   letGo: () => ipcRenderer.send('stack:let-go'),

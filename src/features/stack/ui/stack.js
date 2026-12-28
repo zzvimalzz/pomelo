@@ -9,6 +9,7 @@ let items = [];
 let carrying = false;
 const chosen = new Set();
 
+$('pin').innerHTML = icon('screen');
 $('clear').innerHTML = icon('trash');
 $('fold').innerHTML = icon('close');
 $('hole').insertAdjacentHTML('afterbegin', icon('layers'));
@@ -88,7 +89,8 @@ function mark() {
   }
 }
 
-function drawCard() {
+function drawCard(pinned) {
+  $('pin').setAttribute('aria-pressed', pinned);
   $('count').textContent = items.length === 1 ? '1 item' : `${items.length} items`;
   for (const [id, tile] of tiles) {
     if (items.some((item) => item.id === id)) continue;
@@ -114,6 +116,7 @@ function emptyCard() {
   $('tiles').replaceChildren();
 }
 
+$('pin').addEventListener('click', api.pin);
 $('clear').addEventListener('click', api.clear);
 $('fold').addEventListener('click', api.fold);
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('card').hidden) api.fold(); });
@@ -132,7 +135,7 @@ api.onView((view) => {
   items = view.items;
   $('pile').hidden = view.opened;
   $('card').hidden = !view.opened;
-  if (view.opened) drawCard(); else { emptyCard(); document.body.classList.remove('glass'); drawPile(); }
+  if (view.opened) drawCard(view.pinned); else { emptyCard(); document.body.classList.remove('glass'); drawPile(); }
   if (!view.landed) return;
   document.body.classList.remove('landed');
   void document.body.offsetWidth;

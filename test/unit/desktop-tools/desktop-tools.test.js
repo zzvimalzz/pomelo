@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // What is on, and when the helper program runs, against a helper that only writes down what it is told.
+const fs = require('fs');
+const path = require('path');
 const { EventEmitter } = require('events');
 const Module = require('module');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
+const { dir } = require('../../support/tmp');
 
 const helpers = [];
 class LineProcess extends EventEmitter {
@@ -19,9 +22,18 @@ const { DesktopTools } = require('../../../src/features/desktop-tools');
 Module._load = realLoad;
 
 const kept = [], heard = [];
-const tools = new DesktopTools({ keepAwake: (on) => kept.push(on), exe: 'desktop.exe' });
+const lidRecord = path.join(dir('desktop-tools'), 'lid.txt');
+const tools = new DesktopTools({ keepAwake: (on) => kept.push(on), lidRecord, exe: 'desktop.exe' });
 for (const name of ['change', 'denied']) tools.on(name, () => heard.push(name));
 tools.on('glass', (on) => heard.push(`glass ${on}`));
+
+tools.restoreLid();
+expect('with nothing to put back, no helper is started', helpers.length === 0);
+fs.writeFileSync(lidRecord, '');
+tools.restoreLid();
+helpers[0].say({ ready: true });
+expect('a lid setting that was left behind starts the helper, which gets the record, and ends it again', helpers.length === 1 && helpers[0].options.args.join() === lidRecord && helpers[0].stopped && !tools.helper);
+helpers.length = 0;
 
 tools.setAwake(true);
 tools.setAwake(true);
@@ -91,4 +103,10 @@ heard.length = 0;
 tools.glassOn('70.80', 16, 22, 'light');
 helpers[6].emit('gone', true);
 expect('a helper that ends by itself takes the glass with it', heard.join() === 'glass false' && !tools.glass);
+tools.layOnDesktop('70.80', true);
+const last = helpers.at(-1);
+last.say({ ready: true });
+expect('a window is laid on the desktop by the helper', helpers.length === 8 && last.lines.join() === 'desktop 70.80 on' && !last.stopped);
+last.say({ desktop: '70.80' });
+expect('which ends once that is done', last.stopped && !tools.helper);
 finish();

@@ -51,11 +51,11 @@ app.whenReady().then(async () => {
   const sheet = path.join(dir, 'budget.xlsx');
   fs.writeFileSync(sheet, Buffer.from('PK\x03\x04\0\0\0\0', 'latin1'));
 
-  const settings = { stack: { shown: false } }, notes = [], opened = [], glass = [];
+  const settings = { stack: { shown: false } }, notes = [], opened = [], glass = [], laid = [];
   const make = () => createStack({
     file: path.join(dir, 'kept', 'stack.json'), dir: path.join(dir, 'kept', 'stack'), temp: path.join(os.tmpdir(), 'pomelo-nothing-is-here'), uniquePath, icon: path.join(__dirname, '..', '..', 'assets', 'icon.png'),
     getSaved: () => settings.stack, save: (patch) => { settings.stack = { ...settings.stack, ...patch }; }, notify: (note) => notes.push(note), log: console.log,
-    glass: { on: (...place) => glass.push(place.join(' ')), off: () => glass.push('off') },
+    glass: { on: (...place) => glass.push(place.join(' ')), off: () => glass.push('off') }, layOnDesktop: (window, on) => laid.push(on),
     kindOf: (file) => ({ ext: extOf(file), group: groupOf(extOf(file)) }), coverOf, canEdit: (file) => ['jpg', 'png'].includes(extOf(file)), open: (file) => opened.push(file),
   });
   fs.mkdirSync(path.join(dir, 'kept'));
@@ -285,6 +285,30 @@ app.whenReady().then(async () => {
   expect('the card stays open under the large view', await run(`!$('#card').hidden`));
   elsewhere.focus();
   expect('and both go with a click beside them', await until('it closes', () => !windowWith('look')) && await is('the pile', `!$('#pile').hidden`));
+
+  console.log('pinned to the desktop');
+  await run(`$('#sheets').click()`);
+  await is('the card', `!$('#card').hidden`);
+  expect('it floats until it is pinned', laid.length === 0 && await run(`$('#pin').getAttribute('aria-pressed') === 'false' && $('#pin').getAttribute('aria-label') === 'Pin to desktop'`));
+  await run(`$('#pin').click()`);
+  await is('the pile', `!$('#pile').hidden`);
+  expect('Pin to desktop folds it and lays it under the other windows', laid.at(-1) === true && !windowWith('stack').isAlwaysOnTop() && settings.stack.pinned === true);
+  stack.toggle();
+  await is('the card', `!$('#card').hidden`);
+  expect('Stack on the wheel opens it in front', stack.isShown() && windowWith('stack').isAlwaysOnTop() && laid.at(-1) === false && await run(`$('#pin').getAttribute('aria-pressed') === 'true'`));
+  await shot('pinned');
+  await run(`$('#fold').click()`);
+  await is('the pile', `!$('#pile').hidden`);
+  expect('folded, it lies on the desktop again', laid.at(-1) === true && !windowWith('stack').isAlwaysOnTop());
+  await stack.add([fs.realpathSync(red)]);
+  expect('a file that lands lifts it for a moment', windowWith('stack').isAlwaysOnTop() && await until('it lies down', () => !windowWith('stack').isAlwaysOnTop()));
+  await run(`$('#sheets').click()`);
+  await is('the card', `!$('#card').hidden`);
+  await run(`$('#pin').click()`);
+  await is('no pin', `$('#pin').getAttribute('aria-pressed') === 'false' && !$('#card').hidden`);
+  await run(`$('#fold').click()`);
+  await is('the pile', `!$('#pile').hidden`);
+  expect('without the pin it floats above every window again', windowWith('stack').isAlwaysOnTop() && laid.at(-1) === false && settings.stack.pinned === false);
 
   console.log('Clear');
   await run(`$('#sheets').click()`);

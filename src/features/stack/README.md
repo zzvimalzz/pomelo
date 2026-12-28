@@ -1,6 +1,6 @@
 # Stack
 
-A pile of files that floats above every window. Drop files on it from anywhere, then drag them all out in one go: into a folder, an e-mail or the wheel. It opens from **Stack** on the wheel of a drag and on the wheel without a file, and is back after a restart.
+A pile of files that floats above every window, or lies on the desktop once it is pinned. Drop files on it from anywhere, then drag them all out in one go: into a folder, an e-mail or the wheel. It opens from **Stack** on the wheel of a drag and on the wheel without a file, and is back after a restart.
 
 ## How it works
 
@@ -10,9 +10,11 @@ A pile of files that floats above every window. Drop files on it from anywhere, 
 
 **The pile** (`stack.window.js`) is a small window that never takes focus. A click opens it into the card, which does, so that Ctrl + V and Esc reach it. The card always opens round the pile and folds back to it; when it was moved, the pile goes along. It also folds when another window gets the focus (`rest()`), unless that is the large view or files are being dragged out. **Clear** empties the stack and closes it. All its windows are at the level `screen-saver`: at `floating`, Electron puts a window behind the taskbar, and a full-screen program takes the taskbar and that window behind all others.
 
+**Pinned.** **Pin to desktop** in the card lays the pile under all other windows, on the desktop, at its place (`settle`, with `layOnDesktop` of the desktop helper). It opens in front of them (`rise`) and lies down again when it folds. A file that lands lifts the pile for 2.5 s (`lift`), so that one sees where it went. While it is pinned, **Stack** on the wheel opens it instead of hiding it, because it may be covered. The same button takes the pin off, and so does emptying the stack.
+
 **Pictures.** A page asks for the picture of a tile when the tile comes into view and drops it when it leaves, and `picture()` makes them one after another, so a hundred photos never lie in memory together. It is Windows' own preview, the first page of a PDF (drawn once by the conversion process and kept while the pile is shown), the icon of a program, or else the wheel's drawing for that kind of file (`ui/picture.js`).
 
-**The glass** behind the card is drawn by the desktop helper (`desktop-tools`), which runs only while the card is open. The glass is the light rim of the card; the plate inside it carries the text and has a tint of its own, strong enough for 4.5:1 over any picture. The card is plain until the helper says that the glass is there, and stays plain when Windows' transparency is off.
+**The glass** behind the card is drawn by the desktop helper (`desktop-tools`), which runs only while the card is open and for a moment when a pinned pile is laid down. The glass is the light rim of the card; the plate inside it carries the text and has a tint of its own, strong enough for 4.5:1 over any picture. The card is plain until the helper says that the glass is there, and stays plain when Windows' transparency is off.
 
 **Dragging out.** The page cancels the browser's own drag and asks for `webContents.startDrag`, which offers a copy or a link and never a move. It returns when the drag has ended. Until then timers, messages between processes and the output of helpers work, but no promise settles in the main process: whatever must happen during such a drag cannot wait for one. `carried()` gives the files that are on their way, so that Ctrl and Shift open the wheel for them although Explorer knows of no drag.
 
@@ -37,7 +39,7 @@ A pile of files that floats above every window. Drop files on it from anywhere, 
 
 - `%APPDATA%\Pomelo\stack.json`: `{ "items": [{ "path", "own" }] }`, oldest first. `own` marks a file the stack made itself.
 - `%APPDATA%\Pomelo\stack\`: the stack's own files.
-- The setting `stack`: `{ shown, x, y }`. `x` and `y` are missing until the pile has been moved.
+- The setting `stack`: `{ shown, x, y, pinned }`. `x` and `y` are missing until the pile has been moved, `pinned` until it has been pinned.
 
 The debug log gets `stack shown in`, `stack opened in`, `look shown in` and the time each cover of a PDF took, never the name of a file.
 

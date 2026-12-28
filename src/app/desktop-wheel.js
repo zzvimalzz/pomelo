@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The wheel without a file: what it offers for the window in front, and what a click on it does.
+const path = require('path');
 const { app, nativeImage, nativeTheme, powerSaveBlocker } = require('electron');
 const { middleEllipsis } = require('#shared/core/text');
 const { DesktopTools } = require('../features/desktop-tools');
@@ -12,7 +13,8 @@ function createKeepAwake() {
 }
 
 function createDesktopWheel({ getWheel, getStack, holdKeys, fruit, notify, onChange, log }) {
-  const tools = new DesktopTools({ keepAwake: createKeepAwake() });
+  const tools = new DesktopTools({ keepAwake: createKeepAwake(), lidRecord: path.join(app.getPath('appData'), 'Pomelo', 'lid.txt') });
+  tools.restoreLid();
   let front = {};
   tools.on('change', onChange);
   tools.on('denied', () => notify({ title: "Can't change this window", detail: 'It runs as administrator.' }));

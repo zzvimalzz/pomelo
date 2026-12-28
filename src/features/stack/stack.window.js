@@ -11,6 +11,7 @@ const { PutAway } = require('./put-away.window');
 const STIR_PX = 4;
 const RESTED_MS = 1000;
 const COVER = 320;
+const SEEN_MS = 2500;
 
 const areaAt = (point) => screen.getDisplayNearestPoint({ x: Math.round(point.x), y: Math.round(point.y) }).workArea;
 
@@ -22,8 +23,8 @@ async function previewOf(file, size) {
 }
 
 class StackWindow {
-  constructor({ stack, getSaved, save, glass, icon, kindOf, coverOf, isLooking }) {
-    Object.assign(this, { stack, getSaved, save, glass, icon, kindOf, coverOf, isLooking });
+  constructor({ stack, getSaved, save, glass, layOnDesktop, icon, kindOf, coverOf, isLooking }) {
+    Object.assign(this, { stack, getSaved, save, glass, layOnDesktop, icon, kindOf, coverOf, isLooking });
     this.win = null;
     this.opened = false;
     this.carried = [];
@@ -35,6 +36,10 @@ class StackWindow {
   }
 
   get shown() { return !!this.win; }
+
+  get pinned() { return !!this.getSaved().pinned; }
+
+  get handle() { return `${this.win.getNativeWindowHandle().readBigInt64LE()}.${process.pid}`; }
 
   areas() {
     const main = screen.getPrimaryDisplay();
@@ -55,7 +60,7 @@ class StackWindow {
       this.close();
       if (Date.now() - startedAt > RESTED_MS) this.show();
     });
-    this.onReady = () => { this.draw(); win.showInactive(); log('stack shown in', log.took(startedAt)); };
+    this.onReady = () => { this.draw(); win.showInactive(); this.settle(); log('stack shown in', log.took(startedAt)); };
     this.place();
     this.save({ shown: true });
     win.loadFile(path.join(__dirname, 'ui', 'stack.html'));
@@ -73,9 +78,39 @@ class StackWindow {
 
   hide() { this.close(); this.save({ shown: false }); }
 
-  empty() { this.hide(); this.stack.clear(); }
+  empty() { this.hide(); this.save({ pinned: false }); this.stack.clear(); }
 
-  toggle() { if (this.win) this.hide(); else this.show(); }
+  toggle() {
+    if (!this.win) this.show();
+    else if (!this.pinned) this.hide();
+    else if (this.stack.items.length) this.open();
+    else this.lift();
+  }
+
+  pin() {
+    if (!this.opened) return;
+    this.save({ pinned: !this.pinned });
+    if (this.pinned) this.fold(); else this.draw();
+  }
+
+  rise() {
+    if (!this.pinned) return;
+    this.win.setAlwaysOnTop(true, 'screen-saver');
+    this.layOnDesktop(this.handle, false);
+  }
+
+  settle() {
+    if (this.opened || !this.pinned) return;
+    this.win.setAlwaysOnTop(false);
+    this.layOnDesktop(this.handle, true);
+  }
+
+  lift() {
+    if (this.opened || !this.pinned) return;
+    this.rise();
+    clearTimeout(this.lifted);
+    this.lifted = setTimeout(() => { if (this.win) this.settle(); }, SEEN_MS);
+  }
 
   place() { this.win.setBounds(pilePlace(this.getSaved(), this.areas())); }
 
@@ -83,11 +118,13 @@ class StackWindow {
     if (!this.win) return;
     if (this.opened && !this.stack.items.length) { this.fold(); return; }
     if (this.opened) this.fit();
-    this.win.webContents.send('stack:view', { opened: this.opened, items: this.stack.items.map(({ id, path: file, gone }) => ({ id, name: path.basename(file), gone })), ...extra });
+    this.win.webContents.send('stack:view', { opened: this.opened, pinned: this.pinned, items: this.stack.items.map(({ id, path: file, gone }) => ({ id, name: path.basename(file), gone })), ...extra });
   }
 
   landed() {
-    if (!this.win) this.show(); else this.draw({ landed: true });
+    if (!this.win) { this.show(); return; }
+    this.draw({ landed: true });
+    this.lift();
   }
 
   fit() {
@@ -100,6 +137,7 @@ class StackWindow {
     const startedAt = Date.now(), from = middle(this.win.getBounds());
     this.opened = true;
     this.dragged = false;
+    this.rise();
     this.win.setBounds(within(around(from, cardSize(this.stack.items.length)), areaAt(from)));
     this.draw();
     this.win.setFocusable(true);
@@ -119,20 +157,20 @@ class StackWindow {
   fold() {
     if (!this.opened) return;
     this.opened = false;
-    this.glass.off();
     if (this.dragged) this.keep(within(around(middle(this.win.getBounds()), PILE), areaAt(middle(this.win.getBounds()))));
     this.win.setFocusable(false);
     this.win.moveTop();       // Windows gives the front to another window, which can cover the pile
     this.place();
     this.draw();
+    this.settle();
+    this.glass.off();
   }
 
   keep({ x, y }) { this.save({ x, y }); }
 
   layGlass() {
     if (!this.opened) return;
-    const window = `${this.win.getNativeWindowHandle().readBigInt64LE()}.${process.pid}`;
-    this.glass.on(window, MARGIN, RADIUS, nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
+    this.glass.on(this.handle, MARGIN, RADIUS, nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
   }
 
   setGlass(on) { this.win?.webContents.send('stack:glass', on); }

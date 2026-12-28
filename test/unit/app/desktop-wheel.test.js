@@ -12,7 +12,7 @@ const image = (name) => ({ resize: () => image(name), toDataURL: () => name });
 const fakeElectron = {
   nativeTheme: { shouldUseDarkColors: true },
   powerSaveBlocker: { start: (kind) => { blockers.push(kind); return 7; }, stop: (id) => blockers.push(id) },
-  app: { getFileIcon: async (exe) => { if (exe.endsWith('slow.exe')) { await slow; return image('slow'); } if (!exe.endsWith('notes.exe')) throw new Error('no picture'); return image('notes'); } },
+  app: { getPath: () => 'C:\\nowhere', getFileIcon: async (exe) => { if (exe.endsWith('slow.exe')) { await slow; return image('slow'); } if (!exe.endsWith('notes.exe')) throw new Error('no picture'); return image('notes'); } },
   nativeImage: { createFromPath: image },
 };
 const lines = [];

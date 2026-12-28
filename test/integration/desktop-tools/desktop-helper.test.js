@@ -141,6 +141,7 @@ app.whenReady().then(async () => {
   await until('no tag', () => !stack().some(isTag));
   tell('awake on');
   expect('a tag at the upper edge says that it is on', await until('the tag', focusTag));
+  expect('without a record of the lid setting it leaves the lid alone', await until('an answer', () => last('lid')?.lid === false));
   tell(`focus ${id(a)} dark`);
   expect('it makes room for the one of Focus', await until('two tags', () => stack().filter(isTag).length === 2 && focusTag() && stack().filter(isTag).some((w) => middle(w) > main.x + main.width / 2 + 80)));
   tell('focus off');
@@ -149,6 +150,19 @@ app.whenReady().then(async () => {
   expect('a click on it is told', await until('an answer', () => last('awake')?.awake === false));
   tell('awake off');
   expect('and it goes', await until('no tag', () => !stack().some(isTag)));
+
+  console.log('on the desktop');
+  const c = open('Pomelo test C', 160, 140), place = (w) => stack().findIndex((x) => x.window === w.id);
+  a.win.moveTop();
+  await until('A is in front', () => place(c) > place(a));
+  tell(`desktop ${a.id}.1 on`);
+  tell(`desktop ${id(a)} on`);
+  expect('a window laid on the desktop is under the others', await until('an answer', () => last('desktop')?.desktop === id(a)) && place(a) > place(c));
+  tell(`desktop ${id(a)} off`);
+  await until('an answer', () => said.filter((m) => m.desktop === id(a)).length === 2);
+  a.win.moveTop();
+  expect('picked up it can lie over them again', await until('A is in front', () => place(c) > place(a)));
+  c.win.close();
 
   console.log('glass');
   tell('focus off');
@@ -187,11 +201,11 @@ app.whenReady().then(async () => {
   await until('ready', () => other.said.length);
   other.tell(`top ${id(a)} on`);
   await until('an answer', () => other.said.some((m) => m.on === true));
-  const c = open('Pomelo test C', 700, 80);
-  other.tell(`top ${id(c)} on`);
-  await until('an answer', () => other.said.some((m) => m.top === id(c) && m.on === true));
-  c.win.close();
-  expect('a window on top that is closed is reported', await until('it is told', () => other.said.some((m) => m.top === id(c) && m.on === false)));
+  const d = open('Pomelo test D', 700, 80);
+  other.tell(`top ${id(d)} on`);
+  await until('an answer', () => other.said.some((m) => m.top === id(d) && m.on === true));
+  d.win.close();
+  expect('a window on top that is closed is reported', await until('it is told', () => other.said.some((m) => m.top === id(d) && m.on === false)));
   await other.end();
   finish();
 }).catch((e) => { console.error(e); finish(2); });

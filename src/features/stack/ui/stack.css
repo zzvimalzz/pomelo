@@ -38,7 +38,8 @@ body { user-select: none; }
 .opencard header { flex: none; display: flex; align-items: center; height: 44px; padding: 0 7px 0 17px; cursor: move; }
 .opencard header span { flex: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
 .opencard .sm { color: inherit; }
-.opencard .sm:hover { background: color-mix(in srgb, var(--txt) 14%, transparent); }
+.opencard .sm[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+.opencard .sm:hover:not([aria-pressed="true"]) { background: color-mix(in srgb, var(--txt) 14%, transparent); }
 
 .tiles { flex: none; display: grid; grid-template-columns: repeat(3, 100px); grid-auto-rows: 114px; gap: 8px; max-height: 358px; margin: 0 0 12px 12px; padding-right: 2px; overflow: hidden auto; }
 .tile { position: relative; }
