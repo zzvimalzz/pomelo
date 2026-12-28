@@ -83,7 +83,7 @@ sealed class Tag : NativeWindow {
       moving |= part.Open.Move(introduced || (part.On && part == hovered) ? 1 : 0, seconds, still);
       if (Shown) moving |= part.There.Move(part.On ? 1 : 0, seconds, still || fresh);
     }
-    if (moving || timer.Interval == Moving) Draw();
+    Draw();
     timer.Interval = moving ? Moving : Waiting;
     if (moving || introducing) return;
     timer.Stop();
