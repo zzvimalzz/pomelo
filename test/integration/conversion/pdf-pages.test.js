@@ -91,6 +91,52 @@ for x in (60, 251, 300):
 for i, (a, b) in enumerate((("Balance sheet", "7,204,118"), ("Off the balance sheet", "1,061,350"))):
     put(p, 64, 353 + 18 * i, a); put(p, 299, 353 + 18 * i, b, right=True)
 
+p = page("shaded")
+put(p, 60, 60, "Tax rates by income", 12)
+p.draw_line((60, -30), (300, -30), color=BLACK, width=1)
+for r in range(40):
+    y = 80 + 9 * r
+    for c in range(6):
+        if c % 2 == 0:
+            p.draw_rect(R(60 + 80 * c, y, 140 + 80 * c, y + 9), color=None, fill=(0.85, 0.9, 0.95) if r % 2 else (0.95, 0.97, 1))
+        put(p, 136 + 80 * c, y + 6.5, "%d,%03d" % (r + 1, 111 * c + r), 8, right=True)
+for c in range(7):
+    p.draw_line((60 + 80 * c, 80), (60 + 80 * c, 440), color=BLACK, width=0.5)
+for y in (80, 440):
+    p.draw_line((60, y), (540, y), color=BLACK, width=0.5)
+
+p = page("references")
+for x, first in ((50, 1), (302, 25)):
+    for i in range(24):
+        put(p, x, 80 + 24 * i, "%d." % (first + i), 9)
+        for k in range(2):
+            t = "Title of the work named here, with the place it was read"[k * 3:]
+            while width(t, 9) < 225:
+                t += "i" if width(t + "e", 9) > 228 else "e"
+            put(p, x + 20, 80 + 24 * i + 11 * k, t, 9)
+
+p = page("slide")
+for i, (x, size, t) in enumerate(((60, 20, "First point"), (90, 17, "Smaller one"), (90, 17, "Smaller two"), (60, 20, "Second point"))):
+    put(p, x, 90 + 26 * i, "\\u2022", size, fontname="ar", fontfile="C:/Windows/Fonts/arial.ttf"); put(p, x + 16, 90 + 26 * i, t, size)
+justified(p, 60, 535, 230, 8, full=False)
+put(p, 60, 380, "5 / 11")
+for x in (60, 230):
+    p.draw_rect(R(x, 420, x + 140, 480), color=None, fill=(0, 0.1, 0.4), radius=0.15)
+    put(p, x + 40, 455, "Team %d" % x, color=(1, 1, 1))
+p.insert_image(R(380, 545, 520, 645), pixmap=picture((230, 230, 230)), keep_proportion=False)
+p.draw_rect(R(383, 549, 517, 641), color=(0.2, 0.4, 0.8), width=1)
+put(p, 400, 600, "Framed words")
+p.insert_image(R(60, 540, 160, 640), pixmap=picture((200, 90, 40), 100, 100))
+at = p.read_contents().rindex(b"Do")
+import math
+ring = " ".join("%.2f %.2f %s" % (0.5 + 0.5 * math.cos(math.pi * k / 24), 0.5 + 0.5 * math.sin(math.pi * k / 24), "l" if k else "m") for k in range(48))
+source = p.read_contents()
+name = source.rindex(b"/", 0, at)
+doc = p.parent
+xref = p.get_contents()[-1]
+stream = doc.xref_stream(xref)
+doc.update_stream(xref, stream.replace(source[name:at + 2], (ring + " h W n ").encode() + source[name:at + 2]))
+
 p = page("tiles")
 justified(p, 60, 535, 80, 5)
 for r, (a, b, c) in enumerate((("Revenue", "2,114", "1,987"), ("Cost of sales", "(1,300)", "(1,240)"), ("Gross profit", "814", "747"), ("Tax", "(90)", "(84)"))):
@@ -253,6 +299,21 @@ const read = async (docx) => {
     [['Reserve balances|Loans|Bank premises|Other assets', '2,812,378|8,941|720|37,033', '+ 27,917|- 70|+ 9|- 1,584']]);
   expect('figures that end at the edge of their cell are set right', /<w:jc w:val="right"\/>/.test(d.para('1,061,350').xml));
   same('a table without a rule at its left keeps its column of labels', cells(d, 1).map((row) => row.length), [3, 3, 3]);
+
+  d = await word('shaded');
+  same('a column shaded in every other place has a cell for each figure', cells(d, 0).map((row) => row.filter(Boolean).length), Array(40).fill(6));
+  expect('its rows are no taller than in the PDF', [...d.xml.slice(d.xml.indexOf('<w:tbl>')).matchAll(/w:line="(\d+)" w:lineRule="auto"/g)].filter((m) => m[1] <= 240).length >= 240);
+  expect('a rule outside the page is left out', !/<wp:anchor/.test(d.xml) && !/<w:pBdr>/.test(d.xml));
+
+  d = await word('references');
+  expect('two columns set close together stay apart', [1, 24, 25, 48].every((n) => !/\t.*\t/.test(d.para(`${n}.`)?.text ?? '')) && /<w:cols [^>]*w:num="2"/.test(d.xml));
+
+  d = await word('slide');
+  expect('large lines with a bullet are list items', ['First', 'Smaller one', 'Smaller two', 'Second'].every((w) => /<w:numPr>/.test(d.para(w).xml)));
+  expect('the blanks round a stroke between figures are kept', d.para('11').text === '5 / 11', d.para('11').text);
+  expect('rounded boxes side by side stay round', count(d, /prst="roundRect"/g) === 2);
+  expect('a photo cut round by short lines is an ellipse', count(d, /prst="ellipse"/g) === 1);
+  expect('a frame drawn on a picture is kept round its words', /<w:top w:val="single"[^>]*w:color="3366CC"/.test(d.xml));
 
   d = await word('tiles');
   same('the tiles of a company report are one table', (d.xml.includes('<w:tbl') ? cells(d, 0) : []).map((row) => row.join(';').replace(/[|\t ]/g, '')), ['Revenue;$;2,114;$;1,987', 'Costofsales;;(1,300);;(1,240)', 'Grossprofit;$;814;$;747', 'Tax;;(90);;(84)']);

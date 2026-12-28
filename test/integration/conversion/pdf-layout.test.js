@@ -3623,9 +3623,9 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
   }
 
   console.log('a font Windows does not have');
-  const named = execFileSync(engines.pdf, ['-c', 'import sys; sys.path.insert(0, sys.argv[1]); import pdf_fonts as f; print(f.latin("\u201cQuoted\u201d \u2014 and \ufb01ne\u2026"), f.latin("\u0395\u03bb"), f.stand_in("ABCDEF+PomeloVerdanaPro-Regular", 4, False, False, None, None))',
+  const named = execFileSync(engines.pdf, ['-c', 'import sys; sys.path.insert(0, sys.argv[1]); import pdf_fonts as f; print(f.latin("\u201cQuoted\u201d \u2014 and \ufb01ne\u2026"), f.latin("\u0395\u03bb"), f.stand_in("ABCDEF+PomeloVerdanaPro-Regular", 4, False, False, None, None), f.stand_in("ABCDEF+HelveticaLTStd-Roman", 4, False, False, None, None), f.stand_in("ABCDEF+HelveticaLTStd-Cond", 4, False, False, None, None) == "Arial")',
     path.join(__dirname, '..', '..', '..', 'python')], { encoding: 'utf8', windowsHide: true, env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } }).trim();
-  expect('curly quotes, dashes and ligatures are Latin text, and a name that holds an installed family takes that family', named === 'True False Verdana', named);
+  expect('curly quotes, dashes and ligatures are Latin text, a name that holds an installed family takes that family, and Helvetica but no narrow cut of it is Arial', named === 'True False Verdana Arial False', named);
 
   console.log('a drop capital drawn after, or before, the lines beside it');
   for (const [size, before] of [['48', ''], ['36', 'first']]) {

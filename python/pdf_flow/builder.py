@@ -14,7 +14,7 @@ from pdf_spans import hexcolor
 
 from .bidi import kind, reading_order
 from .common import NUMBER, TW, cluster, esc, inside, tw
-from .lines import HEADINGS, end_figures, is_bold, is_letter, mostly_rtl, para_tag, rtl_item
+from .lines import HEADINGS, base_rows, end_figures, is_bold, is_letter, mostly_rtl, para_tag, rtl_item
 from .maths import mark_scripts
 from .page import Para, runs_xml, tracking
 from .shapes import Box, SIDES, Tbl, rule_key, table_look
@@ -52,7 +52,7 @@ class Builder:
         self.pad = 0.0                    # the padding of the table cell being written, in points
         self.titled = False
         self.columns_ok = False           # running text in columns may be written as Word columns (the page is flowed, not placed or turned)
-        self.cap = None                   # the height of the shortest row of the placed table being written: the font's own line height may be taller than the PDF's rows
+        self.cap = None                   # the height of the row, in a placed table of the shortest one, that is being written: the font's own line height may be taller than the PDF's rows
         self.emitted = set()
 
     def room(self, x1):
@@ -1287,10 +1287,9 @@ class Builder:
         sides.update(bx.edges)
         shd = f'<w:shd w:val="clear" w:color="auto" w:fill="{bx.fill}"/>' if bx.fill else ""
         xml = self.spacer(before)
-        if bx.radius >= 3 and not self.depth:
+        if bx.radius >= 2:
             # the shape sits in a paragraph just above the box, a point or more tall, and reaches down to the box's top, so it moves with the box's text
-            lead = max(before, 1.0)
-            xml = self.spacer(lead, self.box_shape(bx, bx.fill, (x0, bx.y0 - lead)))
+            xml = self.spacer(max(before, 1.0), self.box_shape(bx, bx.fill, (x0, bx.y0 - before)))
             sides, shd = {}, ""
         height = max(0.0, self.above_foot(bx.y1) - bx.y0)
         xml += (f'<w:tbl><w:tblPr><w:tblW w:w="{tw(bx.x1 - bx.x0)}" w:type="dxa"/><w:tblInd w:w="{tw(max(0.0, bx.x0 - x0))}" w:type="dxa"/><w:tblLayout w:type="fixed"/>'
@@ -1303,13 +1302,13 @@ class Builder:
     def box_shape(self, bx, fill, flow, text=""):
         """A box as a shape anchored to a paragraph; `flow` is where that one's column and top are on the sheet."""
         w, h = bx.x1 - bx.x0, bx.y1 - bx.y0
-        prst, adj = ("roundRect", min(50000, round(bx.radius / min(w, h) * 100000))) if bx.radius >= 3 else ("rect", None)
+        prst, adj = ("roundRect", min(50000, round(bx.radius / min(w, h) * 100000))) if bx.radius >= 2 else ("rect", None)
         line = (bx.border[0], bx.border[1], "dash" if bx.dashed else None) if bx.border else None
         return self.shape_xml(bx.x0 - flow[0], bx.y0 - flow[1], w, h, prst, fill, line, adj, flow, text)
 
     def box_over(self, bx, flow):
         """A box that lies over a table: one shape in front of it, filled also where it is white, for it hides the rows it covers."""
-        corner = 0.29 * bx.radius if bx.radius >= 3 else 0            # Word keeps text out of round corners: it starts where the arc is halfway
+        corner = 0.29 * bx.radius if bx.radius >= 2 else 0            # Word keeps text out of round corners: it starts where the arc is halfway
         text, _ = self.in_cell([bx] if bx.edges else bx.children, bx.x0 + corner, bx.x1 - corner, bx.y0 + corner, nested=False)
         if not text.endswith("</w:p>"):
             text += self.spacer(1)
@@ -1372,7 +1371,8 @@ class Builder:
                     vm = '<w:vMerge w:val="restart"/>' if r == c["r0"] else "<w:vMerge/>"
                 if r == c["r0"]:
                     cx0, cy0, cx1, cy1 = c["bbox"]
-                    self.cap = min(b - a for a, b in zip(ys, ys[1:])) if placed else c.get("pitch")
+                    one_line = all(i.kind == "line" for i in c["items"]) and len(base_rows(c["items"])) == 1
+                    self.cap = min(b - a for a, b in zip(ys, ys[1:])) if placed else cy1 - cy0 if one_line else c.get("pitch")
                     inner, end = self.in_cell(c["items"], cx0 + pad / 20, cx1 - pad / 20, cy0, pad=pad / 20)
                     grown[c["r1"] - 1] = max(grown[c["r1"] - 1], end - cy1)
                     if not inner:

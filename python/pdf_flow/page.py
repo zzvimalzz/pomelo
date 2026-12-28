@@ -16,7 +16,7 @@ from pdf_spans import dedupe, hexcolor
 from .bidi import reading_order
 from .common import HI_DPI, area, cluster, esc, inside, is_white, nearest, overlap, rgb_hex, tw
 from .formulas import EXTENSION, sign
-from .ledger import boxed_amounts, ledgers
+from .ledger import boxed_amounts, ledgers, split_figures
 from .lines import attach_markers, base_rows, cut_at_cells, cut_at_rects, even_sizes, field_marks, hangs, is_bold, is_italic, join_pieces, merge_rows, read_lines, split_leader, split_marker
 from .maths import inline_run, mark_scripts
 from .shapes import Box, Tbl, bar_codes, bent, corner_radius, field_grounds, piece_areas, polygon_area, rect_shapes
@@ -63,7 +63,7 @@ class Page:
         links = [(pymupdf.Rect(l["from"]), l["uri"]) for l in page.get_links() if l.get("uri")]
         self.infos = page.get_image_info(xrefs=True)
         try:
-            painted = page.get_drawings()
+            painted = [d for d in page.get_drawings() if d["rect"].y1 >= 0 and d["rect"].y0 <= self.h and d["rect"].x1 >= 0 and d["rect"].x0 <= self.w]
         except Exception:
             painted = []
         self.drawings = uncovered(page, painted) if self.infos else painted
@@ -584,6 +584,7 @@ class Page:
                 keep.append(t)
         self.tbls = keep
         for t in self.tbls:
+            split_figures(t, self.upright)
             t.cells = self.split_cells(t)
             self.upright = [p for l in self.upright for p in (cut_at_cells(l, t.cells) if inside(l.bbox, t.bbox, 1) else [l])]
             t.split_listing(self.upright)
@@ -886,7 +887,7 @@ class Page:
                 continue
             if any(overlap(rr, t.bbox) >= 0.5 * area(rr) for t in self.tbls):
                 continue
-            if any(overlap(rr, ib) >= 0.8 * area(rr) and area(ib) > area(rr) * 1.05 for ib in self.picture_boxes):
+            if fill and any(overlap(rr, ib) >= 0.8 * area(rr) and area(ib) > area(rr) * 1.05 for ib in self.picture_boxes):
                 continue                                              # a colour a picture lies on: the picture shows it
             n = sum(1 for l in self.upright if inside(l.bbox, rr))
             holds_image = any(inside(tuple(i["bbox"]), rr) for i in self.infos)
@@ -945,10 +946,11 @@ class Page:
         out = []
         for d in self.page.get_drawings(extended=True):
             items = d.get("items") or []
-            if d["type"] != "clip" or not d.get("scissor") or sum(it[0] == "c" for it in items) < 4:
+            if d["type"] != "clip" or not d.get("scissor") or len(items) < 24 and sum(it[0] == "c" for it in items) < 4:
                 continue
             r = pymupdf.Rect(d["scissor"])
-            if r.width >= 8 and r.height >= 8 and polygon_area(items) <= 0.83 * r.width * r.height:
+            round_at = lambda p: abs(math.hypot((2 * p.x - r.x0 - r.x1) / r.width, (2 * p.y - r.y0 - r.y1) / r.height) - 1) <= 0.1
+            if r.width >= 8 and r.height >= 8 and polygon_area(items) <= 0.83 * r.width * r.height and all(round_at(it[1]) for it in items if it[0] in "lc"):
                 out.append(tuple(r))
         return out
 

@@ -8,7 +8,7 @@ from statistics import median
 
 from pdf_spans import FIGURE
 
-from .common import cluster, overlap
+from .common import cluster, inside, overlap
 from .lines import base_rows, cut_at_cells
 from .shapes import Tbl
 
@@ -24,6 +24,21 @@ def is_figure(text):
 def has_figure(row):
     """Whether a row of text holds a figure other than a year, which can head a column."""
     return any(is_figure(l.text) and not YEAR.fullmatch(l.text.strip()) for l in row)
+
+
+def split_figures(t, lines):
+    """Where only every other column is shaded row by row, the cells between are found as tall as the rows from one rule to the next. One with only figures, on every row, is a row of cells."""
+    cells = []
+    for c in t.cells:
+        rows = range(c["r0"], c["r1"])
+        held = [l for l in lines if inside(l.bbox, c["bbox"], 1.0)] if len(rows) > 1 else []
+        home = [bisect(t.ys, (l.y0 + l.y1) / 2) - 1 for l in held]
+        if sorted(set(home)) == list(rows) and all(is_figure(l.text) for l in held):
+            across = lambda b, r: (b[0], t.ys[r], b[2], t.ys[r + 1])
+            cells += [dict(c, r0=r, r1=r + 1, bbox=across(c["bbox"], r), raw=across(c["raw"], r), items=[], borders={}) for r in rows]
+        else:
+            cells.append(c)
+    t.cells = cells
 
 
 def span(lines):

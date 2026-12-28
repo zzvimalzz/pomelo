@@ -92,7 +92,7 @@ def repair_tracked(blocks):
         for ln in b["lines"]:
             for s in ln["spans"]:
                 t = s["text"].strip()
-                if s["text"].count(" ") < 2 or t.upper() != t or not TRACKED.search(t) or MATHS.search(t):
+                if s["text"].count(" ") < 2 or t.upper() != t or t.lower() == t or not TRACKED.search(t) or MATHS.search(t):
                     continue
                 kept, last = [], None
                 for ch in s["chars"]:
@@ -373,6 +373,13 @@ def heading_number(a, b):
     return bool(SECTION.fullmatch(a.text.strip())) and a.bold_all and b.bold_all and abs(a.size - b.size) <= 0.5 and 0 <= b.x0 - a.x1 < 1.5 * a.size and bool(re.search(r"[^\W\d_]", b.text))
 
 
+def over_gutter(a, b, lines):
+    """Whether the small gap between two pieces of a row is the one between two columns of text: five or more long lines near them stand on each side of it and none crosses it."""
+    x, reach = (a.x1 + b.x0) / 2, 20 * a.size
+    near = [l for l in lines if abs(l.base - a.base) <= reach and l.x1 - l.x0 >= 10 * l.size]
+    return not any(l.x0 < x < l.x1 for l in near) and all(sum(side) >= 5 for side in ([0 <= x - l.x1 <= 6 * l.size for l in near], [0 <= l.x0 - x <= 6 * l.size for l in near]))
+
+
 def merge_rows(lines, shapes=()):
     """Pieces on one row that sit close together are one line; pieces far apart stay apart (columns, a title and its date)."""
     lines = sorted(lines, key=lambda l: (l.base, l.x0))
@@ -390,7 +397,7 @@ def merge_rows(lines, shapes=()):
         runs = [[r[0]]]
         for nxt in r[1:]:
             cur = runs[-1][-1]
-            if (nxt.x0 - max(p.x1 for p in runs[-1]) < 0.8 * min(cur.size, nxt.size) or LEADER_PIECE.match(nxt.text) or heading_number(cur, nxt)) and not is_drop_cap(cur, nxt) and not in_separate_cells(cur, nxt):
+            if (nxt.x0 - max(p.x1 for p in runs[-1]) < 0.8 * min(cur.size, nxt.size) or LEADER_PIECE.match(nxt.text) or heading_number(cur, nxt)) and not is_drop_cap(cur, nxt) and not in_separate_cells(cur, nxt) and (cur.block == nxt.block or not over_gutter(cur, nxt, lines)):
                 runs[-1].append(nxt)
             else:
                 runs.append([nxt])
@@ -641,7 +648,7 @@ def split_marker(line, body):
     # a bullet can be larger than its text and stand lower, which must not make a heading of the item or raised letters of its text
     beside = [s for s in line.spans if s["text"].strip() not in ("", first)] if bullet(first) else []
     size = max((s["size"] for s in beside), default=line.size)
-    if size >= body * 1.22 or line.bold_all and size > body * 1.05:
+    if not (bullet(first) and first not in DASHES | {"\u00b7"}) and (size >= body * 1.22 or line.bold_all and size > body * 1.05):
         return
     rest = stripped[len(first):]
     if not rest.strip():

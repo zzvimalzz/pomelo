@@ -17,6 +17,7 @@ STYLE_TAIL = re.compile(r"[-,_ ]?(Bold|Ital(?:ic?)?|Obl(?:i(?:q(?:ue?)?)?)?|Regu
 
 
 SUBSTITUTES = {"serif": ("Cambria", "Times New Roman", "Georgia"), "sans": ("Calibri", "Arial", "Segoe UI"), "mono": ("Consolas", "Courier New")}
+TWIN = re.compile("(?:helvetica|nimbussan|liberationsans)(?!.*(?:narrow|cond))")          # drawn to the widths of Arial
 SAMPLE = "The quick brown fox jumps over the lazy dog 0123456789"
 KINDS = (
     ("mono", re.compile(r"mono|nimbusmon|courier|consolas|typewriter|code", re.I)),
@@ -213,6 +214,8 @@ def stand_in(font, flags, bold, italic, measured, plain):
     own = word_family(font) or "Arial"
     if installed_name(own):
         return installed_name(own)
+    if TWIN.match(norm(own)):
+        return "Arial"
     named = max((k for k in installed() if len(k) >= 6 and k in norm(own)), key=len, default=None)
     if named:
         return installed()[named][0]
