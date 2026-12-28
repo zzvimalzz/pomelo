@@ -2,7 +2,7 @@
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent;
   font: 500 14px/1.2 var(--font); color: var(--txt); }
 
-.stage { position: fixed; inset: 64px 0 0 0; display: grid; place-items: center; }
+.stage { position: fixed; inset: 64px 0; display: grid; place-items: center; }
 #wheel { overflow: visible; filter: drop-shadow(0 14px 26px var(--shadow)); transform: scale(0.8); opacity: 0;
   transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.25, 1.15), opacity 0.12s ease-out; }
 .stage.open #wheel { transform: scale(1); opacity: 1; }
@@ -41,12 +41,24 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
   }
 }
 
-/* The pill names the key of the other wheel. It floats in the 64 px band above the wheel's box, about 28 px clear of the plate. */
-.pill { position: absolute; z-index: 2; bottom: calc(100% - 2px); left: 50%; translate: -50% 0; display: flex; justify-content: center; padding: 3px; border-radius: 19px; overflow: hidden;
+/* The pills float in 64 px bands above and below the wheel's box, about 28 px clear of the plate. */
+#tips, #pages { position: absolute; z-index: 2; left: 50%; translate: -50% 0; }
+#tips { bottom: calc(100% - 2px); interpolate-size: allow-keywords; }
+#pages { top: calc(100% - 2px); font-variant-numeric: tabular-nums; }
+#pages .pillin { padding: 0 24px; }
+#pageCount { letter-spacing: 1.5px; margin-right: -1.5px; }
+.pill { display: flex; justify-content: center; padding: 3px; border-radius: 19px; overflow: hidden;
   background: var(--bar); border: 1px solid var(--bar-line); box-shadow: inset 0 1px 0 var(--bar-hi), 0 1px 2px rgba(0, 0, 0, 0.08), 0 6px 14px var(--shadow);
   opacity: 0; transition: opacity 0.18s ease-out 0.08s; }
-.pill[hidden] { display: none; }
+.tip { position: relative; overflow-x: clip; }
+.tip[hidden] { display: none; }
+#pill::after { content: ''; position: absolute; right: 6px; top: 7px; width: 1px; height: 16px; background: color-mix(in srgb, var(--txt) 16%, transparent); transition: opacity 0.18s ease-out; }
+#pill:has(+ .off)::after { opacity: 0; }
+#next.off { width: 0; opacity: 0; }
+.stage.picking #next { cursor: pointer; }
 .stage.open .pill { opacity: 1; }
+.stage.open .pill.off { opacity: 0; }
+.stage.open #next { transition: opacity 0.18s ease-out, width 0.3s var(--out); }
 .stage.closing .pill { opacity: 0; transition-duration: 0.12s; transition-delay: 0s; }
 .pillin { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 18px 0 5px; white-space: nowrap; }
 .pillin b { font-size: 14px; font-weight: 600; letter-spacing: 0.1px; }

@@ -19,8 +19,8 @@ const { contrast, SEEN } = require('../support/contrast');
 
 app.whenReady().then(async () => {
   fs.mkdirSync(out, { recursive: true });
-  const ABOVE = 64;                                                           // the band over the wheel's 400 px box, where the pill floats
-  const win = new BrowserWindow({ width: 400, height: 400 + ABOVE, x: 200, y: 200, frame: false, transparent: true, focusable: false, skipTaskbar: true, alwaysOnTop: true,
+  const ABOVE = 64;                                                           // the band over and under the wheel's 400 px box, where the pills float
+  const win = new BrowserWindow({ width: 400, height: 400 + 2 * ABOVE, x: 200, y: 200, frame: false, transparent: true, focusable: false, skipTaskbar: true, alwaysOnTop: true,
     webPreferences: { preload: path.join(__dirname, '..', '..', 'src', 'features', 'gesture', 'ui', 'preload.js'), contextIsolation: true, sandbox: true } });
   await win.loadFile(path.join(__dirname, '..', '..', 'src', 'features', 'gesture', 'ui', 'wheel.html'));
   const shot = async (name) => fs.writeFileSync(path.join(out, name), await sharp((await win.webContents.capturePage()).toPNG()).flatten({ background: '#d9d6d0' }).toBuffer());
@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     });
   })()`);
 
-  // pretend every engine is present, so the wheel shows its full 8 segments
+  // pretend every engine is present, so the wheel is full
   const everything = () => true;
   for (const [file, info] of [
     ['docx', { name: 'Quarterly report final.docx', ext: 'docx', group: 'doc', count: 1 }],
@@ -46,7 +46,7 @@ app.whenReady().then(async () => {
     const targets = targetsForFiles([file === 'folder' ? 'x.zip' : `x.${file}`], everything);
     win.webContents.send('wheel:open', { info: { ...info, name: middleEllipsis(info.name, 15) }, targets });
     await sleep(700);
-    check(`${file}: ${await segments()} segments drawn (${targets.map((t) => t.id).join(', ')})`, (await segments()) === targets.length && targets.length >= 2);
+    check(`${file}: ${await segments()} segments drawn (${targets.map((t) => t.id).join(', ')})`, (await segments()) === Math.min(8, targets.length) && targets.length >= 2);
     check(`${file}: the centre content stays inside the disc`, await insideDisc());
     await shot(`wheel-${file}.png`);
   }
@@ -99,7 +99,7 @@ app.whenReady().then(async () => {
   check('dropping outside the ring is refused', (await dragover(5, 5)) === 'none');
 
   console.log('opened from the right-click menu: a click picks, nothing is dropped');
-  const docx = targetsForFiles(['x.docx'], everything);
+  const docx = targetsForFiles(['x.docx'], everything).slice(0, 8);
   const picked = [], cancelled = [];
   ipcMain.on('wheel:pick', (_e, id) => picked.push(id));
   ipcMain.on('wheel:cancel', () => cancelled.push(1));
@@ -166,7 +166,7 @@ app.whenReady().then(async () => {
     win.webContents.send('wheel:open', { info: docxInfo, targets: docx, switchable: true });
     await sleep(900);
     let l = await look();
-    const box = await page(`(() => { const r = document.getElementById('pill').getBoundingClientRect(); return [r.top, r.bottom, r.left, r.right, document.getElementById('plate').getBoundingClientRect().top]; })()`);
+    const box = await page(`(() => { const r = document.getElementById('tips').getBoundingClientRect(); return [r.top, r.bottom, r.left, r.right, document.getElementById('plate').getBoundingClientRect().top]; })()`);
     check(`${theme}: the conversion wheel names Shift in a pill that floats at least 20 px above the plate, inside the window`, l.wheel === 'convert' && l.pill === 'Shift Tools' && box[0] >= 0 && box[1] - box[0] >= 36 && box[4] - box[1] >= 20 && box[2] >= 100 && box[3] <= 300, `${l.pill} ${box}`);
     await shot(`wheel-pill-${theme}.png`);
     win.webContents.send('wheel:open', { info: docxInfo, targets: docx });
@@ -222,6 +222,10 @@ app.whenReady().then(async () => {
     await sleep(900);
     const thirds = await page(`[...document.querySelectorAll('.seg')].map((s) => s.querySelector('.label').textContent + ':' + s.querySelectorAll('.ticon path').length).join()`);
     check(`${theme}: three tools stand on the wheel, Forensic with its fingerprint`, thirds.includes('Forensic:9') && thirds.split(',').length === 3, thirds);
+    const room = await page(`(() => { const plate = document.getElementById('plate').getBoundingClientRect(), cx = plate.x + plate.width / 2, cy = plate.y + plate.height / 2, { R_OUT, R_IN } = window.pomeloWheelShapes;
+      return Math.round(Math.min(...[...document.querySelectorAll('.seg .label')].flatMap((n) => { const b = n.getBoundingClientRect();
+        return [[b.left, b.top], [b.right, b.top], [b.left, b.bottom], [b.right, b.bottom]].flatMap(([x, y]) => { const r = Math.hypot(x - cx, y - cy); return [R_OUT - r, r - R_IN]; }); }))); })()`);
+    check(`${theme}: with three tools every word stays clear of the rim and of the centre (${room} px; Compress was up against the rim)`, room >= 5, String(room));
     await shot(`wheel-forensic-${theme}.png`);
 
     win.webContents.send('wheel:open', { info: docxInfo, targets: docx, pick: true });

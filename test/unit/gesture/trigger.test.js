@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The gesture state machine against a fake input helper: which key shows which wheel, the other key turning it, and what each ending does.
+// The gesture state machine against a fake input helper: which key shows which wheel, the other key turning it, its own key turning the page, and what each ending does.
 // Also the helper's client: it asks the native helper for those keys once it says it is ready.
 //   node test/unit/gesture/trigger.test.js
 const { EventEmitter } = require('events');
@@ -20,7 +20,7 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
   const trigger = new Trigger(helper);
   const events = [];
   trigger.on('open', (files, { wheel }) => events.push(`open ${wheel} ${files.join()}`));
-  for (const name of ['switch', 'release', 'cancel', 'unsupported']) trigger.on(name, (arg) => events.push(arg ? `${name} ${arg}` : name));
+  for (const name of ['switch', 'page', 'release', 'cancel', 'unsupported']) trigger.on(name, (arg) => events.push(arg ? `${name} ${arg}` : name));
   trigger.start();
   const send = async (...ev) => { helper.emit('input', ev); await tick(); };
   const seen = () => { const list = events.splice(0).join(' ; '); return list; };
@@ -52,11 +52,11 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
   console.log('turning one wheel into the other');
   await drag(); await send('kd', 'ctrl'); seen();
   await send('kd', 'ctrl');
-  expect('the key of the wheel already showing does nothing', seen() === '');
+  expect('the key of the wheel already showing turns its page', seen() === 'page convert');
   await send('kd', 'shift');
   expect('the other key turns it', seen() === 'switch open');
   await send('kd', 'shift');
-  expect('and again does nothing', seen() === '');
+  expect('whose own key turns the page of that one', seen() === 'page open');
   await send('kd', 'ctrl');
   expect('and Ctrl turns it back', seen() === 'switch convert');
   await send('kd', 'esc');
@@ -67,8 +67,8 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
 
   console.log('before the selection is known');
   release = () => {};
-  await drag(); await send('kd', 'ctrl'); await send('kd', 'shift');
-  expect('nothing is shown yet, and no switch is announced', seen() === '');
+  await drag(); await send('kd', 'ctrl'); await send('kd', 'shift'); await send('kd', 'shift');
+  expect('nothing is shown yet, and no switch or page is announced', seen() === '');
   release();
   await tick();
   expect('the wheel of the last key is the one that opens', seen() === 'open open C:\\a.pdf');

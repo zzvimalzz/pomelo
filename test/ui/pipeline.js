@@ -41,6 +41,7 @@ app.whenReady().then(async () => {
   const wheels = [];
   trigger.on('open', (files, { wheel }) => { events.push('open'); wheels.push(wheel); flow.onOpen(files, false, wheel); });
   trigger.on('switch', (wheel) => { events.push('switch'); wheels.push(wheel); flow.onSwitch(wheel); });
+  trigger.on('page', (wheel) => { events.push('page'); flow.onPage(wheel); });
   trigger.on('unsupported', () => events.push('unsupported'));
   trigger.on('release', () => { events.push('release'); overlay.releaseSoon(); });
   trigger.on('cancel', () => { events.push('cancel'); overlay.hide(); });
@@ -62,7 +63,7 @@ app.whenReady().then(async () => {
   await shown('convert');
   check('the wheel opens', events.includes('open') && overlay.win.isVisible() && trigger.state === 'wheel');
   const b = overlay.win.getBounds();
-  check('and is 400 wide, with a band above the wheel for the pill', b.width === 400 && b.height === 464);
+  check('and is 400 wide, with a band above and below the wheel for the pills', b.width === 400 && b.height === 528);
   send('mu'); await folded();
   check('releasing without dropping folds it away', !overlay.win.isVisible() && events.includes('release'));
 
@@ -73,7 +74,7 @@ app.whenReady().then(async () => {
   events.length = 0; wheels.length = 0;
   selection = { files: [pdf], explorer: true };
   send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'shift'); await shown('open');
-  check('Shift opens the Open wheel (with Compress below it when the PDF engine is there)', wheels.join() === 'open' && overlay.win.isVisible() && (await showing()) === shape(tools('pdf', 1)) && overlay.win.getBounds().width === 400 && overlay.win.getBounds().height === 464, `${wheels} ${await showing()}`);
+  check('Shift opens the Open wheel (with Compress below it when the PDF engine is there)', wheels.join() === 'open' && overlay.win.isVisible() && (await showing()) === shape(tools('pdf', 1)) && overlay.win.getBounds().width === 400 && overlay.win.getBounds().height === 528, `${wheels} ${await showing()}`);
   check('a drop on the ring is allowed, and the centre refuses', (await dropEffect(200, 80)) === 'copy' && (await dropEffect(200, 200)) === 'none');
   send('kd', 'shift'); await sleep(200);
   check('Shift again does nothing', wheels.join() === 'open' && !events.includes('switch'));

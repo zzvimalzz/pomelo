@@ -17,7 +17,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 app.whenReady().then(async () => {
   fs.mkdirSync(out, { recursive: true });
-  const win = new BrowserWindow({ width: 400, height: 464, x: 200, y: 200, frame: false, transparent: true, skipTaskbar: true, alwaysOnTop: true,
+  const win = new BrowserWindow({ width: 400, height: 528, x: 200, y: 200, frame: false, transparent: true, skipTaskbar: true, alwaysOnTop: true,
     webPreferences: { preload: path.join(__dirname, '..', '..', 'src', 'features', 'gesture', 'ui', 'preload.js'), contextIsolation: true, sandbox: true } });
   await win.loadFile(path.join(__dirname, '..', '..', 'src', 'features', 'gesture', 'ui', 'wheel.html'));
   const run = (code) => win.webContents.executeJavaScript(code);

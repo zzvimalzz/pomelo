@@ -18,7 +18,11 @@ Module._load = realLoad;
   await wheel.drop(['C:\\a.jpg'], 'compress');
   expect('a drop before any wheel was shown starts nothing', dropped.length === 0 && wheel.busy === false);
 
+  wheel.nextPage();
+  expect('a key pressed when no wheel is on show turns no page', sent.length === 0);
   wheel.shown = true;
+  wheel.nextPage();
+  expect('on the wheel on show it turns the page', sent.splice(0).join() === 'wheel:next-page');
   await wheel.drop(['C:\\a.jpg'], 'compress');
   expect('a drop on the wheel on show is passed on, and the wheel folds away', dropped.length === 1 && dropped[0][1] === 'compress' && wheel.shown === false && sent.join() === 'wheel:close', JSON.stringify([dropped, sent]));
 

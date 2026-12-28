@@ -11,7 +11,7 @@ const { createFloatingWindow } = require('#shared/electron/windows');
 const log = require('#shared/node/log');
 
 const WHEEL = 400;
-const ABOVE = 64;       // room over the wheel for the pill that names the other wheel's key
+const BAND = 64;        // room over the wheel for the pill that names the other wheel's key, and under it for the one with the page
 const IDLE_MS = 5 * 60 * 1000;
 
 class WheelWindow {
@@ -39,7 +39,7 @@ class WheelWindow {
   }
 
   create() {
-    this.win = createFloatingWindow({ width: WHEEL, height: WHEEL + ABOVE, preload: path.join(__dirname, 'ui', 'preload.js'), level: 'screen-saver' });
+    this.win = createFloatingWindow({ width: WHEEL, height: WHEEL + 2 * BAND, preload: path.join(__dirname, 'ui', 'preload.js'), level: 'screen-saver' });
     this.win.setIgnoreMouseEvents(false);
     if (this.icon) this.win.setIcon(this.icon);
     this.win.setTitle('Pomelo: password needed');
@@ -76,8 +76,8 @@ class WheelWindow {
     const p = screen.getCursorScreenPoint();
     const wa = screen.getDisplayNearestPoint(p).workArea;
     const cx = Math.min(Math.max(p.x, wa.x + WHEEL / 2), wa.x + wa.width - WHEEL / 2);
-    const cy = Math.min(Math.max(p.y, wa.y + ABOVE + WHEEL / 2), wa.y + wa.height - WHEEL / 2);
-    this.win.setBounds({ x: Math.round(cx - WHEEL / 2), y: Math.round(cy - WHEEL / 2 - ABOVE), width: WHEEL, height: WHEEL + ABOVE });
+    const cy = Math.min(Math.max(p.y, wa.y + BAND + WHEEL / 2), wa.y + wa.height - BAND - WHEEL / 2);
+    this.win.setBounds({ x: Math.round(cx - WHEEL / 2), y: Math.round(cy - WHEEL / 2 - BAND), width: WHEEL, height: WHEEL + 2 * BAND });
   }
 
   // The wheel stays up while the files are checked, so the page can turn it into the card. Anything else folds it away.
@@ -185,6 +185,10 @@ class WheelWindow {
   // The wheel that is showing turns into the other one, same view options as openWheel.
   switchWheel(targets, view) {
     if (this.shown) this.win.webContents.send('wheel:switch', { targets, ...view });
+  }
+
+  nextPage() {
+    if (this.shown) this.win.webContents.send('wheel:next-page');
   }
 
   // Released without a drop on us: give the drop event a moment to arrive, then fold the wheel away.

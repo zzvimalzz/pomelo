@@ -3,7 +3,7 @@
 // too. A classic script: it adds window.pomeloHelp.
 // The wheel, file icons and window contents are drawn with the same code the real wheel uses; the motion itself is CSS (help.css).
 (() => {
-  const { CX, CY, R_OUT, R_IN, svg: el, pt, segmentPath } = window.pomeloWheelShapes;
+  const { CX, CY, R_OUT, R_IN, MOST, svg: el, pt, segmentPath } = window.pomeloWheelShapes;
   const { draw, addDefs } = window.pomeloIcons;
   const html = window.pomeloUi.el;
   const $ = (id) => document.getElementById(id);
@@ -92,7 +92,7 @@
     wheel.replaceChildren();
     addDefs(el, wheel);
     el('circle', { class: 'plate', cx: CX, cy: CY, r: 170 }, wheel);
-    const step = 360 / sample.targets.length;
+    const targets = sample.targets.slice(0, MOST), step = 360 / targets.length;
     const segment = (parent, t, i) => {
       const mid = -90 + i * step;
       const g = el('g', { class: 'seg' }, parent);
@@ -103,8 +103,8 @@
       return g;
     };
     const segs = el('g', { class: 'segs' }, wheel);
-    sample.targets.forEach((t, i) => segment(segs, t, i).style.setProperty('--i', i));
-    segment(el('g', { class: 'hotseg' }, wheel), sample.targets[0], 0).classList.add('hot');
+    targets.forEach((t, i) => segment(segs, t, i).style.setProperty('--i', i));
+    segment(el('g', { class: 'hotseg' }, wheel), targets[0], 0).classList.add('hot');
     el('circle', { class: 'disc', cx: CX, cy: CY, r: R_IN - 8 }, wheel);
     draw(el, el('g', { class: 'picon centre' }, wheel), fileOf(sample), CX, CY + 18);
   }

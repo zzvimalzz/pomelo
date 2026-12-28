@@ -114,6 +114,7 @@ const SUITES = [
   { name: 'workspace-large', file: 'ui/workspace-large.js', tier: 'nightly', electron: true, timeout: 7200 },
   { name: 'real-python', file: 'integration/engine-setup/real-python.test.js', tier: 'nightly', timeout: 900 },
   { name: 'overlay-shot', file: 'ui/overlay-shot.js', tier: 'ui', electron: true, areas: ['gesture'], job: 'other-windows' },
+  { name: 'wheel-full-shot', file: 'ui/wheel-full-shot.js', tier: 'ui', electron: true, areas: ['gesture', 'conversion'], job: 'other-windows' },
   { name: 'unlock-shot', file: 'ui/unlock-shot.js', tier: 'ui', electron: true, areas: ['jobs', 'conversion'], job: 'other-windows' },
   { name: 'toast-shot', file: 'ui/toast-shot.js', tier: 'ui', electron: true, areas: ['jobs'], job: 'other-windows' },
   { name: 'settings-shot', file: 'ui/settings-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['settings', 'engine-setup', 'updates', 'uninstall'], job: 'other-windows' },

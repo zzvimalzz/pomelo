@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Gesture detector. Hold the left mouse button on a file, drag, then press Ctrl (the conversion wheel) or Shift (the Open wheel).
 //   idle -> pressed (left down) -> dragging (moved past threshold, files probed) -> wheel (a key pressed)
-// While a wheel shows, the other key turns it into the other wheel.
+// While a wheel shows, the other key turns it into the other wheel, and its own key turns to its next page.
 // Input events come from the native input helper (see native/pomelo-input.cs).
 const { EventEmitter } = require('events');
 const log = require('#shared/node/log');
@@ -42,8 +42,10 @@ class Trigger extends EventEmitter {
       log('key down', a, 'state=' + this.state);
       const wheel = KEY_WHEELS[a];
       if (!wheel) return;
-      if (this.state === 'wheel') {                   // the key of the wheel already showing does nothing
-        if (wheel !== this.wheel) { this.wheel = wheel; if (this.shown) this.emit('switch', wheel); }
+      if (this.state === 'wheel') {
+        const own = wheel === this.wheel;
+        this.wheel = wheel;
+        if (this.shown) this.emit(own ? 'page' : 'switch', wheel);
         return;
       }
       if (this.state !== 'dragging') return;
