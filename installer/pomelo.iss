@@ -131,8 +131,6 @@ var
   Updating: Boolean;          // a copy of Pomelo is already installed: this run replaces its program files and leaves everything else
   InstalledDir, InstalledVersion: String;
 
-// ---- an existing copy -----------------------------------------------------------------------------------------
-
 // Where the installed copy lives and which version it is. Windows' own record of the install (written by the installer)
 // comes first; a copy that has no record (unpacked by hand, record lost) is found by looking in the default folder.
 procedure FindInstalled;
@@ -217,8 +215,6 @@ begin
     WizardForm.DirEdit.Text := RemoveBackslashUnlessRoot(InstalledDir);
   end;
 end;
-
-// ---- progress ------------------------------------------------------------------------------------------------
 
 // Pomelo.exe keeps its progress in a small text file of key=value lines; this reads one value.
 function ProgressField(const Text, Name: String): String;
@@ -342,8 +338,6 @@ begin
   Kill('/F /IM pomelo-input.exe');          // the mouse helper; it can outlive a Pomelo that was ended abruptly
 end;
 
-// ---- install -------------------------------------------------------------------------------------------------
-
 // Pomelo cannot be replaced while it runs, and a copy left running would keep answering when the new one is started
 // (it holds the lock), so the old version would still be what opens. Better to stop here than to finish like that.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -407,8 +401,6 @@ function GetCustomSetupExitCode: Integer;
 begin
   if FailedEngines <> '' then Result := 1 else Result := 0;
 end;
-
-// ---- uninstall -----------------------------------------------------------------------------------------------
 
 // The debug logs live in the settings folder, which is deleted below. Copy them to a folder of their own first, one per uninstall, so
 // the history is still there for a later install and a removal never overwrites an earlier one.

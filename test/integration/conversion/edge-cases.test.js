@@ -267,7 +267,7 @@ app.whenReady().then(async () => {
     const ffmpegBin = convert.getEngines().ffmpeg;
     const src = f('long.mp4');
     execFileSync(ffmpegBin, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30', '-t', '90', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', src], { windowsHide: true });
-    const running = () => execFileSync('tasklist', ['/FI', 'IMAGENAME eq ffmpeg.exe', '/NH'], { windowsHide: true }).toString().includes('ffmpeg.exe');
+    const running = () => execFileSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "Name='ffmpeg.exe' AND ParentProcessId=${process.pid}").ProcessId`], { windowsHide: true }).toString().trim() !== '';
     const cjobs = new Jobs({ convert: (s, t, o) => convert.convertFile(s, t, o), formats: convert.timingFormats, concurrency: 3, maxStack: 3 });
     const before = fs.readdirSync(dir).length;
     cjobs.addConversion(src, 'webm', 'WEBM');

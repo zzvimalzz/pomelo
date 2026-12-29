@@ -22,6 +22,9 @@ for (const bad of [0, 6, 2.5, '4', null, 'high']) {
   const read = createStore(file).get();
   expect(`a hand-edited level of ${JSON.stringify(bad)} becomes the balanced one, the other level and the rest are kept`, read.compressImageLevel === 3 && read.compressAudioLevel === 3 && read.compressVideoLevel === 3 && read.compressPdfLevel === 2 && read.theme === 'dark');
 }
+fs.writeFileSync(file, JSON.stringify({ advanced: true, theme: 'dark' }));
+createStore(file).set({ enabled: false });
+expect('a setting that no longer exists leaves the file with the next change', !('advanced' in JSON.parse(fs.readFileSync(file, 'utf8'))) && createStore(file).get().theme === 'dark');
 
 // Runs fn while reading the settings fails, as it does when another program holds the file.
 function whileHeld(fn) {
