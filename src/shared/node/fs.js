@@ -210,4 +210,6 @@ async function replaceFile(src, target, expected, { complete = PDF_END, prepare 
   }
 }
 
-module.exports = { sleep, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, readJson, writeWhole, dirBytes, removeDirReliably, renameReliably, fileIdentity, sameFile, keepDownloadMark, replaceFile };
+const driveOf = (file) => path.parse(path.resolve(file)).root.replace(/\\$/, '');
+
+module.exports = { sleep, driveOf, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, readJson, writeWhole, dirBytes, removeDirReliably, renameReliably, fileIdentity, sameFile, keepDownloadMark, replaceFile };

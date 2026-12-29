@@ -14,10 +14,12 @@ console.log('what is flagged');
 expect('a tracked private file', hits('docs/anything.md', 'x') === 1 && hits('AGENTS.md', 'x') === 1 && hits('.claude/skills/a/SKILL.md', 'x') === 1);
 expect('a pointer at the plan or the agent instructions', hits('a.js', '// see docs/pomelo-refactor-plan-v2.md') === 1 && hits('a.md', 'rules are in AGENTS.md') === 1);
 expect('a phase label, a review item and a note to self', hits('a.js', '// Phase C moves this') === 1 && hits('a.js', '// the N21 bug') === 1 && hits('a.js', '// a known follow-up') === 1);
+expect('a label of a review finding in a comment or in a text', ['// S9 is why', '  x(); // see B14', '# the D5 case', '// (R30)'].every((line) => hits('a.py', line) === 1) && hits('CHANGELOG.md', '- **Wheel.** Closes B7.') === 1);
 expect('the line number is reported', scan('a.js', 'ok\n// Phase D').join().startsWith('a.js:2:'));
 
 console.log('what is left alone');
 expect('ordinary text', hits('a.md', 'A private Python environment, a plan for each conversion, N-up printing, phase: install') === 0);
+expect('what only looks like such a label', ['sheet.B2.v = 1;', "x === 'B2:D2'", 'gl.R8, gl.RED', 'const [R1, R2] = at;', '# FF 00 is data and FF D0 to FF D7 are marks', '// a B5 page, or white as D65 has it', 'a { color: #D50 }'].every((line) => hits('a.js', line) === 0));
 expect('the tool and its test, which hold the patterns', hits('tools/check-public.js', 'AGENTS.md Phase A') === 0);
 
 console.log('in a repository');

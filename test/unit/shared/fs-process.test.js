@@ -4,7 +4,7 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { sleep, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, readJson, writeWhole, dirBytes, removeDirReliably, fileIdentity, keepDownloadMark, replaceFile } = require('../../../src/shared/node/fs');
+const { sleep, driveOf, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, readJson, writeWhole, dirBytes, removeDirReliably, fileIdentity, keepDownloadMark, replaceFile } = require('../../../src/shared/node/fs');
 const { runCapture, runStatus, lastMeaningfulLine, parsePercent, anyRunning, killAll } = require('../../../src/shared/node/process');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
@@ -14,6 +14,9 @@ const node = (code, opts) => [process.execPath, ['-e', code], opts];
 const rejection = async (p) => { try { await p; return null; } catch (e) { return e; } };
 
 (async () => {
+  console.log('the drive of a file, for a message');
+  expect('has no backslash at its end', driveOf('C:\\Users\\a$b\\photo.jpg') === 'C:' && driveOf('\\\\server\\share$\\photo.jpg') === '\\\\server\\share$', driveOf('\\\\server\\share$\\photo.jpg'));
+
   console.log('temp files and folders');
   {
     let seen;

@@ -7,7 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { pipeline } = require('stream/promises');
-const { fileIdentity, sameFile, replaceFile, makeTempDir, sweepTempDirs, removeDirReliably, withTempFile } = require('#shared/node/fs');
+const { driveOf, fileIdentity, sameFile, replaceFile, makeTempDir, sweepTempDirs, removeDirReliably, withTempFile } = require('#shared/node/fs');
 const { took } = require('#shared/node/log');
 const { isRunning } = require('#shared/node/process');
 const { passwordBuffer } = require('#shared/node/secrets');
@@ -33,7 +33,6 @@ const addedPages = (rev) => (rev.layout?.pages ?? []).flatMap(([from], i) => (fr
 const info = (doc) => ({ token: doc.token, name: doc.name, size: doc.revisions.current().size, dirty: doc.revisions.dirty(), canUndo: doc.revisions.canUndo(), canRedo: doc.revisions.canRedo(), added: addedPages(doc.revisions.current()), ...(doc.revisions.current().rewrote && { rewrote: true }) });
 const keyOf = (file) => path.resolve(file).toLowerCase();
 const metaOf = (values) => JSON.stringify(['title', 'author', 'subject', 'keywords'].map((key) => values[key] ?? ''));
-const driveOf = (where) => path.parse(path.resolve(where)).root.replace(/\\$/, '');
 const freeBytes = async (dir) => { const f = await fs.promises.statfs(dir); return f.bavail * f.bsize; };
 
 const MARGIN_LINE = /\n%PomeloMargin (\d{1,15})\n$/;

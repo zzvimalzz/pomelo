@@ -26,6 +26,7 @@ const OPENING_STEPS = ['page', 'scripts', 'pdf.js', 'document', 'thumbnails', 'f
 const WHY_NOT_SAVED = {
   locked: ({ name }) => `${name} is open in another program. Close it there, or save a copy.`,
   'read-only': ({ name }) => `${name} is read-only. Save a copy instead.`,
+  open: ({ name }) => `${name} is open in another tab with changes. Save it there first, or choose another name.`,
   'no-space': ({ name, drive }) => `There is not enough free space on ${drive} to save ${name}.`,
 };
 
@@ -200,9 +201,10 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     const target = await require('./workspace.window').chooseSavePath(win, suggested);
     if (!target) return { stop: 'cancelled' };
     const same = path.resolve(target).toLowerCase() === path.resolve(file).toLowerCase();
+    const open = documents.find(target);
+    if (!same && open?.dirty) return save(Promise.resolve({ stop: 'open', name: open.name }));
     const result = await save(same ? documents.save(token) : documents.saveCopy(token, target));
     if (!openCopy || same || !result?.info) return result;
-    const open = documents.find(target);
     if (open) await reload(open.token);
     await add([target]);
     return { ...result, copied: !!documents.find(target), copyToken: documents.find(target)?.token };
