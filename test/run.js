@@ -142,6 +142,7 @@ const SUITES = [
   { name: 'annotation-compat', file: 'ui/annotation-compat.js', tier: 'ui', electron: true, timeout: 600, areas: ['pdf-workspace'], job: 'pdf-window-3' },
   { name: 'workspace-offline', file: 'ui/workspace-offline.js', tier: 'ui', electron: true, timeout: 600, areas: ['pdf-workspace'], job: 'pdf-window-3' },
   { name: 'editor-shot', file: 'ui/editor-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor-1' },
+  { name: 'editor-adjust-shot', file: 'ui/editor-adjust-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor-1' },
   { name: 'redact-shot', file: 'ui/redact-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor-1' },
   { name: 'markup-shot', file: 'ui/markup-shot.js', tier: 'ui', electron: true, areas: ['image-editor'], job: 'picture-editor-1' },
   { name: 'info-shot', file: 'ui/info-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['image-editor'], job: 'picture-editor-1' },
