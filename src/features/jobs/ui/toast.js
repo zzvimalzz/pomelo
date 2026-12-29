@@ -81,7 +81,9 @@ function paint(c, data) {
     ring.setAttribute('aria-label', `${Math.round(progress * 100)} percent`);
   } else {
     if (!lead.classList.contains('icon')) lead.replaceWith(make('div', 'icon'));
-    el.firstChild.textContent = ICON[data.state] ?? '';
+    el.firstChild.textContent = data.colour ? '' : ICON[data.state] ?? '';
+    el.firstChild.classList.toggle('swatch', !!data.colour);
+    el.firstChild.style.background = data.colour ?? '';
   }
   el.querySelector('.title').textContent = data.title || '';
   const detail = el.querySelector('.detail');

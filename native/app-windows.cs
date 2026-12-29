@@ -83,6 +83,14 @@ static class AppWindows {
 
   public static IntPtr Front() { return AppOf(GetForegroundWindow()); }
 
+  // The second name is the one of Windows 10. The window of the program itself does not fill the screen.
+  static readonly string[] Snippers = { "SnippingTool.exe", "ScreenClippingHost.exe" };
+
+  public static bool IsSnipping() {
+    IntPtr h = GetForegroundWindow();
+    return h != IntPtr.Zero && Frame(h).Contains(Screen.FromHandle(h).Bounds) && Array.IndexOf(Snippers, Path.GetFileName(ExeOf(h))) >= 0;
+  }
+
   public static IntPtr NextAppUnder(IntPtr h, Point? at) {
     while ((h = GetWindow(h, GW_HWNDNEXT)) != IntPtr.Zero) if ((at == null || Frame(h).Contains(at.Value)) && IsApp(h)) return h;
     return IntPtr.Zero;

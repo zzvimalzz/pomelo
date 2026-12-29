@@ -233,8 +233,15 @@ class WheelWindow {
 
   pickTool(targetId) {
     clearTimeout(this.hideTimer);
-    this.win.webContents.send('wheel:targets', this.desktop.onPick(targetId));
+    const targets = this.desktop.onPick(targetId);
+    if (!this.desktop) return;
+    this.win.webContents.send('wheel:targets', targets);
     this.hideTimer = setTimeout(() => this.hide(), PICKED_MS);
+  }
+
+  fold() {
+    this.hide();
+    return new Promise((resolve) => this.win.once('hide', resolve));
   }
 
   pressKey(key) {

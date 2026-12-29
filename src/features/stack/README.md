@@ -6,7 +6,7 @@ A pile of files that floats above every window, or lies on the desktop once it i
 
 `createStack` (`index.js`) joins three parts: the list (`Stack`), the pile and its card (`StackWindow`), and the large view of one file (`LookWindow`). The app hands in what comes from other features: the glass, the picture editor, the toast, and `openWindow`, which opens the pile in the process of the wheel's page.
 
-**The list** (`stack.js`) keeps paths, not files. It holds up to 100, takes each path once and writes them to `stack.json` at every change. `check()` marks the files that are gone, when the pile is shown and when the card opens. Chromium puts what is dropped from a browser, a mail or a ZIP file in the temp folder and deletes it when Pomelo ends, so files from there are copied into the stack's own folder. A picture that has no file at all is drawn again as PNG by the page and saved there too. Only these copies and pictures, marked `own`, are ever deleted, when they are taken off. `isInside` tells the app that a file lies in that folder, so that what is converted from it goes to Downloads.
+**The list** (`stack.js`) keeps paths, not files. It holds up to 100, takes each path once and writes them to `stack.json` at every change. `check()` marks the files that are gone, when the pile is shown and when the card opens. Chromium puts what is dropped from a browser, a mail or a ZIP file in the temp folder and deletes it when Pomelo ends, so files from there are copied into the stack's own folder. A picture that has no file at all is drawn again as PNG by the page and saved there too (`Picture <date>.png`), and so is a snip that the wheel puts on the stack (`Snip <date>.png`). Only these copies and pictures, marked `own`, are ever deleted, when they are taken off. `isInside` tells the app that a file lies in that folder, so that what is converted from it goes to Downloads.
 
 **The pile** (`stack.window.js`) is a small window that never takes focus. A click opens it into the card, which does, so that Ctrl + V and Esc reach it. The card always opens round the pile and folds back to it; when it was moved, the pile goes along. It also folds when another window gets the focus (`rest()`), unless that is the large view or files are being dragged out. **Clear** empties the stack and closes it. All its windows are at the level `screen-saver`: at `floating`, Electron puts a window behind the taskbar, and a full-screen program takes the taskbar and that window behind all others.
 
@@ -26,7 +26,7 @@ A pile of files that floats above every window, or lies on the desktop once it i
 
 | File | Role |
 |---|---|
-| `index.js` | `createStack`, which returns `add`, `toggle`, `isShown`, `isInside`, `carried` and `setGlass` |
+| `index.js` | `createStack`, which returns `add`, `addPicture`, `toggle`, `isShown`, `isInside`, `carried` and `setGlass` |
 | `stack.js` | The list |
 | `places.js` | Where the windows are on the screens, and their sizes. `ui/stack.css` uses the same ones |
 | `stack.window.js` | The pile and the card, pictures, dragging out |

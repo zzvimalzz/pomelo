@@ -24,6 +24,7 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
 .card.done .icon { background: var(--ok); }
 .card.error .icon { background: var(--err); }
 .card.info .icon { background: var(--info); }
+.icon.swatch { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sub) 75%, transparent); }
 
 /* anything running gets a progress ring with the cancel X in its centre */
 .ring { flex: none; position: relative; width: 44px; height: 44px; }

@@ -44,7 +44,7 @@ Each feature is a folder in `src/features/<feature>/`. Its `index.js` is the onl
 | --- | --- |
 | `src/app/` | The entry point (`main.js`) and the wiring between features: tray, drop flow, shutdown |
 | `src/features/gesture/` | The input-helper client, the drag + key state machine, and the wheel window (also the drop target) |
-| `src/features/desktop-tools/` | Focus, On top and Awake, the tools of the wheel without a file |
+| `src/features/desktop-tools/` | Focus, On top, Snip, Colour and Awake, the tools of the wheel without a file |
 | `src/features/stack/` | The stack: files from anywhere on a floating pile, dragged out together |
 | `src/features/player/` | What is playing in any program, at the edge of the screen |
 | `src/features/jobs/` | Parallel conversions, time estimates and the bottom-right toast stack |
@@ -55,7 +55,7 @@ Each feature is a folder in `src/features/<feature>/`. Its `index.js` is the onl
 | `src/features/uninstall/` | The Uninstall button |
 | `src/shared/`, `src/ui-shared/` | Helpers used by more than one part: paths, processes, temp files, text; the colours and DOM helper of the windows' pages |
 | `python/` | The Python helpers for PDF, OCR and HEIC, each run as its own process; `requirements.txt` pins the packages (`tools/requirements.lock` lists them with those they bring in and their hashes, for `npm run setup:pdf` and the engine packs). See its `README.md` |
-| `native/` | Two C# helpers. `pomelo-input.cs`: global mouse/trigger-key hook, a key pressed twice, and "which files are being dragged?" lookup. `pomelo-desktop.cs`: the frost of Focus, windows kept on top, the lid of a laptop while Awake is on, what is playing and its volume, the glass of the stack and the player, and the place of the stack on the desktop. `npm run build:helper` compiles both (`npm start` and `npm test` do that for you) |
+| `native/` | Two C# helpers. `pomelo-input.cs`: global mouse/trigger-key hook, a key pressed twice, "which files are being dragged?", and whether the clipboard has changed. `pomelo-desktop.cs`: the frost of Focus, windows kept on top, the lid of a laptop while Awake is on, what is playing and its volume, the glass of the stack and the player, and the place of the stack on the desktop. `npm run build:helper` compiles both (`npm start` and `npm test` do that for you) |
 | `test/` | `unit/<feature>/`, `integration/<area>/` and `ui/`, listed in `test/run.js`; `fidelity/` scores PDF to Word. See `test/README.md` |
 | `tools/` | Dev tools: the checks behind `npm run check`, icons, packaging, the installer build and the notices list |
 | `installer/pomelo.iss` | The Inno Setup script (two screens, per-user), which builds the full installer and the app-only update file. `npm run package`, then `npm run build:installer` (needs Inno Setup 6.3+ and downloads the engine packs) |

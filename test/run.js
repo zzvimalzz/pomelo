@@ -40,6 +40,7 @@ const SUITES = [
   { name: 'trigger', file: 'unit/gesture/trigger.test.js', tier: 'unit' },
   { name: 'wheel-keys', file: 'unit/gesture/wheel-keys.test.js', tier: 'unit' },
   { name: 'desktop-tools', file: 'unit/desktop-tools/desktop-tools.test.js', tier: 'unit' },
+  { name: 'snip', file: 'unit/desktop-tools/snip.test.js', tier: 'unit' },
   { name: 'stack', file: 'unit/stack/stack.test.js', tier: 'unit' },
   { name: 'stack-places', file: 'unit/stack/places.test.js', tier: 'unit' },
   { name: 'now-playing', file: 'unit/player/now-playing.test.js', tier: 'unit' },

@@ -169,6 +169,20 @@ app.whenReady().then(async () => {
     }
   } finally { fs.rmSync(squeezed, { recursive: true, force: true }); }
 
+  console.log('a colour that was picked');
+  for (const [theme, colour] of [['light', '#ffffff'], ['dark', '#28282c'], ['light', '#2f7fd6'], ['dark', '#2f7fd6']]) {
+    nativeTheme.themeSource = theme;
+    for (const c of [...jobs.view().cards]) jobs.remove(c.id);
+    await sleep(400);
+    jobs.addInfo({ title: colour.toUpperCase(), detail: 'Copied', colour });
+    await sleep(600);
+    const card = await toast.win.webContents.executeJavaScript(`(() => { ${SEEN} const el = document.querySelector('.icon'), fill = seen(getComputedStyle(el).backgroundColor), { back } = ink(document.querySelector('.detail'));
+      return { fill, back, ring: seen(getComputedStyle(el).boxShadow.match(/(?:rgba?|color)\\([^)]*\\)/)[0], \`rgb(\${fill})\`), words: document.querySelector('.card').innerText.split('\\n').filter(Boolean).join() }; })()`);
+    const shown = Math.max(contrast(card.fill, card.back), contrast(card.ring, card.back));
+    check(`${theme}: ${colour} is the picture of its card, with an edge that shows (${shown.toFixed(2)}:1)`, card.words.startsWith(`${colour.toUpperCase()},Copied`) && card.fill.map((v) => v.toString(16).padStart(2, '0')).join('') === colour.slice(1) && shown >= 3, JSON.stringify(card));
+    await shot(`toast-colour-${theme}-${colour.slice(1)}.png`);
+  }
+
   console.log('a card that is a button');
   for (const c of [...jobs.view().cards]) jobs.remove(c.id);
   await sleep(400);
