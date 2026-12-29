@@ -3,22 +3,19 @@
 // matching, the counting and the highlighting; this sends it the question and shows what it answers, and gives the list of hits in the
 // Search tab of the right-hand panel and the marks beside the scroll bar the same view of the matches. A classic script that adds window.workspaceSearch.
 (() => {
-  const { el, icon } = window.pomeloUi;
-  const { label, bind } = window.workspaceKeys;
+  const { el, icon, iconButton } = window.pomeloUi;
+  const { label, bind, fill } = window.workspaceKeys;
   const NOT_FOUND = 1;
   const button = document.getElementById('findbtn');
   let current = null;
 
-  button.innerHTML = icon('search');
-  button.title = `Find (${label('find')})`;
-  button.setAttribute('aria-label', 'Find');
+  fill(button, 'search', 'Find', 'find');
 
-  function tool(cls, text, content) {
-    const b = el('button', cls);
+  function option(text, content) {
+    const b = el('button', 'opt', content);
     b.type = 'button';
     b.title = text;
     b.setAttribute('aria-label', text);
-    if (content.startsWith('<')) b.innerHTML = content; else b.textContent = content;
     return b;
   }
 
@@ -34,12 +31,12 @@
     input.spellcheck = false;
     const count = el('span', 'count');
     count.setAttribute('aria-live', 'polite');
-    const matchCase = tool('opt', 'Match case', 'Aa');
-    const wholeWords = tool('opt', 'Whole words', 'W');
-    const listing = tool('sm', 'Show all results', icon('list'));
-    const previous = tool('sm', 'Previous (Shift+Enter)', icon('up'));
-    const next = tool('sm', 'Next (Enter)', icon('down'));
-    const close = tool('sm', `Close (${label('escape')})`, icon('close'));
+    const matchCase = option('Match case', 'Aa');
+    const wholeWords = option('Whole words', 'W');
+    const listing = iconButton('sm', 'list', 'Show all results');
+    const previous = iconButton('sm', 'up', 'Previous (Shift+Enter)');
+    const next = iconButton('sm', 'down', 'Next (Enter)');
+    const close = iconButton('sm', 'close', `Close (${label('escape')})`);
     bar.append(glass, input, count, matchCase, wholeWords, listing, previous, next, close);
     document.querySelector('.well').append(bar);
 

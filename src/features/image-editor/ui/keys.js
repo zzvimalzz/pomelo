@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Every keyboard shortcut of the editor in one table, so a tooltip and the key that does the job cannot drift apart. A classic script
-// that adds window.editorKeys: label(id) for tooltips, bind(id, fn) to give a shortcut its action, and fill(button, glyph, text, id) to
-// give an icon button its icon, name and tooltip.
+// Every keyboard shortcut of the editor in one table. A classic script that adds window.editorKeys (see ui-shared/keys.js).
 (() => {
   const TABLE = {
     redo: { keys: ['Ctrl+y', 'Ctrl+Y', 'Ctrl+Shift+Z'], label: 'Ctrl+Y' },
@@ -35,32 +33,6 @@
     escape: { keys: ['Escape'], label: 'Esc' },
     apply: { keys: ['Enter'], label: 'Enter' },
   };
-  const actions = {};
 
-  const label = (id) => TABLE[id].label;
-  const matches = (e, combo) => {
-    const [, modifiers, key] = /^((?:(?:Ctrl|Alt|Shift)\+)*)(.+)$/.exec(combo);
-    const wants = (modifier) => modifiers.includes(`${modifier}+`);
-    return e.ctrlKey === wants('Ctrl') && e.altKey === wants('Alt') && (!wants('Shift') || e.shiftKey) && !e.metaKey && e.key === key;
-  };
-
-  function fill(button, glyph, text, id) {
-    button.innerHTML = window.pomeloUi.icon(glyph);
-    button.title = id ? `${text} (${label(id)})` : text;
-    button.setAttribute('aria-label', text);
-  }
-
-  function bind(id, fn) {
-    (actions[id] ??= []).push(fn);
-  }
-
-  window.addEventListener('keydown', (e) => {
-    if (e.defaultPrevented) return;
-    if (window.pomeloCard.isOpen()) return;
-    const id = Object.keys(TABLE).find((k) => TABLE[k].keys.some((combo) => matches(e, combo)));
-    if (!id || (!e.ctrlKey && e.target.closest?.('input, textarea, select'))) return;
-    if (actions[id]?.some((fn) => fn(e) !== false)) e.preventDefault();
-  });
-
-  window.editorKeys = { label, bind, fill };
+  window.editorKeys = window.pomeloKeys.create(TABLE, (_id, e) => !window.pomeloCard.isOpen() && (e.ctrlKey || !e.target.closest?.('input, textarea, select')));
 })();

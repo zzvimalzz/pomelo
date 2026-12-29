@@ -1169,13 +1169,13 @@ app.whenReady().then(async () => {
           mouse(win, 'mouseDown', gripAt);
           for (let y = gripAt.y; y <= gripAt.y + gripAt.step + 8; y += 6) { mouse(win, 'mouseMove', { x: gripAt.x, y }); await sleep(16); }
           await sleep(300);
-          const held = await js(win, `(() => { const r = document.querySelector('.veil .cfile.lift'); return { lifted: !!r, name: r?.querySelector('.cname').title, order: [...document.querySelectorAll('.veil .cfile .cname')].map((n) => n.title).join('|'), shadow: r ? getComputedStyle(r).boxShadow !== 'none' : false }; })()`);
+          const held = await js(win, `(() => { const r = document.querySelector('.veil .cfile.held'); return { lifted: !!r, name: r?.querySelector('.cname').title, order: [...document.querySelectorAll('.veil .cfile')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((n) => n.querySelector('.cname').title).join('|'), shadow: r ? getComputedStyle(r).boxShadow !== 'none' : false }; })()`);
           check(`${theme}: the document's row follows the pointer, lifted with a shadow, and the row below makes way while it is dragged`, held.lifted && held.name === `Grid add ${theme}.pdf` && held.shadow && held.order === `Grid join A ${theme}.pdf|Grid add ${theme}.pdf|Grid join B ${theme}.pdf`, JSON.stringify(held));
           await shot(win, `workspace-add-files-drag-${theme}.png`);
           mouse(win, 'mouseUp', { x: gripAt.x, y: gripAt.y + gripAt.step + 8 });
           await sleep(400);
           c = await veil(win);
-          check(`${theme}: letting go keeps the new order and nothing is lifted any more`, c.files === `Grid join A ${theme}.pdf|Grid add ${theme}.pdf*|Grid join B ${theme}.pdf` && (await js(win, `!document.querySelector('.veil .cfile.lift')`)), JSON.stringify(c));
+          check(`${theme}: letting go keeps the new order and nothing is lifted any more`, c.files === `Grid join A ${theme}.pdf|Grid add ${theme}.pdf*|Grid join B ${theme}.pdf` && (await js(win, `!document.querySelector('.veil .cfile.held')`)), JSON.stringify(c));
           await shot(win, `workspace-add-files-${theme}.png`);
           lag = 1500;
           await cardButton(win, 'Add to document');
@@ -1233,7 +1233,7 @@ app.whenReady().then(async () => {
           await press(win, 'Escape');
           await sleep(300);
           c = await veil(win);
-          check('Esc while dragging puts the rows back as they were and keeps the card open', c && c.files === 'Grid join C.pdf|Grid add more.pdf*' && (await js(win, `!document.querySelector('.veil .cfile.lift')`)), JSON.stringify(c));
+          check('Esc while dragging puts the rows back as they were and keeps the card open', c && c.files === 'Grid join C.pdf|Grid add more.pdf*' && (await js(win, `!document.querySelector('.veil .cfile.held')`)), JSON.stringify(c));
           mouse(win, 'mouseUp', { x: gripAt.x, y: gripAt.y + 60 });
           await sleep(200);
 

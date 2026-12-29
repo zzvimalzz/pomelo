@@ -2,11 +2,10 @@
 // Where the dock stands: at the bottom, top, left or right middle of the document area. The grip at its start end is dragged, or moved
 // with the arrow keys, and the dock settles on the nearest of the four places. A classic script that adds window.workspaceDockPlace.
 (() => {
-  const { el } = window.pomeloUi;
+  const { el, reducedMotion } = window.pomeloUi;
   const SIDES = ['bottom', 'top', 'left', 'right'];
   const KEYS = { ArrowDown: 'bottom', ArrowUp: 'top', ArrowLeft: 'left', ArrowRight: 'right' };
   const area = () => document.querySelector('.well');
-  const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // How far the pointer is from the edge of `box` that the dock stands at.
   function edgeDistance(e, box) {
@@ -46,7 +45,7 @@
     const changed = side !== area().dataset.dock;
     area().dataset.dock = side;
     const to = dock.getBoundingClientRect();
-    if (!calm()) {
+    if (!reducedMotion()) {
       const move = `translate(${from.left + from.width / 2 - to.left - to.width / 2}px, ${from.top + from.height / 2 - to.top - to.height / 2}px)`;
       const glide = dock.animate([{ transform: move }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.22, 1, .36, 1)' });
       dock.classList.add('placing');

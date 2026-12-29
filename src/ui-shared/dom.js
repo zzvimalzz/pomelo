@@ -17,6 +17,14 @@ window.pomeloUi = {
     if (text !== undefined) n.textContent = text;
     return n;
   },
+  reducedMotion: () => matchMedia('(prefers-reduced-motion: reduce)').matches,
+  stepMenu(e, menu) {
+    const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!by) return;
+    const items = [...menu.querySelectorAll('.mi:not(:disabled)')];
+    items[(items.indexOf(document.activeElement) + by + items.length) % items.length]?.focus({ preventScroll: true });
+    e.preventDefault();
+  },
   // An address as [site or mail address, the rest of it, the icon of its kind].
   addressParts(url) {
     try {

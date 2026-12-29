@@ -2,13 +2,12 @@
 // The Split card: ranges, every N pages or at the top-level bookmarks. The files are saved next to the document. A classic script that
 // adds window.workspaceSplit.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, reducedMotion } = window.pomeloUi;
   const MODES = [['ranges', 'By ranges'], ['every', 'Every N pages'], ['bookmarks', 'At bookmarks']];
   const HINTS = { ranges: '1-3, 4-9, 10-', every: 'Pages in each file' };
   const NOTES = { ranges: 'One file for each range, separated by commas', every: 'The last file takes the pages left over' };
   const LABEL_ROOM = 30;
   const EASE = 'cubic-bezier(.22, 1, .36, 1)';
-  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // The pages the top-level bookmarks go to after the first page; a bookmark with no page of its own is left out.
   async function bookmarkStarts(pdf) {
@@ -27,13 +26,8 @@
 
   // Resolves with the answer of the main process when the card is closed after a try, or null.
   function open(token, viewer) {
-    const { box, close } = window.pomeloCard.frame(document.querySelector('.well'));
-    const badge = el('i', 'badge');
-    badge.innerHTML = icon('split');
-    const title = el('h3', '', 'Split');
-    title.id = 'dialog-title';
-    const head = el('div', 'uhead');
-    head.append(badge, title);
+    const { box, close } = window.workspaceDialogs.frame();
+    window.pomeloCard.heading(box, 'Split', 'split');
     const note = el('p', 'note', 'The files are saved in the same folder');
     const modes = el('div', 'seg3');
     modes.setAttribute('role', 'radiogroup');
@@ -64,7 +58,7 @@
     const go = el('button', 'btn primary', 'Split');
     const row = el('div', 'row');
     row.append(cancel, go);
-    box.append(head, note, modes, slot, row);
+    box.append(note, modes, slot, row);
 
     let mode = 'ranges';
     let starts = null;
@@ -87,7 +81,7 @@
       const wide = strip.clientWidth;
       while (parts.length > spans.length) {
         const part = parts.pop();
-        if (still()) part.remove();
+        if (reducedMotion()) part.remove();
         else part.animate([{ opacity: 1 }, { opacity: 0, transform: 'scaleY(.6)' }], { duration: 160, easing: 'ease-in', fill: 'forwards' }).onfinish = () => part.remove();
       }
       spans.forEach(([from, to], i) => {
@@ -95,7 +89,7 @@
         if (!part) {
           part = strip.appendChild(el('span', `spart c${i % 6}`));
           parts.push(part);
-          if (!still()) part.animate([{ opacity: 0, transform: 'scaleY(.6)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE });
+          if (!reducedMotion()) part.animate([{ opacity: 0, transform: 'scaleY(.6)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE });
         }
         part.textContent = (to - from + 1) / total * wide >= LABEL_ROOM ? (from === to ? String(from) : `${from}-${to}`) : '';
         part.style.left = `${(from - 1) / total * 100}%`;
@@ -130,11 +124,7 @@
     const request = () => (mode === 'ranges' ? { mode, text: field.value } : mode === 'every' ? { mode, n: /^\s*\d+\s*$/.test(field.value) ? Number(field.value) : 0 } : { mode, starts });
 
     return new Promise((resolve) => {
-      const done = (answer) => {
-        close();
-        document.getElementById('scroller').focus();
-        resolve(answer);
-      };
+      const done = (answer) => { close(); resolve(answer); };
       for (const b of buttons) b.onclick = () => choose(b.dataset.mode);
       modes.addEventListener('keydown', (e) => {
         const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];

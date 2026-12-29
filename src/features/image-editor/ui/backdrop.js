@@ -2,7 +2,7 @@
 // The Backdrop tab of the Background panel: what is behind the picture and the room, corners, shadow and light round it, in one of the styles or set by hand. A new
 // choice glides in; the sliders show what they do at once. A classic script that adds window.editorBackdrop.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, icon, reducedMotion } = window.pomeloUi;
   const { RANGES, NONE, GRADIENTS, PAGES, STYLES, styled, styleOf, pageOf, freed, hasRoom } = window.editorBackdropModel;
   const { pictures } = window.editorBackdropDraw;
   const view = window.editorView;
@@ -13,7 +13,6 @@
   const REDRAW_MS = 300;
   // The room a fill gets when there is none to see it in.
   const ROOM = 10;
-  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   // An image of the user's is the same one wherever it was moved to.
   const alike = (a, b) => a?.kind === b?.kind && a?.value === b?.value;
@@ -32,7 +31,7 @@
       settle();
       const from = now();
       if (!tab()?.texture || same(from, next)) return;
-      if (reduced()) { commit(next, key); return; }
+      if (reducedMotion()) { commit(next, key); return; }
       const picture = tab(), started = performance.now();
       const finish = () => { cancelAnimationFrame(gliding.id); gliding = null; if (tab() === picture) commit(next, key); };
       const step = (at) => {
@@ -69,7 +68,7 @@
     // Shows whether a tile is chosen; one that just was is brought into sight in its row.
     function mark(button, on) {
       const row = button.closest('.strip'), before = button.getBoundingClientRect().left - row.getBoundingClientRect().left, left = before + row.scrollLeft;
-      if (on && !button.classList.contains('on') && (before < FADE || before + button.offsetWidth > row.clientWidth - FADE)) row.scrollTo({ left: left - (row.clientWidth - button.offsetWidth) / 2, behavior: reduced() ? 'auto' : 'smooth' });
+      if (on && !button.classList.contains('on') && (before < FADE || before + button.offsetWidth > row.clientWidth - FADE)) row.scrollTo({ left: left - (row.clientWidth - button.offsetWidth) / 2, behavior: reducedMotion() ? 'auto' : 'smooth' });
       button.classList.toggle('on', on);
       button.setAttribute('aria-pressed', String(on));
     }

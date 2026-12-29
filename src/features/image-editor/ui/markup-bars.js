@@ -2,7 +2,7 @@
 // The two bars of the Markup tool: the dock with its tools, and above it the options of the tool in use or of the chosen mark, with the menu
 // of fonts and the emoji picker. Shapes have a panel instead (shape-panel.js). A classic script that adds window.editorMarkupBars.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, icon, iconButton } = window.pomeloUi;
   const bar = window.pomeloMarkupBar, card = window.pomeloColourCard, panels = window.editorPanel;
   const { FONTS } = window.editorMarks;
   const TOOLS = [['select', 'cursor', 'Select'], [], ['pen', 'pen', 'Pen'], ['marker', 'highlight', 'Highlighter'], ['shapes', 'shapes', 'Shapes'], ['text', 'type', 'Text'], ['emoji', 'smile', 'Emoji'], [], ['eraser', 'eraser', 'Eraser']];
@@ -84,15 +84,7 @@
       group.append(...choices.map(([value, glyph, text]) => { const b = bar.radio('ib', text, value === current, () => choose(value)); b.innerHTML = icon(glyph); return b; }));
       return group;
     };
-    const press = (glyph, name, run) => {
-      const b = el('button', 'ib');
-      b.type = 'button';
-      b.innerHTML = icon(glyph);
-      b.title = name;
-      b.setAttribute('aria-label', name);
-      b.onclick = run;
-      return b;
-    };
+    const press = (glyph, name, run) => iconButton('ib', glyph, name, run);
     function parts(now) {
       if (now.kind === 'image') return [press('fliph', 'Flip horizontal', () => flip('flipH')), press('flipv', 'Flip vertical', () => flip('flipV'))];
       const marker = now.kind === 'marker', list = [];

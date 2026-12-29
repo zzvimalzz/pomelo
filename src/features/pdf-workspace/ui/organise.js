@@ -4,7 +4,7 @@
 // deletes, extracts and moves the selected pages (by dragging), opens the Split card, and undoes and redoes. Each change is a list of operations for the PDF engine. The grid shows the result at once and keeps its pages while they are read again from the new version,
 // so nothing is drawn twice. Without the engine the button shows the engine card first. A classic script that adds window.workspaceOrganise.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, icon, iconButton, reducedMotion, stepMenu } = window.pomeloUi;
   const { label, bind } = window.workspaceKeys;
   const SIZES = [120, 160, 200, 240];
   const EDGE = 28;
@@ -14,7 +14,6 @@
   const WIGGLE = [{ transform: 'none' }, { transform: 'translateX(-3px) rotate(-.7deg)' }, { transform: 'translateX(3px) rotate(.7deg)' }, { transform: 'translateX(-2px) rotate(-.4deg)' }, { transform: 'translateX(2px) rotate(.4deg)' }, { transform: 'none' }];
 
   let escape = () => false;
-  const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const noop = (moved, before) => moved.length === moved.at(-1) - moved[0] + 1 && before >= moved[0] && before <= moved.at(-1) + 1;
   const span = (a, b) => Array.from({ length: Math.abs(a - b) + 1 }, (_, i) => Math.min(a, b) + i);
 
@@ -33,12 +32,8 @@
     const hole = el('div', 'cell hole');
     hole.append(el('span', 'sheet', 'Drop here'), el('span', 'num', ' '));
     const action = (name, title, key, run) => {
-      const b = el('button', 'sm');
-      b.type = 'button';
-      b.innerHTML = icon(name);
-      b.title = key ? `${title} (${key})` : title;
-      b.setAttribute('aria-label', title);
-      b.onclick = run;
+      const b = iconButton('sm', name, title, run);
+      if (key) b.title = `${title} (${key})`;
       return b;
     };
     const labelled = (name, title, run) => {
@@ -64,12 +59,7 @@
       item.onclick = (e) => { closeMenu(); run(e.detail === 0); };
       menu.append(item);
     }
-    menu.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-      const items = [...menu.querySelectorAll('.mi')];
-      items[(items.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
-      e.preventDefault();
-    });
+    menu.addEventListener('keydown', (e) => stepMenu(e, menu));
     const addGroup = el('div', 'addgroup');
     addGroup.append(addButton, menu);
     const splitButton = labelled('split', 'Split…', () => away(() => window.workspaceSplit.open(tab.doc.token, viewer)));
@@ -156,7 +146,7 @@
     // Cells far out of view are not animated, so a file of thousands of pages does not start thousands of animations.
     function flip(change, { shake = false } = {}) {
       const first = new Map();
-      if (!still()) for (const c of cells.children) if (c.offsetParent) first.set(c, [c.offsetLeft, c.offsetTop]);
+      if (!reducedMotion()) for (const c of cells.children) if (c.offsetParent) first.set(c, [c.offsetLeft, c.offsetTop]);
       change();
       const [low, high] = [list.scrollTop - 300, list.scrollTop + list.clientHeight + 300];
       for (const [c, [x, y]] of first) {
@@ -323,11 +313,11 @@
         if (lift) for (const p of pages) cell(p).classList.add('lifted');
         cells.insertBefore(hole, nodes.slice(before - 1).find((c) => !c.classList.contains('lifted')) ?? null);
       }, { shake: true });
-      if (fresh && !still()) hole.animate([{ opacity: 0, scale: '.92' }, { opacity: 1, scale: '1' }], { duration: 200, easing: 'ease-out' });
+      if (fresh && !reducedMotion()) hole.animate([{ opacity: 0, scale: '.92' }, { opacity: 1, scale: '1' }], { duration: 200, easing: 'ease-out' });
     }
 
     function putDown(ghost) {
-      if (still()) { ghost.remove(); return; }
+      if (reducedMotion()) { ghost.remove(); return; }
       ghost.animate([{ opacity: 1 }, { opacity: 0, scale: '.92' }], { duration: 150, fill: 'forwards' }).onfinish = () => ghost.remove();
     }
 
@@ -541,7 +531,7 @@
 
     // Each page turns on the spot, shrunk so that it still fits its cell, until the picture of it turned is drawn.
     function spin(pages, by) {
-      if (still()) return;
+      if (reducedMotion()) return;
       for (const p of pages) {
         const c = cell(p);
         if (!visible.has(c)) continue;
@@ -563,7 +553,7 @@
         for (const p of pages) {
           const c = cell(p);
           seen.unobserve(c);
-          if (!visible.delete(c) || still()) { c.remove(); continue; }
+          if (!visible.delete(c) || reducedMotion()) { c.remove(); continue; }
           const { offsetLeft: left, offsetTop: top, offsetWidth: width, offsetHeight: height } = c;
           c.classList.add('leaving');
           Object.assign(c.style, { position: 'absolute', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });

@@ -3,7 +3,7 @@
 // PNG on a transparent ground, made on a canvas from a typed name, a drawing or a picture, and placed as a picture the pdf.js editor can
 // move and resize. It is a picture of a signature and is never called a digital signature. A classic script that adds window.workspaceSignature.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el } = window.pomeloUi;
   const ui = window.pomeloMarkupBar;
   const INK = '#1c1c1e';
   const SCALE = 4;
@@ -154,14 +154,9 @@
   }
 
   function ask(editing) {
-    const { box, close } = window.pomeloCard.frame(document.querySelector('.well'));
+    const { box, close } = window.workspaceDialogs.frame();
     box.classList.add('sigcard');
-    const badge = el('i', 'badge');
-    badge.innerHTML = icon('sign');
-    const title = el('h3', '', editing ? 'Edit signature' : 'New signature');
-    title.id = 'dialog-title';
-    const head = el('div', 'uhead');
-    head.append(badge, title);
+    window.pomeloCard.heading(box, editing ? 'Edit signature' : 'New signature', 'sign');
 
     const tabs = el('div', 'seg3');
     tabs.setAttribute('role', 'radiogroup');
@@ -263,7 +258,7 @@
     const use = el('button', 'btn primary', editing ? 'Save' : 'Use');
     const row = el('div', 'row');
     row.append(cancel, use);
-    box.append(head, tabs, ...Object.values(panes), keepLabel, row);
+    box.append(tabs, ...Object.values(panes), keepLabel, row);
 
     let tab = editing ? editing.kind ?? 'draw' : 'type';
     const source = () => ({ type: () => name.value.trim() && typed(name.value.trim(), face), draw: () => !pad.empty && pad.canvas, picture: () => picture }[tab]() || null);
@@ -290,11 +285,7 @@
     }
 
     return new Promise((resolve) => {
-      const done = (answer) => {
-        close();
-        document.getElementById('scroller').focus();
-        resolve(answer);
-      };
+      const done = (answer) => { close(); resolve(answer); };
       cancel.onclick = () => done(null);
       use.onclick = async () => {
         const made = await finish(source());

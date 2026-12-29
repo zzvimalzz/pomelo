@@ -269,20 +269,7 @@
   bind('save', () => (active?.history.dirty() ? save(active) : false));
   bind('saveCopy', () => (active ? save(active, true) : false));
 
-  // The window was asked to close while a picture has changes: each of those is asked about in turn, and the window goes only when none
-  // was cancelled.
-  let leaving = false;
-  api.onClosing(async () => {
-    if (leaving || window.pomeloCard.isOpen()) return;
-    leaving = true;
-    let go = true;
-    for (const tab of tabs.filter((t) => t.history.dirty())) {
-      await activate(tab);
-      if (!(go = await settle(tab))) break;
-    }
-    leaving = false;
-    if (go) api.closeWindow();
-  });
+  api.onClosing(window.pomeloTabs.leaving(() => tabs.filter((t) => t.history.dirty()), async (tab) => { await activate(tab); return settle(tab); }, api.closeWindow));
 
   const more = $('more');
   const menu = $('mmenu');

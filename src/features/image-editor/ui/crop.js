@@ -6,7 +6,7 @@
 // is not in the history; the change is committed when it ends. A classic script that adds window.editorCrop.
 (() => {
   const geo = window.editorGeometry;
-  const { el, icon } = window.pomeloUi;
+  const { el, icon, reducedMotion } = window.pomeloUi;
   // id and portrait are what the edit keeps; the label is the ratio as it reads, width first. Free and Original show an icon, the rest a
   // rectangle of their shape.
   const TILES = [
@@ -28,7 +28,6 @@
   const WHEEL_MS = 160;
   // Starts at full speed, so a wheel that keeps turning does not stutter as each turn takes over from the last.
   const arrive = (t) => 1 - (1 - t) ** 3;
-  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // tab(): the tab on show. live(geometry): shows a geometry for the tab without a history step. commit(geometry, key): makes it a step.
   function create({ tab, live, commit }) {
@@ -145,7 +144,7 @@
     // The frame goes to the geometry `next` in `ms` along `curve`, and the change is committed when it arrives.
     function glideTo(next, ms = window.editorView.glideMs, curve = window.editorView.ease) {
       const from = tab().edit.geometry.crop;
-      if (reduced()) { commit(next, keyed('crop')); return; }
+      if (reducedMotion()) { commit(next, keyed('crop')); return; }
       gliding = { picture: tab(), next };
       const started = performance.now();
       const step = (now) => {

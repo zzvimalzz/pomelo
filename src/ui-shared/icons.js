@@ -112,3 +112,14 @@ window.pomeloUi.icon = (() => {
   };
   return (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 })();
+
+window.pomeloUi.iconButton = (cls, glyph, name, run) => {
+  const { el, icon } = window.pomeloUi;
+  const button = el('button', cls);
+  button.type = 'button';
+  button.innerHTML = icon(glyph);
+  button.title = name;
+  button.setAttribute('aria-label', name);
+  button.onclick = run;
+  return button;
+};

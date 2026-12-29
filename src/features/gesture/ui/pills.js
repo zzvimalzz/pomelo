@@ -4,7 +4,7 @@ window.pomeloPills = (() => {
   const EDGE = 4;
   const $ = (id) => document.getElementById(id);
   const count = $('pages'), number = $('pageCount');
-  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const { reducedMotion } = window.pomeloUi;
   let switchable;
 
   function place({ wheel, pages }) {
@@ -26,7 +26,7 @@ window.pomeloPills = (() => {
   }
 
   function press(wheel) {
-    if (still()) return;
+    if (reducedMotion()) return;
     const key = $(wheel === 'open' ? 'shiftTip' : 'ctrlTip').querySelector('.key');
     key.classList.add('down');
     setTimeout(() => key.classList.remove('down'), 140);
@@ -51,7 +51,7 @@ window.pomeloPills = (() => {
     turnPage(state) {
       press(state.wheel);
       write(state);
-      if (!still()) number.animate([{ opacity: 0, transform: 'translateY(9px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+      if (!reducedMotion()) number.animate([{ opacity: 0, transform: 'translateY(9px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
     },
   };
 })();

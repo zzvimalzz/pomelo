@@ -302,7 +302,7 @@ The button at the right of the title row, or F11, asks the main process for full
 
 ## Keys
 
-`ui/keys.js` is the one table of shortcuts: the keys of each action (a key alone, or with Ctrl, Alt or Shift) and the text shown in its tooltip. `bind(id, fn)` gives an action its handler; the first handler that does not return `false` takes the key and the page's default is cancelled. Keys are ignored while a text field or a list has the focus, apart from Ctrl combinations and F11. The listener is on `window` so a card that closes itself on Esc has used the key first.
+`ui/keys.js` is the one table of shortcuts: the keys of each action (a key alone, or with Ctrl, Alt or Shift) and the text shown in its tooltip. `src/ui-shared/keys.js` listens for them. `bind(id, fn)` gives an action its handler; the first handler that does not return `false` takes the key and the page's default is cancelled. Keys are ignored while a text field or a list has the focus, apart from Ctrl combinations and F11. The listener is on `window` so a card that closes itself on Esc has used the key first.
 
 | Keys | Action |
 |---|---|
@@ -395,7 +395,7 @@ node test/run.js --tier=ui --only=workspace-shot,workspace-panels-shot,workspace
 - Select reaches the highlights, drawings, text boxes and stamps that are in a file (the kinds pdf.js 6.5 can edit) and moves or deletes them; a drawing is moved by writing its points again, and a highlight can be recoloured but not moved. A mark that was written by Pomelo or another program, other than those kinds, can only be picked and deleted, or commented. Bold is not offered in a text box. PyMuPDF gives no way to ask whether a font has a glyph, so a character the font lacks is written and drawn as the font draws it, not refused first; Chinese text uses a font that is not embedded in the file, so it shows only where the reader has one.
 - A text box is in one of three standard fonts. The fonts embedded in the document are not offered: PyMuPDF writes a text box only in the standard fonts, and an embedded font is usually a subset that lacks the letters a new text needs. Text in a script those fonts do not cover is drawn in a stand-in face chosen by the engine.
 - A text box cannot be saved on a page whose user unit is not 1: pdf.js keeps such a box inside the unscaled page, so its rectangle cannot be trusted, and a card says so. Highlights and strokes on those pages are saved. While a tool is in use its bar covers the lower part of a page that fits the window.
-- There is no list of recent files to choose from: `pdfRecent` only decides where the Open dialog starts. Tabs have no shortcut, no drag to reorder and no way to open one from inside the window other than a drop.
+- There is no list of recent files to choose from: `pdfRecent` only decides where the Open dialog starts. Tabs have no shortcut and no way to open one from inside the window other than a drop.
 - A tab not on show keeps its document in memory, so ten large files cost their size each. Search is cleared when the tab changes.
 - Reading only: pages scroll, zoom and lay out one or two across. A window starts as the last one was left (zoom, layout, panel, page colours), not as the file was last read: there is no place per file.
 - A picture's stencil masks (a scanned page's black-and-white image, a logo drawn as a mask) are painted in the text colour and so are recoloured; only images with their own colours are kept, and one inside an annotation is recoloured. A page with pictures is drawn three times while colours are on.
