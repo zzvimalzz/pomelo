@@ -15,11 +15,11 @@ const reason = (promise) => promise.then(() => '', (e) => e.message);
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 // chapters: [name in the ZIP, link in the package document, quote round the link]; a name of null leaves the file out.
-async function book(name, chapters, { folder = 'OEBPS', body = (i) => `<p>Chapter ${i}</p>`, files = {} } = {}) {
+async function book(name, chapters, { folder = 'OEBPS', body = (i) => `<p>Chapter ${i}</p>`, files = {}, title = 'Book' } = {}) {
   const zip = new JSZip();
   zip.file('META-INF/container.xml', `<container><rootfiles><rootfile full-path="${folder.replace('&', '&amp;')}/content.opf"/></rootfiles></container>`);
   const items = chapters.map(([, link, quote = '"'], i) => `<item id="c${i + 1}" ${link === undefined ? '' : `href=${quote}${link}${quote}`} media-type="application/xhtml+xml"/>`);
-  zip.file(`${folder}/content.opf`, `<package><metadata><dc:title>Book</dc:title></metadata><manifest>${items.join('')}</manifest><spine>${chapters.map((_, i) => `<itemref idref="c${i + 1}"/>`).join('')}</spine></package>`);
+  zip.file(`${folder}/content.opf`, `<package><metadata><dc:title>${title}</dc:title></metadata><manifest>${items.join('')}</manifest><spine>${chapters.map((_, i) => `<itemref idref="c${i + 1}"/>`).join('')}</spine></package>`);
   chapters.forEach(([file], i) => { if (file) zip.file(`${folder}/${file}`, `<html><head><title>t</title></head><body>${body(i + 1)}</body></html>`); });
   for (const [file, data] of Object.entries(files)) zip.file(`${folder}/${file}`, data);
   fs.writeFileSync(f(name), await zip.generateAsync({ type: 'nodebuffer' }));
@@ -48,6 +48,18 @@ async function book(name, chapters, { folder = 'OEBPS', body = (i) => `<p>Chapte
     expect(`a chapter that ${what} is an error, not a shorter book`, why === DAMAGED, why || 'converted');
   }
 
+  await book('title.epub', [['one.xhtml', 'one.xhtml']], { title: 'Salt &amp; pepper' });
+  expect('the title is escaped once', (await convert('title.epub', 'html')).includes('<title>Salt &amp; pepper</title>'));
+
+  console.log('to an EPUB');
+  const chapterOf = async (name) => (await JSZip.loadAsync(fs.readFileSync((await documents.run({ src: f(name), from: path.extname(name).slice(1), to: 'epub', dir, base: `book-${path.parse(name).name}` }))[0]))).file('OEBPS/chapter1.xhtml').async('string');
+  fs.writeFileSync(f('controls.txt'), 'be\u0007fore\ttab\u000c after \ufffe\u{1F600}');
+  const controls = await chapterOf('controls.txt');
+  expect('characters that XML does not allow are left out, and the others stay', controls.includes('<p>before\ttab after \u{1F600}</p>'), JSON.stringify(controls.slice(-90)));
+  fs.writeFileSync(f('controls.html'), '<p>a&#7;b&#x1F;c&#65;&#x1F600;&#xD800;d</p>');
+  const numbered = await chapterOf('controls.html');
+  expect('also when they are written as a number', numbered.includes('<p>abc&#65;&#x1F600;d</p>'), JSON.stringify(numbered.slice(-90)));
+
   console.log('pictures of an EPUB');
   const links = { '100%.png': '100%.png', 'a $& b.png': 'a%20$&amp;%20b.png', "it's.png": "it's.png" };
   await book('pictures.epub', [['one.xhtml', 'one.xhtml']], { body: () => Object.values(links).map((link) => `<img src="${link}" alt="x"/>`).join(''), files: Object.fromEntries(Object.keys(links).map((name) => [name, PIXEL])) });
@@ -59,6 +71,9 @@ async function book(name, chapters, { folder = 'OEBPS', body = (i) => `<p>Chapte
   fs.writeFileSync(f('page.html'), '<!doctype html><html><head><title>Tab title</title><style>p { color: red }</style><script>let hidden = 1;</script></head><body><h1>Heading</h1><p>Shown<script>let inside = 2;</script></p></body></html>');
   const page = await convert('page.html', 'md');
   expect('HTML leaves out the title, the styles and the scripts', page === '# Heading\n\nShown\n', JSON.stringify(page));
+  fs.writeFileSync(f('tables.html'), '<p>Before</p><table></table><table><caption>Only a caption</caption></table><table><tr><th>a</th></tr><tr><td>1</td></tr></table>');
+  const tables = await convert('tables.html', 'md').catch((e) => e.message);
+  expect('a table without rows is left out, and the page around it stays', tables === 'Before\n\nOnly a caption\n\n| a |\n| --- |\n| 1 |\n', JSON.stringify(tables));
   fs.writeFileSync(f('notes.md'), '# Notes\n\n[more](more.md)\n');
   fs.writeFileSync(f('bare.html'), '<h1>Heading</h1><p>Shown</p>');
   const kept = [await convert('notes.md', 'html'), await convert('bare.html', 'md'), await convert('bare.html', 'txt')];
@@ -69,6 +84,15 @@ async function book(name, chapters, { folder = 'OEBPS', body = (i) => `<p>Chapte
   fs.writeFileSync(f('letter.docx'), await Packer.toBuffer(new Document({ sections: [{ children: [new Paragraph('Dear reader')] }] })));
   const letter = await convert('letter.docx', 'md');
   expect('so does Word', letter === 'Dear reader\n', JSON.stringify(letter));
+
+  console.log('a web page to Word');
+  fs.writeFileSync(f('code.html'), '<pre>\nfirst line\n    <b>second</b> line\n\nlast</pre><ol type="1" start="3"><li>three</li></ol><ol><li>one</li></ol>');
+  const word = await JSZip.loadAsync(fs.readFileSync((await documents.run({ src: f('code.html'), from: 'html', to: 'docx', dir, base: 'code' }))[0]));
+  const partOf = async (name) => (await word.file(name).async('string')).replace(/>\s*\n\s*</g, '><');
+  const lines = (await partOf('word/document.xml')).replace(/<w:br [^>]*>|<\/w:p>/g, '\n').replace(/<[^>]+>/g, '');
+  expect('the lines of a code listing stay apart, with their indent', lines.startsWith('first line\n    second line\n\nlast\n'), JSON.stringify(lines));
+  const starts = [...(await partOf('word/numbering.xml')).matchAll(/<w:lvl w:ilvl="0"[^>]*><w:start w:val="(\d+)"/g)].map((m) => m[1]);
+  expect('a list starts at the number it states', starts.join() === '3,1', starts.join());
 
   console.log('a web page to text');
   const sample = `<title>Not this</title><body><style>p { color: red }</style>

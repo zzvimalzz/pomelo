@@ -12,7 +12,7 @@ const zlib = require('zlib');
 const { Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 const { run } = require('../../engine-kit/run');
-const { currentContext, PasswordError } = require('../../engine-kit/context');
+const { currentContext, CancelledError, PasswordError } = require('../../engine-kit/context');
 const { sevenZip: runSevenZip } = require('../../engine-kit/seven-zip');
 const { scaled } = require('../../engine-kit/progress');
 const { uniquePath } = require('../../engine-kit/outputs');
@@ -192,6 +192,27 @@ async function packFolder(src, to, outDir, base, engines, report) {
   return out;
 }
 
+// Several files at a time is faster than fs.cpSync, and leaves room for a cancel in between.
+async function copyFolder(from, to) {
+  const { signal } = currentContext();
+  const entries = fs.readdirSync(from, { recursive: true, withFileTypes: true });
+  const pathOf = (entry) => path.join(entry.parentPath, entry.name);
+  const target = (entry) => path.join(to, path.relative(from, pathOf(entry)));
+  fs.mkdirSync(to);
+  for (const entry of entries) if (entry.isDirectory()) fs.mkdirSync(target(entry));
+  const files = entries.filter((entry) => !entry.isDirectory()).values();
+  let failed;
+  const copyFiles = async () => {
+    for (const file of files) {
+      if (signal?.aborted) failed ??= new CancelledError();
+      if (failed) return;
+      try { await (file.isFile() ? fs.promises.copyFile : fs.promises.cp)(pathOf(file), target(file)); } catch (e) { failed ??= e; }
+    }
+  };
+  await Promise.all(Array.from({ length: 4 }, copyFiles));
+  if (failed) throw failed;
+}
+
 // An archive -> a folder next to it. If everything sits inside one top-level folder, that folder is used
 // directly (photos.zip containing photos/ gives photos/, not photos/photos/).
 async function extractToFolder(src, from, outDir, base, engines, report) {
@@ -201,7 +222,7 @@ async function extractToFolder(src, from, outDir, base, engines, report) {
     if (!entries.length) throw new Error('The archive is empty');
     const single = entries.length === 1 && fs.statSync(path.join(work, entries[0])).isDirectory();
     const out = uniquePath(outDir, single ? entries[0] : base, '');
-    fs.cpSync(single ? path.join(work, entries[0]) : work, out, { recursive: true });
+    await copyFolder(single ? path.join(work, entries[0]) : work, out);
     return out;
   });
 }
