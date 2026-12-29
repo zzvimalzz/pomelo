@@ -10,6 +10,8 @@ A pile of files that floats above every window, or lies on the desktop once it i
 
 **The pile** (`stack.window.js`) is a small window that never takes focus. A click opens it into the card, which does, so that Ctrl + V and Esc reach it. The card always opens round the pile and folds back to it; when it was moved, the pile goes along. It also folds when another window gets the focus (`rest()`), unless that is the large view or files are being dragged out. **Clear** empties the stack and closes it. All its windows are at the level `screen-saver`: at `floating`, Electron puts a window behind the taskbar, and a full-screen program takes the taskbar and that window behind all others.
 
+**Two looks.** As `photo`, the top file is an instant photo, with the number of files on the white edge below the picture. As `caption`, the number stands under the pile. An empty stack says **Drop files** in the same place. Which one is in the setting, and `ui/stack.css` holds both.
+
 **Pinned.** **Pin to desktop**, in the card and on the pile while the pointer is over it, lays the pile under all other windows, on the desktop, at its place (`settle`, with `layOnDesktop` of the desktop helper). It opens in front of them (`rise`) and lies down again when it folds. A file that lands lifts the pile for 2.5 s (`lift`), so that one sees where it went. While it is pinned, **Stack** on the wheel opens it instead of hiding it, because it may be covered. The same buttons take the pin off, and so does emptying the stack.
 
 **Pictures.** A page asks for the picture of a tile when the tile comes into view and drops it when it leaves, and `picture()` makes them one after another, so a hundred photos never lie in memory together. It is Windows' own preview, the first page of a PDF (drawn once by the conversion process and kept while the pile is shown), the icon of a program, or else the wheel's drawing for that kind of file (`ui/picture.js`).
@@ -18,7 +20,7 @@ A pile of files that floats above every window, or lies on the desktop once it i
 
 **Dragging out.** The page cancels the browser's own drag and asks for `webContents.startDrag`, which offers a copy or a link and never a move. It returns when the drag has ended. Until then timers, messages between processes and the output of helpers work, but no promise settles in the main process: whatever must happen during such a drag cannot wait for one. `carried()` gives the files that are on their way, so that Ctrl and Shift open the wheel for them although Explorer knows of no drag.
 
-**Moving.** The pile moves by its number, the card by its upper edge. The page reports the press, each movement and the release (`hold`, `move`, `letGo`), and the window follows the pointer. `-webkit-app-region: drag` is not used, because it misses a drag that starts fast on something as low as the number. Meanwhile `PutAway` (`src/shared/electron/put-away/`) shows a round red cross at the bottom of the screen. Let go over it, the stack is emptied and closed, as with **Clear**. **Stack** on the wheel without a file hides it with its files and brings it back. `pilePlace` brings the pile back when the screen it was left on is gone.
+**Moving.** The pile moves by the words under it, or by the whole tile when it is empty, and the card by its upper edge. The page reports the press, each movement and the release (`hold`, `move`, `letGo`), and the window follows the pointer. `-webkit-app-region: drag` is not used, because it misses a drag that starts fast on something as low as those words. Meanwhile `PutAway` (`src/shared/electron/put-away/`) shows a round red cross at the bottom of the screen. Let go over it, the stack is emptied and closed, as with **Clear**. **Stack** on the wheel without a file hides it with its files and brings it back. `pilePlace` brings the pile back when the screen it was left on is gone.
 
 **The large view** (`look.window.js`) shows pictures, videos and sound as Chromium does, the pages of a PDF with pdf.js (`ui/look-pdf.js`, only those near the view are drawn), and the first 256 KB of a text file. Anything else, and what cannot be read, is shown as on its tile. Bytes come by the number of the file and at most 4 MB at a time (`look-file.js`). Its session has no network, because the files can come from anywhere. A click beside it closes it and the card.
 
@@ -38,7 +40,7 @@ A pile of files that floats above every window, or lies on the desktop once it i
 
 - `%APPDATA%\Pomelo\stack.json`: `{ "items": [{ "path", "own" }] }`, oldest first. `own` marks a file the stack made itself.
 - `%APPDATA%\Pomelo\stack\`: the stack's own files.
-- The setting `stack`: `{ shown, x, y, pinned }`. `x` and `y` are missing until the pile has been moved, `pinned` until it has been pinned.
+- The setting `stack`: `{ shown, x, y, pinned, look }`. `x` and `y` are missing until the pile has been moved, `pinned` until it has been pinned. `look` is `photo` or `caption`, and `photo` when it is missing.
 
 The debug log gets `stack shown in`, `stack opened in`, `look shown in` and the time each cover of a PDF took, never the name of a file.
 
