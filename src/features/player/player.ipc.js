@@ -12,7 +12,8 @@ function registerPlayerIpc(player) {
   ipcMain.on('player:sleep', (_e, shape, colours) => { if (areAll(shape, 4, (one) => Number.isInteger(one) && one >= 0 && one < 100) && areAll(colours, 12, (one) => /^[0-9a-f]{6}$/.test(one))) player.sleep(shape, colours); });
   ipcMain.on('player:open', () => player.open());
   ipcMain.on('player:fold', () => player.fold());
-  ipcMain.on('player:hold', () => player.hold());
+  ipcMain.on('player:near', (_e, on) => player.carry.near(on === true));
+  ipcMain.on('player:hold', (_e, shape) => { if (areAll(shape, 4, (one) => Number.isFinite(one) && one >= 0 && one < 300)) player.hold(shape); });
   ipcMain.on('player:move', () => player.move());
   ipcMain.on('player:let-go', () => player.letGo());
   ipcMain.on('player:listen', (_e, on) => player.listen(on === true));

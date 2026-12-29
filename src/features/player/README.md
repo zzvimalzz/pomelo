@@ -16,6 +16,8 @@ What is playing in any program, at the edge of the screen. A small black bud gro
 
 **The bud** (`ui/bud.js`) is one path whose size runs after its goal on a spring. Frames are drawn only until the spring is still. Its five segments move with the sound. Paused, it draws in a little and keeps a whole, pale fruit.
 
+**A new song** (`ui/song.js`) turns the bud into a pill as long as its title needs, 132 to 236 px. The cover rolls out of the edge and lays the words down behind it, and rolls back over them. All of it is worked out from where the spring of the bud is, so it cannot get out of step with the ink. When the song changes while the pill is out, the cover turns once and the words change.
+
 **The sound** (`ui/sound.js`) turns the loudness from the helper into what the eye follows: it rises fast, falls slowly, and says where the loudness lies between the quietest and the loudest of the last seconds, because most music is about equally loud all the time. It keeps the last second and a half. `ui/waves.js` draws from it the liquid ring around the record with the star that circles it, and the woven line of the song, where the sound runs back from the place the song is at. The page asks for the loudness only while something plays. When nothing plays, or animations are off in Windows, nothing is drawn again.
 
 **Drawn once** (`ui/surfaces.js`). The card, its shadow, the glow, the record and its label are each drawn once for a song into a canvas without the graphics card, and then only moved, turned or faded. As CSS shadows, gradients and masks they cost about 17 MB more in Chromium's graphics process.
@@ -24,11 +26,11 @@ What is playing in any program, at the edge of the screen. A small black bud gro
 
 **A program that fills its screen** makes the bud there smaller, and new songs are not announced. The taskbar is gone then, so a player at that edge goes down to the edge of the screen (`withoutBar`). On another screen nothing changes.
 
-**Opening.** The window asks the helper for the glass first, which grows from the side of the record, and opens when it is drawn. The page lays a dark, slightly transparent card over it, so white text can be read over anything. Without glass (transparency off, or an older Windows) the card is opaque.
+**Opening.** The window asks the helper for the glass first, which grows from the side of the record, and opens when it is drawn. The page lays a dark, slightly transparent card over it, so white text can be read over anything. The card and everything on it are uncovered together by one clip path, from the record outwards, so nothing on it moves. Without glass (transparency off, or an older Windows) the card is opaque.
 
 **Colours** come from the cover (`ui/colour.js`): its three liveliest ones, or neighbours of the liveliest when it has fewer, in a circle of 24 steps. Each step is made light enough to have 3:1 on the black bud and on the card over white.
 
-**Pulling.** The page reports the press, each movement and the release. A small window that is moved along is never quite in step with the screen, so in the hand the record is drawn in a window over the whole screen that takes no clicks (`carry.window.js`, `ui/carry.js`), and the player's own shows nothing. The record follows the pointer and leans with its speed. Near an edge the frame bulges out to meet it. Let go, it flies there with the speed it had and goes in, and the bud springs out at the new place. On its way to another screen the window goes along, after an empty frame. `PutAway` (`src/shared/electron/put-away/`) shows the red cross that switches it off. The pictures in the page are not draggable: Chromium would start a drag of its own and end the pull.
+**Pulling.** The page reports the press, each movement and the release. A small window that is moved along is never quite in step with the screen, so in the hand the record is drawn in a window over the whole screen that takes no clicks (`carry.window.js`, `ui/carry.js`), and the player's own shows nothing. Windows fades in every window that opens, for about 0.2 s, so this one opens empty when the pointer comes over the bud or the record (`near`), and closes 1 s after it has left without a pull. The record follows the pointer and leans with its speed. Pulled from the bud, it grows out of it at the size and in the place the bud had, and stays tied to the edge by a neck of ink (`ui/neck.js`) that gets thin, breaks at 88 px and leaves a drop on each end. Near an edge the frame bulges out to meet it, and the two join again. Let go, it flies there with the speed it had and goes in, and the bud springs out at the new place. On its way to another screen the window goes along, after an empty frame. `PutAway` (`src/shared/electron/put-away/`) shows the red cross that switches it off. The pictures in the page are not draggable: Chromium would start a drag of its own and end the pull.
 
 ## Files
 
@@ -41,7 +43,7 @@ What is playing in any program, at the edge of the screen. A small black bud gro
 | `carry.window.js` | The window of the player in the hand |
 | `resting-tag.js` | The bud that the helper draws while the window is closed |
 | `player.ipc.js` | The messages of the two pages, answered to their own windows only |
-| `ui/` | `player.*` and `carry.*` (the two pages), `bud.js` (the shape at the edge), `record.js` (the record that turns), `line.js` (the line of the song), `surfaces.js` (what is drawn once), `sound.js` (how loud it is and was), `waves.js` (the ring, the star and the line), `colour.js` (the colours of a cover) |
+| `ui/` | `player.*` and `carry.*` (the two pages), `bud.js` (the shape at the edge), `song.js` (the pill of a new song), `neck.js` (the ink between the edge and the record in the hand), `record.js` (the record that turns), `line.js` (the line of the song), `surfaces.js` (what is drawn once), `sound.js` (how loud it is and was), `waves.js` (the ring, the star and the line), `colour.js` (the colours of a cover) |
 
 ## Contracts
 

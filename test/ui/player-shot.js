@@ -292,7 +292,11 @@ app.whenReady().then(async () => {
   player.setMedia([SONG]);
   player.setCover({ id: 1, picture: covers.orange });
   await mode('rest');
+  const resting = await at('#bud');
+  mouse('mouseMove', resting.x, resting.y);
+  expect('the pointer on the bud opens the empty window it is carried in', await until('the window', () => windowWith('carry')?.isVisible()) && await is('nothing in it', `document.body.style.visibility === 'hidden'`, 'carry'));
   await away();
+  expect('and off it that window goes again', await until('it goes', () => !windowWith('carry')));
   const asked = () => told.filter((what) => what.startsWith('tag on')).at(-1), tags = () => told.filter((what) => what.startsWith('tag on')).length;
   const put = async () => { const before = tags(); return until('the tag', () => tags() > before, 9000); };
   expect('after a while the helper is asked to draw the bud', await put() && /^tag on \d+ \d+ 28 30 24 16 right playing (light|dark)( [0-9a-f]{6}){12}$/.test(asked()), asked());

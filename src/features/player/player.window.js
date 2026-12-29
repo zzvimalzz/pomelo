@@ -265,11 +265,11 @@ class PlayerWindow {
     if (this.carried) this.carry.loud(level);
   }
 
-  hold() {
+  hold(shape = this.tag.shape) {
     if (!this.ready || this.carried) return;
     const at = screen.getCursorScreenPoint(), from = recordAt(this.dock, this.box, this.mode === 'open');
     this.held = this.mode === 'open' ? { x: (from.x - at.x) * 0.7, y: (from.y - at.y) * 0.7 } : { x: 0, y: 0 };
-    this.carry.begin(from, this.cover, !!this.playing.shown?.playing);
+    this.carry.begin(from, this.cover, !!this.playing.shown?.playing, this.mode === 'open' ? null : shape);
     this.putAway.show(screen.getDisplayNearestPoint(at).workArea);
     this.move();
   }

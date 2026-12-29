@@ -76,7 +76,7 @@ registerStackIpc({ stack: { remove: did('remove') }, pile: windowOf('the stack p
 const { registerPlayerIpc, registerCarryIpc } = require(path.join(features, 'player', 'player.ipc'));
 const played = [];
 const playerDid = (name) => (...args) => { played.push([name, ...args].join(' ')); };
-registerPlayerIpc({ ...Object.fromEntries(['onReady', 'open', 'fold', 'hold', 'move', 'letGo', 'drawn', 'sleep', 'ask', 'listen'].map((name) => [name, playerDid(name)])), playing: { pick: playerDid('pick') }, win: { webContents: 'the player page' } });
+registerPlayerIpc({ ...Object.fromEntries(['onReady', 'open', 'fold', 'hold', 'move', 'letGo', 'drawn', 'sleep', 'ask', 'listen'].map((name) => [name, playerDid(name)])), playing: { pick: playerDid('pick') }, carry: { near: playerDid('near') }, win: { webContents: 'the player page' } });
 registerCarryIpc({ ...Object.fromEntries(['begun', 'onShown', 'left', 'landed'].map((name) => [name, playerDid(name)])), win: { webContents: 'the page in the hand' } });
 registerLookIpc(windowOf('the look page', ['onReady', 'step', 'act', 'leave', 'picture', 'text', 'read']));
 require(path.join(features, 'engine-setup', 'engine-setup.ipc')).registerEngineSetupIpc({ installer: {}, getEngines: noop, allowed: fromSettings, ...quiet });
@@ -163,19 +163,19 @@ ask('the look page', [['look:step', 5], ['look:step', 'C:/a.png'], ['look:pictur
 expect('anything else is dropped', stacked.length === 0, JSON.stringify(stacked));
 
 const twelve = Array(12).fill('ff9a3c');
-const playerCalls = [['player:ready'], ['player:open'], ['player:fold'], ['player:hold'], ['player:move'], ['player:let-go'], ['player:drawn'], ['player:sleep', [28, 30, 24, 16], twelve], ['player:listen', true], ['player:pick', 2], ['player:mute', true], ['player:press', 'next'], ['player:press', 'shuffle'], ['player:press', 'repeat'], ['player:seek', 61.4], ['player:volume', 0.255]];
+const playerCalls = [['player:ready'], ['player:open'], ['player:fold'], ['player:near', true], ['player:near'], ['player:hold', [36.2, 34, 28, 18]], ['player:move'], ['player:let-go'], ['player:drawn'], ['player:sleep', [28, 30, 24, 16], twelve], ['player:listen', true], ['player:pick', 2], ['player:mute', true], ['player:press', 'next'], ['player:press', 'shuffle'], ['player:press', 'repeat'], ['player:seek', 61.4], ['player:volume', 0.255]];
 const carryCalls = [['carry:ready'], ['carry:shown'], ['carry:left'], ['carry:landed']];
 ask('another page', [...playerCalls, ...carryCalls]);
 ask('the player page', carryCalls);
 ask('the page in the hand', playerCalls);
 expect('another page cannot touch the player', played.length === 0, played.join());
 ask('the player page', playerCalls);
-expect('its own can', played.join() === `onReady,open,fold,hold,move,letGo,drawn,sleep 28,30,24,16 ${twelve},listen true,pick 2,ask mute 1,ask next,ask shuffle,ask repeat,ask seek 61,ask volume 26`, played.join());
+expect('its own can', played.join() === `onReady,open,fold,near true,near false,hold 36.2,34,28,18,move,letGo,drawn,sleep 28,30,24,16 ${twelve},listen true,pick 2,ask mute 1,ask next,ask shuffle,ask repeat,ask seek 61,ask volume 26`, played.join());
 played.length = 0;
 ask('the page in the hand', carryCalls);
 expect('nor the page in the hand more than its own part', played.join() === 'begun,onShown,left,landed', played.join());
 played.length = 0;
-ask('the player page', [['player:press', 'off'], ['player:press', 'volume 5'], ['player:press'], ['player:seek', -1], ['player:seek', '5'], ['player:seek', Infinity], ['player:volume', 2], ['player:volume', null], ['player:volume', '1'], ['player:volume', NaN], ['player:sleep'], ['player:sleep', [28, 30, 24], twelve], ['player:sleep', [28, 30, 24, '16 off'], twelve], ['player:sleep', [28, 30, 24, 16], ['a b', ...twelve.slice(1)]], ['player:sleep', [28, 30, 24, 16], [...twelve, 'ffffff']]]);
+ask('the player page', [['player:press', 'off'], ['player:press', 'volume 5'], ['player:press'], ['player:seek', -1], ['player:seek', '5'], ['player:seek', Infinity], ['player:volume', 2], ['player:volume', null], ['player:volume', '1'], ['player:volume', NaN], ['player:sleep'], ['player:hold'], ['player:hold', [36, 34, 28, '18']], ['player:hold', [36, 34, 28, 300]], ['player:hold', [36, NaN, 28, 18]], ['player:sleep', [28, 30, 24], twelve], ['player:sleep', [28, 30, 24, '16 off'], twelve], ['player:sleep', [28, 30, 24, 16], ['a b', ...twelve.slice(1)]], ['player:sleep', [28, 30, 24, 16], [...twelve, 'ffffff']]]);
 expect('no other key, place, volume or tag gets through', played.length === 0, played.join());
 
 // Only the wheel page may send a password, and only in the one shape the card uses.

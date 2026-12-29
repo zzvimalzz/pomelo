@@ -9,6 +9,7 @@ class RestingTag {
 
   ask(look, ...how) {
     this.look = look;
+    this.shape = how.slice(2, 6);
     this.asked = true;
     this.tell('tag', 'on', ...how);
   }

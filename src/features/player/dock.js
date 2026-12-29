@@ -70,12 +70,12 @@ function paneInside(side, box) {
 }
 
 function recordAt({ side, x, y }, box, open) {
-  return open ? { x: x + box.x + (side === 'left' ? RECORD : BOX.width - RECORD), y: y + box.y + RECORD, size: 1 } : { x, y, size: 0.3 };
+  return open ? { x: x + box.x + (side === 'left' ? RECORD : BOX.width - RECORD), y: y + box.y + RECORD, size: 1 } : { side, x, y, size: 0.3 };
 }
 
 function shapeFor(mode, side, box) {
   if (mode === 'open') return { x: 0, y: 0, ...WINDOW };
-  const from = originOf(side, box), [depth, reach] = mode === 'rest' ? [40, 58] : isFlat(side) ? [54, 148] : [256, 46];
+  const from = originOf(side, box), [depth, reach] = mode === 'rest' ? [40, 58] : isFlat(side) ? [54, 148] : [264, 46];
   if (isFlat(side)) return { x: from.x - reach, y: side === 'top' ? 0 : from.y - depth, width: 2 * reach, height: depth };
   return { x: side === 'left' ? 0 : from.x - depth, y: from.y - reach, width: depth, height: 2 * reach };
 }

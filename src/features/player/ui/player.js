@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The page of the player: the bud, the pill of a new song, and the open player with its line, its keys and its record.
 const api = window.player, bud = window.pomeloBud, sound = window.pomeloSound, waves = window.pomeloWaves;
-const surfaces = window.pomeloSurfaces, { icon } = window.pomeloUi;
+const surfaces = window.pomeloSurfaces, song = window.pomeloSong, { icon } = window.pomeloUi;
 const $ = (id) => document.getElementById(id);
 const DRAG_PX = 4, VOLUME_MS = 1200, VOLUME_STEP = 0.05, TURN_MS = 260, BALL = 76, BOX = 488, SMALL = 15;
-const FRAME_MS = 28, REST_MS = 80, SLEEPS_MS = 5000, MEETS_MS = 330, SWALLOWED_MS = 540, SPIN = 0.9;
-const NONE = { depth: 0, half: 34, corner: 24, shoulder: 16 }, MEETS = { depth: 38, half: 54, corner: 30, shoulder: 28 };
+const FRAME_MS = 28, REST_MS = 80, SLEEPS_MS = 5000, MEETS_MS = 330, SWALLOWED_MS = 540, GATHERS_MS = 110, SPIN = 0.9;
+const NONE = { depth: 0, half: 34, corner: 24, shoulder: 16 }, MEETS = { depth: 38, half: 54, corner: 30, shoulder: 28 }, GATHERS = { depth: 13, half: 25, corner: 13, shoulder: 9 };
 const SVG = 'http://www.w3.org/2000/svg';
 const { body } = document;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const { abs } = Math;
 
 let view = { mode: 'rest', side: 'right', box: { x: 0, y: 0 }, origin: { x: 0, y: 0 }, now: { kind: 'nothing', players: [] } };
-let over = false, passing = 0, listening = false, turnedAt = 0, drawing = 0, drawnAt = 0, ticking = 0, swallows = [], swallowing = null, looked = [], sleeping = 0, seen = '';
+let over = false, passing = 0, listening = false, turnedAt = 0, drawing = 0, drawnAt = 0, ticking = 0, detours = [], detour = null, looked = [], sleeping = 0, seen = '';
 
 const clamp = (v, low, high) => Math.max(low, Math.min(v, high));
-const flat = () => view.side === 'top' || view.side === 'bottom';
 const byVolume = () => view.now.kind === 'sound' || !!passing;
 
 const record = window.pomeloRecord($('ball'));
@@ -27,18 +25,20 @@ $('shuffle').innerHTML = icon('shuffle');
 for (let k = 0; k < 8; k++) document.querySelector('.fruit g').appendChild(document.createElementNS(SVG, 'path')).setAttribute('d', bud.wedge(k * 45 + 4, k * 45 + 41, 1.6, 6.2));
 
 function size() {
-  if (view.mode === 'song') return flat() ? { depth: 48, half: 124, corner: 24, shoulder: 16 } : { depth: 236, half: 24, corner: 24, shoulder: 16 };
+  if (detour) return detour;
+  if (view.mode === 'song') return song.size;
   if (view.mode !== 'rest') return NONE;
-  if (swallowing) return swallowing;
   if (over) return { depth: 36, half: 34, corner: 28, shoulder: 18 };
   if (view.quiet) return { depth: 19, half: 21, corner: 17, shoulder: 11 };
   return view.now.playing ? { depth: 28, half: 30, corner: 24, shoulder: 16 } : { depth: 24, half: 27, corner: 21, shoulder: 14 };
 }
 
-function swallow() {
-  const then = (size_, ms) => setTimeout(() => { swallowing = size_; bud.toward(size()); }, ms);
-  swallowing = NONE;
-  swallows = [then(MEETS, MEETS_MS), then(null, SWALLOWED_MS)];
+const grow = () => bud.toward(size(), view.mode === 'song' || song.out);
+
+function goBy(first, ...then) {
+  if (still.matches) return;
+  detour = first;
+  detours = then.map(([next, ms]) => setTimeout(() => { detour = next; grow(); }, ms));
 }
 
 function drowse() {
@@ -66,8 +66,8 @@ function drawCard() {
 function paint(ms = 0) {
   const { mode, now } = view, plays = now.playing, { colours } = record;
   if (still.matches) sound.hold(plays);
-  if (mode === 'rest') bud.show([0, 1, 2, 3, 4].map((k) => (plays ? 0.16 + sound.ago(abs(k - 2) * 70) * (0.8 + 0.24 * Math.sin(sound.time * (6 + k * 1.7) + k * 2)) : 0.62)), [0, 1, 2, 3, 4].map((k) => waves.css(waves.tint(colours.black, k / 5 + sound.time * 0.04))));
-  if (mode === 'song') waves.ring($('song').querySelector('canvas'), colours.black, SMALL);
+  if (mode === 'rest') bud.show(...waves.slices(colours.black, plays));
+  if (song.out) waves.ring($('song').querySelector('canvas'), colours.black, SMALL);
   if (mode !== 'open') return;
   drawCard();
   record.roll(line.paint(ms, colours.card));
@@ -81,7 +81,7 @@ function run(at) {
   paint(ms);
   const next = () => { drawing = requestAnimationFrame(run); };
   drawing = 0;
-  if (view.mode === 'open' && (line.busy || record.spins)) next(); else if (moves) drawing = setTimeout(next, view.mode === 'rest' ? REST_MS : FRAME_MS);
+  if (view.mode === 'open' && (line.busy || record.spins)) next(); else if (moves) drawing = setTimeout(next, view.mode === 'rest' && !song.out ? REST_MS : FRAME_MS);
 }
 
 function move() {
@@ -130,10 +130,9 @@ function draw() {
   body.classList.toggle('endless', !now.length);
   body.classList.toggle('silent', now.volume === null || now.volume === undefined);
   for (const [name, value] of Object.entries({ x, y, ox: origin.x, oy: origin.y })) body.style.setProperty(`--${name}`, `${value}px`);
-  for (const text of [$('song'), $('deck')]) {
-    text.querySelector('b').textContent = now.title;
-    text.querySelector('i').textContent = now.detail;
-  }
+  $('deck').querySelector('b').textContent = now.title;
+  $('deck').querySelector('i').textContent = now.detail;
+  if (song.say(now, mode === 'song', side)) { song.turn(); bud.push(side === 'left' || side === 'right' ? 'depth' : 'half', 260); }
   const to = mode === 'open' ? { x: x + (side === 'left' ? BALL : BOX - BALL), y: y + BALL } : origin;
   $('ball').style.translate = `${to.x - BALL}px ${to.y - BALL}px`;
   drawKey($('play'), now.playing ? 'pause' : 'play', now.playing ? 'Pause' : 'Play');
@@ -148,7 +147,7 @@ function draw() {
   }
   line.as({ byVolume: byVolume(), forMoment: !!passing, level: now.volume });
   say();
-  bud.toward(size());
+  grow();
   listen();
   move();
   drowse();
@@ -160,7 +159,7 @@ function clear() {
   for (const id of ['glow', 'shade', 'card']) $(id).width = 0;
   record.clear();
   line.clear();
-  if (view.mode !== 'song') $('song').querySelector('canvas').width = 0;
+  if (!song.out) $('song').querySelector('canvas').width = 0;
 }
 
 let clearing = 0, first = true;
@@ -168,15 +167,16 @@ api.onView((next) => {
   const { mode, now: from } = view;
   view = next;
   if (mode !== view.mode) {
-    swallows.forEach(clearTimeout);
-    swallowing = null;
+    detours.forEach(clearTimeout);
+    detour = null;
     over = false;
     clearTimeout(passing);
     passing = 0;
     clearTimeout(clearing);
-    clearing = setTimeout(clear, 600);
+    clearing = setTimeout(clear, 900);
     if (view.mode === 'open') line.start();
-    if (mode === 'open' && view.mode === 'rest' && !still.matches) swallow();
+    if (mode === 'open' && view.mode === 'rest') goBy(NONE, [MEETS, MEETS_MS], [null, SWALLOWED_MS]);
+    if (mode === 'rest' && view.mode === 'song') goBy(GATHERS, [null, GATHERS_MS]);
   }
   bud.move({ side: view.side, ...view.origin });
   if (mode === 'held' && view.mode === 'rest') bud.from(MEETS, 180);
@@ -193,27 +193,31 @@ api.onView((next) => {
 function turn(before, { id, players }) {
   if (still.matches) return;
   const place = (one) => players.findIndex((player) => player.id === one), way = place(id) > place(before) ? 1 : -1;
-  for (const node of $('deck').children) if (node !== $('dots')) node.animate([{ translate: `0 ${way * 22}px`, opacity: 0 }, {}], { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+  for (const node of document.querySelectorAll('.tile img, .deck b, .deck i')) node.animate([{ translate: `0 ${way * 22}px`, opacity: 0 }, {}], { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
   record.push(way * SPIN);
 }
 
 api.onCover(async (cover) => {
-  for (const place of ['.tile img', '.song img']) document.querySelector(place).src = cover.src;
+  document.querySelector('.tile img').src = cover.src;
+  song.show(cover.src);
   await record.show(cover);
   move();
 });
 
 function pulls(node, click) {
   let from = null, going = false;
+  node.addEventListener('pointerenter', () => api.near(true));
+  node.addEventListener('pointerleave', () => api.near(false));
   node.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     node.setPointerCapture(e.pointerId);
     from = { x: e.screenX, y: e.screenY };
     going = false;
+    api.near(true);
   });
   node.addEventListener('pointermove', (e) => {
     if (!from || !going && Math.hypot(e.screenX - from.x, e.screenY - from.y) < DRAG_PX) return;
-    if (!going) api.hold();
+    if (!going) api.hold(bud.now);
     going = true;
     api.move();
   });
@@ -260,4 +264,5 @@ window.addEventListener('wheel', (e) => {
 });
 
 still.addEventListener('change', draw);
+bud.watch(song.lay);
 api.ready();
