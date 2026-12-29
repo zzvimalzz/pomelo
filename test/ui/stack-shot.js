@@ -64,6 +64,8 @@ app.whenReady().then(async () => {
   const stack = make();
   const windowWith = (page) => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL().endsWith(`/${page}.html`));
   const run = (code, page = 'stack') => windowWith(page).webContents.executeJavaScript(`(() => { ${SEEN} const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)]; return (${code}); })()`);
+  // Electron rejects the call when the window it closes is gone before the answer is back.
+  const runToClose = (code, page = 'stack') => run(code, page).catch((e) => { if (windowWith(page)) throw e; });
   const is = (what, code, page) => until(what, async () => !!windowWith(page ?? 'stack') && run(code, page).catch(() => false));
   const shot = async (name, page = 'stack') => {
     await run('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))', page);
@@ -183,14 +185,14 @@ app.whenReady().then(async () => {
   await is('a text file', `$('#name').textContent === 'notes.txt'`, 'look');
   await run(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))`, 'look');
   await is('back', `$('#name').textContent === 'green tall.jpg'`, 'look');
-  await run(`$('#act').click()`, 'look');
+  await runToClose(`$('#act').click()`, 'look');
   await until('it closes', () => !windowWith('look'));
   expect('Edit hands the file on and closes it', opened.join() === green);
   await stack.add([broken]);
   await is('seven', `$$('.tile').length === 7`);
   await run(`$('.tile:nth-child(7) .show').click()`);
   await is('its drawing in its place', `$('#name').textContent === 'broken.jpg' && $('#view .drawing')`, 'look');
-  await run(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`, 'look');
+  await runToClose(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`, 'look');
   expect('Esc closes it', await until('it closes', () => !windowWith('look')));
 
   console.log('documents and sound');
@@ -223,7 +225,7 @@ app.whenReady().then(async () => {
   await run(`$('#next').click()`, 'look');
   await is('a workbook as its drawing', `$('#name').textContent === 'budget.xlsx' && $('#view .drawing') && !$('#view pre')`, 'look');
   await shot('look-other', 'look');
-  await run(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`, 'look');
+  await runToClose(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`, 'look');
   await until('it closes', () => !windowWith('look'));
 
   console.log('a hundred');
@@ -341,7 +343,7 @@ app.whenReady().then(async () => {
   console.log('Clear');
   await run(`$('#sheets').click()`);
   await is('the card', `!$('#card').hidden`);
-  await run(`$('#clear').click()`);
+  await runToClose(`$('#clear').click()`);
   expect('empties the stack and closes it', await until('it goes', () => !windowWith('stack')) && !settings.stack.shown);
   stack.toggle();
   await is('the empty pile', `!$('#hole').hidden`);
