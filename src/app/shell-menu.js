@@ -2,6 +2,7 @@
 // "Convert with Pomelo" in Explorer's right-click menu, "Open in Pomelo" for PDFs and "Edit in Pomelo" for pictures. Registered for the current user only (no administrator rights), once for each
 // format Pomelo reads and once for folders. Explorer starts `Pomelo.exe "--convert=<file>"` for every selected file, so the files
 // of one selection arrive as several starts a moment apart and are gathered into one batch.
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { runStatus } = require('#shared/node/process');
@@ -41,7 +42,8 @@ async function installShellMenu({ exe, launch = [], version, exts, editExts, run
   const command = [...[exe, ...launch].map((part) => `"${part}"`), '"--convert=%1"'].join(' ');
   const open = command.replace(CONVERT, OPEN);
   const edit = command.replace(CONVERT, EDIT);
-  const mark = `${version}|${command}|${exts.length}|open|edit`;
+  // reg.exe answers in the console's code page, which has no room for every letter a path can hold: the mark is plain ASCII.
+  const mark = `${version}|${crypto.createHash('sha256').update(command).digest('hex')}|${exts.length}|open|edit`;
   const current = await run('reg', ['query', FOLDER_KEY, '/v', 'PomeloMenu'], { timeout: 10000 });
   if (current.code === 0 && current.out.includes(mark)) return false;
   const lines = [...exts.flatMap((ext) => addLines(keyOf(ext), exe, command, mark)), ...addLines(FOLDER_KEY, exe, command, mark), ...addLines(OPEN_KEY, exe, open, mark, 'Open in Pomelo'),

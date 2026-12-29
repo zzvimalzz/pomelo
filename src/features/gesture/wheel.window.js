@@ -32,6 +32,7 @@ class WheelWindow {
     this.overCard = false;      // the pointer is over the card: the window takes the mouse there, and lets it through elsewhere
     this.busy = false;          // files were dropped and are being checked, or the card is asking: the mouse release must not fold the wheel
     this.shown = false;
+    this.current = null;        // the wheel that is on show or about to be; a new one each time
     this.gone = false;          // the page's process died; the next wheel loads it again
     this.waitForPage();
     this.hideTimer = null;
@@ -85,8 +86,10 @@ class WheelWindow {
     if (this.busy || !this.shown) return;
     clearTimeout(this.hideTimer);
     this.busy = true;
+    const { current } = this;
     let locked = [];
     try { locked = await this.onDrop(paths, targetId); } catch (e) { log('drop failed:', e.message); }
+    if (this.current !== current) return;
     if (locked.length && this.shown) this.ask(locked);
     else this.hide();
   }
@@ -167,10 +170,14 @@ class WheelWindow {
   // view: { wheel: 'convert' (the default) | 'open', switchable }. switchable: the other wheel can be reached with its key, so the pill
   // that names the key is shown.
   async openWheel(info, targets, pickFiles = null, view = {}) {
+    const current = {};
+    this.current = current;
     if (this.gone) this.reload();
     await this.loaded;
+    if (this.current !== current) return;
     clearTimeout(this.hideTimer);
     if (this.asking) await this.dismiss();
+    if (this.current !== current) return;
     this.place();
     this.pickFiles = pickFiles;
     this.busy = false;
@@ -193,6 +200,7 @@ class WheelWindow {
 
   // Released without a drop on us: give the drop event a moment to arrive, then fold the wheel away.
   releaseSoon() {
+    if (this.current && !this.shown) this.current = null;
     if (this.busy) return;
     clearTimeout(this.hideTimer);
     this.hideTimer = setTimeout(() => this.hide(), 450);
@@ -200,6 +208,7 @@ class WheelWindow {
 
   hide() {
     clearTimeout(this.hideTimer);
+    this.current = null;
     this.busy = false;
     if (this.asking) this.endAsking();
     this.onUnlockEnd();
