@@ -2,7 +2,7 @@
 // The Shapes panel of the Markup tool: every shape to choose from, and under them the look of the next one or of the chosen one. A classic
 // script that adds window.editorShapePanel.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, icon, iconButton } = window.pomeloUi;
   const bar = window.pomeloMarkupBar;
   const { GROUPS, isBox, hasCorners, nameOf, icon: picture } = window.editorShapes;
   const COLUMNS = 6;
@@ -27,15 +27,7 @@
       choices.append(el('div', 'cap', caption), group);
       return buttons;
     });
-    const button = (name, title, run) => {
-      const b = el('button', 'ib');
-      b.type = 'button';
-      b.innerHTML = icon(name);
-      b.title = title;
-      b.setAttribute('aria-label', title);
-      b.onclick = run;
-      return b;
-    };
+    const button = (name, title, run) => iconButton('ib', name, title, run);
     const head = el('div', 'sidehead');
     head.append(el('h3', '', 'Shapes'));
     document.getElementById('shapes').append(head, choices, options);

@@ -53,7 +53,7 @@ function Installed-Version() { try { (Get-ItemProperty $key -ErrorAction Stop).D
 
 New-Item -ItemType Directory -Force $work | Out-Null
 
-# ---- an older Setup, built from the same files with another version number
+# an older Setup, built from the same files with another version number
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) was not found' }
 & $iscc '/DAppVersion=0.0.1' '/DFastBuild' '/DUpdateBuild' "/O$work" '/FPomelo-Setup-old' (Join-Path $root 'installer\pomelo.iss') | Out-Null

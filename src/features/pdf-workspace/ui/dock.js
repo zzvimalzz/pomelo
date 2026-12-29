@@ -3,8 +3,8 @@
 // it is folded, takes the middle of the place it stood and brings it back. A grip at its start end moves it (dock-place.js). A classic
 // script that adds window.workspaceDock.
 (() => {
-  const { el, icon } = window.pomeloUi;
-  const { label, bind } = window.workspaceKeys;
+  const { el, stepMenu } = window.pomeloUi;
+  const { label, bind, fill } = window.workspaceKeys;
   const WHEEL_STEP = 100;
   const PRESETS = { 'page-fit': 'Fit page', 'page-width': 'Fit width' };
   const COLOURS = [['Original', 'original'], ['Sepia', 'sepia'], ['Dark', 'dark'], ['Custom colours…', 'custom']];
@@ -35,9 +35,7 @@
   function button(cls, name, text, id) {
     const b = el('button', cls);
     b.type = 'button';
-    b.innerHTML = icon(name);
-    b.title = id ? `${text} (${label(id)})` : text;
-    b.setAttribute('aria-label', text);
+    fill(b, name, text, id);
     return b;
   }
 
@@ -55,12 +53,7 @@
     m.setAttribute('role', 'menu');
     m.hidden = true;
     m.append(...parts);
-    m.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-      const items = [...m.querySelectorAll('.mi')];
-      items[(items.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
-      e.preventDefault();
-    });
+    m.addEventListener('keydown', (e) => stepMenu(e, m));
     return m;
   }
 

@@ -3,7 +3,7 @@
 // A row is dragged to another place, deleted, and chosen, which opens Markup. The order of the marks in the edit is the order they are
 // painted in, so the list is that order from the other end and keeps nothing of its own. A classic script that adds window.editorLayers.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, icon, reducedMotion } = window.pomeloUi;
   const { paint: paintMarks, bounds, measure, isLine } = window.editorMarks;
   const { boxOf } = window.editorShaping;
   const { nameOf } = window.editorShapes;
@@ -19,7 +19,6 @@
   const THIN = 5, THICK = 16;
   const REDRAW_MS = 300;
   const CURVED = { line: 'curve', arrow: 'curvearrow', double: 'curvedouble' };
-  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function titleOf(mark) {
     if (mark.kind === 'text') return mark.text.trim().split('\n')[0] || 'Text';
@@ -200,7 +199,7 @@
 
     // The rows that change place glide there, and a new one fades in.
     function glide(before) {
-      if (reduced()) return;
+      if (reducedMotion()) return;
       for (const { node } of rows) {
         const was = before.get(node), now = node.getBoundingClientRect().top;
         if (was === undefined) node.animate([{ opacity: 0, transform: 'translateY(-8px)' }, {}], { duration: 260, easing: 'cubic-bezier(.22, 1, .36, 1)' });

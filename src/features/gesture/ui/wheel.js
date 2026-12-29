@@ -27,7 +27,7 @@ const ICONS = {
   shrink: ['M21 3l-7.5 7.5', 'M13.5 5v5.5H19', 'M3 21l7.5-7.5', 'M10.5 19v-5.5H5'],
 };
 const EASE_OUT = 'cubic-bezier(0.2, 0.9, 0.25, 1.12)';
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const { reducedMotion } = window.pomeloUi;
 
 const DISC = R_IN - 8, NAME_MAX = 84;
 const CLEAR = 4;
@@ -157,7 +157,7 @@ function hitTest(x, y) {
 // The old segments turn away and fade, one after another, as the new ones turn in; the plate and the file in the centre stay put,
 // so it reads as one dial turning. The new segments take drops at once; the turn is only to look at. With reduced motion they cross-fade.
 function turn(out, inn, dir) {
-  const still = reduced();
+  const still = reducedMotion();
   const keep = (t) => { for (const a of t.spin.getAnimations()) { a.commitStyles(); a.cancel(); } };     // a turn pressed during a turn goes on from where it is
   [...leaving, ...out, ...inn].forEach(keep);
   for (const t of leaving) t.spin.remove();
@@ -176,7 +176,6 @@ function turn(out, inn, dir) {
   document.querySelector('#center .doc').animate([{ transform: 'scale(1)' }, { transform: 'scale(0.9) rotate(-6deg)' }, { transform: 'scale(1)' }], { duration: 360, easing: 'cubic-bezier(0.3, 0.7, 0.3, 1.2)' });
 }
 
-// ---- show / hide -------------------------------------------------------------------------
 // The overlay only ever shows the wheel. Progress, results and errors live in the bottom-right toast.
 function showWheel(name) {
   wheel = name;
@@ -241,7 +240,6 @@ function markSent() {
   busyTimer = setTimeout(() => stage.classList.add('busy'), 300);
 }
 
-// ---- drag & drop target -----------------------------------------------------------------
 let loggedOver = false;
 window.addEventListener('dragenter', (e) => { e.preventDefault(); api.log('dragenter'); loggedOver = false; });
 window.addEventListener('dragover', (e) => {

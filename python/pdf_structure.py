@@ -16,6 +16,7 @@ from collections import Counter
 
 import pymupdf
 
+from pdf_fonts import MATH_LETTERS
 from pdf_letters import text_blocks
 from pdf_ocr import MIN_CHARS
 from pdf_spans import dedupe, dominant_size, web_links
@@ -194,7 +195,10 @@ def trusted_tables(tables, lines):
     """A table is believed only if its cells hold what the page text inside its box holds: nothing lost, nothing made up.
     (The table finder reads alignment too eagerly: a résumé's whole body can look like a grid.)"""
     ok = []
+    said = "".join(l.text for l in lines)
+    mended = {ord(c) - 0x10000: c for c in MATH_LETTERS.findall(said) if chr(ord(c) - 0x10000) not in said}      # the table finder reads the letters as the file gives them
     for rect, rows in tables:
+        rows = [[c.translate(mended) for c in r] for r in rows]
         inside = Counter()
         for l in lines:
             cx, cy = (l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2

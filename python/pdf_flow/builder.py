@@ -768,15 +768,12 @@ class Builder:
         return rows(items)
 
     def turned_text_box(self, l):
-        """A line at any angle: a text box as long as the line and as thick as a line of its font, turned about its middle. The box of a turned line holds the line
-        and is wider than the text by the thickness it covers, so the length along the text is read back from it. Word turns clockwise by the angle and the PDF's y
-        axis points down, so the angle of the text's direction is the angle to give."""
+        """A line at any angle: a text box as long as the line and as thick as a line of its font, turned about its middle. Word turns clockwise by the angle
+        and the PDF's y axis points down, so the angle of the text's direction is the angle to give."""
         dx, dy = l.dir
-        thick = (l.asc - l.desc) * l.size
-        along = lambda b: (b[2] - b[0]) * abs(dx) + (b[3] - b[1]) * abs(dy) - 2 * thick * abs(dx) * abs(dy)
-        long = along(l.bbox)
+        thick, long = l.thick, l.along(l.bbox)
         rtl = mostly_rtl([l])
-        spans = reading_order([dict(s, bbox=(0.0, 0.0, along(s["bbox"]), thick)) for s in l.spans], rtl)
+        spans = reading_order([dict(s, bbox=(0.0, 0.0, l.along(s["bbox"]), thick)) for s in l.spans], rtl)
         content = (f'<w:p><w:pPr>{"<w:bidi/>" if rtl else ""}<w:spacing w:before="0" w:after="0" w:line="{tw(thick)}" w:lineRule="exact"/><w:jc w:val="left"/></w:pPr>'
                    f'{runs_xml(self.P, spans, False, self.doc.part, self.meter)}</w:p>')
         # the text's first letter is where the PDF's is, and a box two points taller than the text turns about a point one point off the middle of the text
@@ -942,13 +939,13 @@ class Builder:
 
     def turned_page(self, xml, margins):
         """The page, built upright, as one text box the size of the upright sheet turned about its centre, so the shown sheet
-        keeps the PDF's orientation and the text stays text."""
+        keeps the PDF's orientation and the text stays text. It lies behind the labels, which its shaded cells would cover."""
         sw, sh = self.P.w, self.P.h
         pid = self.next_id()
         ox, oy = ((sh - sw) / 2, (sw - sh) / 2) if self.turn != 180 else (0.0, 0.0)
         top, right, bottom, left = (int(m * 12700) for m in margins)
         return (f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr><w:r><w:drawing>'
-                f'<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="{pid}" behindDoc="0" locked="1" layoutInCell="1" allowOverlap="1">'
+                f'<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="{pid}" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1">'
                 f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>{int(ox * 12700)}</wp:posOffset></wp:positionH>'
                 f'<wp:positionV relativeFrom="page"><wp:posOffset>{int(oy * 12700)}</wp:posOffset></wp:positionV>'
                 f'<wp:extent cx="{int(sw * 12700)}" cy="{int(sh * 12700)}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>'

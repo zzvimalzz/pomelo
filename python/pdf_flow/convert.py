@@ -14,7 +14,7 @@ from docx.oxml.ns import nsdecls, qn
 import pymupdf
 
 from pdf_ocr import lean, page_needs_ocr
-from pdf_spans import BAD_XML, dominant_size, hexcolor, redact_text
+from pdf_spans import BAD_XML, dominant_size, fit_dpi, hexcolor, redact_text
 
 from .ahead import read_ahead, readers
 from .builder import Builder
@@ -31,6 +31,7 @@ from .shapes import Fig, Img, Rule
 from .strokes import dash_style
 from .structure import ONE_POINT, Furniture, add_notes, attach, body_font, captions, contents, even_spacing, set_styles
 from .typeface import set_typeface, typeface
+from .upright import reads_level, stand
 
 
 def body_size(all_lines):
@@ -67,7 +68,7 @@ def tags_only_sort(doc):
 
 
 def open_upright(src):
-    """The document and two working copies, with /Rotate pages turned upright, and the rotation each page had: the text
+    """The document and two working copies, with /Rotate pages turned upright, and the rotation of each page whose text is shown turned: the text
     coordinates of a rotated page are those of the unrotated sheet, so reading them as they are scatters the page."""
     doc = pymupdf.open(src)
     if doc.needs_pass:
@@ -77,7 +78,11 @@ def open_upright(src):
         copy = lambda: pymupdf.open(src)
     else:
         for p in doc:
-            p.set_rotation(0)
+            if p.rotation and not p.first_annot and not p.first_widget and reads_level(p):
+                del turns[p.number]
+                stand(p)
+            else:
+                p.set_rotation(0)
         fit_sheets(doc)
         blob = doc.tobytes()
         doc.close()
@@ -274,14 +279,11 @@ def plain_title(l, pix, k):
 
 def straighten(l, tilt, centre):
     """The line as an upright box: its length and thickness kept, its middle turned about the page's centre by minus `tilt` degrees, so the lines of a skewed scan stand level."""
-    dx, dy = l.dir
-    thick = (l.asc - l.desc) * l.size
-    along = lambda b: (b[2] - b[0]) * abs(dx) + (b[3] - b[1]) * abs(dy) - 2 * thick * abs(dx) * abs(dy)
-    long = along(l.bbox)
+    thick, long = l.thick, l.along(l.bbox)
     cx, cy = (l.x0 + l.x1) / 2 - centre[0], (l.y0 + l.y1) / 2 - centre[1]
     t = math.radians(-tilt)
     cx, cy = centre[0] + cx * math.cos(t) - cy * math.sin(t), centre[1] + cx * math.sin(t) + cy * math.cos(t)
-    parts = [along(sp["bbox"]) for sp in l.spans]
+    parts = [l.along(sp["bbox"]) for sp in l.spans]
     x = cx - long / 2
     for sp, w in zip(l.spans, parts):
         w = w * long / (sum(parts) or 1)
@@ -291,19 +293,23 @@ def straighten(l, tilt, centre):
     l.base, l.rot, l.dir = l.y0 + l.asc * l.size, False, (1.0, 0.0)
 
 
+def spots(pix, box):
+    """The colours of the pixels on a grid over a box: a hundred by a hundred of them at most, and every second one of a small box."""
+    step = max(2, int(math.sqrt((box[2] - box[0]) * (box[3] - box[1]) / 10000)))
+    return [pix.pixel(x, y) for y in range(max(0, box[1]), min(pix.height, box[3]), step) for x in range(max(0, box[0]), min(pix.width, box[2]), step)]
+
+
+def inked(pix, box):
+    """The spots of a box that are clearly darker than the paper."""
+    ground = sum(paper(pix, box))
+    return [c for c in spots(pix, box) if ground - sum(c) > 150]
+
+
 def ink_colour(pix, box):
     """The colour a line of a scan is inked in: the middle of the pixels in its box that are clearly darker than the paper, as a colour number; None when there are none."""
-    ground = paper(pix, box)
-    seen = []
-    step = max(2, int(math.sqrt((box[2] - box[0]) * (box[3] - box[1]) / 10000)))
-    for y in range(max(0, box[1]), min(pix.height, box[3]), step):
-        for x in range(max(0, box[0]), min(pix.width, box[2]), step):
-            c = pix.pixel(x, y)
-            if sum(ground) - sum(c) > 150:
-                seen.append(c)
+    seen = sorted(inked(pix, box), key=sum)
     if len(seen) < 8:
         return None
-    seen.sort(key=sum)
     r, g, b = seen[len(seen) // 10][:3]                                # the darkest tenth, where the stroke's own colour is, not its antialiased edge
     return r << 16 | g << 8 | b
 
@@ -311,22 +317,13 @@ def ink_colour(pix, box):
 def inked_in_colour(pix, box):
     """True when a tenth or more of the ink in a box is a clear colour: a stamp across a line, which cannot be painted out without taking the stamp, or a pen's writing, which
     is not print and is not to be typed."""
-    ground = paper(pix, box)
-    step = max(2, int(math.sqrt((box[2] - box[0]) * (box[3] - box[1]) / 10000)))
-    ink = colour = 0
-    for y in range(max(0, box[1]), min(pix.height, box[3]), step):
-        for x in range(max(0, box[0]), min(pix.width, box[2]), step):
-            c = pix.pixel(x, y)
-            if sum(ground) - sum(c) > 150:
-                ink += 1
-                colour += max(c) - min(c) > 30
-    return ink >= 8 and colour >= 0.1 * ink
+    seen = inked(pix, box)
+    return len(seen) >= 8 and sum(max(c) - min(c) > 30 for c in seen) >= 0.1 * len(seen)
 
 
 def on_dark(pix, box):
     """True when most of a line's box is dark: light letters on a dark ground, which typing them black on paper cannot show."""
-    step = max(2, int(math.sqrt((box[2] - box[0]) * (box[3] - box[1]) / 10000)))
-    seen = sorted(sum(pix.pixel(x, y)[:3]) for y in range(max(0, box[1]), min(pix.height, box[3]), step) for x in range(max(0, box[0]), min(pix.width, box[2]), step))
+    seen = sorted(sum(c[:3]) for c in spots(pix, box))
     return bool(seen) and seen[len(seen) // 2] < 3 * 110
 
 
@@ -371,7 +368,7 @@ def scan_page(P, source):
     the rest, a line with colour in its ink (a stamp, a pen), and a light line on dark ground (a screenshot of a terminal, a slide's band). When the lines of a skewed scan share one angle under 2 degrees they are written level (`straighten`) and
     painted out along their own slant. A photograph (`lean`, `uneven`) is left whole. A mark of one or two characters that is not a word, alone at the top or left
     edge, is noise and stays in the picture. P keeps only the lines that are text; the words of the others are hidden text."""
-    dpi = min(HI_DPI, int(72 * math.sqrt(25e6 / (P.w * P.h))))
+    dpi = fit_dpi(P.w, P.h, HI_DPI, 25e6)
     pix = source.get_pixmap(dpi=dpi, alpha=False)
     k = dpi / 72
     angle = lambda l: math.degrees(math.atan2(l.dir[1], l.dir[0]))
@@ -394,7 +391,7 @@ def scan_page(P, source):
                 sp["color"] = ink
         lead = l.x0 - l.left
         if abs(slant) > 0.3:
-            thick, long = (l.asc - l.desc) * l.size, ((l.x1 - l.x0) * abs(l.dir[0]) + (l.y1 - l.y0) * abs(l.dir[1]) - 2 * (l.asc - l.desc) * l.size * abs(l.dir[0]) * abs(l.dir[1]))
+            thick, long = l.thick, l.along(l.bbox)
             cx, cy, c, s_ = (l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2, math.cos(math.radians(slant)), math.sin(math.radians(slant))
             quad = [((cx + along * c - sy * (0.625 * thick + 1) * s_) * k, (cy + along * s_ + sy * (0.625 * thick + 1) * c) * k)
                     for along, sy in ((-long / 2 - 1 - lead, -1), (long / 2 + 1, -1), (long / 2 + 1, 1), (-long / 2 - 1 - lead, 1))]
@@ -891,7 +888,7 @@ def design_page(P, out, meter, lists, pno, n_pages, turn=0):
     B.placed = True
     B.turn = turn
     floats = ""
-    dpi = min(HI_DPI, int(72 * math.sqrt(25e6 / (P.w * P.h))))           # a poster-sized sheet stays under about 25 megapixels
+    dpi = fit_dpi(P.w, P.h, HI_DPI, 25e6)
     data = P.render_clip((0.0, 0.0, P.w, P.h), dpi=dpi, work=P.work_all)
     if data:
         floats = B.picture_xml(Fig((0.0, 0.0, P.w, P.h), data[0], data[1], floating=True), floating=True, name="Picture")

@@ -2,26 +2,18 @@
 // The Add files card: PDFs, pictures and documents to put in the document, listed in the order they will have round it. A classic
 // script that adds window.workspaceAddFiles.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, iconButton } = window.pomeloUi;
   const { svg } = window.pomeloWheelShapes;
   const MAX_ADDED = 50;
-  const EASE = 'cubic-bezier(.22, 1, .36, 1)';
   const pagesIn = (n) => `${n} ${n === 1 ? 'page' : 'pages'}`;
-  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // `name` and `pages` describe the open document; `found` are files already given, as the main process answers for them. `keyboard`
   // says the card was opened from the keyboard, so the focus shows. `add({ before, after })` is given the ids of the files that go before
   // the document's first page and after its last, and the card waits for it. Resolves when the card is closed.
   function open(name, pages, found, keyboard, add) {
-    const { box, close } = window.pomeloCard.frame(document.querySelector('.well'));
+    const { box, close } = window.workspaceDialogs.frame();
     const defs = svg('svg', { class: 'defs', width: 0, height: 0, 'aria-hidden': 'true' });
     window.pomeloIcons.addDefs(svg, defs);
-    const badge = el('i', 'badge');
-    badge.innerHTML = icon('plus');
-    const title = el('h3', '', 'Add files');
-    title.id = 'dialog-title';
-    const head = el('div', 'uhead');
-    head.append(badge, title);
     const list = el('ul', 'files slimbar');
     const choose = el('button', 'addfiles', 'Drop PDFs, pictures or documents, or choose files');
     choose.type = 'button';
@@ -33,7 +25,9 @@
     row.append(cancel, go);
     const over = el('div', 'dropover', 'Drop here');
     box.dataset.drops = '';
-    box.append(defs, head, list, choose, note, row, over);
+    box.append(defs);
+    window.pomeloCard.heading(box, 'Add files', 'plus');
+    box.append(list, choose, note, row, over);
 
     let files = [{ name, ext: 'pdf', group: 'pdf', pages, current: true }];
     let dropped = 0;
@@ -82,12 +76,8 @@
           item.append(get);
         }
         if (!file.current) {
-          const remove = el('button', 'cremove');
-          remove.type = 'button';
-          remove.title = 'Remove';
+          const remove = iconButton('cremove', 'close', 'Remove', () => { files.splice(i, 1); draw({ at: Math.min(i, files.length - 1) }); });
           remove.setAttribute('aria-label', `Remove: ${file.name}`);
-          remove.innerHTML = icon('close');
-          remove.onclick = () => { files.splice(i, 1); draw({ at: Math.min(i, files.length - 1) }); };
           item.append(remove);
         }
         return item;
@@ -147,51 +137,20 @@
       draw({ at: to, grip: true });
     }
 
-    // The row follows the pointer and the others make way, gliding to their new places, so the order is seen to change.
     function lift(e, item) {
-      if (e.button !== 0 || installing || working) return;
+      if (e.button !== 0 || installing || reading || working) return;
       e.preventDefault();
       item.querySelector('.grip').focus();
-      const order = files.slice();
-      const moving = order[Number(item.dataset.i)];
-      let from = e.clientY;
-      let offset = 0;
-      item.classList.add('lift');
-      const move = (m) => {
-        const box = list.getBoundingClientRect();
-        const scrolled = list.scrollTop;
-        if (m.clientY < box.top + 24) list.scrollTop -= 8;
-        else if (m.clientY > box.bottom - 24) list.scrollTop += 8;
-        from -= list.scrollTop - scrolled;
-        const others = [...list.children].filter((r) => r !== item);
-        const next = others.find((r) => { const b = r.getBoundingClientRect(); return m.clientY < b.top + b.height / 2; }) ?? null;
-        if (next !== item.nextElementSibling) {
-          const tops = new Map(others.map((r) => [r, r.getBoundingClientRect().top]));
-          const slot = item.getBoundingClientRect().top - offset;
-          list.insertBefore(item, next);
-          if (!still()) for (const r of others) { const by = tops.get(r) - r.getBoundingClientRect().top; if (by) r.animate([{ translate: `0 ${by}px` }, { translate: '0 0' }], { duration: 240, easing: EASE }); }
-          from += item.getBoundingClientRect().top - offset - slot;
-        }
-        offset = m.clientY - from;
-        item.style.translate = `0 ${offset}px`;
-      };
-      const end = (cancelled) => {
-        window.removeEventListener('pointermove', move);
-        window.removeEventListener('pointerup', up);
-        window.removeEventListener('pointercancel', up);
-        window.removeEventListener('keydown', esc, true);
-        item.classList.remove('lift');
-        files = cancelled ? order : [...list.children].map((r) => files[Number(r.dataset.i)]);
-        const at = files.indexOf(moving);
-        draw({ at, grip: true });
-        if (offset && !cancelled && !still()) list.children[at].animate([{ translate: `0 ${offset}px` }, { translate: '0 0' }], { duration: 200, easing: EASE });
-      };
-      const up = () => end(false);
-      const esc = (k) => { if (k.key === 'Escape') { k.preventDefault(); k.stopPropagation(); end(true); } };
-      window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', up);
-      window.addEventListener('pointercancel', up);
-      window.addEventListener('keydown', esc, true);
+      const from = Number(item.dataset.i);
+      window.pomeloReorder.start(e, item, [...list.children], list, {
+        done(at) {
+          if (at === null) return;
+          const was = item.getBoundingClientRect();
+          files.splice(at, 0, files.splice(from, 1)[0]);
+          draw({ at, grip: true });
+          window.pomeloReorder.land(list.children[at], was);
+        },
+      });
     }
 
     // Files dragged from Explorer turn the whole card into the place to drop them; entering and leaving its children is counted, so
@@ -219,7 +178,6 @@
         window.removeEventListener('drop', away, true);
         window.removeEventListener('dragend', away);
         close();
-        document.getElementById('scroller').focus();
         resolve();
       };
       choose.onclick = async () => {

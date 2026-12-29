@@ -9,7 +9,7 @@ const { uniquePath } = require('../../engine-kit/outputs');
 const { scaled } = require('../../engine-kit/progress');
 const { VIDEO, VIDEO_SOURCES, AUDIO, AUDIO_SOURCES } = require('../../catalog/formats');
 const { pick } = require('../../catalog/compress-levels');
-const { audioPlan, lateTags, videoPlan, compressible } = require('./compress');
+const { audioPlan, lateTags, lengthOf, videoPlan, compressible } = require('./compress');
 const { addTags } = require('./mp4-tags');
 const { coverStreams, oggMetadata, attachments } = require('./cover-art');
 const { pictureMetadata } = require('../../lib/image-input');
@@ -53,8 +53,6 @@ const ARGS = {
   wma: ['-vn', '-c:a', 'wmav2', '-b:a', '192k'],
 };
 
-const seconds = (h, m, s) => +h * 3600 + +m * 60 + parseFloat(s);
-
 // The input may only be read from disk. A playlist or a container can name a web address for FFmpeg to fetch, and nothing a user
 // converts may reach the network; this child process is outside Electron's request filter.
 const LOCAL_ONLY = ['-protocol_whitelist', 'file'];
@@ -69,10 +67,7 @@ const probe = (bin, src) => new Promise((resolve) => {
   track(child);
 });
 
-const probeDuration = async (bin, src) => {
-  const m = /Duration:\s*(\d+):(\d+):([\d.]+)/.exec(await probe(bin, src));
-  return m ? seconds(m[1], m[2], m[3]) : 0;
-};
+const probeDuration = async (bin, src) => lengthOf(await probe(bin, src));
 
 // A stalled FFmpeg goes on reporting the same place, so the limit runs from the last time the place changed. Sound work stands still too, for
 // minutes: while the palette of a long 4K clip is made, and while the index of a large MP4 is moved to its start.
@@ -93,8 +88,7 @@ function encode(bin, src, options, out, onProgress, input = []) {
     moved();
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', (d) => {
-      const m = /Duration:\s*(\d+):(\d+):([\d.]+)/.exec(d);
-      if (m && !duration) duration = seconds(m[1], m[2], m[3]);
+      duration ||= lengthOf(d);
       tail = [...tail, ...d.split(String.fromCharCode(10)).map((l) => l.trim()).filter(Boolean)].slice(-12);
     });
     child.stdout.setEncoding('utf8');

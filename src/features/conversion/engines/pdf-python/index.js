@@ -5,7 +5,7 @@
 //                          here) and PowerPoint (text boxes on a picture of the rest)
 //   python-docx (MIT)      writes the Word file
 //   RapidOCR    (Apache-2.0) reads scanned pages first, so every route above also works on a scan (python/pdf_ocr.py)
-// Environment: Pomelo's Install button creates one in %LOCALAPPDATA%\Pomelo\engines\pyenv (see engineInstaller.js);
+// Environment: Pomelo's Install button creates one in %LOCALAPPDATA%\Pomelo\engines\pyenv (see features/engine-setup/installer.js);
 // `npm run setup:pdf` creates vendor/pyenv for development; an existing system Python with the packages also works.
 const fs = require('fs');
 const path = require('path');

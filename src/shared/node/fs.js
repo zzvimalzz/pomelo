@@ -159,7 +159,9 @@ foreach ($wait in 50, 100, 200, 400, 500, 0) {
   catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }
 }
 exit 3`;
-const FREE_MARGIN = 64 * 1048576;
+
+const FREE_MARGIN = 64 * 1048576;                // what stays free on a drive when Pomelo writes to it
+const freeBytes = async (dir) => { const disk = await fs.promises.statfs(dir); return disk.bavail * disk.bsize; };
 
 // Puts the bytes of src where target is. `expected` is the identity target had when the caller last looked, or null when nothing
 // may be there yet. Resolves { identity } of the new file, or { stop } with why nothing was changed: 'changed' (another program
@@ -175,8 +177,7 @@ async function replaceFile(src, target, expected, { complete = PDF_END, prepare 
   const now = await there();
   if (changed(now)) return { stop: 'changed' };
   if (now) { try { await fs.promises.access(target, fs.constants.W_OK); } catch { return { stop: 'read-only' }; } }
-  const free = await fs.promises.statfs(path.dirname(target));
-  if (free.bavail * free.bsize < (await fs.promises.stat(src)).size + FREE_MARGIN) return { stop: 'no-space' };
+  if (await freeBytes(path.dirname(target)) < (await fs.promises.stat(src)).size + FREE_MARGIN) return { stop: 'no-space' };
 
   const temp = path.join(path.dirname(target), `.pomelo-${crypto.randomBytes(4).toString('hex')}.tmp`);
   let say;
@@ -210,6 +211,8 @@ async function replaceFile(src, target, expected, { complete = PDF_END, prepare 
   }
 }
 
+// Windows paths are not case-sensitive, so two spellings of one path have the same key.
+const keyOf = (file) => path.resolve(file).toLowerCase();
 const driveOf = (file) => path.parse(path.resolve(file)).root.replace(/\\$/, '');
 
-module.exports = { sleep, driveOf, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, readJson, writeWhole, dirBytes, removeDirReliably, renameReliably, fileIdentity, sameFile, keepDownloadMark, replaceFile };
+module.exports = { sleep, driveOf, keyOf, FREE_MARGIN, freeBytes, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, readJson, writeWhole, dirBytes, removeDirReliably, renameReliably, fileIdentity, sameFile, keepDownloadMark, replaceFile };

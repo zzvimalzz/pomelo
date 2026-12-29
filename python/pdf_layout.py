@@ -11,8 +11,8 @@ import pymupdf
 
 from pdf_fonts import word_family
 from pdf_letters import text_blocks
-from pdf_ocr import page_needs_ocr
-from pdf_spans import BAD_XML, RTL, TEXT_FLAGS, has_unmapped_symbols, hexcolor, redact_text, web_links
+from pdf_ocr import MAX_PIXELS, page_needs_ocr
+from pdf_spans import BAD_XML, RTL, TEXT_FLAGS, fit_dpi, has_unmapped_symbols, hexcolor, redact_text, web_links
 
 PUA_OK = {chr(c) for c in (0xF0B7, 0xF0A7, 0xF0D8, 0xF076, 0xF0FC, 0xF06E, 0xF0A8, 0xF06F)}   # the bullets Word itself writes in Symbol/Wingdings
 BG_DPI = 200
@@ -101,7 +101,7 @@ def export_layout(src, outdir, progress=lambda f: None, original=None):
             texts.append({"x": first["origin"][0], "baseline": first["origin"][1], "width": last["bbox"][2] - first["origin"][0],
                           "size": max(s["size"] for s in seg), "ascender": first.get("ascender", 0.9) or 0.9, "runs": runs})
         native = max((i["width"] / max(i["bbox"][2] - i["bbox"][0], 1) * 72 for i in page.get_image_info() if i["width"] > 16), default=0)
-        bg = background(wpage, int(min(300, max(BG_DPI, native))))
+        bg = background(wpage, fit_dpi(page.rect.width, page.rect.height, int(min(300, max(BG_DPI, native))), MAX_PIXELS))
         bg_file = None
         if bg:
             bg_file = f"page{pno + 1}.{bg[1]}"

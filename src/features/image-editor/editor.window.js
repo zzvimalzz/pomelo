@@ -4,6 +4,7 @@
 const path = require('path');
 const { dialog } = require('electron');
 const { createAppWindow } = require('#shared/electron/windows');
+const { spellings } = require('#shared/core/spellings');
 const { EDITABLE } = require('./limits');
 
 // asset(name): path of a file shipped in assets/. solid: draw an opaque window. saved: the stored place of the window.
@@ -18,16 +19,14 @@ function create({ asset, solid, saved, onBounds, onGone }) {
   return win;
 }
 
-const FILTERS = { jpg: ['jpg', 'jpeg'], tiff: ['tiff', 'tif'], heic: ['heic', 'heif'] };
-
 async function choosePictures(parent, title = 'Edit a picture') {
-  const options = { title, properties: ['openFile', 'multiSelections'], filters: [{ name: 'Pictures', extensions: EDITABLE.flatMap((format) => FILTERS[format] ?? [format]) }] };
+  const options = { title, properties: ['openFile', 'multiSelections'], filters: [{ name: 'Pictures', extensions: EDITABLE.flatMap(spellings) }] };
   const picked = await (parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options));
   return picked.canceled ? [] : picked.filePaths;
 }
 
 async function chooseSavePath(parent, file, format) {
-  const picked = await dialog.showSaveDialog(parent, { title: 'Save a copy', defaultPath: file, filters: [{ name: `${format.toUpperCase()} files`, extensions: FILTERS[format] ?? [format] }] });
+  const picked = await dialog.showSaveDialog(parent, { title: 'Save a copy', defaultPath: file, filters: [{ name: `${format.toUpperCase()} files`, extensions: spellings(format) }] });
   return picked.canceled ? null : picked.filePath;
 }
 

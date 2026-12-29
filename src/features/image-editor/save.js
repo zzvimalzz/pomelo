@@ -4,19 +4,16 @@
 // original, so no pixel is touched. No Electron in here.
 const fs = require('fs');
 const path = require('path');
-const { driveOf, fileIdentity, replaceFile, withTempFile } = require('#shared/node/fs');
+const refusals = require('#shared/core/refusals');
+const { spellings } = require('#shared/core/spellings');
+const { FREE_MARGIN, driveOf, fileIdentity, freeBytes, keyOf, replaceFile, withTempFile } = require('#shared/node/fs');
 const { took } = require('#shared/node/log');
 const { WRITABLE, editable } = require('./limits');
 const { check } = require('./save-options');
 const { holds, write: writeDetails } = require('./metadata');
 
-const FREE_MARGIN = 64 * 1048576;
-const SPELLINGS = { jpg: ['jpg', 'jpeg'], tiff: ['tiff', 'tif'], heic: ['heic', 'heif'] };
-
 const WHY_NOT_SAVED = {
-  locked: ({ name }) => `${name} is open in another program. Close it there, or save a copy.`,
-  'read-only': ({ name }) => `${name} is read-only. Save a copy instead.`,
-  'no-space': ({ name, drive }) => `There is not enough free space on ${drive} to save ${name}.`,
+  ...refusals.WHY_NOT_SAVED,
   redacted: () => 'A redacted picture is saved as a copy, so the original stays as it is. Choose another name.',
   engine: () => 'Saving as HEIC needs the PDF, OCR and HEIC components, which can be installed in Settings.',
 };
@@ -58,12 +55,11 @@ function createSave({ images, writeImage, uniquePath, chooseSavePath, show, noti
       const suggested = image.file ? uniquePath(path.dirname(image.file), `${path.basename(image.file, path.extname(image.file))} (${options.redacted ? 'redacted' : 'edited'})`, format) : uniquePath(image.folder, image.name, format);
       target = await chooseSavePath(suggested, format);
       if (!target) return { stop: 'cancelled' };
-      if (!(SPELLINGS[format] ?? [format]).includes(path.extname(target).slice(1).toLowerCase())) target = uniquePath(path.dirname(target), path.basename(target), format);
+      if (!spellings(format).includes(path.extname(target).slice(1).toLowerCase())) target = uniquePath(path.dirname(target), path.basename(target), format);
     }
-    const original = path.resolve(target).toLowerCase() === image.key;
+    const original = keyOf(target) === image.key;
     const name = path.basename(target);
-    const free = await fs.promises.statfs(path.dirname(target));
-    if (free.bavail * free.bsize < (rgba?.length ?? 0) + FREE_MARGIN) return stopped('no-space', name, target);
+    if (await freeBytes(path.dirname(target)) < (rgba?.length ?? 0) + FREE_MARGIN) return stopped('no-space', name, target);
 
     const expected = original ? image.identity : await fileIdentity(target).catch((e) => { if (e.code === 'ENOENT') return null; throw e; });
     // The original can also be chosen through another path to the same file.

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Every keyboard shortcut of the workspace in one table, so a tooltip and the key that does the job cannot drift apart. A classic
-// script that adds window.workspaceKeys: label(id) for tooltips and bind(id, fn) to give a shortcut its action.
+// Every keyboard shortcut of the workspace in one table. A classic script that adds window.workspaceKeys (see ui-shared/keys.js).
 (() => {
   const TABLE = {
     fitWidth: { keys: ['Ctrl+0'], label: 'Ctrl+0' },
@@ -29,28 +28,9 @@
     forward: { keys: ['Alt+ArrowRight'], label: 'Alt+Right' },
     escape: { keys: ['Escape'], label: 'Esc' },
   };
-  const actions = {};
 
-  const label = (id) => TABLE[id].label;
-  const matches = (e, combo) => {
-    const [, modifiers, key] = /^((?:(?:Ctrl|Alt|Shift)\+)*)(.+)$/.exec(combo);
-    const wants = (modifier) => modifiers.includes(`${modifier}+`);
-    return e.ctrlKey === wants('Ctrl') && e.altKey === wants('Alt') && (!wants('Shift') || e.shiftKey) && !e.metaKey && e.key === key;
-  };
   const typing = (e) => e.target.closest('input, textarea, select, [contenteditable="true"]');
+  const whileTyping = (id, e) => id === 'focusReading' || (e.ctrlKey && id !== 'undo' && id !== 'redo');
 
-  function bind(id, fn) {
-    (actions[id] ??= []).push(fn);
-  }
-
-  // On window, so a card or a field that closes itself on Esc has already used the key by the time it gets here.
-  window.addEventListener('keydown', (e) => {
-    if (e.defaultPrevented) return;
-    const id = Object.keys(TABLE).find((k) => TABLE[k].keys.some((combo) => matches(e, combo)));
-    if (!id || !actions[id] || (id !== 'escape' && window.workspaceDialogs.isOpen())) return;
-    if (typing(e) && id !== 'focusReading' && (!e.ctrlKey || id === 'undo' || id === 'redo')) return;
-    if (actions[id].some((fn) => fn(e) !== false)) e.preventDefault();
-  });
-
-  window.workspaceKeys = { label, bind };
+  window.workspaceKeys = window.pomeloKeys.create(TABLE, (id, e) => (id === 'escape' || !window.pomeloCard.isOpen()) && (!typing(e) || whileTyping(id, e)));
 })();

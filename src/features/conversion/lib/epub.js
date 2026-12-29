@@ -17,7 +17,6 @@ function linked(folder, link) {
   return path.posix.join(folder, name);
 }
 
-// ---- read ---------------------------------------------------------------------------------------
 // -> { title, body }: the book's chapters in reading order as one HTML body, images inlined as data: URIs.
 async function read(file) {
   const zip = await require('jszip').loadAsync(require('fs').readFileSync(file));
@@ -56,7 +55,6 @@ async function read(file) {
   return { title, body };
 }
 
-// ---- write --------------------------------------------------------------------------------------
 const ILLEGAL = /[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;     // XML 1.0 does not allow these, and a reader refuses the whole book
 const legal = (text) => text.replace(ILLEGAL, '').replace(/&#(?:(\d+)|x([\da-f]+));/gi, (written, decimal, hex) => {
   const code = decimal ? Number(decimal) : parseInt(hex, 16);

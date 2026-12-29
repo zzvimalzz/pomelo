@@ -4,7 +4,7 @@
 // tab that has the focus. File names are only ever set as text. A classic script that adds window.pomeloTabs; create(strip) takes the
 // element that holds the tabs. Load it after reorder.js.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, iconButton } = window.pomeloUi;
   const FADE = 24;
 
   function create(strip) {
@@ -26,12 +26,9 @@
         tab.setAttribute('aria-selected', String(token === active));
         tab.tabIndex = token === active ? 0 : -1;
         tab.title = name;
-        const cross = el('button', 'x');
-        cross.type = 'button';
+        const cross = iconButton('x', 'close', 'Close');
         cross.tabIndex = -1;
-        cross.title = 'Close';
         cross.setAttribute('aria-label', `Close ${name}`);
-        cross.innerHTML = icon('close');
         tab.append(el('span', '', name));
         if (dirty) {
           const dot = el('i', 'dot');
@@ -74,14 +71,13 @@
           stopDrag = null;
           if (to === null) return;
           dragged = true;
-          const { left } = tab.getBoundingClientRect(), { scrollLeft } = strip, { token } = tab.dataset;
+          const was = tab.getBoundingClientRect(), { scrollLeft } = strip, { token } = tab.dataset;
           const from = last[0].findIndex((doc) => doc.token === token);
           if (from >= 0 && from !== to) on.move(from, to, took);
           else render(...last);
           strip.scrollLeft = scrollLeft;
           const placed = [...strip.children].find((t) => t.dataset.token === token);
-          if (!placed || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-          placed.animate([{ transform: `translateX(${left - placed.getBoundingClientRect().left}px)` }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+          if (placed) window.pomeloReorder.land(placed, was);
         },
       });
     }
@@ -119,5 +115,19 @@
     return { render, bind: (handlers) => { on = handlers; } };
   }
 
-  window.pomeloTabs = { create };
+  function leaving(changed, ask, close) {
+    let asking = false;
+    return async () => {
+      if (asking || window.pomeloCard.isOpen()) return;
+      asking = true;
+      try {
+        for (const tab of changed()) if (!(await ask(tab))) return;
+      } finally {
+        asking = false;
+      }
+      close();
+    };
+  }
+
+  window.pomeloTabs = { create, leaving };
 })();

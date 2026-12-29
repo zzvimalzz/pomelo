@@ -15,8 +15,10 @@ import tempfile
 
 import pymupdf
 
+from pdf_spans import fit_dpi
+
 DPI = 150
-MAX_PIXELS = 40_000_000       # an A0 sheet at 150 dpi has 35 million; a page may be 200 inches wide, which would take gigabytes
+MAX_PIXELS = 40_000_000       # an A0 sheet at 150 dpi has 35 million
 MIN_CHARS = 25
 SCAN_COVER = 0.35
 MARGIN = 0.08                # of the height of a page, at its top and foot: a page number or a stamp there says nothing about the rest of the page
@@ -126,7 +128,7 @@ def read_page(page, guesses):
     """[(text, x0, y0, x1, y1, shown)] in points, for the text found on a scanned page. A line that is not shown is slanted against the others (a stamp), the recogniser
     is not sure of it (a signature, a smudged line), or the page is a photograph: its words are kept, but are not to be printed over the picture. Without `guesses`,
     what the recogniser is not sure of is left out, unless it is a figure."""
-    dpi = min(DPI, int(72 * math.sqrt(MAX_PIXELS / (page.rect.width * page.rect.height))))
+    dpi = fit_dpi(page.rect.width, page.rect.height, DPI, MAX_PIXELS)
     pix = page.get_pixmap(dpi=dpi, alpha=False)
     lines = seen(engine()(pix.tobytes("png")), pymupdf.Pixmap(pymupdf.csGRAY, pix))
     k = 72.0 / dpi

@@ -2,7 +2,7 @@
 // A field for a whole number with its own minus and plus buttons, so no browser spin arrows show. A classic script: load it after dom.js
 // and icons.js, it adds window.pomeloUi.numberField.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, iconButton } = window.pomeloUi;
 
   // Returns { el, input, set(n) }: `el` is what goes in the page, `input` is the text field (read its value, set aria-invalid on it),
   // and set(n) clamps n to min and max, shows it and calls onInput. onInput(text) runs on every change, typed or stepped, with text as typed
@@ -46,14 +46,9 @@
     });
 
     const button = (name, text, by) => {
-      const b = el('button', 'num-step');
-      b.type = 'button';
+      const b = iconButton('num-step', name, text, () => step(by));
       b.tabIndex = -1;
-      b.title = text;
-      b.setAttribute('aria-label', text);
-      b.innerHTML = icon(name);
       b.addEventListener('mousedown', (e) => e.preventDefault());
-      b.onclick = () => step(by);
       return b;
     };
     const wrap = el('div', 'numfield');

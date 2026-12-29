@@ -26,11 +26,7 @@
     for (const type of ['pointerdown', 'focusin']) document.addEventListener(type, (e) => { if (!menu.hidden && !menu.contains(e.target) && !button.contains(e.target)) close(); });
     menu.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); close(); return; }
-      const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-      if (!by) return;
-      const items = [...menu.querySelectorAll('.mi:not(:disabled)')];
-      items[(items.indexOf(document.activeElement) + by + items.length) % items.length]?.focus({ preventScroll: true });
-      e.preventDefault();
+      window.pomeloUi.stepMenu(e, menu);
     });
 
     return { toggle, close, isOpen: () => !menu.hidden };

@@ -2,7 +2,7 @@
 // A card over a veil, for the windows' questions. frame(host) puts one inside an element and makes everything round it inert; loop keeps
 // Tab inside the card. link and engine are the two cards more than one window asks with. A classic script that adds window.pomeloCard.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, icon, iconButton } = window.pomeloUi;
   let linkOpen = false;
 
   // The card is labelled by the element whose id is dialog-title. While it is up everything round it is inert, so nothing behind it
@@ -31,40 +31,60 @@
     next.focus();
   }
 
+  function heading(box, text, glyph) {
+    const head = el('div', 'uhead'), title = el('h3', '', text);
+    title.id = 'dialog-title';
+    if (glyph) {
+      const badge = el('i', 'badge');
+      badge.innerHTML = icon(glyph);
+      head.append(badge);
+    }
+    head.append(title);
+    box.append(head);
+  }
+
+  function choose({ box, close }, title, detail, buttons) {
+    heading(box, title);
+    if (detail) box.append(el('p', 'note', detail));
+    const row = el('div', 'row');
+    const made = buttons.map(({ label, primary }) => el('button', primary ? 'btn primary' : 'btn', label));
+    row.append(...made);
+    box.append(row);
+    return new Promise((resolve) => {
+      const done = (answer) => { close(); resolve(answer); };
+      made.forEach((button, i) => { button.onclick = () => done(buttons[i].value); });
+      box.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); done(null); }
+        else if (e.key === 'Tab') loop(e, made);
+      });
+      made[made.length - 1].focus();
+    });
+  }
+
   // Resolves with true when the user chooses to open the address, false otherwise. The address is shown whole: it is what the link
   // really opens, which the text over it may not say. copy(address): copies it. back(): puts the focus back when the card has gone.
   function link(host, address, { copy: copyLink, back }) {
     if (linkOpen) return Promise.resolve(false);
     const { box, close } = frame(host);
-    const badge = el('i', 'badge');
-    badge.innerHTML = icon('external');
-    const title = el('h3', '', 'Open this link?');
-    title.id = 'dialog-title';
-    const head = el('div', 'uhead');
-    head.append(badge, title);
+    heading(box, 'Open this link?', 'external');
     const shown = el('p', 'addr slimbar', address);
     const cancel = el('button', 'btn', 'Cancel');
     const open = el('button', 'btn primary', 'Open');
-    const copy = el('button', 'copy');
-    copy.type = 'button';
-    copy.title = 'Copy link';
-    copy.setAttribute('aria-label', 'Copy link');
-    copy.innerHTML = icon('copy');
     const tip = el('span', 'tip');
     tip.setAttribute('role', 'status');
     let fading = null;
-    copy.onclick = async () => {
+    const copy = iconButton('copy', 'copy', 'Copy link', async () => {
       await copyLink(address);
       tip.textContent = 'Copied';
       tip.classList.add('on');
       clearTimeout(fading);
       fading = setTimeout(() => tip.classList.remove('on'), 1400);
-    };
+    });
     const field = el('div', 'addrbox');
     field.append(shown, copy, tip);
     const row = el('div', 'row');
     row.append(cancel, open);
-    box.append(head, field, row);
+    box.append(field, row);
     linkOpen = true;
     return new Promise((resolve) => {
       const done = (answer) => {
@@ -86,14 +106,9 @@
   // Resolves true once an engine has been installed from the card, false when the user says Not now. While it installs the card
   // cannot be closed; a failed install says why in the card and the button offers Retry. install(onNote): installs it, telling
   // onNote({ note, fraction }) how far it is, and resolves { ok, message }.
-  function engine(host, heading, { install: run, back }) {
+  function engine(host, title, { install: run, back }) {
     const { box, close } = frame(host);
-    const badge = el('i', 'badge');
-    badge.innerHTML = icon('cpu');
-    const title = el('h3', '', heading);
-    title.id = 'dialog-title';
-    const head = el('div', 'uhead');
-    head.append(badge, title);
+    heading(box, title, 'cpu');
     const note = el('p', 'note', 'A one-time download. It runs on this PC and works offline.');
     const meter = el('div', 'meter');
     const line = el('i', 'scanline busy');
@@ -109,7 +124,7 @@
     const install = el('button', 'btn primary', 'Install');
     const row = el('div', 'row');
     row.append(later, install);
-    box.append(head, note, meter, room, row);
+    box.append(note, meter, room, row);
     let working = false;
     return new Promise((resolve) => {
       const done = (answer) => {
@@ -148,5 +163,5 @@
     });
   }
 
-  window.pomeloCard = { frame, loop, link, engine, isOpen: () => !!document.querySelector('[aria-modal="true"]') };
+  window.pomeloCard = { frame, heading, choose, loop, link, engine, isOpen: () => !!document.querySelector('[aria-modal="true"]') };
 })();

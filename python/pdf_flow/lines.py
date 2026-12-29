@@ -51,6 +51,15 @@ class Line:
         return (self.x0, self.y0, self.x1, self.y1)
 
     @property
+    def thick(self):
+        return (self.asc - self.desc) * self.size
+
+    def along(self, box):
+        """The length of a box round the line or a piece of it, along the text: the box of turned text is wider than the text by the thickness it covers."""
+        dx, dy = abs(self.dir[0]), abs(self.dir[1])
+        return (box[2] - box[0]) * dx + (box[3] - box[1]) * dy - 2 * self.thick * dx * dy
+
+    @property
     def left(self):
         return self.marker[2] if self.marker else self.x0
 
@@ -544,15 +553,8 @@ def end_figures(items):
     """Rows made only of texts that each have a figure after them (an index with page numbers, a price list set in columns): the text, a tab and the figure are one line,
     with the tab at the figure's right edge, so that a column of figures keeps its edge whatever the text before it is set in. Three such pairs are needed: a table
     has figures after figures or text after text on its rows and is left to the table code."""
-    rows = []
-    for l in sorted([i for i in items if i.kind == "line" and not (i.leader or i.marker)], key=lambda l: (l.base, l.x0)):
-        if rows and abs(rows[-1][0].base - l.base) <= 0.3 * min(rows[-1][0].size, l.size):
-            rows[-1].append(l)
-        else:
-            rows.append([l])
     pairs = []
-    for r in rows:
-        r.sort(key=lambda l: l.x0)
+    for r in base_rows([i for i in items if i.kind == "line" and not (i.leader or i.marker)]):
         figure = [len(l.text.strip()) <= 12 and bool(FIGURE.fullmatch(l.text.strip())) for l in r]
         if len(r) % 2 == 0 and figure[1::2] == [True] * (len(r) // 2) and not any(figure[0::2]) and not any(l.lead_in for l in r) and all(re.search(r"[^\W\d_]", l.text) for l in r[0::2]) and all(
                 b.x0 - a.x1 >= 2.5 * a.size for a, b in zip(r[0::2], r[1::2])):

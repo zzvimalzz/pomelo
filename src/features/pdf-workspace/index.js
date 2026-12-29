@@ -2,7 +2,6 @@
 // The PDF workspace: a window that reads PDFs, one tab for each. The rest of the app uses only this file. The window code is loaded the first time a
 // PDF is opened, so a Pomelo that never opens one pays nothing for it.
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const { createDocuments, sweepSessions, dropSessions, NO_ENGINE_SAVE_LIMIT } = require('./documents');
 const { check, pageRanges, splitParts, PICTURE_EXTENSIONS } = require('./ops');
@@ -11,11 +10,15 @@ const { addRecent, startFolder } = require('./recent');
 const { cleanView } = require('./view');
 const { keepRecentColour } = require('#shared/core/colours');
 const { capitalize } = require('#shared/core/text');
+const { createLeaving } = require('#shared/core/leaving');
 const { linkTarget } = require('#shared/core/links');
+const { oneAtATime } = require('#shared/core/queue');
+const refusals = require('#shared/core/refusals');
+const { rememberView } = require('#shared/core/stored-view');
+const { keyOf } = require('#shared/node/fs');
 const { took, pageTimes } = require('#shared/node/log');
 const { registerWorkspaceIpc } = require('./workspace.ipc');
 
-const WINDOWS_11 = 22621;
 const DOCKS = ['bottom', 'top', 'left', 'right'];
 const MAX_COPIED = 100000;
 const MAX_TABS = 10;
@@ -23,21 +26,11 @@ const MAX_INSERTED = 50;
 const COUNTED_BYTES = 50 * 1048576;
 const OPENING_STEPS = ['page', 'scripts', 'pdf.js', 'document', 'thumbnails', 'first page'];
 
-const WHY_NOT_SAVED = {
-  locked: ({ name }) => `${name} is open in another program. Close it there, or save a copy.`,
-  'read-only': ({ name }) => `${name} is read-only. Save a copy instead.`,
-  open: ({ name }) => `${name} has changes in another tab. Save it there first.`,
-  'no-space': ({ name, drive }) => `There is not enough free space on ${drive} to save ${name}.`,
-};
+const WHY_NOT_SAVED = { ...refusals.WHY_NOT_SAVED, open: ({ name }) => `${name} has changes in another tab. Save it there first.` };
 
 // The window shows these documents, so an engine that cannot read them has found damage pdf.js got past.
 const ENGINE_CANNOT_READ = new Set(['This file is damaged or is not a PDF', 'This PDF has no pages']);
 const TOO_DAMAGED = 'Pomelo can show this PDF, but it is too damaged to change.';
-
-const REASONS = {
-  ENOENT: 'The file is no longer there.', ENOTFILE: 'This is not a file.',
-  EACCES: "Windows won't let Pomelo read this file.", EPERM: "Windows won't let Pomelo read this file.", EBUSY: "Windows won't let Pomelo read this file.",
-};
 
 // asset(name): path of a file shipped in assets/. getSettings(), setSettings(patch): the stored settings. notify({ title, detail }): the
 // notice in the corner of the screen. log(...). openExternal(url): open an address with the program Windows has for it, as a promise.
@@ -49,42 +42,30 @@ const REASONS = {
 // takes. makePdf(file, folder, signal): make a PDF of it in that folder and resolve [its path]. targetsFor(file): the formats the wheel offers
 // for a file, as [{ id, label, sub }]. explainNoTargets(files): the notice for a file with none. convert(file, to): start converting it, as a drop
 // on the wheel does. signaturesFile: the file in the user-data folder where the signatures a person keeps are stored. solid: draw an opaque window; by default only before Windows 11.
-function createWorkspace({ asset, getSettings, setSettings, notify, log, openExternal, copyText, uniquePath, runPdfTool, showInFolder, hasPdfEngine, installEngine, probeLocked, checkPassword, countPages, asPdf, pdfSourceExts, makePdf, targetsFor, explainNoTargets, convert, signaturesFile, solid = Number(os.release().split('.')[2]) < WINDOWS_11 }) {
+function createWorkspace({ asset, getSettings, setSettings, notify, log, openExternal, copyText, uniquePath, runPdfTool, showInFolder, hasPdfEngine, installEngine, probeLocked, checkPassword, countPages, asPdf, pdfSourceExts, makePdf, targetsFor, explainNoTargets, convert, signaturesFile, solid }) {
   const documents = createDocuments({ runPdfTool, checkPassword, makePdf, log });
   const signatures = createSignatures(signaturesFile);
   let win = null;
   let asked = 0;
-  let queue = Promise.resolve();
-  let leaving = false;
   let unsaved = false;
   let working = 0;                       // changes and saves still running, so an update waits for them
   const hasChanges = () => unsaved || documents.list().some((d) => d.dirty);
+  const leaving = createLeaving({ unsaved: hasChanges, ask: (asker) => asker.webContents.send('pdfws:closing') });
 
   const setView = (patch) => setSettings({ pdfView: { ...getSettings().pdfView, ...patch } });
   const dock = () => { const side = getSettings().pdfView?.dock; return DOCKS.includes(side) ? side : 'bottom'; };
 
-  // Writes only what is valid and what differs from what is stored, so a page that repeats itself does not rewrite the file.
-  function rememberView(patch) {
-    const stored = cleanView(getSettings().pdfView);
-    const changed = Object.entries(cleanView(patch)).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(stored[key]));
-    if (changed.length) setView(Object.fromEntries(changed));
-  }
-
   // Why a file could not be read, for the corner of the screen.
   function cannotOpen(e) {
     log('cannot open PDF:', e.code || e.message);
-    return { title: "Can't open this file", detail: REASONS[e.code] || 'The file could not be read.' };
+    return { title: "Can't open this file", detail: refusals.whyNotRead(e) };
   }
 
   const focus = () => { if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
 
   // Opens each PDF as a tab, in the open window or in a new one, and brings the window to the front. Calls are served one at a time,
   // so the files of one Explorer selection do not overtake each other. A file that is open already is shown, not opened twice.
-  function open(paths) {
-    const turn = queue.then(() => add(paths));
-    queue = turn.catch(() => {});
-    return turn;
-  }
+  const open = oneAtATime(add);
 
   async function add(paths) {
     const shown = [];
@@ -114,21 +95,9 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
         onBounds: (bounds) => setView({ window: bounds }),
         onGone: () => notify({ title: 'The PDF window closed unexpectedly', detail: hasChanges() ? 'Changes that were not saved are lost.' : 'Open the PDF again to go on.' }),
       });
-      // The page asks about each document with changes before it lets the window go.
-      win.on('close', (e) => {
-        if (leaving || !hasChanges()) return;
-        e.preventDefault();
-        win.webContents.send('pdfws:closing');
-      });
-      win.on('closed', () => { win = null; leaving = false; unsaved = false; documents.closeAll(); });
+      leaving.watch(win);
+      win.on('closed', () => { win = null; unsaved = false; documents.closeAll(); });
     }
-  }
-
-  // Closes the window without asking when nothing in it has changes, and resolves whether the window is gone.
-  function closeIfSaved() {
-    if (!win || win.isDestroyed()) return Promise.resolve(true);
-    if (hasChanges()) return Promise.resolve(false);
-    return new Promise((resolve) => { win.once('closed', () => resolve(true)); leaving = true; win.close(); });
   }
 
   async function openDialog() {
@@ -200,7 +169,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     const suggested = uniquePath(path.dirname(file), `${path.basename(file, path.extname(file))} (edited)`, 'pdf');
     const target = await require('./workspace.window').chooseSavePath(win, suggested);
     if (!target) return { stop: 'cancelled' };
-    const same = path.resolve(target).toLowerCase() === path.resolve(file).toLowerCase();
+    const same = keyOf(target) === keyOf(file);
     const open = documents.find(target);
     if (!same && open?.dirty) return save(Promise.resolve({ stop: 'open', name: open.name }));
     const result = await save(same ? documents.save(token) : documents.saveCopy(token, target));
@@ -332,11 +301,11 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     convertTargets,
     convert: convertDocument,
     reload,
-    closeWindow: () => { leaving = true; win?.close(); },
+    closeWindow: leaving.leave,
     setUnsaved: (on) => { unsaved = on === true; },
     setFocus: (on) => win?.setFullScreen(on),
     setDock: (side) => { if (DOCKS.includes(side)) setView({ dock: side }); },
-    setView: rememberView,
+    setView: (patch) => rememberView({ getSettings, setSettings }, 'pdfView', cleanView, patch),
     recentColours: (colour) => keepRecentColour({ getSettings, setSettings }, colour),
     signatures: signatures.state,
     saveSignature: signatures.save,
@@ -352,7 +321,7 @@ function createWorkspace({ asset, getSettings, setSettings, notify, log, openExt
     isWorkspace:(sender) => !!win && !win.isDestroyed() && win.webContents === sender,
   });
 
-  return { open, openDialog, registerIpc, sweepSessions, dropSessions, unsaved: hasChanges, busy: () => working > 0, closeIfSaved, closeAll: documents.closeAll, served: documents.served, getWindow: () => win };
+  return { open, openDialog, registerIpc, sweepSessions, dropSessions, unsaved: hasChanges, busy: () => working > 0, closeIfSaved: leaving.leaveIfSaved, closeAll: documents.closeAll, served: documents.served, getWindow: () => win };
 }
 
 module.exports = { createWorkspace };

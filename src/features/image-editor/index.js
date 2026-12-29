@@ -5,6 +5,10 @@ const crypto = require('crypto');
 const path = require('path');
 const { PIECE } = require('#shared/core/pieces');
 const { keepRecentColour } = require('#shared/core/colours');
+const { createLeaving } = require('#shared/core/leaving');
+const { oneAtATime } = require('#shared/core/queue');
+const { whyNotRead } = require('#shared/core/refusals');
+const { rememberView } = require('#shared/core/stored-view');
 const { took, pageTimes } = require('#shared/node/log');
 const { sameFile } = require('#shared/node/fs');
 const { createImages } = require('./images');
@@ -39,11 +43,6 @@ const TOOK = {
 // The engines the page can ask to install, by what it wants to do.
 const ENGINE_FOR = { __proto__: null, text: 'ocr', cutOut: 'cutout' };
 
-const REASONS = {
-  ENOENT: 'The file is no longer there.', ENOTFILE: 'This is not a file.',
-  EACCES: "Windows won't let Pomelo read this file.", EPERM: "Windows won't let Pomelo read this file.", EBUSY: "Windows won't let Pomelo read this file.",
-};
-
 const TOO_MANY = { title: 'Too many images open', detail: 'Close one to open another.' };
 const IMAGES_ONLY = { title: 'Images only', detail: 'Drop an image to edit it.' };
 const REFUSALS = {
@@ -66,8 +65,6 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
   const cutter = createCutter({ images, findSubject, log });
   let win = null;
   let asked = 0;
-  let queue = Promise.resolve();
-  let leaving = false;
   // The files of the pictures in collages, by token: { file, told, identity }, `told` being shared by those chosen together. The page reads each scaled for its
   // place, and again when it needs more of it, because the pixels of nine large ones would fill the memory.
   const collaged = new Map();
@@ -80,22 +77,13 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     chooseSavePath: chooseSavePath ?? ((suggested, format) => require('./editor.window').chooseSavePath(win, suggested, format)),
   });
 
-  // Writes only what is valid and what differs from what is stored, so a page that repeats itself does not rewrite the file.
-  function rememberView(patch) {
-    const stored = cleanView(getSettings().imageView);
-    const changed = Object.entries(cleanView(patch)).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(stored[key]));
-    if (changed.length) setSettings({ imageView: { ...getSettings().imageView, ...Object.fromEntries(changed) } });
-  }
+  const leaving = createLeaving({ unsaved: images.anyDirty, ask: (asker) => asker.webContents.send('imged:closing') });
 
   const focus = () => { if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
 
   // Opens each picture as a tab, in the open window or in a new one, and brings the window to the front. Calls are served one at a time,
   // so the files of one Explorer selection do not overtake each other. A file that is open already is shown, not opened twice.
-  function open(paths) {
-    const turn = queue.then(() => add(paths));
-    queue = turn.catch(() => {});
-    return turn;
-  }
+  const open = oneAtATime(add);
 
   function createWindow() {
     asked = Date.now();
@@ -105,13 +93,8 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
       onBounds: (bounds) => setSettings({ imageView: { ...getSettings().imageView, window: bounds } }),
       onGone: () => notify({ title: 'The picture editor closed unexpectedly', detail: images.anyDirty() ? 'Changes that were not saved are lost.' : 'Open the picture again to go on.' }),
     });
-    // The page asks about each picture with changes before it lets the window go.
-    win.on('close', (e) => {
-      if (leaving || !images.anyDirty()) return;
-      e.preventDefault();
-      win.webContents.send('imged:closing');
-    });
-    win.on('closed', () => { win = null; leaving = false; cutter.stopAll(); images.closeAll(); collaged.clear(); collages = []; });
+    leaving.watch(win);
+    win.on('closed', () => { win = null; cutter.stopAll(); images.closeAll(); collaged.clear(); collages = []; });
     return win;
   }
 
@@ -125,7 +108,7 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
       return { image };
     } catch (e) {
       log('cannot open image:', path.extname(file), e.code || e.message);
-      return { refusal: REFUSALS[e.code] || { title: "Can't open this image", detail: REASONS[e.code] || 'The file could not be read.' } };
+      return { refusal: REFUSALS[e.code] || { title: "Can't open this image", detail: whyNotRead(e) } };
     }
   }
 
@@ -231,13 +214,6 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     return null;
   }
 
-  // Closes the window without asking when no picture has changes, and resolves whether the window is gone.
-  function closeIfSaved() {
-    if (!win || win.isDestroyed()) return Promise.resolve(true);
-    if (images.anyDirty()) return Promise.resolve(false);
-    return new Promise((resolve) => { win.once('closed', () => resolve(true)); leaving = true; win.close(); });
-  }
-
   function closeImage(token) {
     cutter.stop(token);
     images.close(token);
@@ -265,19 +241,19 @@ function createEditor({ asset, getSettings, setSettings, notify, log, readImage,
     cutter,
     details: createDetails({ images, log }),
     installFor,
-    setView: rememberView,
+    setView: (patch) => rememberView({ getSettings, setSettings }, 'imageView', cleanView, patch),
     recentColours: (colour) => keepRecentColour({ getSettings, setSettings }, colour),
     setFullScreen: (on) => win?.setFullScreen(on),
     save: (token, options) => saver.save(token, images.received(token), options),
     setDirty: (token, dirty) => images.setDirty(token, dirty === true),
-    closeWindow: () => { leaving = true; win?.close(); },
+    closeWindow: leaving.leave,
     timings: (times) => log('image window:', pageTimes(times, OPENING_STEPS, asked)),
     took: (what, numbers) => { if (Object.hasOwn(TOOK, what) && numbers.every((n) => n === undefined || Number.isFinite(n))) log(TOOK[what](...numbers.map(Math.round))); },
     isEditor:(sender) => !!win && !win.isDestroyed() && win.webContents === sender,
   });
 
   // readDetails(file, more) and findHidden(file, format) are for a file that is not open here: see describe in details.js and examine in hidden.js.
-  return { readDetails: describe, findHidden: examine, open, openDialog, openDropped, openCollage, canCollage, registerIpc, editable: canEdit, unsaved: images.anyDirty, busy: images.anySaving, closeIfSaved, closeAll: images.closeAll };
+  return { readDetails: describe, findHidden: examine, open, openDialog, openDropped, openCollage, canCollage, registerIpc, editable: canEdit, unsaved: images.anyDirty, busy: images.anySaving, closeIfSaved: leaving.leaveIfSaved, closeAll: images.closeAll };
 }
 
 module.exports = { createEditor };
