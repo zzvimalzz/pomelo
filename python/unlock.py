@@ -62,7 +62,8 @@ def main(src, dst):
     except InvalidKeyError:
         fail(WRONG, "POMELO_LOCK wrong")
     except Exception as e:
-        fail(CANNOT, "This file is damaged or its protection is not supported: %s" % str(e).replace("\n", " ")[:120])
+        helper.log("failed (%s)" % type(e).__name__)
+        fail(CANNOT, "This file is damaged or its protection is not supported")
     print("OK")
 
 
