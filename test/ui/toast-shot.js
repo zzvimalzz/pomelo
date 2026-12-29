@@ -6,12 +6,13 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const sharp = require('sharp');
-const { Toast, heightFor } = require('../../src/features/jobs/toast.window');
+const { Toast } = require('../../src/features/jobs/toast.window');
 const { Jobs } = require('../../src/features/jobs/jobs');
 const { timingFormats } = require('../../src/features/conversion');
 const { expect: check, failed } = require('../support/expect');
 const { contrast, SEEN } = require('../support/contrast');
 const finish = require('../support/finish');
+const until = require('../support/until');
 
 app.on('window-all-closed', () => {});
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -31,8 +32,12 @@ app.whenReady().then(async () => {
   jobs.on('change', (v) => toast.update(v));
 
   const shot = async (name) => fs.writeFileSync(path.join(out, name), await sharp((await toast.win.webContents.capturePage()).toPNG()).flatten({ background: '#6b7280' }).toBuffer());
-  const dom = () => toast.win.webContents.executeJavaScript(`({ cards: [...document.querySelectorAll('.card')].map((c) => ({ title: c.querySelector('.title').textContent, ring: !!c.querySelector('.ring'), classes: c.className })), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })`);
+  const dom = () => toast.win.webContents.executeJavaScript(`({ cards: [...document.querySelectorAll('.card')].map((c) => ({ title: c.querySelector('.title').textContent, ring: c.classList.contains('working') && +getComputedStyle(c.querySelector('.ring')).opacity === 1, classes: c.className, x: c.getBoundingClientRect().x, y: c.getBoundingClientRect().y, right: c.getBoundingClientRect().right, bottom: c.getBoundingClientRect().bottom, height: c.offsetHeight, width: c.offsetWidth })), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })`);
   const wa = screen.getPrimaryDisplay().workArea;
+  let shaped = null;
+  const { shape } = toast;
+  toast.shape = (width, height) => { shaped = { width, height }; shape.call(toast, width, height); };
+  const took = (all) => shaped.width === Math.max(...all.map((c) => c.width)) && shaped.height === all.at(-1).bottom - all[0].y;
   const inCorner = () => { const b = toast.win.getBounds(); return b.x + b.width <= wa.x + wa.width && b.x + b.width >= wa.x + wa.width - 10 && b.y + b.height <= wa.y + wa.height && b.y + b.height >= wa.y + wa.height - 10; };
 
   nativeTheme.themeSource = 'dark';
@@ -43,11 +48,12 @@ app.whenReady().then(async () => {
   pending[0].onProgress(0.4);
   await sleep(400);
   let d = await dom();
-  check('one card, window height fits one card', d.cards.length === 1 && toast.win.getBounds().height === heightFor(1), `${toast.win.getBounds().height}px`);
+  check('one card, as wide as its words need', d.cards.length === 1 && d.cards[0].height === 56 && d.cards[0].width < 300, `${d.cards[0].width} x ${d.cards[0].height}`);
+  check('only the card takes clicks', took(d.cards), JSON.stringify(shaped));
   check('bottom-right of the work area', inCorner());
-  const geo = await toast.win.webContents.executeJavaScript(`(() => { const r = document.querySelector('.ring').getBoundingClientRect(), x = document.querySelector('.cancel').getBoundingClientRect(); return { dx: Math.abs((r.left + r.width / 2) - (x.left + x.width / 2)), dy: Math.abs((r.top + r.height / 2) - (x.top + x.height / 2)), closeShown: getComputedStyle(document.querySelector('.close')).display !== 'none' }; })()`);
+  const geo = await toast.win.webContents.executeJavaScript(`(() => { const r = document.querySelector('.ring').getBoundingClientRect(), x = document.querySelector('.x').getBoundingClientRect(); return { dx: Math.abs((r.left + r.width / 2) - (x.left + x.width / 2)), dy: Math.abs((r.top + r.height / 2) - (x.top + x.height / 2)), buttons: document.querySelectorAll('.card button').length, name: document.querySelector('.lead').ariaLabel }; })()`);
   check('the cancel X sits in the centre of the ring', geo.dx < 1 && geo.dy < 1, JSON.stringify(geo));
-  check('no separate dismiss button while working', !geo.closeShown);
+  check('it is the only button of the card, and cancels', geo.buttons === 1 && geo.name === 'Cancel', JSON.stringify(geo));
   await shot('toast-1-progress.png');
 
   console.log('3 at once (same file to different formats): stacked, newest on top');
@@ -59,7 +65,8 @@ app.whenReady().then(async () => {
   d = await dom();
   check('three cards', d.cards.length === 3, d.cards.map((c) => c.title).join(' | '));
   check('newest (MP3) is on top, oldest (MP4) at the bottom', /MP3/.test(d.cards[0].title) && /MP4/.test(d.cards[2].title));
-  check('window grew upward to fit three cards', toast.win.getBounds().height === heightFor(3) && inCorner(), `${toast.win.getBounds().height}px`);
+  check('they stand on each other, on one right edge', d.cards.every((c, k) => c.right === d.cards[0].right && (!k || c.y - d.cards[k - 1].bottom === 8)) && inCorner(), JSON.stringify(d.cards));
+  check('and all three take clicks', took(d.cards), JSON.stringify(shaped));
   await shot('toast-3-stack.png');
 
   console.log('a 4th conversion: everything folds into one summary card');
@@ -67,7 +74,7 @@ app.whenReady().then(async () => {
   await sleep(900);
   d = await dom();
   check('one summary card with a ring', d.cards.length === 1 && d.cards[0].ring, d.cards.map((c) => c.title).join(' | '));
-  check('window shrank to one card, still in the corner', toast.win.getBounds().height === heightFor(1) && inCorner());
+  check('and takes clicks only there, still in the corner', await until('it settles', async () => took((await dom()).cards)) && inCorner(), JSON.stringify(shaped));
   await shot('toast-summary-0.png');
   pending[0].resolve();
   await sleep(500);
@@ -76,7 +83,7 @@ app.whenReady().then(async () => {
   await shot('toast-summary-1.png');
 
   console.log('clicking the X on the summary cancels what is left');
-  await toast.win.webContents.executeJavaScript(`document.querySelector('.cancel').click()`);
+  await toast.win.webContents.executeJavaScript(`document.querySelector('.lead').click()`);
   await sleep(500);
   await shot('toast-summary-cancelled.png');
 
@@ -116,6 +123,7 @@ app.whenReady().then(async () => {
     jobs.addConversion('C:/v/holiday.mov', 'mp4', 'MP4');
     await sleep(500);
     pending.at(-1).resolve('C:/Users/me/Converted files for the quarterly report/holiday.mp4');
+    await until('where it went', () => toast.win.webContents.executeJavaScript(`document.querySelector('.card .detail').textContent.startsWith('Saved')`));
     await sleep(700);
     const card = await toast.win.webContents.executeJavaScript(`(() => { ${SEEN} const el = document.querySelector('.card .detail'); return { words: el.textContent, fits: el.scrollWidth <= el.clientWidth && el.scrollHeight < 2 * parseFloat(getComputedStyle(el).fontSize), ...ink(el) }; })()`);
     check(`${theme}: the card says the folder it went to, shortened in the middle`, card.words === 'Saved in Converted fi… report · click to show', card.words);
@@ -176,12 +184,38 @@ app.whenReady().then(async () => {
     await sleep(400);
     jobs.addInfo({ title: colour.toUpperCase(), detail: 'Copied', colour });
     await sleep(600);
-    const card = await toast.win.webContents.executeJavaScript(`(() => { ${SEEN} const el = document.querySelector('.icon'), fill = seen(getComputedStyle(el).backgroundColor), { back } = ink(document.querySelector('.detail'));
-      return { fill, back, ring: seen(getComputedStyle(el).boxShadow.match(/(?:rgba?|color)\\([^)]*\\)/)[0], \`rgb(\${fill})\`), words: document.querySelector('.card').innerText.split('\\n').filter(Boolean).join() }; })()`);
+    const card = await toast.win.webContents.executeJavaScript(`(() => { ${SEEN} const el = document.querySelector('.disc'), fill = seen(getComputedStyle(el).backgroundColor), { back } = ink(document.querySelector('.detail'));
+      return { fill, back, ring: seen(getComputedStyle(el).boxShadow.match(/(?:rgba?|color)\\([^)]*\\)/)[0], \`rgb(\${fill})\`), words: ['title', 'detail'].map((one) => document.querySelector(\`.\${one}\`).textContent).join(), width: document.querySelector('.card').offsetWidth }; })()`);
     const shown = Math.max(contrast(card.fill, card.back), contrast(card.ring, card.back));
-    check(`${theme}: ${colour} is the picture of its card, with an edge that shows (${shown.toFixed(2)}:1)`, card.words.startsWith(`${colour.toUpperCase()},Copied`) && card.fill.map((v) => v.toString(16).padStart(2, '0')).join('') === colour.slice(1) && shown >= 3, JSON.stringify(card));
+    check(`${theme}: ${colour} is the picture of its card, with an edge that shows (${shown.toFixed(2)}:1)`, card.words === `${colour.toUpperCase()},Copied` && card.width < 160 && card.fill.map((v) => v.toString(16).padStart(2, '0')).join('') === colour.slice(1) && shown >= 3, JSON.stringify(card));
     await shot(`toast-colour-${theme}-${colour.slice(1)}.png`);
+    const { x, y } = await toast.win.webContents.executeJavaScript(`(({ x, y }) => ({ x: Math.round(x + 60), y: Math.round(y + 20) }))(document.querySelector('.card').getBoundingClientRect())`);
+    toast.win.webContents.sendInputEvent({ type: 'mouseMove', x, y });
+    const over = () => toast.win.webContents.executeJavaScript(`(() => { ${SEEN} const card = document.querySelector('.card'), x = getComputedStyle(card.querySelector('.x')); return { shown: +x.opacity, ink: seen(x.color) }; })()`);
+    check(`${theme}: under the pointer the X is on it (${contrast((await over()).ink, card.fill).toFixed(2)}:1)`, await until('the X', async () => (await over()).shown === 1) && contrast((await over()).ink, card.fill) >= 3);
+    await shot(`toast-colour-${theme}-${colour.slice(1)}-over.png`);
   }
+
+  console.log('the X in the icon');
+  for (const [state, end] of [['done', (job) => job.resolve()], ['error', (job) => job.reject(new Error('This file is damaged'))]]) for (const theme of ['light', 'dark']) {
+    nativeTheme.themeSource = theme;
+    for (const c of [...jobs.view().cards]) jobs.remove(c.id);
+    await sleep(400);
+    jobs.addConversion('C:/v/holiday.mov', 'mp4', 'MP4');
+    await sleep(500);
+    end(pending.at(-1));
+    const look = () => toast.win.webContents.executeJavaScript(`(() => { ${SEEN} const card = document.querySelector('.card'), [x, sign] = ['.x', '.sign'].map((one) => +getComputedStyle(card.querySelector(one)).opacity); const drawn = (one) => seen(getComputedStyle(card.querySelector(one)).color, getComputedStyle(card.querySelector('.disc')).backgroundColor); return { x, sign, ink: drawn('.sign'), disc: seen(getComputedStyle(card.querySelector('.disc')).backgroundColor), state: card.className, at: card.getBoundingClientRect().toJSON(), name: card.querySelector('.lead').ariaLabel }; })()`);
+    check(`${theme}: ${state}, the ring has become its sign`, await until('the sign', async () => { const now = await look(); return now.state.includes(state) && now.sign === 1 && now.x === 0 && now.name === 'Dismiss'; }), JSON.stringify(await look()));
+    await sleep(500);
+    await shot(`toast-${state}-${theme}.png`);
+    const { at, ink, disc } = await look();
+    check(`${theme}: ${state}, the sign can be seen (${contrast(ink, disc).toFixed(2)}:1)`, contrast(ink, disc) >= 3);
+    toast.win.webContents.sendInputEvent({ type: 'mouseMove', x: Math.round(at.x + 80), y: Math.round(at.y + 20) });
+    check(`${theme}: ${state}, under the pointer it is the X`, await until('the X', async () => { const now = await look(); return now.x === 1 && now.sign === 0; }));
+    await shot(`toast-${state}-${theme}-over.png`);
+  }
+  await toast.win.webContents.executeJavaScript(`document.querySelector('.lead').click()`);
+  check('and a click on it closes the card', await until('it goes', () => !jobs.view().cards.length));
 
   console.log('a card that is a button');
   for (const c of [...jobs.view().cards]) jobs.remove(c.id);
@@ -203,7 +237,7 @@ app.whenReady().then(async () => {
   jobs.addInfo({ title: 'And once more' });
   await sleep(900);
   d = await dom();
-  check('and open again for the next one, in its corner', toast.win.isVisible() && d.cards.length === 2 && toast.win.getBounds().height === heightFor(2) && inCorner(), d.cards.map((c) => c.title).join(' | '));
+  check('and open again for the next one, in its corner', toast.win.isVisible() && d.cards.length === 2 && inCorner(), d.cards.map((c) => c.title).join(' | '));
 
   console.log(failed() ? `\n${failed()} failed` : '\nall passed');
   finish();

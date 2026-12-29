@@ -12,6 +12,7 @@ const drops = [];
 const picks = [];
 const cards = [];
 const revealed = [];
+const sized = [];
 const fromSettings = (sender) => sender === 'the settings page';
 const registered = { handle: new Set(), on: new Set(), once: new Set() };
 const handlers = {};
@@ -34,7 +35,7 @@ const quiet = { log: noop, sendToSettings: noop };
 
 console.log('registering the IPC modules');
 require(path.join(features, 'gesture', 'wheel.ipc')).registerWheelIpc({ onLog: noop, onReady: noop, onDrop: (paths, targetId) => drops.push([paths, targetId]), onPick: (targetId) => picks.push(targetId), onCancel: noop, onUnlock: (request) => { unlockRequests.push(request); return { state: 'ok' }; }, onCard: (rect) => cards.push(rect), isWheel: (sender) => sender === 'the wheel page' });
-require(path.join(features, 'jobs', 'toast.ipc')).registerToastIpc({ onReady: noop, onReveal: (id) => revealed.push(id), onRemove: noop, onCancel: noop, onClick: noop, allowed: (sender) => sender === 'the toast page' });
+require(path.join(features, 'jobs', 'toast.ipc')).registerToastIpc({ onReady: noop, onReveal: (id) => revealed.push(id), onRemove: noop, onCancel: noop, onClick: noop, onSize: (...size) => sized.push(size.join()), allowed: (sender) => sender === 'the toast page' });
 const stored = [];
 require(path.join(features, 'settings', 'settings.ipc')).registerSettingsIpc({ store: { get: () => ({}), set: (patch) => stored.push(patch) }, getState: noop, onChange: noop, logPath: noop, describe: noop, history: noop, allowed: fromSettings });
 const served = [];
@@ -202,6 +203,8 @@ expect('another page is refused the settings, an engine install, the uninstaller
   .every((c) => refused(() => handlers[c]({ sender: 'another page' }, { theme: 'dark', forensics: true }))) && stored.length === before);
 handlers['toast:reveal']({ sender: 'another page' }, 'job1');
 handlers['toast:reveal']({ sender: 'the toast page' }, 'job2');
+for (const size of [[180, 56], [0, 56], ['180', 56], [180], [180, 5600], [NaN, 56], [18.5, 56]]) handlers['toast:size']({ sender: 'the toast page' }, ...size);
+expect('and says how much room its cards take, in whole pixels', sized.join() === '180,56', sized.join());
 expect('the toast reveals a card by its id, and only when the toast page asks', JSON.stringify(revealed) === '["job2"]', JSON.stringify(revealed));
 expect('only the wheel page can say where the card is, as four numbers or as none, and nothing else is passed on', JSON.stringify(cards) === JSON.stringify([box, null]), JSON.stringify(cards));
 
