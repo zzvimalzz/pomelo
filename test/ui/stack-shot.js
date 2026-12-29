@@ -87,6 +87,7 @@ app.whenReady().then(async () => {
   console.log('empty');
   stack.toggle();
   await is('the empty pile', `!$('#hole').hidden && !$('#pile').hidden`);
+  expect('the number stands under the pile unless the other look was chosen', await run(`$('#pile').classList.contains('caption')`));
   expect('it says what to do', await run(`$('#grip').textContent === 'Drop files' && $('#sheets').hidden`));
   const area = screen.getPrimaryDisplay().workArea, at = windowWith('stack').getBounds();
   expect('it stands in the lower right corner of the main screen', at.width === PILE.width && at.height === PILE.height && at.x + at.width <= area.x + area.width && at.x > area.x + area.width / 2 && at.y > area.y + area.height / 2, JSON.stringify(at));

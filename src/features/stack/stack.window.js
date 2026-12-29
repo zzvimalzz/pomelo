@@ -123,7 +123,7 @@ class StackWindow {
     if (!this.win) return;
     if (this.opened && !this.stack.items.length) { this.fold(); return; }
     if (this.opened) this.fit();
-    this.win.webContents.send('stack:view', { opened: this.opened, pinned: this.pinned, look: this.getSaved().look === 'caption' ? 'caption' : 'photo', items: this.stack.items.map(({ id, path: file, gone }) => ({ id, name: path.basename(file), gone })), ...extra });
+    this.win.webContents.send('stack:view', { opened: this.opened, pinned: this.pinned, look: this.getSaved().look === 'photo' ? 'photo' : 'caption', items: this.stack.items.map(({ id, path: file, gone }) => ({ id, name: path.basename(file), gone })), ...extra });
   }
 
   landed() {
