@@ -26,7 +26,7 @@ const OPENING_STEPS = ['page', 'scripts', 'pdf.js', 'document', 'thumbnails', 'f
 const WHY_NOT_SAVED = {
   locked: ({ name }) => `${name} is open in another program. Close it there, or save a copy.`,
   'read-only': ({ name }) => `${name} is read-only. Save a copy instead.`,
-  open: ({ name }) => `${name} is open in another tab with changes. Save it there first, or choose another name.`,
+  open: ({ name }) => `${name} has changes in another tab. Save it there first.`,
   'no-space': ({ name, drive }) => `There is not enough free space on ${drive} to save ${name}.`,
 };
 

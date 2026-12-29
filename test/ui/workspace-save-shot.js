@@ -178,7 +178,7 @@ app.whenReady().then(async () => {
       await press(third, 'S', ['control', 'shift']);
       await until('the notice', () => notices.length > 0);
       const kept = (await js(third, `workspaceApi.state()`)).documents.find((d) => d.name === `Copy-target-${theme}.pdf`);
-      check(`${theme}: a copy is not saved over a file whose tab has changes, and it says why`, fs.readFileSync(target).equals(before) && kept?.dirty && notices[0]?.detail === `Copy-target-${theme}.pdf is open in another tab with changes. Save it there first, or choose another name.`, JSON.stringify([notices, kept]));
+      check(`${theme}: a copy is not saved over a file whose tab has changes, and it says why`, fs.readFileSync(target).equals(before) && kept?.dirty && notices[0]?.detail === `Copy-target-${theme}.pdf has changes in another tab. Save it there first.`, JSON.stringify([notices, kept]));
       third.destroy();
       await until('the window gone', () => third.isDestroyed());
 
