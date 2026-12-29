@@ -4,7 +4,7 @@ const api = window.player, bud = window.pomeloBud, sound = window.pomeloSound, w
 const surfaces = window.pomeloSurfaces, song = window.pomeloSong, { icon } = window.pomeloUi;
 const $ = (id) => document.getElementById(id);
 const DRAG_PX = 4, VOLUME_MS = 1200, VOLUME_STEP = 0.05, TURN_MS = 260, BALL = 76, BOX = 488, SMALL = 15;
-const FRAME_MS = 28, REST_MS = 80, SLEEPS_MS = 5000, MEETS_MS = 330, SWALLOWED_MS = 540, GATHERS_MS = 110, SPIN = 0.9;
+const FRAME_MS = 28, REST_MS = 80, SLEEPS_MS = 5000, MEETS_MS = 330, SWALLOWED_MS = 540, GATHERS_MS = 110, OPENS_MS = 200, SPIN = 0.9;
 const NONE = { depth: 0, half: 34, corner: 24, shoulder: 16 }, MEETS = { depth: 38, half: 54, corner: 30, shoulder: 28 }, GATHERS = { depth: 13, half: 25, corner: 13, shoulder: 9 };
 const SVG = 'http://www.w3.org/2000/svg';
 const { body } = document;
@@ -186,9 +186,18 @@ api.onView((next) => {
   if (view.mode === 'open' && view.now.playing) ticking = setInterval(() => { line.say(); move(); }, 1000);
   draw();
   if (view.mode === 'open' && from.id && view.now.id !== from.id) turn(from.id, view.now);
-  if (first) requestAnimationFrame(() => requestAnimationFrame(api.drawn));
+  if (first) arrive(view.tag);
   first = false;
 });
+
+// Windows fades in every window that opens, so until then the bud looks like the resting one that is still behind it.
+function arrive(tag) {
+  const there = () => { if (detour === resting) detour = null; api.drawn(); grow(); };
+  const [depth, half, corner, shoulder] = tag ?? [], resting = tag ? { depth, half, corner, shoulder } : null;
+  if (still.matches) { requestAnimationFrame(() => requestAnimationFrame(there)); return; }
+  if (resting) { bud.from(resting); detour = resting; grow(); }
+  setTimeout(there, OPENS_MS);
+}
 
 function turn(before, { id, players }) {
   if (still.matches) return;

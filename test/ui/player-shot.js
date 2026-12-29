@@ -31,12 +31,12 @@ app.whenReady().then(async () => {
   const VIDEO = { ...SONG, id: 2, title: 'A film', artist: 'Cinema' };
 
   const settings = { player: { shown: false } }, told = [], glass = [], music = [];
-  let focused = false, plain = false, broken = false;
+  let leaves = null, made = null, focused = false, plain = false, broken = false;
   const player = createPlayer({
-    openWindow: (page, options, onMade) => { if (broken) return; const win = createFloatingWindow(options); win.setIgnoreMouseEvents(true); onMade(win); win.loadFile(page); }, fruit: path.join(__dirname, '..', '..', 'assets', 'icon.png'), isFocused: () => focused,
+    openWindow: (page, options, onMade) => { if (broken) return; const win = createFloatingWindow(options); win.setIgnoreMouseEvents(true); made?.(win); onMade(win); win.loadFile(page); }, fruit: path.join(__dirname, '..', '..', 'assets', 'icon.png'), isFocused: () => focused,
     getSaved: () => settings.player, save: (patch) => { settings.player = { ...settings.player, ...patch }; },
     glass: { on: (window, ...place) => { glass.push(place.join(' ')); setImmediate(() => player.setGlass({ window, on: !plain })); }, off: () => {} },
-    media: { on: (on) => music.push(on), tell: (...what) => told.push(what.join(' ')) },
+    media: { on: (on) => music.push(on), tell: (...what) => { told.push(what.join(' ')); if (what.join(' ') === 'tag off') leaves?.(); } },
   });
   const windowWith = (page) => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL().endsWith(`/${page}.html`));
   const run = (code, page = 'player') => windowWith(page).webContents.executeJavaScript(`(() => { ${SEEN} const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)]; return (${code}); })()`);
@@ -291,6 +291,7 @@ app.whenReady().then(async () => {
   player.toggle();
   player.setMedia([SONG]);
   player.setCover({ id: 1, picture: covers.orange });
+  await mode('song');
   await mode('rest');
   const resting = await at('#bud');
   mouse('mouseMove', resting.x, resting.y);
@@ -310,6 +311,21 @@ app.whenReady().then(async () => {
   player.setMedia([{ ...SONG, title: 'Evening' }]);
   expect('a new song is announced from there too', await mode('song'));
   await mode('rest');
+  await put();
+  player.onTag('drawn');
+  let shown = 0, gone = 0;
+  made = (win) => {
+    win.webContents.debugger.attach();
+    win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+    win.once('show', () => { shown = Date.now(); });
+    made = null;
+  };
+  leaves = () => { gone = Date.now(); };
+  player.setMedia([{ ...SONG, title: 'Evening', playing: false }]);
+  expect('with animations on, the bud of the helper stays until Windows has faded the window in', await until('it goes', () => gone) && shown && gone - shown >= 180, `${gone - shown} ms`);
+  leaves = null;
+  expect('and the paused bud then draws in', await is('the bud', `document.body.classList.contains('paused') && Math.abs($('#bud').getBoundingClientRect().width - 25) <= 2`));
+  player.setMedia([{ ...SONG, title: 'Evening' }]);
   await put();
   player.onTag('drawn');
   player.onTag('click');

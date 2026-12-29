@@ -68,7 +68,7 @@ class PlayerWindow {
 
   announce() {
     if (this.quiet || this.isFocused()) return;
-    if (this.ready) { if (['rest', 'song'].includes(this.mode)) this.show('song'); } else if (this.tag.on) { this.greets = true; this.tag.wake(); }
+    if (this.ready && !this.tag.on) { if (['rest', 'song'].includes(this.mode)) this.show('song'); } else if (this.tag.on) { this.greets = true; this.tag.wake(); }
   }
 
   get look() { const { shown } = this.playing; return [shown?.id, shown?.exe, shown?.playing].join(); }
@@ -88,8 +88,8 @@ class PlayerWindow {
 
   drawn() {
     const wants = this.tag.off();
-    if (wants === 'open') this.open();
-    if (wants === 'hold') this.hold();
+    if (wants === 'open') this.open(); else if (wants === 'hold') this.hold(); else if (this.greets && this.rests) this.show('song');
+    this.greets = false;
   }
 
   onTag(what) {
@@ -125,8 +125,8 @@ class PlayerWindow {
       this.anchor();
       this.sendCover();
       win.showInactive();
-      this.show(this.greets || !(this.tag.on || this.quiet || this.isFocused()) ? 'song' : 'rest');
-      this.greets = false;
+      this.greets ||= !(this.tag.on || this.quiet || this.isFocused());
+      this.show('rest');
       log('player shown in', log.took(startedAt));
     };
   }
@@ -150,7 +150,7 @@ class PlayerWindow {
     this.ready = false;
   }
 
-  leave() { if (this.ready && this.mode === 'rest' && !this.playing.here) this.close(); }
+  leave() { if (this.ready && this.mode === 'rest' && !this.playing.here && !this.greets) this.close(); }
 
   get screens() { return withoutBar(screens(), this.filled); }
 
@@ -236,7 +236,7 @@ class PlayerWindow {
   draw() {
     if (!this.ready) return;
     const { side } = this.dock;
-    this.win.webContents.send('player:view', { mode: this.mode, side, box: this.box, origin: originOf(side, this.box), plain: this.plain, quiet: this.quiet, now: this.playing.view() });
+    this.win.webContents.send('player:view', { mode: this.mode, side, box: this.box, origin: originOf(side, this.box), plain: this.plain, quiet: this.quiet, tag: this.tag.on ? this.tag.shape : null, now: this.playing.view() });
   }
 
   setCover({ id, picture }) {
