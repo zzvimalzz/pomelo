@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Small pieces of reading a PDF's text that the Word, PowerPoint and text/Markdown readers all need, written once.
 Only what is really the same lives here; the readers keep their own line pipelines, which are tuned differently."""
+import math
 import re
 from collections import Counter
 
@@ -12,6 +13,11 @@ PRIVATE = re.compile("[\ue000-\uf8ff]")
 TEXT_FLAGS = pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_PRESERVE_LIGATURES
 RTL = re.compile(r"[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]")      # Hebrew, Arabic, Syriac, Thaana and their presentation forms
 FIGURE = re.compile(r"[^\W\d_]*\W*\d[\d\W]*")          # no letters but a currency's before its digits
+
+
+def fit_dpi(width, height, dpi, pixels):
+    """The resolution at which a page of this size in points has no more than `pixels`, `dpi` at most: a page may be 200 inches wide, which would take gigabytes."""
+    return min(dpi, int(72 * math.sqrt(pixels / (width * height))))
 
 
 def hexcolor(c):
