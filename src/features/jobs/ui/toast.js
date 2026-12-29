@@ -5,6 +5,7 @@ const stack = document.getElementById('stack'), still = matchMedia('(prefers-red
 
 const LINGER = { done: 5500, info: 6000, error: 9000 };     // working cards stay until they finish
 const LINGER_BUTTON = 15000;                                // a card with something to click stays a little longer
+const LINGER_COLOUR = 3000, LINGER_LEFT = 1500;
 const RING = 2 * Math.PI * 16, GAP = 8, OUT_MS = 340, SETTLED_MS = 600;
 
 const cards = new Map();                                    // id -> { el, state, timer, width, height, outPath, clickable }
@@ -19,7 +20,7 @@ function build(id) {
   row.append(lead, text);
   el.append(row);
   el.addEventListener('mouseenter', () => clearTimeout(cards.get(id)?.timer));   // reading it? keep it
-  el.addEventListener('mouseleave', () => schedule(id));
+  el.addEventListener('mouseleave', () => { const c = cards.get(id); if (c && c.state !== 'working') stay(id, Math.max(c.ends - Date.now(), LINGER_LEFT)); });
   el.addEventListener('click', (e) => {
     const c = cards.get(id);
     if (!c) return;
@@ -30,12 +31,11 @@ function build(id) {
   return el;
 }
 
-function schedule(id) {
+function stay(id, ms) {
   const c = cards.get(id);
-  if (!c) return;
   clearTimeout(c.timer);
-  const linger = c.clickable ? LINGER_BUTTON : LINGER[c.state];
-  if (linger) c.timer = setTimeout(() => dismiss(id), linger);
+  c.ends = Date.now() + ms;
+  c.timer = setTimeout(() => dismiss(id), ms);
 }
 
 function leave(c, then) {
@@ -90,7 +90,7 @@ function paint(c, data) {
   detail.textContent = data.detail || '';
   detail.hidden = !data.detail;
   if (turned) el.querySelector('.text').animate([{ opacity: 0, translate: '0 5px' }, {}], { duration: 260, easing: 'cubic-bezier(.22, 1, .36, 1)' });
-  if (stateChanged) schedule(data.id);
+  if (stateChanged && !works) stay(data.id, c.clickable ? LINGER_BUTTON : data.colour ? LINGER_COLOUR : LINGER[c.state]);
   return !stateChanged && works;
 }
 

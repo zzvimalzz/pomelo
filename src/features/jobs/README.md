@@ -8,7 +8,7 @@ Runs conversions in parallel and shows them in the toast in the bottom-right cor
 
 An info card can carry an `onClick`: the toast then shows it as a button (a pointer, a longer stay) and a click calls `Jobs.activate(id)`. The app uses it for "Update your Pomelo to v...", which opens Settings. With a `colour` (`#rrggbb`) the card shows that colour in place of its icon.
 
-A card has one button, its icon. While a job runs that is the ring with the X that cancels it. On every other card the pointer or the keyboard turns the icon into an X that closes it.
+A card has one button, its icon. While a job runs that is the ring with the X that cancels it. On every other card the pointer or the keyboard turns the icon into an X that closes it. A finished card stays for 5.5 s, a notice for 6 s, an error for 9 s, one that can be clicked for 15 s and a copied colour for 3 s. It never goes while the pointer is over it, and stays at least 1.5 s after the pointer has left.
 
 `estimate.js` turns what an engine reports, or the time since the job started, into a progress fraction that never goes backwards, and into "about 40 s left". `Timings` learns how long each kind of conversion takes on this PC (`timings.json`, key `from>to`) and uses that for the estimate; until then `guessMs` gives a first guess. When `timings.json` is there but cannot be read, it is left alone and nothing learned in that run is stored.
 

@@ -196,6 +196,19 @@ app.whenReady().then(async () => {
     await shot(`toast-colour-${theme}-${colour.slice(1)}-over.png`);
   }
 
+  console.log('how long a card stays');
+  const gone = (id) => until('it to go', () => !jobs.view().cards.some((c) => c.id === id));
+  for (const c of [...jobs.view().cards]) jobs.remove(c.id);
+  const read = jobs.addInfo({ title: 'A notice', detail: 'It stays until it was read' }), copied = jobs.addInfo({ title: '#2F7FD6', detail: 'Copied', colour: '#2f7fd6' });
+  check('a copied colour goes before a notice', await gone(copied) && jobs.view().cards.some((c) => c.id === read));
+  const { x, y } = await toast.win.webContents.executeJavaScript(`(({ x, y }) => ({ x: Math.round(x + 60), y: Math.round(y + 20) }))(document.querySelector('.card:not(.out)').getBoundingClientRect())`);
+  toast.win.webContents.sendInputEvent({ type: 'mouseMove', x, y });
+  await sleep(6500);
+  check('under the pointer a card stays', jobs.view().cards.some((c) => c.id === read));
+  const left = Date.now();
+  toast.win.webContents.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
+  check('and does not begin again when the pointer leaves', await gone(read) && Date.now() - left < 4500, `${Date.now() - left} ms`);
+
   console.log('the X in the icon');
   for (const [state, end] of [['done', (job) => job.resolve()], ['error', (job) => job.reject(new Error('This file is damaged'))]]) for (const theme of ['light', 'dark']) {
     nativeTheme.themeSource = theme;
@@ -204,11 +217,13 @@ app.whenReady().then(async () => {
     jobs.addConversion('C:/v/holiday.mov', 'mp4', 'MP4');
     await sleep(500);
     end(pending.at(-1));
-    const look = () => toast.win.webContents.executeJavaScript(`(() => { ${SEEN} const card = document.querySelector('.card'), [x, sign] = ['.x', '.sign'].map((one) => +getComputedStyle(card.querySelector(one)).opacity); const drawn = (one) => seen(getComputedStyle(card.querySelector(one)).color, getComputedStyle(card.querySelector('.disc')).backgroundColor); return { x, sign, ink: drawn('.sign'), disc: seen(getComputedStyle(card.querySelector('.disc')).backgroundColor), state: card.className, at: card.getBoundingClientRect().toJSON(), name: card.querySelector('.lead').ariaLabel }; })()`);
+    const look = () => toast.win.webContents.executeJavaScript(`(() => { ${SEEN} const card = document.querySelector('.card'), [x, sign] = ['.x', '.sign'].map((one) => +getComputedStyle(card.querySelector(one)).opacity); const drawn = (one) => seen(getComputedStyle(card.querySelector(one)).color, getComputedStyle(card.querySelector('.disc')).backgroundColor); const { backgroundColor, borderTopColor } = getComputedStyle(card); return { x, sign, card: seen(backgroundColor, '#1e1e1e'), edge: paint(['#1e1e1e', backgroundColor, borderTopColor]), ink: drawn('.sign'), disc: seen(getComputedStyle(card.querySelector('.disc')).backgroundColor), state: card.className, at: card.getBoundingClientRect().toJSON(), name: card.querySelector('.lead').ariaLabel }; })()`);
     check(`${theme}: ${state}, the ring has become its sign`, await until('the sign', async () => { const now = await look(); return now.state.includes(state) && now.sign === 1 && now.x === 0 && now.name === 'Dismiss'; }), JSON.stringify(await look()));
     await sleep(500);
     await shot(`toast-${state}-${theme}.png`);
-    const { at, ink, disc } = await look();
+    const { at, ink, disc, card, edge } = await look();
+    if (theme === 'dark') check(`the dark card stands out on a dark window (${contrast(edge, [30, 30, 30]).toFixed(2)}:1)`, contrast(edge, [30, 30, 30]) >= 3);
+    check(`${theme}: ${state}, the icon stands out on the card (${contrast(disc, card).toFixed(2)}:1)`, contrast(disc, card) >= 2.5);
     check(`${theme}: ${state}, the sign can be seen (${contrast(ink, disc).toFixed(2)}:1)`, contrast(ink, disc) >= 3);
     toast.win.webContents.sendInputEvent({ type: 'mouseMove', x: Math.round(at.x + 80), y: Math.round(at.y + 20) });
     check(`${theme}: ${state}, under the pointer it is the X`, await until('the X', async () => { const now = await look(); return now.x === 1 && now.sign === 0; }));
