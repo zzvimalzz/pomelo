@@ -260,6 +260,19 @@ app.whenReady().then(async () => {
   expect('it is gone once its window is closed', await until('an answer', () => !own()), JSON.stringify(last('media')));
   tell('media off');
 
+  console.log('the loupe');
+  const under = screen.getCursorScreenPoint(), blue = new BrowserWindow({ x: under.x - 60, y: under.y - 60, width: 120, height: 120, frame: false, focusable: false, skipTaskbar: true, show: false, backgroundColor: '#2f7fd6' });
+  blue.setAlwaysOnTop(true, 'screen-saver');
+  blue.showInactive();
+  await until('the blue window', () => stack().some((w) => w.top && w.window === blue.getNativeWindowHandle().readBigInt64LE().toString()));
+  await new Promise((done) => setTimeout(done, 300));
+  const isLoupe = (w) => w.top && w.pid === helper.pid && w.box.join() === [whole[0], whole[1], whole[2] - whole[0], whole[3] - whole[1]].join();
+  tell('loupe');
+  expect('it lies over all screens, above every window', await until('the loupe', () => last('loupe')?.loupe === 'open') && isLoupe(stack().filter((w) => w.pid === helper.pid || w.pid === process.pid)[0]), JSON.stringify(stack().slice(0, 4)));
+  click(stack().find(isLoupe));
+  expect('a click gives the colour under the pointer, also of a window on top, and it goes', await until('the colour', () => last('loupe').loupe !== 'open') && last('loupe').loupe === '#2f7fd6' && !stack().some(isLoupe), last('loupe').loupe);
+  blue.destroy();
+
   console.log('its end');
   expect('it ends when Pomelo closes its stdin', await end());
   const left = stack();

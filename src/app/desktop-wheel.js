@@ -4,7 +4,7 @@ const path = require('path');
 const { app, clipboard, nativeImage, nativeTheme, powerSaveBlocker, shell } = require('electron');
 const { keepRecentColour } = require('#shared/core/colours');
 const { middleEllipsis } = require('#shared/core/text');
-const { DesktopTools, takeSnip, pickColour } = require('../features/desktop-tools');
+const { DesktopTools, takeSnip } = require('../features/desktop-tools');
 
 function createKeepAwake() {
   let id = null;
@@ -37,7 +37,7 @@ function createDesktopWheel({ getWheel, getStack, getPlayer, holdKeys, lookAtCli
 
   async function copyColour() {
     await getWheel().fold();
-    const colour = await pickColour();
+    const colour = await tools.pickColour();
     if (!colour) return;
     await clipboard.writeText(colour.toUpperCase());
     keepRecentColour({ getSettings, setSettings }, colour);

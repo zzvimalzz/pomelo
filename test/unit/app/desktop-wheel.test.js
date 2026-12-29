@@ -22,15 +22,15 @@ fakeElectron.clipboard = { read: async () => board.items, writeText: async (text
 const opened = [];
 let refuses = false;
 fakeElectron.shell = { openExternal: async (address) => { opened.push(address); if (refuses) throw new Error('nothing opens it'); board.number++; } };
-let picks = null;
+let picks = '';
 const lines = [];
 class LineProcess extends EventEmitter {
   start() { this.ready = true; }
-  send(line) { lines.push(line); }
+  send(line) { lines.push(line); if (line === 'loupe') setImmediate(() => this.emit('message', { loupe: picks })); }
   stop() {}
 }
 const realLoad = Module._load;
-Module._load = (request, ...rest) => ({ electron: fakeElectron, '#shared/node/line-process': { LineProcess }, './loupe.window': { pickColour: async () => picks } })[request] ?? realLoad(request, ...rest);
+Module._load = (request, ...rest) => ({ electron: fakeElectron, '#shared/node/line-process': { LineProcess } })[request] ?? realLoad(request, ...rest);
 const { createDesktopWheel } = require('../../../src/app/desktop-wheel');
 Module._load = realLoad;
 
@@ -95,7 +95,7 @@ Module._load = realLoad;
   wheel.desktop.onPick('colour');
   await until('the colour to be said', () => notes.length);
   expect('Colour: its code is copied, said, and among the recent ones', board.text === '#2F7FD6' && notes.splice(0).join() === '#2F7FD6' && kept.recentColours.join() === '#2f7fd6' && steps.join() === 'folded');
-  picks = null;
+  picks = '';
   board.text = '';
   await onOpen(notepad);
   wheel.desktop.onPick('colour');
@@ -105,7 +105,7 @@ Module._load = realLoad;
   await onOpen({ window: '', exe: '', app: '', top: false });
   expect('over the desktop: the fruit, Pomelo, and all but Focus and On top can be chosen', shown.picture === 'fruit' && shown.info.name === 'Pomelo' && states(shown.targets) === 'Focus pale,On top pale,Snip,Colour,Stack,Music,Awake');
   wheel.desktop.onPick('focus');
-  expect('also when the page asks for another', lines.length === before);
+  expect('also when the page asks for another', lines.at(-1) === 'loupe');
   wheel.hide();
   await onOpen({ ...notepad, exe: 'C:\\other.exe' });
   expect('a program without a picture gets the fruit', shown.picture === 'fruit');

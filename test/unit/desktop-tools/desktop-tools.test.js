@@ -116,15 +116,29 @@ expect('a window is laid on the desktop by the helper', helpers.length === 8 && 
 last.say({ desktop: '70.80' });
 expect('which ends once that is done', last.stopped && !tools.helper);
 
+const picked = [];
+tools.pickColour().then((colour) => picked.push(colour));
+const picker = helpers.at(-1);
+picker.say({ ready: true });
+picker.say({ loupe: 'open' });
+expect('the loupe starts the helper, which stays while a colour is looked for', helpers.length === 9 && picker.lines.join() === 'loupe' && !picker.stopped);
+picker.say({ loupe: '#2f7fd6' });
+expect('and ends with the click', picker.stopped && !tools.helper);
+tools.pickColour().then((colour) => picked.push(colour));
+helpers.at(-1).say({ ready: true });
+helpers.at(-1).say({ loupe: '' });
+tools.pickColour().then((colour) => picked.push(colour));
+helpers.at(-1).emit('gone', true);
+
 heard.length = 0;
 tools.tellMusic('play');
-expect('without Music no key is sent, and nothing is started for one', helpers.length === 8);
+expect('without Music no key is sent, and nothing is started for one', helpers.length === 11);
 tools.setMusic(true);
 tools.setMusic(true);
 const listener = helpers.at(-1);
 listener.say({ ready: true });
 tools.tellMusic('volume', 40);
-expect('Music starts it once, and passes on what is pressed', helpers.length === 9 && listener.lines.join() === 'media on,media volume 40');
+expect('Music starts it once, and passes on what is pressed', helpers.length === 12 && listener.lines.join() === 'media on,media volume 40');
 listener.say({ media: [] });
 listener.say({ loud: 0.5 });
 listener.say({ tag: 'over' });
@@ -138,4 +152,7 @@ helpers.at(-1).say({ ready: true });
 tools.setMusic(false);
 helpers.at(-1).say({ loud: 0.5 });
 expect('off, it ends and no more is passed on', helpers.at(-1).lines.join() === 'media on,media off' && helpers.at(-1).stopped && heard.join() === 'music-lost');
-finish();
+setImmediate(() => {
+  expect('the colour is given back, and none when it was cancelled or the helper ended', picked.join() === '#2f7fd6,,');
+  finish();
+});
