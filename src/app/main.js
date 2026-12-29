@@ -10,7 +10,7 @@ const { userDataFile } = require('#shared/electron/user-data');
 log.setFile(userDataFile('debug.log'));             // first, so everything below can log
 const parts = [`before main.js ${Math.round(process.uptime() * 1000)} ms`];
 let partStart = Date.now();
-process.on('unhandledRejection', (e) => log('unhandled rejection:', e?.message));
+process.on('unhandledRejection', (e) => log('unhandled rejection:', e?.code || e?.message));
 const timed = (part) => { parts.push(`${part} ${log.took(partStart)}`); partStart = Date.now(); };
 
 const { APP_ROOT, SYSTEM32 } = require('#shared/node/paths');
