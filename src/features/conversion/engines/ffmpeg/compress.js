@@ -131,4 +131,4 @@ function videoPlan(from, text, size, level) {
   };
 }
 
-module.exports = { audioPlan, lateTags, videoPlan, compressible: (ext) => Object.hasOwn(CODEC, ext) || Object.hasOwn(CONTAINER, ext) };
+module.exports = { audioPlan, lateTags, lengthOf, videoPlan, compressible: (ext) => Object.hasOwn(CODEC, ext) || Object.hasOwn(CONTAINER, ext) };

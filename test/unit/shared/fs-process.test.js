@@ -3,8 +3,9 @@
 // two runners keep their promises (runCapture rejects with a useful line, runStatus never throws).
 const { spawn } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { sleep, driveOf, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, readJson, writeWhole, dirBytes, removeDirReliably, fileIdentity, keepDownloadMark, replaceFile } = require('../../../src/shared/node/fs');
+const { sleep, driveOf, keyOf, freeBytes, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, readJson, writeWhole, dirBytes, removeDirReliably, fileIdentity, keepDownloadMark, replaceFile } = require('../../../src/shared/node/fs');
 const { runCapture, runStatus, lastMeaningfulLine, parsePercent, anyRunning, killAll } = require('../../../src/shared/node/process');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
@@ -16,6 +17,10 @@ const rejection = async (p) => { try { await p; return null; } catch (e) { retur
 (async () => {
   console.log('the drive of a file, for a message');
   expect('has no backslash at its end', driveOf('C:\\Users\\a$b\\photo.jpg') === 'C:' && driveOf('\\\\server\\share$\\photo.jpg') === '\\\\server\\share$', driveOf('\\\\server\\share$\\photo.jpg'));
+
+  console.log('paths and free space');
+  expect('two spellings of one path have the same key', keyOf('C:\\Pictures\\Photo.JPG') === keyOf('c:\\pictures\\sub\\..\\photo.jpg') && keyOf('C:\\a.jpg') !== keyOf('C:\\b.jpg'), keyOf('C:\\Pictures\\Photo.JPG'));
+  expect('the free space of a drive is a number of bytes', await freeBytes(os.tmpdir()) > 1048576);
 
   console.log('temp files and folders');
   {

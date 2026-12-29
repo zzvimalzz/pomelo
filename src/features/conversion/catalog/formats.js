@@ -2,9 +2,10 @@
 // Format registry: what each extension is, and which targets the wheel offers for it.
 const fs = require('fs');
 const path = require('path');
+const { PICTURE_ALIASES } = require('#shared/core/spellings');
 
 const ALIASES = {
-  jpeg: 'jpg', htm: 'html', markdown: 'md', tif: 'tiff', docm: 'docx', xlsm: 'xlsx', pptm: 'pptx', text: 'txt', heif: 'heic', aif: 'aiff',
+  ...PICTURE_ALIASES, htm: 'html', markdown: 'md', docm: 'docx', xlsm: 'xlsx', pptm: 'pptx', text: 'txt', aif: 'aiff',
   oga: 'ogg', tgz: 'gz', mpeg: 'mpg', '3gp': 'mp4',
 };
 
