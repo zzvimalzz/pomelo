@@ -4,7 +4,7 @@
 // original, so no pixel is touched. No Electron in here.
 const fs = require('fs');
 const path = require('path');
-const { fileIdentity, replaceFile, withTempFile } = require('#shared/node/fs');
+const { driveOf, fileIdentity, replaceFile, withTempFile } = require('#shared/node/fs');
 const { took } = require('#shared/node/log');
 const { WRITABLE, editable } = require('./limits');
 const { check } = require('./save-options');
@@ -20,8 +20,6 @@ const WHY_NOT_SAVED = {
   redacted: () => 'A redacted picture is saved as a copy, so the original stays as it is. Choose another name.',
   engine: () => 'Saving as HEIC needs the PDF, OCR and HEIC components, which can be installed in Settings.',
 };
-
-const driveOf = (file) => path.parse(path.resolve(file)).root.replace(/\$/, '');
 
 // images: the open pictures (images.js). writeImage(rgba, out, format, options) and uniquePath(dir, base, ext) are the conversion
 // feature's. chooseSavePath(suggested, format): ask the user where a copy goes, and resolve the path or null. show(file): open a file

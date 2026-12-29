@@ -13,6 +13,9 @@ const PRIVATE_TEXT = [
   [/\bknown follow-?up\b/i, 'is a note to self'],
   [/\bN\d{1,2}\b|\bCI-\d{1,2}\b/, 'names an item of a private review'],
 ];
+// In code these are cells and variables, so only comments and Markdown count. Paper sizes, colour temperatures and bytes are words of their own.
+const REVIEW_LABEL = /(?<!\bFF )\b(?!(?:B[45]|D50|D65)\b)[SBDR]\d{1,2}\b/;
+const wordsOf = (file, line) => (file.endsWith('.md') ? line : /(?:\/\/|#|^\s*\*)\s(.*)/.exec(line)?.[1] ?? '');
 // These two hold the patterns and the samples they are tested with.
 const SELF = new Set(['tools/check-public.js', 'test/unit/tools/check-public.test.js']);
 
@@ -22,6 +25,7 @@ function scan(file, text) {
   if (SELF.has(file)) return found;
   text.split(/\r?\n/).forEach((line, i) => {
     for (const [re, why] of PRIVATE_TEXT) if (re.test(line)) found.push(`${file}:${i + 1}: ${why}: ${line.trim().slice(0, 100)}`);
+    if (REVIEW_LABEL.test(wordsOf(file, line))) found.push(`${file}:${i + 1}: names an item of a private review: ${line.trim().slice(0, 100)}`);
   });
   return found;
 }

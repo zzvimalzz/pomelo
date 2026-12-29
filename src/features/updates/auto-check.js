@@ -30,6 +30,7 @@ class AutoUpdate {
   }
 
   schedule(ms) {
+    this.stop();
     this.timer = this.timers.set(() => this.run(), ms);
     this.timer.unref?.();
   }

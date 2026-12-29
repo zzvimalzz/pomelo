@@ -64,6 +64,7 @@ document.addEventListener('dragover', (e) => { if (carriesFiles(e)) e.preventDef
 document.addEventListener('drop', (e) => {
   if (!carriesFiles(e)) return;
   e.preventDefault();
+  e.stopImmediatePropagation();     // pdf.js, which listens here too, would paste a picture into the page
   const paths = [...e.dataTransfer.files].map((file) => webUtils.getPathForFile(file)).filter(Boolean);
   const into = e.target.closest?.('[data-drops]') ? 'card' : e.target.closest?.('.pgrid') ? 'grid' : null;
   if (into) ipcRenderer.invoke('pdfws:drop-sources', paths).catch(() => []).then((sources) => { for (const cb of dropped) cb(sources, into); });

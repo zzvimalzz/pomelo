@@ -210,13 +210,13 @@
       if (e.isTrusted && carries(e) && dropped && !installing && !working) expect(dropped);
     });
     const away = () => showOver(false);
-    window.addEventListener('drop', away);
+    window.addEventListener('drop', away, true);     // the preload stops a drop at the document
     window.addEventListener('dragend', away);
 
     return new Promise((resolve) => {
       const done = () => {
         stopListening();
-        window.removeEventListener('drop', away);
+        window.removeEventListener('drop', away, true);
         window.removeEventListener('dragend', away);
         close();
         document.getElementById('scroller').focus();

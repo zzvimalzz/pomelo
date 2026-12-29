@@ -3,14 +3,15 @@
 
 import re
 import unicodedata
+from collections import defaultdict
+from functools import cache
 from itertools import groupby
 
 import pymupdf
 
-from pdf_fonts import MATH_ITALIC, MATH_SYMBOLS, TX_SYMBOLS, math_font, symbol_glyphs, word_family
+from pdf_fonts import MATH_ITALIC, MATH_SYMBOLS, TX_SYMBOLS, bare, math_font, symbol_glyphs, word_family
 
-from .common import bare, spot, table_cell
-
+ZERO_WIDTH = frozenset("\u200b\u2060\ufeff")      # not U+200C and U+200D, which shape Persian, Indic and emoji text
 MATHS = re.compile("[\u2100-\u214f\u2190-\u22ff\u27c0-\u27ff\u2900-\u2aff\U0001d400-\U0001d7ff]")
 RELATION = re.compile("[\u2190-\u22ff]")
 ACCENTS = dict(zip("\u00a8\u00b4`\u02c6\u02dc\u00af\u02d8\u02c7\u02d9\u02da\u02dd\u00b8", "\u0308\u0301\u0300\u0302\u0303\u0304\u0306\u030c\u0307\u030a\u030b\u0327"))
@@ -18,6 +19,14 @@ STROKE = re.compile(f"[\u0338{''.join(ACCENTS)}]")
 ACCENT = re.compile("[\\^~\u00a8\u00af\u00b4\u02c6-\u02dd\u0300-\u036f\u20d0-\u20ff]")
 CLOSING = frozenset(")]},.;:!?\u2032")
 APART = re.compile(r"(?!\s)[!-\u058f\u2010-\u2fff]")          # the letters of Arabic, Hindi or Thai overlap and leave gaps inside words
+
+
+def spot(origin):
+    return round(origin[0], 1), round(origin[1], 1)
+
+
+def table_cell(tags):
+    return next((t for t in reversed(tags) if t[1] in ("TD", "TH")), None)
 
 
 def glyph_numbers(page):
@@ -226,3 +235,50 @@ def tight_blanks(blocks):
             continue
         add_blanks(ln, {id(a): b for (a, s), (b, t), gap in zip(chars, chars[1:], gaps)
                         if 0.11 <= gap < 0.15 and s["font"] == t["font"] and APART.match(a["c"]) and APART.match(b["c"]) and b["c"] not in CLOSING})
+
+
+def spans_of(blocks):
+    return [s for b in blocks for ln in b.get("lines", ()) for s in ln["spans"]]
+
+
+def read_letters(page, textpage):
+    """The blocks of a page letter by letter."""
+    letters = page.get_text("rawdict", textpage=textpage)["blocks"]
+    # rawdict gives half of a character beyond U+FFFF
+    if any("\ud800" <= c["c"] <= "\udfff" for s in spans_of(letters) for c in s["chars"]):
+        for s, whole in zip(spans_of(letters), spans_of(page.get_text("dict", textpage=textpage)["blocks"])):
+            for c, char in zip(s["chars"], whole["text"]):
+                c["c"] = char
+    return letters
+
+
+def mend(page, blocks, glyphs):
+    recover_symbols(page, blocks)
+    name_dingbats(page, blocks)
+    mend_letters(blocks)
+    name_signs(page, blocks, glyphs)
+    strike_signs(blocks)
+    tight_blanks(blocks)
+    maths_blanks(blocks)
+    for s in spans_of(blocks):
+        s["chars"] = [c for c in s["chars"] if c["c"] not in ZERO_WIDTH]
+        s["text"] = "".join(c["c"] for c in s["chars"])
+
+
+def text_blocks(page, flags):
+    """The blocks of a page with its letters put right."""
+    # With this flag MuPDF gives a glyph it cannot name its number in the font, which is often the letter itself, but looks like a letter that needs no repair.
+    codes = flags & pymupdf.TEXT_CID_FOR_UNKNOWN_UNICODE
+    blocks = read_letters(page, page.get_textpage(flags=flags & ~codes))
+    if codes and any(c["c"] == "\ufffd" for s in spans_of(blocks) for c in s["chars"]):
+        numbers = defaultdict(list)
+        for c in (c for s in spans_of(read_letters(page, page.get_textpage(flags=flags))) for c in s["chars"]):
+            numbers[c["origin"]].append(c["c"])
+        for c in (c for s in spans_of(blocks) for c in s["chars"]):
+            c["code"] = numbers[c["origin"]].pop(0) if numbers[c["origin"]] else c["c"]
+    glyphs = cache(lambda: glyph_numbers(page))
+    spell_ligatures(page, blocks, glyphs)
+    mend(page, blocks, glyphs)
+    for s in (s for s in spans_of(blocks) if codes and "\ufffd" in s["text"]):
+        s["text"] = "".join(c.get("code", c["c"]) if c["c"] == "\ufffd" else c["c"] for c in s["chars"])
+    return blocks

@@ -121,6 +121,35 @@ console.log('the PDF editing helpers');
   }
 }
 
+console.log('reading a scan');
+{
+  const scan = (code, ...args) => {
+    const r = spawnSync(py, ['-W', 'ignore', '-c', `import glob, os, sys, tempfile, types\nsys.dont_write_bytecode = True\nsys.path.insert(0, sys.argv[1])\nimport pymupdf, pdf_ocr\n${code}`, path.dirname(scriptPath('pdf_ocr.py')), ...args], { encoding: 'utf8', windowsHide: true });
+    return r.status === 0 ? r.stdout.trim() : r.stderr;
+  };
+  fs.mkdirSync(out('copies'));
+  const left = scan(`tempfile.tempdir = sys.argv[2]
+def save(path, **how):
+    open(path, "wb").write(b"half a file")
+    raise RuntimeError("no room on the disk")
+try:
+    pdf_ocr.save_copy(types.SimpleNamespace(save=save))
+except RuntimeError as e:
+    print(e, os.listdir(sys.argv[2]))`, out('copies'));
+  expect('a copy that could not be written is deleted, and the reason is passed on', left === 'no room on the disk []', left);
+  const large = scan(`seen = []
+def read(png):
+    seen.append(pymupdf.Pixmap(png))
+    k = seen[0].width / 9000
+    return types.SimpleNamespace(txts=["Plan of the site"], boxes=[[(x * k, y * k) for x, y in ((900, 900), (3600, 900), (3600, 1200), (900, 1200))]], scores=[0.99])
+pdf_ocr._engine = read
+page = pymupdf.open().new_page(width=9000, height=6000)
+page.draw_rect(pymupdf.Rect(900, 900, 3600, 1050), fill=(0, 0, 0))
+found = pdf_ocr.read_page(page, True)
+print(seen[0].width * seen[0].height <= 40e6, [round(v, -1) for v in found[0][1:5]])`);
+  expect('a very large page is read in fewer pixels, and its words lie where they are shown', large === 'True [900.0, 900.0, 3600.0, 1200.0]', large);
+}
+
 console.log('HEIC');
 const heicPython = findPython('pillow_heif, PIL');
 if (!heicPython) console.log('  pillow-heif not installed: skipped');
@@ -137,8 +166,15 @@ else {
     const seen = spawnSync(heicPython, ['-c', 'import sys, pillow_heif\nfrom PIL import Image\npillow_heif.register_heif_opener()\nprint(*Image.open(sys.argv[1]).getpixel((30, 20)))', out('deep.heic')], { windowsHide: true, encoding: 'utf8' }).stdout.trim();
     expect(`${path.basename(picture)}: a grey of 16 bits stays as dark as it is`, r.code === 0 && seen.split(' ').length === 3 && seen.split(' ').every((v) => Math.abs(v - 30) <= 3), `${r.code} ${seen}`);
   }
+  r = run(heicPython, 'compress_heic.py', [out('pic.heic'), path.join(dir, 'no such folder', 'small.heic'), '40']);
+  expect('nor are they when a smaller photo cannot be written', r.code === 1 && /^HEIC compress failed/.test(lastLine(r)) && !lastLine(r).includes('no such folder'), `${r.code} ${lastLine(r)}`);
+  spawnSync(heicPython, ['-c', 'import sys\nfrom PIL import Image\nim = Image.new("P", (64, 48), 0)\nim.putpalette([255, 0, 0, 0, 0, 255])\nim.paste(1, (32, 0, 64, 48))\nim.save(sys.argv[1], transparency=0)', out('clear.png')], { windowsHide: true });
+  r = run(heicPython, 'image_to_heic.py', [out('clear.png'), out('clear.heic')]);
+  const clear = spawnSync(heicPython, ['-c', 'import sys, pillow_heif\nfrom PIL import Image\npillow_heif.register_heif_opener()\nim = Image.open(sys.argv[1])\nprint(im.mode, im.getpixel((8, 20))[-1], im.getpixel((56, 20))[-1])', out('clear.heic')], { windowsHide: true, encoding: 'utf8' }).stdout.trim();
+  expect('a picture with a palette keeps what is see-through', clear === 'RGBA 0 255', `${r.code} ${clear}`);
   r = run(heicPython, 'image_to_heic.py', [path.join(dir, 'nope.png'), out('nope.heic')]);
   expect('a missing image fails with exit 1 and "HEIC encode failed"', r.code === 1 && /^HEIC encode failed/.test(lastLine(r)), `${r.code} ${lastLine(r)}`);
+  expect('its folder and name are not in the message', !lastLine(r).includes('nope'), lastLine(r));
 }
 
 console.log('a Python without the packages');

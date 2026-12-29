@@ -69,18 +69,18 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
       const info = describeSelection(files, conversion);
       if (wheel === 'open') {
         const tools = toolsFor(files);
-        if (tools.length) { showing = 'open'; getWheel().openWheel(info, tools, null, { wheel: 'open', switchable: conversion.targetsFor(files).length > 0 }); }
+        if (tools.length) { showing = 'open'; await getWheel().openWheel(info, tools, null, { wheel: 'open', switchable: conversion.targetsFor(files).length > 0 }); }
         return;
       }
       const targets = conversion.targetsFor(files);
-      if (targets.length) { showing = 'convert'; getWheel().openWheel(info, targets, pick ? files : null, { wheel: 'convert', switchable: !pick && keysSupported() && toolsFor(files).length > 0 }); return; }
+      if (targets.length) { showing = 'convert'; await getWheel().openWheel(info, targets, pick ? files : null, { wheel: 'convert', switchable: !pick && keysSupported() && toolsFor(files).length > 0 }); return; }
       log('nothing to offer for', files.map((f) => path.extname(f)));
       getJobs().addInfo(conversion.explainNoTargets(files));
     },
 
     // The key of the other wheel was pressed. The wheel stays when that one has nothing to show, so its own key can arrive here too.
-    onSwitch(wheel) {
-      if (showing === null) { flow.onOpen(selection, false, wheel); return; }
+    async onSwitch(wheel) {
+      if (showing === null) { await flow.onOpen(selection, false, wheel); return; }
       if (showing === wheel) { getWheel().nextPage(); return; }
       if (wheel === 'open') {
         const tools = toolsFor(selection);

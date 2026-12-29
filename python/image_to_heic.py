@@ -21,11 +21,11 @@ def main(src, dst):
         if im.mode.startswith("I;16"):             # Pillow cuts 16-bit greys off at 255, which makes nearly all of them white
             im = im.convert("I").point(lambda v: v * (1 / 256)).convert("L")
         if im.mode not in ("RGB", "RGBA"):
-            im = im.convert("RGBA" if "A" in im.getbands() else "RGB")
+            im = im.convert("RGBA" if im.has_transparency_data else "RGB")
         im.save(dst, format="HEIF", quality=85)
     except Exception as e:
-        sys.stderr.write("HEIC encode failed: %s\n" % str(e).replace("\n", " ")[:300])
-        sys.exit(1)
+        helper.log("failed (%s)" % type(e).__name__)
+        helper.refuse("HEIC encode failed")
     print("OK")
 
 

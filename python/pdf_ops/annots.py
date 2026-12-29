@@ -39,10 +39,11 @@ def bounds(pts):
 
 
 def fade(annot, opacity):
-    if opacity is not None and not 0 <= opacity <= 1:
+    if opacity is None:
+        return
+    if not 0 <= opacity <= 1:
         raise ValueError("opacity is a number from 0 to 1")
-    if opacity is not None and opacity < 1:
-        annot.set_opacity(opacity)
+    annot.set_opacity(opacity)
 
 
 def words(contents):
@@ -137,12 +138,22 @@ def find(doc, page, xref):
     raise ValueError("that markup is not on the page any more")
 
 
+def written_ink(doc, xref):
+    """The points of an ink annotation as text, from the first stroke on. A writer may keep the strokes, or each of them, in an object of its own."""
+    value = doc.xref_get_key(xref, "InkList")[1]
+    for _ in range(2):
+        behind = re.match(r"[\[\s]*(\d+) \d+ R", value)
+        if behind:
+            value = doc.xref_object(int(behind[1]))
+    return value
+
+
 def place_ink(shown, found, paths):
     if not isinstance(paths, list) or not paths:
         raise ValueError("ink needs at least one stroke")
     native = ~shown.transformation_matrix
     # The matrix leaves out where a crop box or media box starts, so it is corrected by where the first point was written in the file.
-    written = [float(n) for n in re.findall(r"-?\d*\.?\d+(?:[eE]-?\d+)?", shown.parent.xref_get_key(found.xref, "InkList")[1])]
+    written = [float(n) for n in re.findall(r"-?\d*\.?\d+(?:[eE]-?\d+)?", written_ink(shown.parent, found.xref))]
     if len(written) < 2 or not found.vertices or not found.vertices[0]:
         raise ValueError("this ink has no stroke to place")
     first = pymupdf.Point(found.vertices[0][0]) * native

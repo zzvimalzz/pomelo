@@ -19,9 +19,6 @@ NS = nsdecls("w", "wp", "a", "pic", "r", "w14")
 BULLETS = set("•●▪◦·‣⁃■○✓✔❖➢–—-*►▸➤□◆◇▫") | {"", "", "", "", "", "", "", "", "o"}
 
 
-ZERO_WIDTH = frozenset("\u200b\u2060\ufeff")      # not U+200C and U+200D, which shape Persian, Indic and emoji text
-
-
 NUMBER = re.compile(r"^(\(?\d{1,3}[.)]|\(?[a-z][.)]|\([ivx]{1,4}\))$")
 
 
@@ -67,19 +64,6 @@ def cluster(values, tol=1.6):
         else:
             out.append([v])
     return [sum(c) / len(c) for c in out]
-
-
-def bare(name):
-    """A font name without the six letters that mark a subset."""
-    return re.sub(r"^[A-Z]{6}\+", "", name)
-
-
-def spot(origin):
-    return round(origin[0], 1), round(origin[1], 1)
-
-
-def table_cell(tags):
-    return next((t for t in reversed(tags) if t[1] in ("TD", "TH")), None)
 
 
 def nearest(xs, v):

@@ -18,13 +18,8 @@ let state = null;
 let stepSince = 0;     // when the current step began
 let ticks = 0;         // headings shown in the current step
 
-const mb = (n) => `${((n || 0) / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB`;
-const span = (s) => (s < 90 ? `${s} s` : `${Math.round(s / 60)} min`);
-
 function detail(s) {
-  if (s.phase === 'download') {
-    return [s.total ? `${mb(s.received)} of ${mb(s.total)}` : mb(s.received), s.left ? `about ${span(s.left)} left` : ''].filter(Boolean).join(' · ');
-  }
+  if (s.phase === 'download') return window.pomeloUi.downloadText(s);
   if (s.phase === 'install') return 'Pomelo needs to restart, it will do so automatically when ready';
   if (s.phase === 'error') return s.message || '';
   return s.note || s.message || '';

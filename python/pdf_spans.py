@@ -7,6 +7,7 @@ from collections import Counter
 import pymupdf
 
 BAD_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f" + chr(0xD800) + "-" + chr(0xDFFF) + chr(0xFFFE) + chr(0xFFFF) + "]")          # characters an XML file cannot hold
+WEB = re.compile("(?:https?|mailto):", re.I)
 PRIVATE = re.compile("[\ue000-\uf8ff]")
 TEXT_FLAGS = pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_PRESERVE_LIGATURES
 RTL = re.compile(r"[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]")      # Hebrew, Arabic, Syriac, Thaana and their presentation forms
@@ -31,6 +32,11 @@ def dominant_size(items, default=10.0):
         if text.strip():
             sizes[round(size * 2) / 2] += len(text)
     return sizes.most_common(1)[0][0] if sizes else default
+
+
+def web_links(page):
+    """[(where, address)] of the links that may go into a converted file: a PDF from anywhere can also hold one that runs a script or opens a file."""
+    return [(pymupdf.Rect(l["from"]), l["uri"]) for l in page.get_links() if WEB.match(l.get("uri") or "")]
 
 
 def redact_text(page, rects):

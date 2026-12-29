@@ -11,7 +11,7 @@ from docx.opc.constants import RELATIONSHIP_TYPE
 import pymupdf
 
 from pdf_fonts import latin
-from pdf_spans import dedupe, hexcolor
+from pdf_spans import dedupe, hexcolor, web_links
 
 from .bidi import reading_order
 from .common import HI_DPI, area, cluster, esc, inside, is_white, nearest, overlap, rgb_hex, tw
@@ -60,7 +60,7 @@ class Page:
     # -- reading
     def read(self):
         page = self.page
-        links = [(pymupdf.Rect(l["from"]), l["uri"]) for l in page.get_links() if l.get("uri")]
+        links = web_links(page)
         self.infos = page.get_image_info(xrefs=True)
         try:
             painted = [d for d in page.get_drawings() if d["rect"].y1 >= 0 and d["rect"].y0 <= self.h and d["rect"].x1 >= 0 and d["rect"].x0 <= self.w]

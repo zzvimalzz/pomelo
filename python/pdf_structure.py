@@ -16,8 +16,9 @@ from collections import Counter
 
 import pymupdf
 
+from pdf_letters import text_blocks
 from pdf_ocr import MIN_CHARS
-from pdf_spans import dedupe, dominant_size
+from pdf_spans import dedupe, dominant_size, web_links
 
 BULLETS = set("•●▪◦·‣⁃■○✓✔❖➢–—-*")
 NUMBERED = re.compile(r"^(\(?\d{1,3}[.)]|\(?[a-z][.)])$")
@@ -60,7 +61,7 @@ class Line:
 
 def read_lines(page, links):
     out = []
-    blocks = page.get_text("dict")["blocks"]
+    blocks = text_blocks(page, pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES)
     for bi, block in enumerate(blocks):
         if block["type"] != 0:
             continue
@@ -352,7 +353,7 @@ def build(doc, progress):
     pages = []
     pictures = Pictures(doc)
     for page in doc:
-        links = [(pymupdf.Rect(l["from"]), l["uri"]) for l in page.get_links() if l.get("uri")]
+        links = web_links(page)
         lines = read_lines(page, links)
         pages.append((page, lines))
         all_lines += [l for l in lines if not l.rotated]

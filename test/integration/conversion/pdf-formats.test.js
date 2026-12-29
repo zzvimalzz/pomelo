@@ -132,6 +132,43 @@ page((720, 405), (0, 0, 720, 405), photo(), "Spring 2027")
 doc.save(sys.argv[1])
 `;
 
+// Letters that a text map or MuPDF gets wrong, each in a line of its own: "ft" as one glyph that the map leaves out, a check mark of a font that is not in the file,
+// mathematical letters without their first digit, a line set so tightly that its blanks are lost, and a character beyond U+FFFF, which was right. Then five links.
+const MAKE_LETTERS = `
+import re, sys, pymupdf
+doc = pymupdf.open(); p = doc.new_page(width=595, height=842)
+roman = pymupdf.Font("tiro")
+lig = p.insert_font(fontname="lig", fontbuffer=roman.buffer.replace(b"sun", b"f_t"))
+italic = open("C:/Windows/Fonts/timesi.ttf", "rb").read()
+maths = p.insert_font(fontname="maths", fontbuffer=italic)
+faces = p.insert_font(fontname="faces", fontbuffer=open("C:/Windows/Fonts/arial.ttf", "rb").read())
+p.insert_text((60, 130), "Signed", fontname="helv", fontsize=11)
+p.insert_text((97, 130), chr(0x34), fontname="zadb", fontsize=11)
+p.insert_text((60, 160), "The success rate is", fontname="helv", fontsize=11)
+p.insert_text((160, 160), "pq", fontname="maths", fontsize=11)
+x = 60
+for word in "we use it at all of the ten towns on the coast".split():
+    p.insert_text((x, 190), word, fontname="cour", fontsize=10); x += 6 * len(word) + 1.44
+p.insert_text((60, 220), "A face", fontname="faces", fontsize=11)
+glyphs = "".join("%04x" % roman.has_glyph(0x263c if c == "#" else ord(c)) for c in "Give up on the target a#er this long")
+for n, uri in enumerate(["https://example.com/a", "HTTP://example.com/b", "mailto:a@example.com", "javascript:alert(1)", "file:///C:/Windows/win.ini"]):
+    p.insert_text((60, 300 + 40 * n), "Link number %d" % n, fontname="helv", fontsize=11)
+    p.insert_link({"kind": pymupdf.LINK_URI, "from": pymupdf.Rect(58, 286 + 40 * n, 140, 304 + 40 * n), "uri": uri})
+content = p.get_contents()[-1]
+doc.update_stream(content, doc.xref_stream(content) + ("\\nq BT /lig 11 Tf 60 742 Td <%s> Tj ET Q" % glyphs).encode())
+def text_map(xref, file, letters):
+    font = pymupdf.Font(fontbuffer=open(file, "rb").read()); cmap = doc.get_new_xref(); doc.update_object(cmap, "<<>>")
+    doc.update_stream(cmap, ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Test def /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange %d beginbfchar %s endbfchar endcmap CMapName currentdict /CMap defineresource pop end end"
+        % (len(letters), " ".join("<%04x> <%s>" % (font.has_glyph(ord(c)), u) for c, u in letters.items()))).encode())
+    doc.xref_set_key(xref, "ToUnicode", "%d 0 R" % cmap)
+text_map(maths, "C:/Windows/Fonts/timesi.ttf", {"p": "D45D", "q": "D45E"})
+text_map(faces, "C:/Windows/Fonts/arial.ttf", {"A": "D83DDE00", **{c: "%04X" % ord(c) for c in " face"}})
+doc.xref_set_key(lig, "BaseFont", "/ABCDEF+NimbusRoman-Regular")
+for key in (maths, int(re.search(r"\\d+", doc.xref_get_key(maths, "DescendantFonts")[1]).group())):
+    doc.xref_set_key(key, "BaseFont", "/LibertineMathMI")
+doc.save(sys.argv[1])
+`;
+
 const fresh = (name, ext) => path.join(os.tmpdir(), `pomelo-fmt-${process.pid}-${name}.${ext}`);
 
 (async () => {
@@ -218,6 +255,27 @@ const fresh = (name, ext) => path.join(os.tmpdir(), `pomelo-fmt-${process.pid}-$
   expect('the text is real text, with the white heading still white', /Quarterly Report/.test(slide1) && /FFFFFF/i.test(slide1.slice(slide1.indexOf('Quarterly') - 600, slide1.indexOf('Quarterly'))));
   expect('the banner and the picture are there as the slide background', /image/.test(rels) && /ppt\/media\//.test(Object.keys(deck.files).join(' ')));
   expect('the link points where it did', /Target="mailto:team@example\.com"/.test(rels));
+
+  console.log('letters that the PDF gets wrong, and its links');
+  {
+    const letters = path.join(dir, 'letters.pdf');
+    py(MAKE_LETTERS, letters);
+    const wanted = ['Give up on the target after this long', 'Signed', '✔', 'The success rate is', '\u{1D45D}\u{1D45E}', 'we use it at all of the ten towns on the coast', '\u{1F600} face'];
+    const slide = async (file) => (await JSZip.loadAsync(fs.readFileSync(file)));
+    const outs = await Promise.all(['txt', 'md', 'html', 'pptx'].map((format) => to(letters, format)));
+    const deck = await slide(outs[3]);
+    const words = [...outs.slice(0, 3).map(text), [...(await deck.file('ppt/slides/slide1.xml').async('string')).matchAll(/<a:p>.*?<\/a:p>/gs)].map((para) => [...para[0].matchAll(/<a:t>([^<]*)/g)].map((m) => m[1]).join('')).join('\n')];
+    for (const [i, name] of ['text', 'Markdown', 'HTML', 'PowerPoint'].entries()) {
+      const plainWords = words[i].replace(/<[^>]*>|\*/g, '');
+      const lost = wanted.filter((line) => !plainWords.includes(line));
+      expect(`${name} has the letters the page shows`, !lost.length, `${lost.join(' | ')} not in ${plainWords.slice(0, 300)}`);
+    }
+    const [docx] = await convert.convertFile(letters, 'docx');
+    const targets = { HTML: words[2], Markdown: words[1], PowerPoint: await deck.file('ppt/slides/_rels/slide1.xml.rels').async('string'), Word: await (await slide(docx)).file('word/_rels/document.xml.rels').async('string') };
+    for (const [name, held] of Object.entries(targets)) {
+      expect(`${name} links to web pages and mail addresses, and to nothing else`, ['https://example.com/a', 'example.com/b', 'mailto:a@example.com'].every((link) => held.includes(link)) && !/javascript:|file:/.test(held), held.slice(-900));
+    }
+  }
 
   console.log('RTF');
   if (!engines.soffice) console.log('  LibreOffice not installed: skipped');

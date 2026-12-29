@@ -5,10 +5,9 @@ import re
 
 import pymupdf
 
-from pdf_fonts import installed, installed_font, installed_name, latin, line_height, math_font, norm, stand_in, symbol_glyphs, word_family
+from pdf_fonts import bare, installed, installed_font, installed_name, latin, line_height, math_font, norm, stand_in, symbol_glyphs, word_family
 from pdf_spans import PRIVATE, TEXT_FLAGS
 
-from .common import bare
 from .hyphens import Hyphens
 from .lines import is_bold, is_italic
 

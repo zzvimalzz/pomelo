@@ -85,6 +85,19 @@ const NEW = (v) => ({ state: 'available', latest: v, url: `https://github.com/o/
     expect('and a check that was already due does nothing', r.calls.check === 0);
   }
 
+  console.log('switched off and on again while a check is under way');
+  {
+    const r = rig({ autoUpdate: true }, [{ state: 'uptodate' }]);
+    r.au.apply();
+    const checked = r.fire();
+    r.stored.autoUpdate = false; r.au.apply();
+    r.stored.autoUpdate = true; r.au.apply();
+    await checked;
+    expect('one next check is planned, not two', r.live().length === 1, String(r.live().length));
+    r.stored.autoUpdate = false; r.au.apply();
+    expect('and switching it off cancels it', r.live().length === 0);
+  }
+
   console.log('a manual check teaches it too');
   {
     const r = rig();

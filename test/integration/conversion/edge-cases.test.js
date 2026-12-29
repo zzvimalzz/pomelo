@@ -17,6 +17,7 @@ app.on('window-all-closed', () => {});
 const { expect, failed } = require('../../support/expect');
 const finish = require('../../support/finish');
 const tmp = require('../../support/tmp');
+const until = require('../../support/until');
 const within = (ms, promise) => Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error(`still running after ${ms / 1000}s`)), ms))]);
 const ORANGE = (r, g, b) => r > 220 && g > 100 && g < 180 && b < 80;
 
@@ -198,6 +199,30 @@ app.whenReady().then(async () => {
   expect('every file that was unpacked is marked', marked(path.join(unpacked, 'macro.docm')) && marked(path.join(unpacked, 'deeper', 'notes.txt')));
   const [repacked] = await within(60000, convert.convertFile(f('downloaded.zip'), '7z'));
   expect('and so is an archive made from it', marked(repacked));
+
+  console.log('unpacking can be cancelled while the files are being put in their folder');
+  const crowd = new JSZip();
+  for (let i = 0; i < 6000; i++) crowd.file(`${i % 20}/f${i}`, 'x');
+  fs.writeFileSync(f('crowd.zip'), await crowd.generateAsync({ type: 'nodebuffer' }));
+  const [whole] = await within(120000, convert.convertFile(f('crowd.zip'), 'folder'));
+  expect('all of them arrive', fs.readdirSync(whole, { recursive: true }).length === 6020);
+  fs.rmSync(whole, { recursive: true });
+  const stop = new AbortController();
+  const unpacking = convert.convertFile(f('crowd.zip'), 'folder', { signal: stop.signal }).catch((e) => e);
+  await until('the folder', () => fs.existsSync(f('crowd')), 60000);
+  const there = fs.readdirSync(f('crowd'), { recursive: true }).length;
+  stop.abort();
+  expect('it stops part of the way, and the folder goes', (await within(60000, unpacking)).name === 'CancelledError' && there < 6020 && !fs.existsSync(f('crowd')), `${there} files when cancelled`);
+
+  console.log('a page as wide as a wall');
+  const { PDFDocument } = require('pdf-lib');
+  const wall = await PDFDocument.create();
+  wall.addPage([9000, 9000]);
+  fs.writeFileSync(f('wall.pdf'), await wall.save());
+  await pdf.renderPages(f('wall.pdf'), { format: 'jpg', dpi: 200 }, async (image) => {
+    const { width, height } = await sharp(image).metadata();
+    expect('is drawn smaller, as large as a picture can be opened', width === height && width >= 16000, `${width} x ${height}`);
+  }).catch((e) => expect('is drawn smaller', false, e.message));
 
   console.log('an archive with too many files is refused before anything is written');
   const many = new JSZip();

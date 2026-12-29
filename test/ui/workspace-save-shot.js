@@ -168,7 +168,19 @@ app.whenReady().then(async () => {
       await until('the document closed', async () => (await names(third)) === `Copy-target-${theme}.pdf`);
       await until('the target shown again', () => js(third, `!!document.querySelector('.page[data-loaded="true"] canvas')`));
       check(`${theme}: a copy saved over a file that is open in another tab shows that file as it is now, in that tab`, fs.readFileSync(target).equals(wrote) && third.getTitle() === `Copy-target-${theme}.pdf - Pomelo` && !(await buttons(third)).save, JSON.stringify([await names(third), third.getTitle()]));
-      await closeAndWait(third);
+      const mine = await makePdf(`Copy-mine-${theme}.pdf`, 1);
+      await workspaceTwo.open([mine]);
+      await until('both documents', async () => (await names(third)).split('|').length === 2);
+      const unsaved = Buffer.concat([fs.readFileSync(target), Buffer.from('\n% not saved\n%%EOF\n')]);
+      await edit(third, await tokenOf(third, `Copy-target-${theme}.pdf`), unsaved);
+      const before = fs.readFileSync(target);
+      notices.length = 0;
+      await press(third, 'S', ['control', 'shift']);
+      await until('the notice', () => notices.length > 0);
+      const kept = (await js(third, `workspaceApi.state()`)).documents.find((d) => d.name === `Copy-target-${theme}.pdf`);
+      check(`${theme}: a copy is not saved over a file whose tab has changes, and it says why`, fs.readFileSync(target).equals(before) && kept?.dirty && notices[0]?.detail === `Copy-target-${theme}.pdf has changes in another tab. Save it there first.`, JSON.stringify([notices, kept]));
+      third.destroy();
+      await until('the window gone', () => third.isDestroyed());
 
       const closing = await makePdf(`Copy-closing-${theme}.pdf`, 1);
       const fourth = await openAndWait(fresh(), closing);

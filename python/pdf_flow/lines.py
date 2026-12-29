@@ -9,11 +9,11 @@ from functools import cache
 import pymupdf
 
 from pdf_fonts import MATH_ITALIC, kind_of, math_font, tex_style
+from pdf_letters import MATHS, glyph_numbers, mend, off_level, spell_ligatures, split_at_cells, split_levels, spot, table_cell
 from pdf_spans import RTL, TEXT_FLAGS, has_unmapped_symbols
 
 from .bidi import left_to_right, ligatures
-from .common import BULLETS, NUMBER, ZERO_WIDTH, spot, table_cell
-from .letters import MATHS, glyph_numbers, maths_blanks, mend_letters, name_dingbats, name_signs, off_level, recover_symbols, spell_ligatures, split_at_cells, split_levels, strike_signs, tight_blanks
+from .common import BULLETS, NUMBER
 
 
 class Line:
@@ -176,18 +176,7 @@ def read_lines(page, clip=None, hidden_ok=False, signs=None):
     spell_ligatures(page, blocks + shown, glyphs)
     # None when no letter is cut away; the sheet's own edge cuts letters too, and those are left as they are
     seen = None if shown == blocks else chars(shown, lambda c: True) | chars(blocks, off)
-    recover_symbols(page, blocks)
-    name_dingbats(page, blocks)
-    mend_letters(blocks)
-    name_signs(page, blocks, glyphs)
-    strike_signs(blocks)
-    tight_blanks(blocks)
-    maths_blanks(blocks)
-    for block in blocks:
-        for ln in block.get("lines", ()):
-            for s in ln["spans"]:
-                s["chars"] = [c for c in s["chars"] if c["c"] not in ZERO_WIDTH]
-                s["text"] = "".join(c["c"] for c in s["chars"])
+    mend(page, blocks, glyphs)
     split_at_cells(blocks, tags)
     split_levels(blocks)
     try:
