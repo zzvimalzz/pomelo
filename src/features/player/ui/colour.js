@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The colours of a cover, made vivid, and light or dark enough for what they are drawn on. A classic script: it adds window.pomeloCover.
+// The colours of a cover, made vivid, and light enough for what they are drawn on. A classic script: it adds window.pomeloCover.
 window.pomeloCover = (() => {
   const SIDE = 24, HUES = 12, WANTED = 3, STEPS = 8, FAR = 75, APART = 2, WORTH = 0.03, BESIDE = 38, GREY = 14;
   const VIVID = { s: 0.62, v: 0.92 };
-  const LIGHTNESS = { black: { least: 0.12 }, dark: { least: 0.53 }, light: { most: 0.125 } };
+  const LEAST = { black: 0.12, card: 0.41 };
   const FRUIT = [[255, 111, 145], [255, 168, 92], [226, 120, 255]];
   const { luminance, channels, toHsv, fromHsv } = window.pomeloColour;
 
@@ -38,10 +38,9 @@ window.pomeloCover = (() => {
     return hues.map(vivid);
   }
 
-  function fit(colour, { least = 0, most = 1 }) {
-    const to = luminance(colour) < least ? 255 : 0;
+  function fit(colour, least) {
     let made = colour;
-    for (let part = 0; part < 1 && (luminance(made) < least || luminance(made) > most); part += 0.04) made = colour.map((v) => Math.round(v + (to - v) * part));
+    for (let part = 0; part < 1 && luminance(made) < least; part += 0.04) made = colour.map((v) => Math.round(v + (255 - v) * part));
     return made;
   }
 
@@ -56,7 +55,7 @@ window.pomeloCover = (() => {
 
   function fitted(colours) {
     const circle = around(colours);
-    return Object.fromEntries(Object.entries(LIGHTNESS).map(([on, range]) => [on, circle.map((colour) => fit(colour, range))]));
+    return Object.fromEntries(Object.entries(LEAST).map(([on, least]) => [on, circle.map((colour) => fit(colour, least))]));
   }
 
   return { coloursOf: (img) => fitted(liveliest(img)), fruit: fitted(FRUIT) };

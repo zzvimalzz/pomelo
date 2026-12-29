@@ -3,16 +3,15 @@
 const api = window.player, bud = window.pomeloBud, sound = window.pomeloSound, waves = window.pomeloWaves;
 const { icon } = window.pomeloUi;
 const $ = (id) => document.getElementById(id);
-const DRAG_PX = 4, STRETCH_PX = 110, VOLUME_MS = 1200, VOLUME_STEP = 0.05, TURN_MS = 260, BALL = 70, BOX = 428, LARGE = 49, SMALL = 15;
-const DRAWN_EVERY = { rest: 80, song: 33, open: 26, held: 26 };
+const DRAG_PX = 4, STRETCH_PX = 110, VOLUME_MS = 1200, VOLUME_STEP = 0.05, TURN_MS = 260, BALL = 76, BOX = 488, LARGE = 54, SMALL = 15;
 const SVG = 'http://www.w3.org/2000/svg';
 const { body } = document;
-const still = matchMedia('(prefers-reduced-motion: reduce)'), dark = matchMedia('(prefers-color-scheme: dark)');
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 const { abs } = Math;
 
 let view = { mode: 'rest', side: 'right', box: { x: 0, y: 0 }, now: { kind: 'nothing', players: [] } };
 let toldAt = 0, over = false, volume = false, passing = 0, listening = false, near = 0, grip = { x: 0, y: 0 }, dragged = null, turnedAt = 0;
-let colours = window.pomeloCover.fruit, drawing = 0, drawnAt = 0, inkNow = [255, 255, 255];
+let colours = window.pomeloCover.fruit, drawing = 0, drawnAt = 0;
 
 const clamp = (v, low, high) => Math.max(low, Math.min(v, high));
 const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -20,6 +19,7 @@ const flat = () => view.side === 'top' || view.side === 'bottom';
 
 $('previous').innerHTML = icon('previous');
 $('next').innerHTML = icon('next');
+$('shuffle').innerHTML = icon('shuffle');
 for (let k = 0; k < 8; k++) document.querySelector('.fruit g').appendChild(document.createElementNS(SVG, 'path')).setAttribute('d', bud.wedge(k * 45 + 4, k * 45 + 41, 1.6, 6.2));
 
 function size() {
@@ -31,24 +31,25 @@ function size() {
   return view.now.playing ? { depth: 28, half: 30, corner: 24, shoulder: 16 } : { depth: 24, half: 27, corner: 21, shoulder: 14 };
 }
 
-const onGlass = () => colours[view.ink === 'dark' || (view.ink === 'plain' && !dark.matches) ? 'light' : 'dark'];
-
 function paint() {
   const { mode, now } = view, plays = now.playing;
   if (still.matches) sound.hold(plays);
-  if (mode === 'rest') bud.show([0, 1, 2, 3, 4].map((k) => (plays ? 0.22 + 0.86 * sound.ago(abs(k - 2) * 90) : 0.62)), [0, 1, 2, 3, 4].map((k) => waves.css(waves.tint(colours.black, k / 5 + sound.time * 0.04))));
+  if (mode === 'rest') bud.show([0, 1, 2, 3, 4].map((k) => (plays ? 0.16 + sound.ago(abs(k - 2) * 70) * (0.8 + 0.24 * Math.sin(sound.time * (6 + k * 1.7) + k * 2)) : 0.62)), [0, 1, 2, 3, 4].map((k) => waves.css(waves.tint(colours.black, k / 5 + sound.time * 0.04))));
   if (mode === 'song') waves.ring($('song').querySelector('canvas'), colours.black, SMALL);
-  if (mode === 'open' || mode === 'held') waves.ring($('ring'), colours.black, LARGE);
+  if (mode === 'open' || mode === 'held') {
+    waves.orbit($('ring'), colours, LARGE);
+    document.querySelector('.label').style.rotate = `${(sound.time * 40 % 360).toFixed(1)}deg`;
+  }
   if (mode !== 'open') return;
   $('glow').style.opacity = (0.34 + 0.5 * sound.level).toFixed(2);
-  waves.line($('line').querySelector('canvas'), onGlass(), inkNow, dragged ?? shownPart(), !!passing);
+  waves.line($('line').querySelector('canvas'), colours.card, dragged ?? shownPart(), !!passing);
 }
 
 function run(at) {
   const moves = sound.step(clamp(at - drawnAt, 0, 100), view.now.playing);
   drawnAt = at;
   paint();
-  drawing = moves ? setTimeout(() => requestAnimationFrame(run), DRAWN_EVERY[view.mode]) : 0;
+  drawing = moves ? setTimeout(() => requestAnimationFrame(run), view.mode === 'rest' ? 80 : 33) : 0;
 }
 
 function move() {
@@ -76,9 +77,10 @@ const shownPart = () => (byVolume() ? view.now.volume : view.now.length ? positi
 function drawLine() {
   const { now } = view, shown = dragged ?? shownPart(), told = byVolume() ? `Volume ${Math.round(shown * 100)}%` : `${time(shown * now.length)} of ${time(now.length)}`;
   $('line').style.setProperty('--at', shown);
-  const asked = $('line').matches(':hover') || dragged !== null || passing;
+  $('at').textContent = time((byVolume() || dragged === null ? position() : dragged * now.length) || 0);
+  $('length').textContent = time(now.length || 0);
   Object.assign($('line'), { ariaLabel: byVolume() ? 'Volume' : 'Position', ariaValueNow: Math.round(shown * 100), ariaValueText: told });
-  $('deck').querySelector('i').textContent = $('mute').matches(':hover') ? `Volume ${Math.round(now.volume * 100)}%` : asked && (byVolume() || now.length) ? told : now.detail ?? '';
+  $('deck').querySelector('i').textContent = $('mute').matches(':hover') ? `Volume ${Math.round(now.volume * 100)}%` : byVolume() && ($('line').matches(':hover') || dragged !== null || passing) ? told : now.detail ?? '';
 }
 
 function drawKey(node, name, words) {
@@ -101,10 +103,12 @@ function drawDots() {
 }
 
 function draw() {
-  const { mode, side, box, now, ink } = view;
-  Object.assign(body.dataset, { mode, side, ink: ink ?? 'light', kind: now.kind });
+  const { mode, side, box, now, plain } = view;
+  Object.assign(body.dataset, { mode, side, kind: now.kind });
   body.classList.toggle('paused', !now.playing);
   body.classList.toggle('fixed', !byVolume() && !now.seek);
+  body.classList.toggle('plain', !!plain);
+  body.classList.toggle('endless', !now.length);
   body.classList.toggle('silent', now.volume === null || now.volume === undefined);
   body.style.setProperty('--x', `${box.x}px`);
   body.style.setProperty('--y', `${box.y}px`);
@@ -122,9 +126,13 @@ function draw() {
   drawDots();
   $('previous').disabled = !now.previous;
   $('next').disabled = !now.next;
+  drawKey($('repeat'), now.repeat === 'track' ? 'repeatOne' : 'repeat', { list: 'Repeat all', track: 'Repeat one' }[now.repeat] ?? 'Repeat');
+  for (const [key, on] of [['shuffle', now.shuffle], ['repeat', now.repeat && now.repeat !== 'none']]) {
+    $(key).hidden = typeof now[key] !== (key === 'shuffle' ? 'boolean' : 'string');
+    $(key).setAttribute('aria-pressed', !!on);
+  }
   drawLine();
   bud.toward(size());
-  inkNow = getComputedStyle($('deck')).color.match(/\d+/g).map(Number);
   if (mode !== 'open') $('glow').style.opacity = '';
   listen();
   move();
@@ -152,13 +160,16 @@ function turn(before, { id, players }) {
   $('drop').animate([{ translate: `0 ${way * 34}px`, scale: 0.8, opacity: 0 }, {}], { duration: 380, easing: 'cubic-bezier(.2, .8, .2, 1)' });
 }
 
-api.onCover(async ({ kind, src }) => {
-  const img = document.querySelector('.cover'), small = $('song').querySelector('img');
-  img.src = small.src = src;
+api.onCover(async ({ kind, src, logo }) => {
+  const img = document.querySelector('.tile img');
+  img.src = $('song').querySelector('img').src = src;
+  document.querySelector('.logo').src = logo ?? src;
+  body.classList.toggle('own', kind === 'cover' && !logo);
   body.dataset.art = kind;
   if (!await img.decode().then(() => true, () => false)) return;
   colours = kind === 'fruit' ? window.pomeloCover.fruit : window.pomeloCover.coloursOf(img);
   ['a', 'b', 'c'].forEach((name, k) => body.style.setProperty(`--${name}`, waves.css(waves.tint(colours.black, k / 3))));
+  ['lit', 'lit2'].forEach((name, k) => body.style.setProperty(`--${name}`, waves.css(waves.tint(colours.card, k / 2))));
   move();
 });
 
@@ -215,7 +226,7 @@ pulls($('ball'), api.fold);
 $('bud').addEventListener('pointerenter', () => { over = true; draw(); });
 $('bud').addEventListener('pointerleave', () => { over = false; draw(); });
 
-for (const key of ['previous', 'play', 'next']) $(key).addEventListener('click', () => api.press(key));
+for (const key of ['shuffle', 'previous', 'play', 'next', 'repeat']) $(key).addEventListener('click', () => api.press(key));
 $('mute').addEventListener('click', () => api.mute(!view.now.muted));
 $('mute').addEventListener('pointerenter', drawLine);
 $('mute').addEventListener('pointerleave', drawLine);
@@ -273,5 +284,4 @@ window.addEventListener('wheel', (e) => {
 });
 
 still.addEventListener('change', draw);
-dark.addEventListener('change', paint);
 api.ready();

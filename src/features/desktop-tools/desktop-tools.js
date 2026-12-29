@@ -108,7 +108,7 @@ class DesktopTools extends EventEmitter {
   }
 
   take(message) {
-    const { focus, top, on, denied, glass, ink, awake, lid, desktop } = message;
+    const { focus, top, on, denied, glass, awake, lid, desktop } = message;
     if (focus && this.askedAt) { log('focus on in', log.took(this.askedAt)); this.askedAt = 0; }
     if (focus === '') this.setFocused(false);
     if (lid !== undefined) log('awake on, and with the lid closed:', lid);
@@ -119,7 +119,7 @@ class DesktopTools extends EventEmitter {
       if (denied) this.emit('denied');
     }
     if (this.glass.has(glass)) {
-      this.emit('glass', { window: glass, on, ink });
+      this.emit('glass', { window: glass, on });
       if (!on) this.glass.delete(glass);
     }
     if (this.music) for (const about of ['media', 'cover', 'loud', 'full']) if (about in message) this.emit(about, message[about]);

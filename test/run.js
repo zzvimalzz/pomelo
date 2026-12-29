@@ -44,6 +44,7 @@ const SUITES = [
   { name: 'stack-places', file: 'unit/stack/places.test.js', tier: 'unit' },
   { name: 'now-playing', file: 'unit/player/now-playing.test.js', tier: 'unit' },
   { name: 'player-dock', file: 'unit/player/dock.test.js', tier: 'unit' },
+  { name: 'player-sound', file: 'unit/player/sound.test.js', tier: 'unit' },
   { name: 'wheel-window', file: 'unit/gesture/wheel-window.test.js', tier: 'unit' },
   { name: 'changelog', file: 'unit/updates/changelog.test.js', tier: 'unit' },
   { name: 'dev-tools', file: 'unit/tools/dev-tools.test.js', tier: 'unit' },

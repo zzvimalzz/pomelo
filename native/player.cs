@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using Windows.Foundation;
+using Windows.Media;
 using Windows.Media.Control;
 using Windows.Storage.Streams;
 
@@ -120,7 +121,8 @@ sealed class Player {
     double length = (time.EndTime - time.StartTime).TotalSeconds, at = (time.Position - time.StartTime).TotalSeconds;
     if (playing && length > 0) at = Math.Min(length, at + Math.Max(0, (DateTimeOffset.Now - time.LastUpdatedTime).TotalSeconds));
     return program + ",\"title\":" + Quote(song.Title) + ",\"artist\":" + Quote(song.Artist) + ",\"playing\":" + Bool(playing) + ",\"at\":" + Number(at) + ",\"length\":" + Number(length)
-      + ",\"previous\":" + Bool(keys.IsPreviousEnabled) + ",\"next\":" + Bool(keys.IsNextEnabled) + ",\"seek\":" + Bool(keys.IsPlaybackPositionEnabled && length > 0) + "}";
+      + ",\"previous\":" + Bool(keys.IsPreviousEnabled) + ",\"next\":" + Bool(keys.IsNextEnabled) + ",\"seek\":" + Bool(keys.IsPlaybackPositionEnabled && length > 0)
+      + ",\"shuffle\":" + (keys.IsShuffleEnabled ? Bool(state.IsShuffleActive == true) : "null") + ",\"repeat\":" + (keys.IsRepeatEnabled ? "\"" + (state.AutoRepeatMode ?? MediaPlaybackAutoRepeatMode.None).ToString().ToLowerInvariant() + "\"" : "null") + "}";
   }
 
   static string Bool(bool value) { return value ? "true" : "false"; }
@@ -134,8 +136,17 @@ sealed class Player {
   }
 
   public void Press(string key) {
-    if (session == null) return;
-    var sent = key == "play" ? session.TryTogglePlayPauseAsync() : key == "next" ? session.TrySkipNextAsync() : key == "previous" ? session.TrySkipPreviousAsync() : null;
+    var state = State;
+    if (state == null) return;
+    if (key == "play") { var sent = session.TryTogglePlayPauseAsync(); }
+    if (key == "next") { var sent = session.TrySkipNextAsync(); }
+    if (key == "previous") { var sent = session.TrySkipPreviousAsync(); }
+    if (key == "shuffle") { var sent = session.TryChangeShuffleActiveAsync(state.IsShuffleActive != true); }
+    if (key == "repeat") { var sent = session.TryChangeAutoRepeatModeAsync(After(state.AutoRepeatMode)); }
+  }
+
+  static MediaPlaybackAutoRepeatMode After(MediaPlaybackAutoRepeatMode? mode) {
+    return mode == MediaPlaybackAutoRepeatMode.List ? MediaPlaybackAutoRepeatMode.Track : mode == MediaPlaybackAutoRepeatMode.Track ? MediaPlaybackAutoRepeatMode.None : MediaPlaybackAutoRepeatMode.List;
   }
 
   public void Seek(double seconds) {

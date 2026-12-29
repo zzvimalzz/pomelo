@@ -92,7 +92,7 @@ static class PomeloDesktop {
     else if (p[0] == "desktop" && p[2] == "off") PickUp(p[1]);
   }
 
-  static void SayGlass(string id, string ink) { Say("{\"glass\":\"" + id + "\",\"on\":" + (ink != null ? "true,\"ink\":\"" + ink + "\"" : "false") + "}"); }
+  static void SayGlass(string id, bool on) { Say("{\"glass\":\"" + id + "\",\"on\":" + (on ? "true" : "false") + "}"); }
 
   static void RunGlass(string[] p) {
     IntPtr h = AppWindows.Find(p[1]);
@@ -100,11 +100,10 @@ static class PomeloDesktop {
     if (p.Length == 3) { if (p[2] == "off" && glasses.TryGetValue(p[1], out old)) old.Off(); return; }
     var n = new int[5];
     for (int i = 0; i < n.Length; i++) if (p.Length < 8 || !int.TryParse(p[i + 2], out n[i])) return;
-    if (h == IntPtr.Zero) { SayGlass(p[1], null); return; }
+    if (h == IntPtr.Zero) { SayGlass(p[1], false); return; }
     if (glasses.TryGetValue(p[1], out old)) old.End();
-    var made = glasses[p[1]] = new Glass(h, new Padding(n[0], n[1], n[2], n[3]), n[4], (glass, ink) => SayGlass(glass.Id, ink));
-    int covered;
-    if (p.Length == 8) made.On(p[7] == "dark"); else if (int.TryParse(p[8], out covered)) made.Grow(p[7] == "left", covered);
+    var made = glasses[p[1]] = new Glass(h, new Padding(n[0], n[1], n[2], n[3]), n[4], (glass, on) => SayGlass(glass.Id, on));
+    made.On(p[7] == "dark", p.Length > 8 ? p[8] : null);
   }
 
   static void SayFull() {

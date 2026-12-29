@@ -142,12 +142,12 @@ class PlayerWindow {
     if (this.openedAt || this.mode === 'open' || this.mode === 'held') return;
     clearTimeout(this.passing);
     this.openedAt = Date.now();
-    this.glass.on(this.handle, paneInside(this.dock.side, this.box), PANE.radius, this.dock.side === 'left' ? 'left' : 'right', 0);
+    this.glass.on(this.handle, paneInside(this.dock.side, this.box), PANE.radius, 'dark', this.dock.side === 'left' ? 'left' : 'right');
   }
 
-  setGlass({ window, on, ink }) {
+  setGlass({ window, on }) {
     if (!this.ready || window !== this.handle) return;
-    this.ink = on ? ink : 'plain';
+    this.plain = !on;
     if (this.openedAt) {
       this.show('open');
       log('player opened in', log.took(this.openedAt));
@@ -182,7 +182,7 @@ class PlayerWindow {
   draw() {
     if (!this.ready) return;
     const { side } = this.dock;
-    this.win.webContents.send('player:view', { mode: this.mode, side, box: this.box, ink: this.ink, quiet: this.quiet, now: this.playing.view() });
+    this.win.webContents.send('player:view', { mode: this.mode, side, box: this.box, plain: this.plain, quiet: this.quiet, now: this.playing.view() });
   }
 
   setCover({ id, picture }) {
@@ -193,9 +193,9 @@ class PlayerWindow {
   async sendCover() {
     const { shown } = this.playing, cover = this.covers.get(shown?.id), exe = shown?.exe;
     this.sent = shown;
-    const icon = !cover && exe && await app.getFileIcon(exe, { size: 'large' }).catch(() => null);
+    const icon = exe ? await app.getFileIcon(exe, { size: 'large' }).catch(() => null) : null;
     if (!this.ready || shown?.id !== this.playing.shown?.id || cover !== this.covers.get(shown?.id)) return;
-    const picture = cover ? { kind: 'cover', src: cover } : icon ? { kind: 'icon', src: icon.toDataURL() } : { kind: 'fruit', src: nativeImage.createFromPath(this.fruit).resize({ width: 160 }).toDataURL() };
+    const logo = icon?.toDataURL(), picture = cover ? { kind: 'cover', src: cover, logo } : logo ? { kind: 'icon', src: logo, logo } : { kind: 'fruit', src: nativeImage.createFromPath(this.fruit).resize({ width: 160 }).toDataURL() };
     this.win.webContents.send('player:cover', picture);
   }
 

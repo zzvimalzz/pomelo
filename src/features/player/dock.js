@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Where the player is on the screens. It hangs from a point on a free edge, and that point is the middle of its window at rest.
-const WINDOW = { width: 1000, height: 420 };
-const BOX = { width: 428, height: 140 };
-const PANE = { x: 0, y: 6, width: 280, height: 128, radius: 40 };
+const WINDOW = { width: 1100, height: 440 };
+const BOX = { width: 488, height: 152 };
+const PANE = { x: 0, y: 10, width: 392, height: 132, radius: 34 };
 const GAP = 14, SHADOW = 44;
 const SIDES = ['right', 'left', 'top', 'bottom'];
 const CORNER = { right: 84, left: 84, top: 150, bottom: 150 };

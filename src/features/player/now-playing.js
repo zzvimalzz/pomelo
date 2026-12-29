@@ -63,10 +63,10 @@ class NowPlaying extends EventEmitter {
   view() {
     const players = this.players.map(({ id, app, title, playing }) => ({ id, name: title || app, playing }));
     if (!this.shown) return { kind: 'nothing', title: 'Nothing is playing', detail: '', playing: false, players };
-    const { id, app, title, artist, only, playing, at, length, previous, next, seek, volume, muted } = this.shown;
+    const { id, app, title, artist, only, playing, at, length, previous, next, seek, shuffle, repeat, volume, muted } = this.shown;
     if (only) return { kind: 'sound', id, title: app, detail: '', playing, volume, muted, players };
     const since = playing ? (Date.now() - this.toldAt) / 1000 : 0;
-    return { kind: 'song', id, title: title || app, detail: artist || (title ? app : ''), playing, at: Math.min(at + since, length), length, previous, next, seek, volume, muted, players };
+    return { kind: 'song', id, title: title || app, detail: artist || (title ? app : ''), playing, at: Math.min(at + since, length), length, previous, next, seek, shuffle, repeat, volume, muted, players };
   }
 }
 

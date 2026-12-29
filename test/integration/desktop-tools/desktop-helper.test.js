@@ -193,18 +193,10 @@ app.whenReady().then(async () => {
     await until('it is in front', () => stack().findIndex((w) => w.window === over.getNativeWindowHandle().readBigInt64LE().toString()) < stack().findIndex((w) => w.window === cardId));
     over.destroy();
     expect('and stays behind it when a window over it closes, which lets Windows lower the card', await until('the glass', isGlass, 3000));
-    const under = (colour) => new BrowserWindow({ x: 560, y: 260, width: 460, height: 460, frame: false, backgroundColor: colour });
-    const white = under('#ffffff');
-    await until('it is drawn', () => white.isFocused());
-    await new Promise((done) => setTimeout(done, 300));
-    tell(`glass ${glass} 16 16 16 16 22 left 40`);
-    expect('glass that fits takes black ink over white', await until('an answer', () => last('glass').ink === 'dark') && await until('the glass', isGlass), JSON.stringify(last('glass')));
-    const black = under('#000000');
-    black.focus();
-    expect('and white ink once a black window comes under it', await until('an answer', () => last('glass').ink === 'light'), JSON.stringify(last('glass')));
+    tell(`glass ${glass} 16 16 16 16 22 dark left`);
+    expect('told a side, it grows out of it to the same place', await until('the glass', isGlass), JSON.stringify([inside(), stack().slice(0, 6)]));
     tell(`glass ${glass} off`);
     expect('off, it draws in and is gone', await until('no glass', () => !stack().some((w) => w.pid === helper.pid)));
-    for (const win of [white, black]) win.destroy();
     tell(`glass ${glass} 16 16 16 16 22 dark`);
     await until('the glass', isGlass);
     card.hide();
@@ -223,7 +215,7 @@ app.whenReady().then(async () => {
   const own = () => last('media').media.find((one) => !others.includes(one.id)), media = (is) => until('an answer', () => own() && is(own()));
   if (await media((now) => now.title === 'Song 1' && now.playing)) {
     const now = own();
-    expect('title, artist, length and the keys of what plays', now.artist === 'A "band" \\ 音' && now.only === false && Math.round(now.length) === 20 && now.next && now.previous && now.seek, JSON.stringify(now));
+    expect('title, artist, length and the keys of what plays', now.artist === 'A "band" \\ 音' && now.only === false && Math.round(now.length) === 20 && now.next && now.previous && now.seek && now.shuffle === null && now.repeat === null, JSON.stringify(now));
     expect('and its cover', await until('the cover', () => last('cover')?.cover.id === now.id && last('cover').cover.picture.length > 100) && Buffer.from(last('cover').cover.picture, 'base64').subarray(1, 4).toString() === 'PNG');
     tell(`media next ${now.id}`);
     expect('next', await media((is) => is.title === 'Song 2'));

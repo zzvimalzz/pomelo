@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // How loud it is now and was a moment ago, smoothed for the eye. A classic script: it adds window.pomeloSound.
 window.pomeloSound = (() => {
-  const EVERY = 33, KEPT = 48, RISE = 45, FALL = 190, WAKE = 260;
+  const EVERY = 33, KEPT = 48, RISE = 35, FALL = 150, WAKE = 260;
   const clamp = (v) => Math.max(0, Math.min(v, 1));
 
-  let loudest = 0.02, usual = 0, wanted = 0, level = 0, energy = 0, time = 0, since = 0, past = new Array(KEPT).fill(0);
+  let high = 0, low = 0, wanted = 0, level = 0, energy = 0, time = 0, since = 0, past = new Array(KEPT).fill(0);
 
   return {
-    // Music stays near its loudest, so what lies above the usual counts most: that is the beat.
+    // Music is mastered to stay near its loudest, so what is drawn is where it lies between its own quiet and loud of the last seconds.
     hear(loud) {
-      loudest = Math.max(loud, loudest * 0.995, 0.02);
-      const now = loud / loudest;
-      usual += (now - usual) * 0.08;
-      wanted = clamp(0.16 + now * 0.38 + (now - usual) * 1.9);
+      high = Math.max(loud, high - (high - low) * 0.012, 0.002);
+      low = Math.min(loud, low + (high - low) * 0.02);
+      wanted = 0.08 + 0.92 * clamp((loud - low) / Math.max(high - low, high * 0.07)) ** 1.3;
     },
-    quiet() { wanted = 0.16; loudest = 0.02; usual = 0; },
+    quiet() { wanted = 0.08; high = low = 0; },
     step(ms, plays) {
       energy += ((plays ? 1 : 0) - energy) * (1 - Math.exp(-ms / WAKE));
       level += (wanted - level) * (1 - Math.exp(-ms / (wanted > level ? RISE : FALL)));

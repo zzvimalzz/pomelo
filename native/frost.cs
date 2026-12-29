@@ -32,7 +32,6 @@ sealed class Frost : NativeWindow {
   readonly ContainerVisual root;
   readonly List<SpriteVisual> blurs = new List<SpriteVisual>();
   readonly Action pressed;
-  readonly CompositionColorBrush tinted;
   Vector2 size;
   CompositionRoundedRectangleGeometry corners;
 
@@ -62,16 +61,7 @@ sealed class Frost : NativeWindow {
       covered = cover;
       blurs.Add(sprite);
     }
-    Add(tinted = compositor.CreateColorBrush(Of(tint)));
-  }
-
-  static Windows.UI.Color Of(Color colour) { return Windows.UI.Color.FromArgb(colour.A, colour.R, colour.G, colour.B); }
-
-  public void Tint(Color colour) {
-    var frames = compositor.CreateColorKeyFrameAnimation();
-    frames.InsertKeyFrame(1, Of(colour));
-    frames.Duration = TimeSpan.FromMilliseconds(300);
-    tinted.StartAnimation("Color", frames);
+    Add(compositor.CreateColorBrush(Windows.UI.Color.FromArgb(tint.A, tint.R, tint.G, tint.B)));
   }
 
   SpriteVisual Add(CompositionBrush brush) {

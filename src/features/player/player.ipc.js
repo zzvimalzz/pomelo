@@ -2,7 +2,7 @@
 // The messages of the player's page: what is pressed in it, and where it is pulled.
 const { fromWindow } = require('#shared/electron/ipc');
 
-const KEYS = ['play', 'previous', 'next'];
+const KEYS = ['play', 'previous', 'next', 'shuffle', 'repeat'];
 
 function registerPlayerIpc(player) {
   const ipcMain = fromWindow((sender) => sender === player.win?.webContents);
