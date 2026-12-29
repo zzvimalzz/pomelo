@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Where an app window opens: its saved place when that is still on a screen, otherwise the middle of the main screen.
+// Where an app window opens, and where the cross that puts a floating one away stands.
 //   node test/unit/shared/bounds.test.js
-const { startBounds, MIN } = require('../../../src/shared/core/bounds');
+const { startBounds, MIN, crossPlace, isOver } = require('../../../src/shared/core/bounds');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
@@ -38,5 +38,10 @@ expect('a maximised window is forgotten too, so the next one is windowed', is(bo
 expect('a place saved before the time was stored counts as old', is(bounds(placed, [main]), bounds(null, [main])));
 expect('a time that is not a number counts as old', [undefined, null, '1', NaN, Infinity].every((v) => is(bounds({ ...placed, savedAt: v }, [main]), bounds(null, [main]))));
 expect('a clock set back by a day does not keep a place for ever', is(bounds({ ...saved, savedAt: NOW + 2 * 24 * HOUR }, [main]), bounds(null, [main])));
+
+console.log('the cross');
+const cross = crossPlace(right);
+expect('it is at the bottom of its screen, in the middle', is(cross, { x: 2496, y: 876, width: 128, height: 128 }), JSON.stringify(cross));
+expect('only a pointer on it counts', isOver({ x: 2560, y: 940 }, cross) && !isOver({ x: 2620, y: 940 }, cross));
 
 finish();

@@ -6,6 +6,7 @@ const os = require('os');
 const path = require('path');
 const { app, BrowserWindow, nativeTheme, screen } = require('electron');
 const sharp = require('sharp');
+const { createFloatingWindow } = require('../../src/shared/electron/windows');
 const { createStack } = require('../../src/features/stack');
 const { cardSize, PILE } = require('../../src/features/stack/places');
 const { extOf, groupOf } = require('../../src/features/conversion/catalog/formats');
@@ -53,14 +54,15 @@ app.whenReady().then(async () => {
 
   const settings = { stack: { shown: false } }, notes = [], opened = [], glass = [], laid = [];
   const make = () => createStack({
+    openWindow: (page, options, onMade) => { const win = createFloatingWindow(options); onMade(win); win.loadFile(page); },
     file: path.join(dir, 'kept', 'stack.json'), dir: path.join(dir, 'kept', 'stack'), temp: path.join(os.tmpdir(), 'pomelo-nothing-is-here'), uniquePath, icon: path.join(__dirname, '..', '..', 'assets', 'icon.png'),
     getSaved: () => settings.stack, save: (patch) => { settings.stack = { ...settings.stack, ...patch }; }, notify: (note) => notes.push(note), log: console.log,
-    glass: { on: (...place) => glass.push(place.join(' ')), off: () => glass.push('off') }, layOnDesktop: (window, on) => laid.push(on),
+    glass: { on: (...place) => glass.push(place.join(' ')), off: (window) => glass.push(`${window} off`) }, layOnDesktop: (window, on) => laid.push(on),
     kindOf: (file) => ({ ext: extOf(file), group: groupOf(extOf(file)) }), coverOf, canEdit: (file) => ['jpg', 'png'].includes(extOf(file)), open: (file) => opened.push(file),
   });
   fs.mkdirSync(path.join(dir, 'kept'));
   const stack = make();
-  const windowWith = (page) => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL().endsWith(`/stack/ui/${page}.html`));
+  const windowWith = (page) => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL().endsWith(`/${page}.html`));
   const run = (code, page = 'stack') => windowWith(page).webContents.executeJavaScript(`(() => { ${SEEN} const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)]; return (${code}); })()`);
   const is = (what, code, page) => until(what, async () => !!windowWith(page ?? 'stack') && run(code, page).catch(() => false));
   const shot = async (name, page = 'stack') => {
@@ -113,7 +115,7 @@ app.whenReady().then(async () => {
   await is('the card', `!$('#card').hidden && $$('.tile').length === 6 && $('.tile.gone') && ${pictures}`);
   const size = cardSize(6);
   expect('it is as large as its rows, and as the page draws it', await run(`(() => { const r = $('#card').getBoundingClientRect(); return innerWidth === ${size.width} && innerHeight === ${size.height} && r.width === 354 && $('#tiles').scrollHeight <= $('#tiles').clientHeight; })()`), JSON.stringify(windowWith('stack').getBounds()));
-  expect('glass is asked for inside its shadow', glass.some((line) => /^\d+\.\d+ 32 26 (dark|light)$/.test(line)), glass.join(' | '));
+  expect('glass is asked for inside its shadow', glass.some((line) => /^\d+\.\d+ 32,32,32,32 26 (dark|light)$/.test(line)), glass.join(' | '));
   expect('it says how many there are', await run(`$('#count').textContent === '6 items'`));
   expect('a file that is gone is pale, says so and can only be taken off', await run(`(() => { const t = $('.tile.gone'); return t.querySelector('.name').textContent === 'Not found' && t.querySelector('.show').disabled && getComputedStyle(t.querySelector('.off')).opacity === '1'; })()`));
   expect('a text file and a folder are drawn as on the wheel', await run(`$$('.picture .drawing').length === 3`));
@@ -256,7 +258,7 @@ app.whenReady().then(async () => {
   await run(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
   await is('the pile', `!$('#pile').hidden && $('#card').hidden && $('#grip').textContent === '100' && $$('.tile').length === 0`);
   const now = boundsNow(), moved = { x: card.x + by.x + card.width / 2, y: card.y + by.y + card.height / 2 };
-  expect('Esc folds it to the pile, which went along with the card', now.width === PILE.width && Math.abs(now.x + now.width / 2 - moved.x) <= 1 && Math.abs(now.y + now.height / 2 - moved.y) <= 1 && settings.stack.x === now.x && glass.at(-1) === 'off', JSON.stringify([now, moved]));
+  expect('Esc folds it to the pile, which went along with the card', now.width === PILE.width && Math.abs(now.x + now.width / 2 - moved.x) <= 1 && Math.abs(now.y + now.height / 2 - moved.y) <= 1 && settings.stack.x === now.x && glass.at(-1).endsWith(' off'), JSON.stringify([now, moved]));
   const cross = { x: area.x + area.width / 2, y: area.y + area.height - 60 };
   await pull({ x: now.x + 80, y: now.y + 126 }, cross);
   await is('it lights up', `$('#cross').classList.contains('near')`, 'put-away');

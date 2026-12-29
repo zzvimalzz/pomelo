@@ -4,7 +4,7 @@ A pile of files that floats above every window, or lies on the desktop once it i
 
 ## How it works
 
-`createStack` (`index.js`) joins three parts: the list (`Stack`), the pile and its card (`StackWindow`), and the large view of one file (`LookWindow`). The app hands in what comes from other features: the glass, the picture editor, the toast.
+`createStack` (`index.js`) joins three parts: the list (`Stack`), the pile and its card (`StackWindow`), and the large view of one file (`LookWindow`). The app hands in what comes from other features: the glass, the picture editor, the toast, and `openWindow`, which opens the pile in the process of the wheel's page.
 
 **The list** (`stack.js`) keeps paths, not files. It holds up to 100, takes each path once and writes them to `stack.json` at every change. `check()` marks the files that are gone, when the pile is shown and when the card opens. Chromium puts what is dropped from a browser, a mail or a ZIP file in the temp folder and deletes it when Pomelo ends, so files from there are copied into the stack's own folder. A picture that has no file at all is drawn again as PNG by the page and saved there too. Only these copies and pictures, marked `own`, are ever deleted, when they are taken off. `isInside` tells the app that a file lies in that folder, so that what is converted from it goes to Downloads.
 
@@ -18,7 +18,7 @@ A pile of files that floats above every window, or lies on the desktop once it i
 
 **Dragging out.** The page cancels the browser's own drag and asks for `webContents.startDrag`, which offers a copy or a link and never a move. It returns when the drag has ended. Until then timers, messages between processes and the output of helpers work, but no promise settles in the main process: whatever must happen during such a drag cannot wait for one. `carried()` gives the files that are on their way, so that Ctrl and Shift open the wheel for them although Explorer knows of no drag.
 
-**Moving.** The pile moves by its number, the card by its upper edge. The page reports the press, each movement and the release (`hold`, `move`, `letGo`), and the window follows the pointer. `-webkit-app-region: drag` is not used, because it misses a drag that starts fast on something as low as the number. Meanwhile `PutAway` shows a round red cross at the bottom of the screen. Let go over it, the stack is emptied and closed, as with **Clear**. **Stack** on the wheel without a file hides it with its files and brings it back. `pilePlace` brings the pile back when the screen it was left on is gone.
+**Moving.** The pile moves by its number, the card by its upper edge. The page reports the press, each movement and the release (`hold`, `move`, `letGo`), and the window follows the pointer. `-webkit-app-region: drag` is not used, because it misses a drag that starts fast on something as low as the number. Meanwhile `PutAway` (`src/shared/electron/put-away/`) shows a round red cross at the bottom of the screen. Let go over it, the stack is emptied and closed, as with **Clear**. **Stack** on the wheel without a file hides it with its files and brings it back. `pilePlace` brings the pile back when the screen it was left on is gone.
 
 **The large view** (`look.window.js`) shows pictures, videos and sound as Chromium does, the pages of a PDF with pdf.js (`ui/look-pdf.js`, only those near the view are drawn), and the first 256 KB of a text file. Anything else, and what cannot be read, is shown as on its tile. Bytes come by the number of the file and at most 4 MB at a time (`look-file.js`). Its session has no network, because the files can come from anywhere. A click beside it closes it and the card.
 
@@ -30,10 +30,9 @@ A pile of files that floats above every window, or lies on the desktop once it i
 | `stack.js` | The list |
 | `places.js` | Where the windows are on the screens, and their sizes. `ui/stack.css` uses the same ones |
 | `stack.window.js` | The pile and the card, pictures, dragging out |
-| `put-away.window.js` | The cross |
 | `look.window.js`, `look-file.js` | The large view, and what it reads of a file |
 | `stack.ipc.js` | The messages of the two pages, each answered to its own window only. A page names a file by its number |
-| `ui/` | `stack.*` (pile and card), `incoming.js` (drops and pastes), `picture.js` (the picture of a file), `look.*`, `look-pdf.js`, `put-away.*`, `preload.js` |
+| `ui/` | `stack.*` (pile and card), `incoming.js` (drops and pastes), `picture.js` (the picture of a file), `look.*`, `look-pdf.js`, `preload.js` |
 
 ## Contracts
 

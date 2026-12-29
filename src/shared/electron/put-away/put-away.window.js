@@ -2,8 +2,8 @@
 // The round red cross at the bottom of the screen while something is moved: let go there, it is taken off the screen.
 const path = require('path');
 const { screen } = require('electron');
-const { createFloatingWindow } = require('#shared/electron/windows');
-const { crossPlace, isOver } = require('./places');
+const { createFloatingWindow } = require('../windows');
+const { crossPlace, isOver } = require('../../core/bounds');
 
 class PutAway {
   show(area) {

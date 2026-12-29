@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The windows of other programs: which one is in front, which of them belong to an app, and what that app is called.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows.Forms;
 
 static class AppWindows {
   const uint GW_HWNDNEXT = 2, GW_OWNER = 4, GA_ROOT = 2, PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
-  const int GWL_EXSTYLE = -20, WS_EX_TOPMOST = 0x8, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x8000000;
+  const int GWL_STYLE = -16, GWL_EXSTYLE = -20, WS_CAPTION = 0xC00000, WS_EX_TOPMOST = 0x8, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x8000000;
   const int DWMWA_EXTENDED_FRAME_BOUNDS = 9, DWMWA_CLOAKED = 14;
   const int QUNS_BUSY = 2, QUNS_PRESENTATION_MODE = 4;
 
@@ -17,6 +19,7 @@ static class AppWindows {
   delegate bool EnumProc(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
+  [DllImport("user32.dll")] static extern IntPtr GetTopWindow(IntPtr h);
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint which);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
@@ -65,6 +68,19 @@ static class AppWindows {
   // Between the two is a game that draws the screen by itself.
   public static bool FillsScreen() { int state; return SHQueryUserNotificationState(out state) == 0 && state >= QUNS_BUSY && state <= QUNS_PRESENTATION_MODE; }
 
+  // A maximised window has a caption, also where the taskbar hides itself.
+  public static List<Point> FilledScreens() {
+    var seen = new List<IntPtr>();
+    var filled = new List<Point>();
+    for (IntPtr h = GetTopWindow(IntPtr.Zero); h != IntPtr.Zero && seen.Count < Screen.AllScreens.Length; h = GetWindow(h, GW_HWNDNEXT)) {
+      if (!IsApp(h) || seen.Contains(MonitorFromWindow(h, 2))) continue;
+      seen.Add(MonitorFromWindow(h, 2));
+      var screen = Screen.FromHandle(h).Bounds;
+      if ((GetWindowLong(h, GWL_STYLE) & WS_CAPTION) != WS_CAPTION && Frame(h).Contains(screen)) filled.Add(new Point(screen.X + screen.Width / 2, screen.Y + screen.Height / 2));
+    }
+    return filled;
+  }
+
   public static IntPtr Front() { return AppOf(GetForegroundWindow()); }
 
   public static IntPtr NextAppUnder(IntPtr h, Point? at) {
@@ -98,6 +114,10 @@ static class AppWindows {
       pid = own;
       return false;
     }, IntPtr.Zero);
+    return ExeOf(pid);
+  }
+
+  public static string ExeOf(uint pid) {
     IntPtr process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
     if (process == IntPtr.Zero) return "";
     var sb = new StringBuilder(1024);
@@ -114,6 +134,10 @@ static class AppWindows {
       string title = sb.ToString();
       return title.Substring(title.LastIndexOf(" - ") + 1).TrimStart('-', ' ');
     }
+    return NameOf(exe);
+  }
+
+  public static string NameOf(string exe) {
     string name = null;
     try { name = FileVersionInfo.GetVersionInfo(exe).FileDescription; } catch (IOException) { } catch (ArgumentException) { }
     return string.IsNullOrWhiteSpace(name) ? Path.GetFileNameWithoutExtension(exe) : name.Trim();

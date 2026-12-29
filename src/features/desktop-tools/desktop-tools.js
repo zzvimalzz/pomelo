@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Focus, On top, Awake and glass: what is on, and the client of native/pomelo-desktop.cs, which runs only while one of them needs it.
+// Focus, On top, Awake, what is playing and glass: what is on, and the client of native/pomelo-desktop.cs, which runs only while one of them needs it.
 const fs = require('fs');
 const { EventEmitter } = require('events');
 const log = require('#shared/node/log');
@@ -17,7 +17,8 @@ class DesktopTools extends EventEmitter {
     this.focused = false;
     this.onTop = new Set();
     this.awake = false;
-    this.glass = null;
+    this.glass = new Set();
+    this.music = false;
     this.laying = null;
   }
 
@@ -49,17 +50,25 @@ class DesktopTools extends EventEmitter {
     this.rest();
   }
 
-  glassOn(window, margin, radius, theme) {
-    this.glass = window;
-    this.send(`glass ${window} ${margin} ${radius} ${theme}`);
+  glassOn(window, inside, radius, ...how) {
+    this.glass.add(window);
+    this.send(['glass', window, ...inside, radius, ...how].join(' '));
   }
 
-  glassOff() {
-    if (!this.glass) return;
-    this.glass = null;
-    this.send('glass off');
+  glassOff(window) {
+    if (!this.glass.delete(window)) return;
+    this.send(`glass ${window} off`);
     this.rest();
   }
+
+  setMusic(on) {
+    if (on === this.music) return;
+    this.music = on;
+    this.send(`media ${on ? 'on' : 'off'}`);
+    this.rest();
+  }
+
+  tellMusic(...what) { if (this.music) this.send(['media', ...what].join(' ')); }
 
   layOnDesktop(window, on) {
     this.laying = { window, at: Date.now() };
@@ -91,13 +100,15 @@ class DesktopTools extends EventEmitter {
       this.laying = null;
       this.onTop.clear();
       this.setFocused(false);
-      if (this.glass) this.emit('glass', false);
-      this.glass = null;
+      for (const window of this.glass) this.emit('glass', { window, on: false });
+      this.glass.clear();
+      if (this.music) { this.music = false; this.emit('music-lost'); }
     });
     helper.start();
   }
 
-  take({ focus, top, on, denied, glass, awake, lid, desktop }) {
+  take(message) {
+    const { focus, top, on, denied, glass, awake, lid, desktop } = message;
     if (focus && this.askedAt) { log('focus on in', log.took(this.askedAt)); this.askedAt = 0; }
     if (focus === '') this.setFocused(false);
     if (lid !== undefined) log('awake on, and with the lid closed:', lid);
@@ -107,14 +118,15 @@ class DesktopTools extends EventEmitter {
       if (!on) this.onTop.delete(top);
       if (denied) this.emit('denied');
     }
-    if (glass !== undefined && this.glass) {
-      this.emit('glass', glass === this.glass);
-      if (!glass) this.glass = null;
+    if (this.glass.has(glass)) {
+      this.emit('glass', { window: glass, on });
+      if (!on) this.glass.delete(glass);
     }
+    if (this.music) for (const about of ['media', 'cover', 'loud', 'tag', 'full']) if (about in message) this.emit(about, message[about]);
     this.rest();
   }
 
-  rest() { if (!this.focused && !this.onTop.size && !this.glass && !this.awake && !this.laying) this.stop(); }
+  rest() { if (!this.focused && !this.onTop.size && !this.glass.size && !this.music && !this.awake && !this.laying) this.stop(); }
 
   stop() {
     this.helper?.stop();

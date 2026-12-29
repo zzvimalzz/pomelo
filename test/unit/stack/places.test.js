@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Where the pile, the card and the cross are put.   node test/unit/stack/places.test.js
-const { PILE, cardSize, within, middle, around, pilePlace, crossPlace, isOver } = require('../../../src/features/stack/places');
+const { PILE, cardSize, within, middle, around, pilePlace } = require('../../../src/features/stack/places');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
@@ -19,8 +19,4 @@ expect('a pile that hangs over an edge is brought in', at(pilePlace({ x: 1850, y
 expect('the card has a row for each three files, three rows at most', [0, 1, 3, 4, 7, 100].map((n) => cardSize(n).height).join() === [248, 248, 248, 370, 492, 492].join(), [0, 1, 3, 4, 7, 100].map((n) => cardSize(n).height).join());
 const card = within(around(middle(first), cardSize(9)), main);
 expect('it opens round the pile and stays on the screen', inside(card, main) && card.x < first.x && card.x + card.width >= first.x + first.width - SHADOW);
-
-const cross = crossPlace(left);
-expect('the cross is at the bottom of its screen, in the middle', inside(cross, left) && middle(cross).x === -640);
-expect('only a pointer on it counts', isOver(middle(cross), cross) && !isOver({ x: middle(cross).x + 60, y: middle(cross).y }, cross));
 finish();

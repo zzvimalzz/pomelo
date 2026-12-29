@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src data:">
+  <title>Pomelo</title>
+  <link rel="stylesheet" href="../../../ui-shared/tokens.css">
+  <link rel="stylesheet" href="../../../ui-shared/controls.css">
+  <link rel="stylesheet" href="../../../ui-shared/window.css">
+  <link rel="stylesheet" href="record.css">
+  <link rel="stylesheet" href="player.css">
+</head>
+<body>
+  <svg class="ink"><path id="bud" class="bud" role="button" aria-label="Open the player"/><g id="slice" class="slice"></g></svg>
+  <div id="song" class="song"><div class="face"><canvas></canvas><img alt="" draggable="false"></div><div class="words"><b dir="auto"></b><i dir="auto"></i></div></div>
+  <div class="shade"><canvas id="glow"></canvas><canvas id="shade"></canvas></div>
+  <canvas id="card" class="pane"></canvas>
+  <div id="deck" class="deck">
+    <div id="dots" class="dots"></div>
+    <div class="tile"><img alt="" draggable="false"></div>
+    <div class="meta"><b dir="auto"></b><i dir="auto"></i></div>
+    <div id="line" class="line" role="slider" aria-valuemin="0" aria-valuemax="100"><canvas></canvas><svg class="fruit" viewBox="-8 -8 16 16"><circle r="8"/><g></g></svg><span class="tip"></span></div>
+    <div class="times"><span id="at"></span><span id="length"></span></div>
+    <div class="keys">
+      <button id="shuffle" class="key small" title="Shuffle" aria-label="Shuffle"></button>
+      <button id="previous" class="key" title="Previous" aria-label="Previous"></button>
+      <button id="play" class="key"></button>
+      <button id="next" class="key" title="Next" aria-label="Next"></button>
+      <button id="repeat" class="key small"></button>
+    </div>
+    <button id="mute" class="key"></button>
+  </div>
+  <div id="ball" class="ball" role="button" aria-label="Close the player"></div>
+  <script src="../../../ui-shared/dom.js"></script>
+  <script src="../../../ui-shared/icons.js"></script>
+  <script src="../../../ui-shared/colour.js"></script>
+  <script src="colour.js"></script>
+  <script src="sound.js"></script>
+  <script src="waves.js"></script>
+  <script src="surfaces.js"></script>
+  <script src="bud.js"></script>
+  <script src="record.js"></script>
+  <script src="line.js"></script>
+  <script src="player.js"></script>
+</body>
+</html>

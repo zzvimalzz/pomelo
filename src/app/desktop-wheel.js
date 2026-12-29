@@ -12,7 +12,7 @@ function createKeepAwake() {
   };
 }
 
-function createDesktopWheel({ getWheel, getStack, holdKeys, fruit, notify, onChange, log }) {
+function createDesktopWheel({ getWheel, getStack, getPlayer, holdKeys, fruit, notify, onChange, log }) {
   const tools = new DesktopTools({ keepAwake: createKeepAwake(), lidRecord: path.join(app.getPath('appData'), 'Pomelo', 'lid.txt') });
   tools.restoreLid();
   let front = {};
@@ -23,6 +23,7 @@ function createDesktopWheel({ getWheel, getStack, holdKeys, fruit, notify, onCha
     focus: () => { if (tools.focused) tools.focusOff(); else tools.focusOn(front.window, nativeTheme.shouldUseDarkColors ? 'dark' : 'light'); },
     top: () => { front.top = !front.top; tools.setOnTop(front.window, front.top); },
     stack: () => getStack().toggle(),
+    music: () => getPlayer().toggle(),
     awake: () => tools.setAwake(!tools.awake),
   };
 
@@ -30,6 +31,7 @@ function createDesktopWheel({ getWheel, getStack, holdKeys, fruit, notify, onCha
     { id: 'focus', label: 'Focus', icon: 'focus', on: tools.focused, disabled: !front.window },
     { id: 'top', label: 'On top', icon: 'top', on: !!front.top, disabled: !front.window },
     { id: 'stack', label: 'Stack', icon: 'stack', on: getStack().isShown(), disabled: false },
+    { id: 'music', label: 'Music', icon: 'music', on: getPlayer().isOn(), disabled: false },
     { id: 'awake', label: 'Awake', icon: 'awake', on: tools.awake, disabled: false },
   ];
 

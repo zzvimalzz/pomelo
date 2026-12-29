@@ -7,10 +7,11 @@
 const path = require('path');
 const { screen } = require('electron');
 const { registerWheelIpc } = require('./wheel.ipc');
-const { createFloatingWindow } = require('#shared/electron/windows');
+const { createFloatingWindow, floatingFrom } = require('#shared/electron/windows');
 const log = require('#shared/node/log');
 
 const WHEEL = 400;
+const RENEW_MS = 1000;
 const BAND = 64;        // room over the wheel for the pill that names the other wheel's key, and under it for the one with the page
 const IDLE_MS = 5 * 60 * 1000;
 const DESKTOP_MS = 10 * 1000, PICKED_MS = 260;      // how long the wheel without a file stays up, and stays after a click
@@ -39,6 +40,8 @@ class WheelWindow {
     this.closeTimer = null;
     this.pickFiles = null;      // the files of a wheel opened from the right-click menu, which is clicked instead of dropped on
     this.desktop = null;
+    this.beside = new Set();
+    this.used = false;
   }
 
   create() {
@@ -61,7 +64,14 @@ class WheelWindow {
       else if (this.asking) this.idleTimer = setTimeout(() => this.expire(), this.idleMs);
     });
     this.win.on('focus', () => clearTimeout(this.idleTimer));
-    this.win.webContents.on('render-process-gone', (_e, { reason }) => { log('wheel page gone:', reason); this.gone = true; this.hide(); });
+    this.win.webContents.on('render-process-gone', (_e, { reason }) => {
+      log(this.renewing ? 'wheel page renewed' : `wheel page gone: ${reason}`);
+      this.gone = true;
+      this.hide();
+      if (this.renewing) this.reload();
+      this.renewing = false;
+    });
+    this.openWindow = floatingFrom(this.win);
     this.win.loadFile(path.join(__dirname, 'ui', 'wheel.html'));
   }
 
@@ -75,6 +85,27 @@ class WheelWindow {
     this.gone = false;
     this.waitForPage();
     this.win.webContents.reload();
+  }
+
+  async openBeside(page, options, onMade) {
+    if (this.gone) this.reload();
+    if (!this.ready) await this.loaded;
+    this.openWindow(page, options, (win) => {
+      this.used = true;
+      this.beside.add(win);
+      // Renewed while its windows close because Pomelo quits, the page would keep Pomelo from ending.
+      win.once('closed', () => { this.beside.delete(win); setTimeout(() => this.renew(), RENEW_MS); });
+      onMade(win);
+    });
+  }
+
+  // A process keeps about 10 MB of what the windows beside the wheel needed, so once they are closed the page gets a new one.
+  renew() {
+    if (!this.used || this.beside.size || this.shown || this.gone || !this.ready) return;
+    this.used = false;
+    this.renewing = true;
+    this.waitForPage();
+    this.win.webContents.forcefullyCrashRenderer();
   }
 
   // Centre the wheel on the cursor, kept inside the display's work area.
@@ -249,7 +280,7 @@ class WheelWindow {
     this.shown = false;
     this.pickFiles = null;
     this.win.webContents.send('wheel:close');
-    this.closeTimer = setTimeout(() => { this.win.hide(); this.win.setFocusable(false); }, 140);
+    this.closeTimer = setTimeout(() => { this.win.hide(); this.win.setFocusable(false); this.renew(); }, 140);
   }
 }
 

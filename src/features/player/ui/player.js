@@ -1,0 +1,263 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The page of the player: the bud, the pill of a new song, and the open player with its line, its keys and its record.
+const api = window.player, bud = window.pomeloBud, sound = window.pomeloSound, waves = window.pomeloWaves;
+const surfaces = window.pomeloSurfaces, { icon } = window.pomeloUi;
+const $ = (id) => document.getElementById(id);
+const DRAG_PX = 4, VOLUME_MS = 1200, VOLUME_STEP = 0.05, TURN_MS = 260, BALL = 76, BOX = 488, SMALL = 15;
+const FRAME_MS = 28, REST_MS = 80, SLEEPS_MS = 5000, MEETS_MS = 330, SWALLOWED_MS = 540, SPIN = 0.9;
+const NONE = { depth: 0, half: 34, corner: 24, shoulder: 16 }, MEETS = { depth: 38, half: 54, corner: 30, shoulder: 28 };
+const SVG = 'http://www.w3.org/2000/svg';
+const { body } = document;
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const { abs } = Math;
+
+let view = { mode: 'rest', side: 'right', box: { x: 0, y: 0 }, origin: { x: 0, y: 0 }, now: { kind: 'nothing', players: [] } };
+let over = false, passing = 0, listening = false, turnedAt = 0, drawing = 0, drawnAt = 0, ticking = 0, swallows = [], swallowing = null, looked = [], sleeping = 0, seen = '';
+
+const clamp = (v, low, high) => Math.max(low, Math.min(v, high));
+const flat = () => view.side === 'top' || view.side === 'bottom';
+const byVolume = () => view.now.kind === 'sound' || !!passing;
+
+const record = window.pomeloRecord($('ball'));
+const line = window.pomeloLine($('line'), { seek: api.seek, volume: setVolume, changed: () => { say(); move(); } });
+
+$('previous').innerHTML = icon('previous');
+$('next').innerHTML = icon('next');
+$('shuffle').innerHTML = icon('shuffle');
+for (let k = 0; k < 8; k++) document.querySelector('.fruit g').appendChild(document.createElementNS(SVG, 'path')).setAttribute('d', bud.wedge(k * 45 + 4, k * 45 + 41, 1.6, 6.2));
+
+function size() {
+  if (view.mode === 'song') return flat() ? { depth: 48, half: 124, corner: 24, shoulder: 16 } : { depth: 236, half: 24, corner: 24, shoulder: 16 };
+  if (view.mode !== 'rest') return NONE;
+  if (swallowing) return swallowing;
+  if (over) return { depth: 36, half: 34, corner: 28, shoulder: 18 };
+  if (view.quiet) return { depth: 19, half: 21, corner: 17, shoulder: 11 };
+  return view.now.playing ? { depth: 28, half: 30, corner: 24, shoulder: 16 } : { depth: 24, half: 27, corner: 21, shoulder: 14 };
+}
+
+function swallow() {
+  const then = (size_, ms) => setTimeout(() => { swallowing = size_; bud.toward(size()); }, ms);
+  swallowing = NONE;
+  swallows = [then(MEETS, MEETS_MS), then(null, SWALLOWED_MS)];
+}
+
+function drowse() {
+  const now = [view.mode, over, view.now.id, view.now.playing, view.quiet].join();
+  if (now === seen) return;
+  seen = now;
+  clearTimeout(sleeping);
+  if (view.mode === 'rest' && !over) sleeping = setTimeout(sleep, SLEEPS_MS);
+}
+
+function sleep() {
+  const { depth, half, corner, shoulder } = size(), { black } = record.colours;
+  api.sleep([depth, half, corner, shoulder], Array.from({ length: 12 }, (_, k) => black[k * black.length / 12].map((v) => v.toString(16).padStart(2, '0')).join('')));
+}
+
+function drawCard() {
+  const { side, now, plain } = view, { colours } = record, behind = clamp(now.players.length - 1, 0, 2), looks = [side, now.kind, plain, behind, devicePixelRatio, colours];
+  if (looks.every((one, k) => one === looked[k])) return;
+  looked = looks;
+  surfaces.glow($('glow'), colours);
+  surfaces.shade($('shade'), colours, behind);
+  surfaces.card($('card'), colours, { side, plain, kind: now.kind });
+}
+
+function paint(ms = 0) {
+  const { mode, now } = view, plays = now.playing, { colours } = record;
+  if (still.matches) sound.hold(plays);
+  if (mode === 'rest') bud.show([0, 1, 2, 3, 4].map((k) => (plays ? 0.16 + sound.ago(abs(k - 2) * 70) * (0.8 + 0.24 * Math.sin(sound.time * (6 + k * 1.7) + k * 2)) : 0.62)), [0, 1, 2, 3, 4].map((k) => waves.css(waves.tint(colours.black, k / 5 + sound.time * 0.04))));
+  if (mode === 'song') waves.ring($('song').querySelector('canvas'), colours.black, SMALL);
+  if (mode !== 'open') return;
+  drawCard();
+  record.roll(line.paint(ms, colours.card));
+  record.paint(ms);
+  $('glow').style.opacity = (0.34 + 0.5 * sound.level).toFixed(2);
+}
+
+function run(at) {
+  const ms = clamp(at - drawnAt, 0, 100), moves = sound.step(ms, view.now.playing);
+  drawnAt = at;
+  paint(ms);
+  const next = () => { drawing = requestAnimationFrame(run); };
+  drawing = 0;
+  if (view.mode === 'open' && (line.busy || record.spins)) next(); else if (moves) drawing = setTimeout(next, view.mode === 'rest' ? REST_MS : FRAME_MS);
+}
+
+function move() {
+  if (still.matches) { paint(); return; }
+  if (drawing) return;
+  drawnAt = performance.now();
+  drawing = requestAnimationFrame(run);
+}
+
+api.onLoud((loud) => { if (listening) sound.hear(loud); });
+
+function listen() {
+  const wanted = !!view.now.playing && !still.matches;
+  if (wanted === listening) return;
+  listening = wanted;
+  sound.quiet();
+  api.listen(wanted);
+}
+
+function say() {
+  const { now } = view, asked = $('mute').matches(':hover') || byVolume() && (passing || $('line').matches(':hover'));
+  $('deck').querySelector('i').textContent = asked ? `Volume ${Math.round(now.volume * 100)}%` : now.detail ?? '';
+}
+
+function drawKey(node, name, words) {
+  if (node.title === words) return;
+  node.innerHTML = icon(name);
+  node.title = words;
+  node.setAttribute('aria-label', words);
+}
+
+function drawDots() {
+  const { players, id } = view.now, many = players.length > 1 ? players : [];
+  $('dots').replaceChildren(...many.map((player) => {
+    const dot = Object.assign(document.createElement('button'), { className: 'dot', title: player.name, onclick: () => api.pick(player.id) });
+    dot.setAttribute('aria-label', player.name);
+    dot.setAttribute('aria-current', player.id === id);
+    return dot;
+  }));
+}
+
+function draw() {
+  const { mode, side, box, origin, now } = view, x = origin.x + box.x, y = origin.y + box.y;
+  Object.assign(body.dataset, { mode, side, kind: now.kind });
+  body.classList.toggle('paused', !now.playing);
+  body.classList.toggle('endless', !now.length);
+  body.classList.toggle('silent', now.volume === null || now.volume === undefined);
+  for (const [name, value] of Object.entries({ x, y, ox: origin.x, oy: origin.y })) body.style.setProperty(`--${name}`, `${value}px`);
+  for (const text of [$('song'), $('deck')]) {
+    text.querySelector('b').textContent = now.title;
+    text.querySelector('i').textContent = now.detail;
+  }
+  const to = mode === 'open' ? { x: x + (side === 'left' ? BALL : BOX - BALL), y: y + BALL } : origin;
+  $('ball').style.translate = `${to.x - BALL}px ${to.y - BALL}px`;
+  drawKey($('play'), now.playing ? 'pause' : 'play', now.playing ? 'Pause' : 'Play');
+  drawKey($('mute'), now.muted ? 'muted' : 'sound', now.muted ? 'Sound on' : 'Mute');
+  drawDots();
+  $('previous').disabled = !now.previous;
+  $('next').disabled = !now.next;
+  drawKey($('repeat'), now.repeat === 'track' ? 'repeatOne' : 'repeat', { list: 'Repeat all', track: 'Repeat one' }[now.repeat] ?? 'Repeat');
+  for (const [key, on] of [['shuffle', now.shuffle], ['repeat', now.repeat && now.repeat !== 'none']]) {
+    $(key).hidden = typeof now[key] !== (key === 'shuffle' ? 'boolean' : 'string');
+    $(key).setAttribute('aria-pressed', !!on);
+  }
+  line.as({ byVolume: byVolume(), forMoment: !!passing, level: now.volume });
+  say();
+  bud.toward(size());
+  listen();
+  move();
+  drowse();
+}
+
+function clear() {
+  if (view.mode === 'open') return;
+  looked = [];
+  for (const id of ['glow', 'shade', 'card']) $(id).width = 0;
+  record.clear();
+  line.clear();
+  if (view.mode !== 'song') $('song').querySelector('canvas').width = 0;
+}
+
+let clearing = 0, first = true;
+api.onView((next) => {
+  const { mode, now: from } = view;
+  view = next;
+  if (mode !== view.mode) {
+    swallows.forEach(clearTimeout);
+    swallowing = null;
+    over = false;
+    clearTimeout(passing);
+    passing = 0;
+    clearTimeout(clearing);
+    clearing = setTimeout(clear, 600);
+    if (view.mode === 'open') line.start();
+    if (mode === 'open' && view.mode === 'rest' && !still.matches) swallow();
+  }
+  bud.move({ side: view.side, ...view.origin });
+  if (mode === 'held' && view.mode === 'rest') bud.from(MEETS, 180);
+  if (view.mode === 'held') bud.from(NONE);
+  line.show(view.now);
+  clearInterval(ticking);
+  if (view.mode === 'open' && view.now.playing) ticking = setInterval(() => { line.say(); move(); }, 1000);
+  draw();
+  if (view.mode === 'open' && from.id && view.now.id !== from.id) turn(from.id, view.now);
+  if (first) requestAnimationFrame(() => requestAnimationFrame(api.drawn));
+  first = false;
+});
+
+function turn(before, { id, players }) {
+  if (still.matches) return;
+  const place = (one) => players.findIndex((player) => player.id === one), way = place(id) > place(before) ? 1 : -1;
+  for (const node of $('deck').children) if (node !== $('dots')) node.animate([{ translate: `0 ${way * 22}px`, opacity: 0 }, {}], { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+  record.push(way * SPIN);
+}
+
+api.onCover(async (cover) => {
+  for (const place of ['.tile img', '.song img']) document.querySelector(place).src = cover.src;
+  await record.show(cover);
+  move();
+});
+
+function pulls(node, click) {
+  let from = null, going = false;
+  node.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    node.setPointerCapture(e.pointerId);
+    from = { x: e.screenX, y: e.screenY };
+    going = false;
+  });
+  node.addEventListener('pointermove', (e) => {
+    if (!from || !going && Math.hypot(e.screenX - from.x, e.screenY - from.y) < DRAG_PX) return;
+    if (!going) api.hold();
+    going = true;
+    api.move();
+  });
+  node.addEventListener('lostpointercapture', () => {
+    if (!from) return;
+    from = null;
+    if (going) api.letGo(); else click();
+  });
+}
+pulls($('bud'), api.open);
+pulls($('song'), api.open);
+pulls($('ball'), api.fold);
+$('bud').addEventListener('pointerenter', () => { over = true; draw(); });
+$('bud').addEventListener('pointerleave', () => { over = false; draw(); });
+
+for (const key of ['shuffle', 'previous', 'play', 'next', 'repeat']) $(key).addEventListener('click', () => api.press(key));
+$('mute').addEventListener('click', () => api.mute(!view.now.muted));
+$('mute').addEventListener('pointerenter', say);
+$('mute').addEventListener('pointerleave', say);
+
+function setVolume(to) {
+  view.now.volume = to;
+  view.now.muted = false;
+  api.volume(to);
+}
+
+function turnVolume(by) {
+  clearTimeout(passing);
+  passing = setTimeout(() => { passing = 0; draw(); }, VOLUME_MS);
+  setVolume(clamp(view.now.volume - Math.sign(by) * VOLUME_STEP, 0, 1));
+  draw();
+}
+
+function turnPlayer(by) {
+  const { players, id } = view.now, next = players[players.findIndex((player) => player.id === id) + Math.sign(by)];
+  if (!next || performance.now() - turnedAt < TURN_MS) return;
+  turnedAt = performance.now();
+  api.pick(next.id);
+}
+
+window.addEventListener('wheel', (e) => {
+  if (view.mode !== 'open' || !e.deltaY) return;
+  if (!$('mute').contains(e.target)) turnPlayer(e.deltaY); else if (Number.isFinite(view.now.volume)) turnVolume(e.deltaY);
+});
+
+still.addEventListener('change', draw);
+api.ready();
