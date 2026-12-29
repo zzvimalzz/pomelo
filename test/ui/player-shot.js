@@ -32,12 +32,13 @@ app.whenReady().then(async () => {
 
   const settings = { player: { shown: false } }, told = [], glass = [], music = [];
   let leaves = null, made = null, focused = false, plain = false, broken = false;
-  const player = createPlayer({
+  const create = () => createPlayer({
     openWindow: (page, options, onMade) => { if (broken) return; const win = createFloatingWindow(options); win.setIgnoreMouseEvents(true); made?.(win); onMade(win); win.loadFile(page); }, fruit: path.join(__dirname, '..', '..', 'assets', 'icon.png'), isFocused: () => focused,
     getSaved: () => settings.player, save: (patch) => { settings.player = { ...settings.player, ...patch }; },
     glass: { on: (window, ...place) => { glass.push(place.join(' ')); setImmediate(() => player.setGlass({ window, on: !plain })); }, off: () => {} },
     media: { on: (on) => music.push(on), tell: (...what) => { told.push(what.join(' ')); if (what.join(' ') === 'tag off') leaves?.(); } },
   });
+  let player = create();
   const windowWith = (page) => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL().endsWith(`/${page}.html`));
   const run = (code, page = 'player') => windowWith(page).webContents.executeJavaScript(`(() => { ${SEEN} const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)]; return (${code}); })()`);
   const is = (what, code, page) => until(what, async () => !!windowWith(page ?? 'player') && run(code, page).catch(() => false));
@@ -74,7 +75,11 @@ app.whenReady().then(async () => {
   await shot('nothing');
   const b = windowWith('player').getBounds();
   expect('at the right edge of the main screen, and not beyond it', b.width === WINDOW.width && b.x + b.width === area.x + area.width, JSON.stringify(b));
-  expect('and goes', await until('no window', () => !windowWith('player')));
+  expect('and leaves the bud with its fruit at the edge', await mode('rest') && await is('the bud', `Math.abs($('#bud').getBoundingClientRect().width - 25) <= 2`) && windowWith('player').isVisible());
+  await until('the helper is asked for it', () => told.some((what) => what.startsWith('tag on')));
+  player.onTag('drawn');
+  player.setMedia([]);
+  expect('also when it rests and nothing begins to play', !windowWith('player') && player.isOn() && last() !== 'tag off', last());
 
   console.log('a song');
   player.setMedia([SONG]);
@@ -369,5 +374,11 @@ app.whenReady().then(async () => {
   expect('and on again it is seen, also after a window that could not be opened', await until('it is there', () => windowWith('player')?.isVisible()));
   player.lost();
   expect('without the helper it is off', !windowWith('player') && !player.isOn());
+  player = create();
+  player.setMedia([]);
+  await until('the window', () => windowWith('player')?.isVisible());
+  await new Promise((done) => setTimeout(done, 600));
+  expect('still on when Pomelo starts, the bud is there and says nothing', player.isOn() && await run(`document.body.dataset.mode === 'rest' && $('#bud').getBoundingClientRect().width > 15`));
+  player.toggle();
   finish();
 }).catch((e) => { console.error(e); finish(2); });

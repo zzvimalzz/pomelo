@@ -6,9 +6,9 @@ What is playing in any program, at the edge of the screen. A small black bud gro
 
 `createPlayer` (`index.js`) joins two parts: what plays (`NowPlaying`) and the window (`PlayerWindow`). The app hands in what comes from other features. `media` and the glass are the desktop helper's (`desktop-tools`), which reads the same sessions as the media keys of a keyboard, and `openWindow` opens the window in the process of the wheel's page.
 
-**What plays** (`now-playing.js`) turns the reports of the helper into what is shown. It says when a song is a new one, counts its time between two reports, and lets the player go a minute after the last sound. Of several players it shows the one that began last. When that one is silent for a second and a half, as a video without sound is, and another is heard, it shows the other (`hear`). While the player is open it stays with the one on show, and the user turns to another with the mouse wheel or a dot (`pick`). The logo is the icon of the program's file. Every key is sent with the number of its player, so each is paused and muted by itself. A program that only makes sound, without telling Windows a title, is shown with its icon, its name and its volume.
+**What plays** (`now-playing.js`) turns the reports of the helper into what is shown. It says when a song is a new one and counts its time between two reports. Of several players it shows the one that began last. When that one is silent for a second and a half, as a video without sound is, and another is heard, it shows the other (`hear`). While the player is open it stays with the one on show, and the user turns to another with the mouse wheel or a dot (`pick`). The logo is the icon of the program's file. Every key is sent with the number of its player, so each is paused and muted by itself. A program that only makes sound, without telling Windows a title, is shown with its icon, its name and its volume.
 
-**Modes.** At rest there is the bud. A new song pours out of the edge as a pill for 3.2 s, but not while Focus is on. A click opens the player, and a click on the record or anywhere else on the screen folds it (`pressedAt`, from the mouse presses that the wheel hears too). In the hand it is a record that can be let go at any edge. The window opens at the first sound and closes when nothing has played for a minute, so with music on and silence only the helper runs.
+**Modes.** At rest there is the bud. A new song pours out of the edge as a pill for 3.2 s, but not while Focus is on. A click opens the player, and a click on the record or anywhere else on the screen folds it (`pressedAt`, from the mouse presses that the wheel hears too). In the hand it is a record that can be let go at any edge. The bud is there for as long as Music is on, also when nothing plays: then it is the pale fruit, and a click says **Nothing is playing**.
 
 **The resting tag** (`resting-tag.js`). A visible window costs about 20 MB and some processor time all day. So once the bud has rested for 5 s, the page hands its size and colours over (`sleep`), the helper draws the same bud and moves it with the sound (`native/bud.cs`), and the window is closed. The pointer over that bud, a new song, a pause or another player opens the window again, in about 65 ms. Windows fades in every window that opens, so the page first draws its bud in the shape of the resting one, and the helper takes its own away 0.2 s later (`arrive`, `drawn`). Only then does the bud change or a new song come out. A click or a pull that came first is done then.
 
@@ -53,7 +53,7 @@ The debug log gets `player shown in` and `player opened in`, never a title or th
 
 ## Testing
 
-- `node test/unit/player/now-playing.test.js`: songs, their time, several players, silence.
+- `node test/unit/player/now-playing.test.js`: songs, their time, several players.
 - `node test/unit/player/sound.test.js`: how far music, a steady tone and silence move it.
 - `node test/unit/player/resting-tag.test.js`: when the helper's bud is asked for and what wakes the player.
 - `node test/unit/player/dock.test.js`: every side and corner, a taskbar at each side, two screens, a program that fills one.

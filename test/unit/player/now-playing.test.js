@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// What the player shows of what Windows says: the song and where it is, when a new one is announced and when silence has lasted.
+// What the player shows of what Windows says: the song and where it is and when a new one is announced.
 const { mock } = require('node:test');
 const { NowPlaying } = require('../../../src/features/player/now-playing');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
-mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+mock.timers.enable({ apis: ['Date'] });
 const SONG = { id: 1, app: 'Browser', exe: 'C:\\browser.exe', title: 'Slow Mornings', artist: 'Hana Mori', only: false, playing: true, at: 10, length: 200, previous: true, next: true, seek: true, volume: 0.8, muted: false };
 const TALK = { id: 2, app: 'Talk', exe: 'C:\\talk.exe', only: true, playing: true, volume: 0.4, muted: true };
 const heard = [];
@@ -20,9 +20,9 @@ const songs = () => heard.filter((event) => event === 'song').length;
 console.log('a song');
 let playing = start();
 playing.take([]);
-expect('nothing plays: that is said, and there is nothing to be here for', playing.view().title === 'Nothing is playing' && playing.view().kind === 'nothing' && !playing.here && heard.join() === 'change');
+expect('nothing plays: that is said', playing.view().title === 'Nothing is playing' && playing.view().kind === 'nothing' && heard.join() === 'change');
 playing.take([SONG]);
-expect('a song is announced once', heard.join() === 'change,change,song' && playing.here);
+expect('a song is announced once', heard.join() === 'change,change,song');
 mock.timers.tick(5000);
 expect('between two reports its place goes on', playing.view().at === 15, String(playing.view().at));
 playing.take([{ ...SONG, at: 16, volume: 0.5 }]);
@@ -89,33 +89,12 @@ playing.pick(3);
 playing.hear(1);
 expect('open, the one that the user turned to stays', seen() === 'A film');
 
-console.log('silence');
-playing = start();
-playing.take([SONG]);
-playing.take([]);
-mock.timers.tick(59000);
-expect('for a minute it stays', playing.here);
-playing.take([SONG]);
-mock.timers.tick(120000);
-expect('sound within the minute keeps it', playing.here);
-playing.take([{ ...SONG, playing: false }]);
-heard.length = 0;
-mock.timers.tick(60000);
-expect('a minute after the last sound it goes, also with a song that is only paused', !playing.here && heard.join() === 'change');
-playing.take([{ ...SONG, playing: false, volume: 0.1 }]);
-expect('a paused song does not bring it back', !playing.here);
-playing.take([SONG]);
-expect('the next sound does', playing.here);
-
 console.log('switched on');
 playing = start();
 playing.take([{ ...SONG, playing: false }]);
-expect('a song that waits is there to be played', playing.here && songs() === 0);
-mock.timers.tick(60000);
-expect('for a minute', !playing.here);
+expect('a song that waits is there to be played, and not announced', seen() === SONG.title && songs() === 0);
 playing.take([SONG]);
 playing.clear();
-mock.timers.tick(60000);
-expect('switched off it forgets the song and says nothing more', !playing.here && playing.view().kind === 'nothing' && songs() === 1);
+expect('switched off it forgets the song', playing.view().kind === 'nothing' && songs() === 1);
 
 finish();

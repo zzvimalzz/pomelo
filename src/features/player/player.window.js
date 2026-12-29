@@ -55,20 +55,18 @@ class PlayerWindow {
   }
 
   changed() {
-    if (this.tag.on && !this.playing.here) { this.tag.off(); this.listen(false); }
     if (this.tag.look !== this.look) this.tag.wake();
-    if (this.on && !this.win && !this.opening && !this.tag.on && (this.playing.here || this.greets)) this.openAt(Date.now());
+    if (this.on && !this.win && !this.opening && !this.tag.on) this.openAt(Date.now());
     const { shown, players } = this.playing;
     for (const id of this.covers.keys()) if (!players.some((player) => player.id === id)) this.covers.delete(id);
     this.draw();
     if (shown?.id !== this.sent?.id || shown?.exe !== this.sent?.exe) this.sendCover();
     this.hear();
-    this.leave();
   }
 
   announce() {
     if (this.quiet || this.isFocused()) return;
-    if (this.ready && !this.tag.on) { if (['rest', 'song'].includes(this.mode)) this.show('song'); } else if (this.tag.on) { this.greets = true; this.tag.wake(); }
+    if (this.ready && !this.tag.on) { if (['rest', 'song'].includes(this.mode)) this.show('song'); } else { this.greets = true; this.tag.wake(); }
   }
 
   get look() { const { shown } = this.playing; return [shown?.id, shown?.exe, shown?.playing].join(); }
@@ -88,7 +86,7 @@ class PlayerWindow {
 
   drawn() {
     const wants = this.tag.off();
-    if (wants === 'open') this.open(); else if (wants === 'hold') this.hold(); else if (this.greets && this.rests) this.show('song');
+    if (wants === 'open') this.open(); else if (wants === 'hold') this.hold(); else if (this.greets && this.rests && !this.quiet) this.show('song');
     this.greets = false;
   }
 
@@ -125,7 +123,6 @@ class PlayerWindow {
       this.anchor();
       this.sendCover();
       win.showInactive();
-      this.greets ||= !(this.tag.on || this.quiet || this.isFocused());
       this.show('rest');
       log('player shown in', log.took(startedAt));
     };
@@ -149,8 +146,6 @@ class PlayerWindow {
     this.win = null;
     this.ready = false;
   }
-
-  leave() { if (this.ready && this.mode === 'rest' && !this.playing.here && !this.greets) this.close(); }
 
   get screens() { return withoutBar(screens(), this.filled); }
 
@@ -181,7 +176,6 @@ class PlayerWindow {
     if (mode === 'song') this.passing = setTimeout(() => this.show('rest'), SONG_MS);
     this.shape();
     this.draw();
-    this.leave();
     this.playing.stay(mode === 'open');
   }
 
@@ -300,7 +294,6 @@ class PlayerWindow {
     if (!this.ready || this.mode !== 'held') return;
     this.mode = 'rest';
     this.anchor();
-    this.leave();
   }
 }
 
