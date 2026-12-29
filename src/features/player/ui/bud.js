@@ -60,7 +60,11 @@ window.pomeloBud = (() => {
       edge = next;
       wake();
     },
-    show(five) { levels = five; if (!running) draw(); },
+    show(five, fills) {
+      levels = five;
+      wedges.forEach((node, k) => { node.style.fill = fills[k]; });
+      if (!running) draw();
+    },
     burst() { Object.assign(now, { depth: 0, half: 20, corner: 20, shoulder: 8 }); Object.assign(speed, { depth: 260, half: 0, corner: 0, shoulder: 0 }); },
     vanish() { cancelAnimationFrame(running); running = 0; now.depth = 0; goal = { ...now }; draw(); },
     wedge,

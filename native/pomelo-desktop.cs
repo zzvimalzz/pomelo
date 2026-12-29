@@ -29,8 +29,7 @@ static class PomeloDesktop {
   static readonly Dictionary<string, Glass> glasses = new Dictionary<string, Glass>();
   static Awake awake;
   static Media media;
-  static string kept, laying;
-  static bool full;
+  static string kept, laying, full = "";
 
   static void Say(string line) { try { output.WriteLine(line); } catch (IOException) { } }
 
@@ -108,20 +107,24 @@ static class PomeloDesktop {
     if (p.Length == 8) made.On(p[7] == "dark"); else if (int.TryParse(p[8], out covered)) made.Grow(p[7] == "left", covered);
   }
 
-  static void SayFull(bool now) {
+  static void SayFull() {
+    string now = string.Join(",", AppWindows.FilledScreens().Select(at => "[" + at.X + "," + at.Y + "]"));
     if (now == full) return;
     full = now;
-    Say("{\"full\":" + (now ? "true" : "false") + "}");
+    Say("{\"full\":[" + now + "]}");
   }
 
   static void RunMedia(string[] p) {
-    int value;
+    int id, value;
     if (p.Length == 2 && p[1] == "on") media.On();
-    else if (p.Length == 2 && p[1] == "off") { media.Off(); full = false; }
-    else if (p.Length == 2) media.Press(p[1]);
-    else if (p.Length == 3 && p[1] == "loud") media.Loud(p[2] == "on");
-    else if (p.Length == 3 && p[1] == "seek" && int.TryParse(p[2], out value) && value >= 0) media.Seek(value);
-    else if (p.Length == 3 && p[1] == "volume" && int.TryParse(p[2], out value) && value >= 0 && value <= 100) media.SetVolume(value);
+    if (p.Length == 2 && p[1] == "off") { media.Off(); full = ""; }
+    if (p.Length < 3 || !int.TryParse(p[2], out id)) return;
+    if (p.Length == 3 && p[1] == "loud") media.Loud(id);
+    else if (p.Length == 3) media.Press(id, p[1]);
+    if (p.Length != 4 || !int.TryParse(p[3], out value) || value < 0) return;
+    if (p[1] == "seek") media.Seek(id, value);
+    if (p[1] == "volume" && value <= 100) media.SetVolume(id, value);
+    if (p[1] == "mute") media.Mute(id, value == 1);
   }
 
   static void End() {
@@ -153,7 +156,7 @@ static class PomeloDesktop {
     // Without this, WinForms opens an error window when a program that plays ends while it is being asked.
     Application.ThreadException += (s, e) => Console.Error.WriteLine(e.Exception);
     var closed = new System.Windows.Forms.Timer { Interval = 2000, Enabled = true };
-    closed.Tick += (s, e) => { if (kept != null && AppWindows.Find(kept) == IntPtr.Zero) LetGo(kept); if (laying != null) Lay(laying); if (media.IsOn) SayFull(AppWindows.FillsScreen()); };
+    closed.Tick += (s, e) => { if (kept != null && AppWindows.Find(kept) == IntPtr.Zero) LetGo(kept); if (laying != null) Lay(laying); if (media.IsOn) SayFull(); };
     var reader = new Thread(() => {
       string line;
       while ((line = Console.In.ReadLine()) != null) { string command = line; ui.Post(_ => Run(command), null); }

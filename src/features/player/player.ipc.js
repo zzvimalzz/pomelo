@@ -13,10 +13,12 @@ function registerPlayerIpc(player) {
   ipcMain.on('player:move', () => player.move());
   ipcMain.on('player:let-go', () => player.letGo());
   ipcMain.on('player:landed', () => player.land());
-  ipcMain.on('player:listen', (_e, on) => player.tell('loud', on === true ? 'on' : 'off'));
-  ipcMain.on('player:press', (_e, key) => { if (KEYS.includes(key)) player.tell(key); });
-  ipcMain.on('player:seek', (_e, at) => { if (Number.isFinite(at) && at >= 0) player.tell('seek', Math.round(at)); });
-  ipcMain.on('player:volume', (_e, volume) => { if (Number.isFinite(volume) && volume >= 0 && volume <= 1) player.tell('volume', Math.round(volume * 100)); });
+  ipcMain.on('player:listen', (_e, on) => player.listen(on === true));
+  ipcMain.on('player:pick', (_e, id) => player.playing.pick(id));
+  ipcMain.on('player:press', (_e, key) => { if (KEYS.includes(key)) player.ask(key); });
+  ipcMain.on('player:mute', (_e, on) => player.ask('mute', on === true ? 1 : 0));
+  ipcMain.on('player:seek', (_e, at) => { if (Number.isFinite(at) && at >= 0) player.ask('seek', Math.round(at)); });
+  ipcMain.on('player:volume', (_e, volume) => { if (Number.isFinite(volume) && volume >= 0 && volume <= 1) player.ask('volume', Math.round(volume * 100)); });
 }
 
 module.exports = { registerPlayerIpc };

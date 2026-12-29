@@ -8,7 +8,7 @@ using System.Windows.Forms;
 sealed class Glass {
   const uint EVENT_SYSTEM_FOREGROUND = 3, EVENT_OBJECT_HIDE = 0x8003, EVENT_OBJECT_REORDER = 0x8004, EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
   const uint GW_HWNDNEXT = 2;
-  const int Soft = 180, Grows = 520, Shrinks = 460, Drawn = 350, Rim = 14;
+  const int Soft = 180, Grows = 520, Shrinks = 460, Drawn = 350, Shadow = 46, Rim = 14;
   static readonly IntPtr HWND_TOPMOST = (IntPtr)(-1);
 
   delegate void EventProc(IntPtr hook, uint what, IntPtr h, int part, int child, uint thread, uint time);
@@ -34,7 +34,7 @@ sealed class Glass {
     this.radius = radius;
     this.tell = tell;
     Id = AppWindows.Id(window);
-    look.Tick += (s, e) => { look.Stop(); Fit(Tone.Around(Area(), Px(Rim))); };
+    look.Tick += (s, e) => { look.Stop(); Fit(Tone.Around(Area(), Px(Shadow), Px(Rim))); };
     gone.Tick += (s, e) => End();
     onChange = (a, what, h, part, child, f, g) => {
       if (what == EVENT_OBJECT_REORDER && GetWindow(window, GW_HWNDNEXT) != frost.Handle) Place();     // Windows can move the window without its glass

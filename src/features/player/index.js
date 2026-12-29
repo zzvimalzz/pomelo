@@ -24,10 +24,10 @@ function createPlayer({ openWindow, getSaved, save, glass, media, isFocused, fru
     isOn: () => player.on,
     lost: () => { playing.clear(); player.stop(); },
     setGlass: (glassNow) => player.setGlass(glassNow),
-    setFull: (full) => player.setFull(full),
+    setFull: (filled) => player.setFull(filled),
     setLoud: (loud) => player.setLoud(loud),
     setCover: (cover) => player.setCover(cover),
-    setMedia: (now) => playing.take(now),
+    setMedia: (players) => playing.take(players),
   };
 }
 

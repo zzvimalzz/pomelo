@@ -4,7 +4,7 @@ const path = require('path');
 const { app, nativeImage, screen } = require('electron');
 const log = require('#shared/node/log');
 const { PutAway } = require('#shared/electron/put-away/put-away.window');
-const { WINDOW, PANE, nearest, dockFor, windowAt, boxFrom, paneInside, shapeFor } = require('./dock');
+const { WINDOW, PANE, nearest, withoutBar, screenOf, dockFor, windowAt, boxFrom, paneInside, shapeFor } = require('./dock');
 
 const SONG_MS = 3200;
 const SETTLED_MS = 700;
@@ -25,9 +25,10 @@ class PlayerWindow {
     this.win = null;
     this.opening = false;
     this.on = false;
-    this.hidden = false;
-    this.cover = '';
-    this.exe = '';
+    this.filled = [];
+    this.covers = new Map();
+    this.listening = false;
+    this.heardId = 0;
     for (const event of ['display-removed', 'display-metrics-changed']) screen.on(event, () => { if (this.ready && this.mode !== 'held') this.anchor(); });
   }
 
@@ -41,25 +42,28 @@ class PlayerWindow {
   stop() {
     this.on = false;
     this.opening = false;
-    this.hidden = false;
-    this.cover = '';
+    this.filled = [];
+    this.covers.clear();
     this.close();
   }
 
   changed() {
     if (this.on && !this.win && !this.opening && (this.playing.here || this.greets)) this.openAt(Date.now());
-    const exe = this.playing.media?.exe;
-    if (exe !== this.exe) { this.exe = exe; this.sendCover(); }
+    const { shown, players } = this.playing;
+    for (const id of this.covers.keys()) if (!players.some((player) => player.id === id)) this.covers.delete(id);
     this.draw();
+    if (shown?.id !== this.sent?.id || shown?.exe !== this.sent?.exe) this.sendCover();
+    this.hear();
     this.leave();
   }
 
-  announce() { if (this.ready && ['rest', 'song'].includes(this.mode) && !this.hidden && !this.isFocused()) this.show('song'); }
+  announce() { if (this.ready && ['rest', 'song'].includes(this.mode) && !this.quiet && !this.isFocused()) this.show('song'); }
 
   openAt(startedAt) {
     this.mode = 'rest';
     this.ready = false;
     this.opening = true;
+    this.playing.stay(false);
     this.openWindow(path.join(__dirname, 'ui', 'player.html'), { ...WINDOW, preload: path.join(__dirname, 'ui', 'preload.js'), level: 'screen-saver', type: 'toolbar' }, (win) => this.begin(win, startedAt));
   }
 
@@ -77,8 +81,8 @@ class PlayerWindow {
       this.ready = true;
       this.anchor();
       this.sendCover();
-      if (!this.hidden) win.showInactive();
-      this.show(this.greets || !this.isFocused() ? 'song' : 'rest');
+      win.showInactive();
+      this.show(this.greets || !(this.quiet || this.isFocused()) ? 'song' : 'rest');
       this.greets = false;
       log('player shown in', log.took(startedAt));
     };
@@ -88,7 +92,7 @@ class PlayerWindow {
     const { win } = this;
     if (win) {
       this.glass.off(this.handle);
-      this.tell('loud', 'off');
+      this.listen(false);
       this.putAway.hide();
       win.destroy();
     }
@@ -101,9 +105,12 @@ class PlayerWindow {
 
   leave() { if (this.ready && this.mode === 'rest' && !this.playing.here) this.close(); }
 
+  get screens() { return withoutBar(screens(), this.filled); }
+
   anchor() {
-    this.dock = dockFor(this.getSaved(), screens());
-    this.box = boxFrom(this.dock, screens());
+    this.dock = dockFor(this.getSaved(), this.screens);
+    this.box = boxFrom(this.dock, this.screens);
+    this.quiet = !!screenOf(this.dock, this.screens).filled;
     this.win.setBounds(windowAt(this.dock));
     if (this.mode === 'open') this.show('rest'); else { this.shape(); this.draw(); }
   }
@@ -128,13 +135,14 @@ class PlayerWindow {
     this.shape();
     this.draw();
     this.leave();
+    this.playing.stay(mode === 'open');
   }
 
   open() {
     if (this.openedAt || this.mode === 'open' || this.mode === 'held') return;
     clearTimeout(this.passing);
     this.openedAt = Date.now();
-    this.glass.on(this.handle, paneInside(this.dock.side, this.box), PANE.radius, this.dock.side === 'left' ? 'left' : 'right', PANE.underBall);
+    this.glass.on(this.handle, paneInside(this.dock.side, this.box), PANE.radius, this.dock.side === 'left' ? 'left' : 'right', 0);
   }
 
   setGlass({ window, on, ink }) {
@@ -149,30 +157,45 @@ class PlayerWindow {
 
   fold() { if (this.mode === 'open') this.show('rest'); }
 
-  setFull(full) {
-    this.hidden = full;
-    if (!this.ready) return;
-    if (!full) { this.win.showInactive(); return; }
-    if (this.mode !== 'held') this.show('rest');
-    this.win?.hide();
+  setFull(filled) {
+    this.filled = filled.map(([x, y]) => screen.screenToDipPoint({ x, y }));
+    if (!this.ready || this.mode === 'held') return;
+    if (this.quiet === !!screenOf(dockFor(this.getSaved(), this.screens), this.screens).filled) return;
+    this.anchor();
+    if (this.quiet) this.show('rest');
   }
+
+  listen(on) {
+    this.listening = on;
+    this.hear();
+  }
+
+  hear() {
+    const id = this.listening && this.playing.shown?.id || 0;
+    if (id === this.heardId) return;
+    this.heardId = id;
+    this.tell('loud', id);
+  }
+
+  ask(key, ...how) { if (this.playing.shown) this.tell(key, this.playing.shown.id, ...how); }
 
   draw() {
     if (!this.ready) return;
     const { side } = this.dock;
-    this.win.webContents.send('player:view', { mode: this.mode, side, box: this.box, ink: this.ink, now: this.playing.view() });
+    this.win.webContents.send('player:view', { mode: this.mode, side, box: this.box, ink: this.ink, quiet: this.quiet, now: this.playing.view() });
   }
 
-  setCover(bytes) {
-    this.cover = bytes && `data:image/png;base64,${bytes}`;
-    this.sendCover();
+  setCover({ id, picture }) {
+    this.covers.set(id, picture && `data:image/png;base64,${picture}`);
+    if (id === this.playing.shown?.id) this.sendCover();
   }
 
   async sendCover() {
-    const { cover, exe } = this;
+    const { shown } = this.playing, cover = this.covers.get(shown?.id), exe = shown?.exe;
+    this.sent = shown;
     const icon = !cover && exe && await app.getFileIcon(exe, { size: 'large' }).catch(() => null);
-    if (!this.ready || cover !== this.cover || exe !== this.exe) return;
-    const picture = exe && cover ? { kind: 'cover', src: cover } : icon ? { kind: 'icon', src: icon.toDataURL() } : { kind: 'fruit', src: nativeImage.createFromPath(this.fruit).resize({ width: 160 }).toDataURL() };
+    if (!this.ready || shown?.id !== this.playing.shown?.id || cover !== this.covers.get(shown?.id)) return;
+    const picture = cover ? { kind: 'cover', src: cover } : icon ? { kind: 'icon', src: icon.toDataURL() } : { kind: 'fruit', src: nativeImage.createFromPath(this.fruit).resize({ width: 160 }).toDataURL() };
     this.win.webContents.send('player:cover', picture);
   }
 
@@ -196,7 +219,7 @@ class PlayerWindow {
 
   carry(to) {
     const x = Math.round(to.x), y = Math.round(to.y);
-    const ball = { x: x + MIDDLE.x + this.grip.x, y: y + MIDDLE.y + this.grip.y }, dock = nearest(ball, screens());
+    const ball = { x: x + MIDDLE.x + this.grip.x, y: y + MIDDLE.y + this.grip.y }, dock = nearest(ball, this.screens);
     this.win.setBounds({ x, y, ...WINDOW });
     this.win.webContents.send('player:edge', { side: dock.side, x: dock.x - x - MIDDLE.x, y: dock.y - y - MIDDLE.y, near: Math.max(0, Math.min(1 - (dock.away - NEAR.from + NEAR.over) / NEAR.over, 1)) });
     return dock;

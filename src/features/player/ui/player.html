@@ -10,24 +10,28 @@
   <link rel="stylesheet" href="player.css">
 </head>
 <body>
-  <svg id="ink" class="ink" viewBox="-380 -200 760 400"><path id="bud" class="bud" role="button" aria-label="Open the player"/><g id="slice" class="slice"></g></svg>
-  <div id="song" class="song"><img alt="" draggable="false"><div><b dir="auto"></b><i dir="auto"></i></div></div>
+  <svg id="ink" class="ink" viewBox="-500 -210 1000 420"><path id="bud" class="bud" role="button" aria-label="Open the player"/><g id="slice" class="slice"></g></svg>
+  <div id="song" class="song"><div class="face"><canvas></canvas><img alt="" draggable="false"></div><div class="words"><b dir="auto"></b><i dir="auto"></i></div></div>
+  <div id="glow" class="glow"></div>
   <div id="pane" class="pane"></div>
   <div id="deck" class="deck">
+    <div id="dots" class="dots"></div>
     <div class="meta"><b dir="auto"></b><i dir="auto"></i></div>
-    <button id="sound" class="key" title="Volume" aria-label="Volume"></button>
-    <div id="line" class="line" role="slider" aria-valuemin="0" aria-valuemax="100"><div class="fill"></div><svg class="fruit" viewBox="-8 -8 16 16"><circle r="8"/><g></g></svg></div>
+    <div id="line" class="line" role="slider" aria-valuemin="0" aria-valuemax="100"><canvas></canvas><svg class="fruit" viewBox="-8 -8 16 16"><circle r="8"/><g></g></svg></div>
     <div class="keys">
       <button id="previous" class="key" title="Previous" aria-label="Previous"></button>
       <button id="play" class="key"></button>
       <button id="next" class="key" title="Next" aria-label="Next"></button>
     </div>
+    <button id="mute" class="key"></button>
   </div>
-  <div id="ball" class="ball" role="button" aria-label="Close the player"><div id="drop" class="drop"><svg id="arcs" viewBox="0 0 100 100"></svg><img class="cover" alt="" draggable="false"></div></div>
+  <div id="ball" class="ball" role="button" aria-label="Close the player"><div id="drop" class="drop"><canvas id="ring"></canvas><img class="cover" alt="" draggable="false"></div></div>
   <script src="../../../ui-shared/dom.js"></script>
   <script src="../../../ui-shared/icons.js"></script>
   <script src="../../../ui-shared/colour.js"></script>
   <script src="colour.js"></script>
+  <script src="sound.js"></script>
+  <script src="waves.js"></script>
   <script src="bud.js"></script>
   <script src="player.js"></script>
 </body>

@@ -34,7 +34,7 @@ Closing a lid ends every request to stay awake, so on a laptop the helper change
 
 There are two kinds. The first has a thin, fixed tint for each theme, so a page that puts text on it needs a plate of its own behind the text. The second grows out of its left or right side and fits what is behind it, so that text can stand on it directly. For that `native/tone.cs` looks once at the piece of the screen under the glass, takes black or white ink, whichever needs less tint over the darkest and the lightest place there, and gives the glass only that much tint, 20 to 70 %. Pomelo's own black (`#0e0e11`) is not counted. When another window comes to the front it looks again, now at the strip around the glass, because the glass itself hides the rest. Nothing of the picture is kept.
 
-**What is playing** (`native/media.cs`) is what Windows' own media keys would control: title, artist, cover, position and which keys the program takes. Windows tells the helper of every change, so it never asks. A program that only makes sound tells Windows nothing. `native/sounds.cs` finds it in the volume mixer, and it counts after 3 s of sound, so that a notification is not taken for a player. The mixer also gives the volume of the program and how loud it is, 15 times a second and only while `media loud on` holds. No sound is recorded.
+**What is playing** (`native/media.cs`) is every program that Windows' own media keys could control, each a `Player` (`native/player.cs`) with a number: title, artist, cover, position and which keys the program takes. Windows tells the helper of every change, so it never asks. A program that only makes sound tells Windows nothing. `native/sounds.cs` finds it in the volume mixer, and it counts after 3 s of sound, so that a notification is not taken for a player. The mixer also gives the volume of the program and how loud it is, 20 times a second and only for the player that `media loud` names. No sound is recorded.
 
 **The desktop.** `layOnDesktop` puts one of Pomelo's own windows under all others and makes the window of the desktop its owner. Without that owner Windows + D would hide it. The helper is needed for a moment only, because the owner stays when it ends.
 
@@ -50,7 +50,7 @@ A program that runs as administrator refuses **On top**; the helper says `denied
 | `native/focus.cs` | Focus |
 | `native/frost.cs`, `native/mirror.cs`, `native/veil.cs` | One window of blur or tint, the live picture of a window, the frost of the taskbar |
 | `native/glass.cs`, `native/tone.cs` | The glass behind a window of Pomelo's own, and the ink and tint that fit what is behind it |
-| `native/media.cs`, `native/sounds.cs` | What is playing and its keys, the programs that make sound and their volume |
+| `native/media.cs`, `native/player.cs`, `native/sounds.cs` | Everything that plays, one player with its song and keys, the programs that make sound and their volume |
 | `native/awake.cs` | Awake: the lid, and when its part of the tag is there |
 | `native/tag.cs`, `native/tag-part.cs` | The black tag, and what one tool shows in it |
 | `native/lid.cs` | The lid and sleep settings of Windows, and the file with the user's own |
@@ -70,9 +70,9 @@ It reads one command a line and ignores what it does not know. It ends when its 
 | `glass <window> <left> <top> <right> <bottom> <radius> <light\|dark>` | `{"glass":"<window>","on":true,"ink":"<light\|dark>"}` once it is drawn, `"on":false` when there is none or the window was hidden. The first four numbers are its distance from the sides of the window |
 | `glass <window> <left> <top> <right> <bottom> <radius> <left\|right> <covered>` | The same. It grows out of that side, where `covered` pixels are under something else, and says its ink again when that changes |
 | `glass <window> off` | |
-| `media <on\|off>` | After `on`, and with every change: `{"media":{"app","exe","title","artist","only":false,"playing","at","length","previous","next","seek","volume"}}`, with `"only":true` and without the song for a program that only makes sound, or `{"media":null}`. `{"cover":"<base64>"}` with a new cover, empty when there is none or it is over 1 MB. `{"full":<true\|false>}` when a program begins or ends to fill the screen |
-| `media <play\|previous\|next>`, `media seek <seconds>`, `media volume <0 to 100>` | |
-| `media loud <on\|off>` | `{"loud":<0 to 1>}`, up to 15 times a second |
+| `media <on\|off>` | After `on`, and with every change: `{"media":[{"id","app","exe","only":false,"volume","muted","playing","title","artist","at","length","previous","next","seek"}]}`, one for each player, with `"only":true` and without the song for a program that only makes sound. `{"cover":{"id","picture":"<base64>"}}` with a new cover, empty when there is none or it is over 1 MB. `{"full":[[x,y]]}` with the middle of each screen that a program fills, in physical pixels |
+| `media <play\|previous\|next> <id>`, `media seek <id> <seconds>`, `media volume <id> <0 to 100>`, `media mute <id> <0\|1>` | |
+| `media loud <id>` | `{"loud":<0 to 1>}`, up to 20 times a second, until `media loud 0` |
 | `awake <on\|off>` | `{"lid":<true\|false>}` after `on`: whether the lid can be closed. `{"awake":false}` when the tag is clicked |
 | `desktop <window> <on\|off>` | `{"desktop":"<window>"}` once it lies there or is picked up |
 | `top <window> <on\|off>` | `{"top":"<window>","on":true,"denied":false}`, and with `"on":false` when a window that was kept on top is closed or another takes its place |

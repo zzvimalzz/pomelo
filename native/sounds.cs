@@ -104,15 +104,13 @@ sealed class Sound : ISessionEvents {
   public float Peak { get { float peak; return ((ISessionMeter)session).GetPeakValue(out peak) == 0 ? peak : 0; } }
 
   public float Volume {
-    get {
-      float level; bool mute;
-      var volume = (ISessionVolume)session;
-      return volume.GetMute(out mute) == 0 && mute || volume.GetMasterVolume(out level) != 0 ? 0 : level;
-    }
-    set {
-      ((ISessionVolume)session).SetMasterVolume(value, IntPtr.Zero);
-      ((ISessionVolume)session).SetMute(false, IntPtr.Zero);
-    }
+    get { float level; return ((ISessionVolume)session).GetMasterVolume(out level) == 0 ? level : 0; }
+    set { ((ISessionVolume)session).SetMasterVolume(value, IntPtr.Zero); Muted = false; }
+  }
+
+  public bool Muted {
+    get { bool mute; return ((ISessionVolume)session).GetMute(out mute) == 0 && mute; }
+    set { ((ISessionVolume)session).SetMute(value, IntPtr.Zero); }
   }
 
   public void LetGo() { session.UnregisterAudioSessionNotification(this); }
@@ -175,10 +173,10 @@ sealed class Sounds : ISessionCreated, IDeviceEvents {
     return app.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0 || (app.Contains("!") && exe.IndexOf("\\" + package + "_", StringComparison.OrdinalIgnoreCase) >= 0);
   }
 
-  public bool AnyActive { get { return all.Any(sound => sound.Exe != "" && sound.IsActive); } }
+  public List<string> Active { get { return all.Where(sound => sound.Exe != "" && sound.IsActive).Select(sound => sound.Exe).Distinct().ToList(); } }
 
-  public List<Sound> Loudest() {
-    var loud = all.Where(sound => sound.Exe != "" && sound.IsActive).OrderByDescending(sound => sound.Peak).FirstOrDefault();
+  public List<Sound> Loudest(List<string> except) {
+    var loud = all.Where(sound => sound.Exe != "" && sound.IsActive && !except.Contains(sound.Exe)).OrderByDescending(sound => sound.Peak).FirstOrDefault();
     return loud == null ? new List<Sound>() : From(loud.Exe);
   }
 

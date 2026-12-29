@@ -76,7 +76,7 @@ registerStackIpc({ stack: { remove: did('remove') }, pile: windowOf('the stack p
 const { registerPlayerIpc } = require(path.join(features, 'player', 'player.ipc'));
 const played = [];
 const playerDid = (name) => (...args) => { played.push([name, ...args].join(' ')); };
-registerPlayerIpc({ ...Object.fromEntries(['onReady', 'open', 'fold', 'hold', 'move', 'letGo', 'land', 'tell'].map((name) => [name, playerDid(name)])), win: { webContents: 'the player page' } });
+registerPlayerIpc({ ...Object.fromEntries(['onReady', 'open', 'fold', 'hold', 'move', 'letGo', 'land', 'ask', 'listen'].map((name) => [name, playerDid(name)])), playing: { pick: playerDid('pick') }, win: { webContents: 'the player page' } });
 registerLookIpc(windowOf('the look page', ['onReady', 'step', 'act', 'leave', 'picture', 'text', 'read']));
 require(path.join(features, 'engine-setup', 'engine-setup.ipc')).registerEngineSetupIpc({ installer: {}, getEngines: noop, allowed: fromSettings, ...quiet });
 require(path.join(features, 'updates', 'updates.ipc')).registerUpdatesIpc({ current: '0.0.0', autoCheck: {}, onChecked: noop, isPackaged: false, execPath: '', downloader: {}, stopForUpdate: noop, exit: noop, allowed: fromSettings, ...quiet });
@@ -161,11 +161,11 @@ ask('the stack page', [['stack:add', 'C:/a.png'], ['stack:remove', 'C:/a.png'], 
 ask('the look page', [['look:step', 5], ['look:step', 'C:/a.png'], ['look:picture', 'C:/a.png'], ['look:text', 'C:/a.png'], ['look:read', 'C:/a.png', 0, 9]]);
 expect('anything else is dropped', stacked.length === 0, JSON.stringify(stacked));
 
-const playerCalls = [['player:ready'], ['player:open'], ['player:fold'], ['player:hold'], ['player:move'], ['player:let-go'], ['player:landed'], ['player:listen', true], ['player:press', 'next'], ['player:seek', 61.4], ['player:volume', 0.255]];
+const playerCalls = [['player:ready'], ['player:open'], ['player:fold'], ['player:hold'], ['player:move'], ['player:let-go'], ['player:landed'], ['player:listen', true], ['player:pick', 2], ['player:mute', true], ['player:press', 'next'], ['player:seek', 61.4], ['player:volume', 0.255]];
 ask('another page', playerCalls);
 expect('another page cannot touch the player', played.length === 0, played.join());
 ask('the player page', playerCalls);
-expect('its own can', played.join() === 'onReady,open,fold,hold,move,letGo,land,tell loud on,tell next,tell seek 61,tell volume 26', played.join());
+expect('its own can', played.join() === 'onReady,open,fold,hold,move,letGo,land,listen true,pick 2,ask mute 1,ask next,ask seek 61,ask volume 26', played.join());
 played.length = 0;
 ask('the player page', [['player:press', 'off'], ['player:press', 'volume 5'], ['player:press'], ['player:seek', -1], ['player:seek', '5'], ['player:seek', Infinity], ['player:volume', 2], ['player:volume', null], ['player:volume', '1'], ['player:volume', NaN]]);
 expect('no other key, place or volume gets through', played.length === 0, played.join());

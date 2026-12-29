@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// What is playing, from what Windows says of it: when a new song starts, where it is now, and when it has been silent long enough to go.
+// What is playing, from what Windows says of it: which of the players is shown, when a new song starts, where it is now, and when it has been silent long enough to go.
 const { EventEmitter } = require('events');
 
 const QUIET_MS = 60000;
+
+const songOf = ({ exe, title, artist }) => JSON.stringify([exe, title, artist]);
 
 class NowPlaying extends EventEmitter {
   constructor() {
@@ -12,36 +14,59 @@ class NowPlaying extends EventEmitter {
 
   clear() {
     clearTimeout(this.quiet);
-    this.media = null;
+    this.players = [];
+    this.shown = null;
+    this.stays = false;
     this.toldAt = 0;
-    this.song = '';
+    this.songs = new Map();
     this.here = false;
     this.first = true;
   }
 
-  get playing() { return !!this.media?.playing; }
+  get playing() { return this.players.some((player) => player.playing); }
 
-  take(media) {
-    this.media = media;
+  take(players) {
+    const before = this.players, playing = players.filter((player) => player.playing);
+    const started = playing.filter((player) => !before.find(({ id }) => id === player.id)?.playing);
+    const fresh = playing.filter((player) => songOf(player) !== this.songs.get(player.id));
+    this.players = players;
     this.toldAt = Date.now();
+    this.songs = new Map(players.map((player) => [player.id, player.playing ? songOf(player) : this.songs.get(player.id)]));
+    this.shown = players.find(({ id }) => id === this.shown?.id) ?? null;
+    if (!this.stays) this.shown = fresh.at(-1) ?? started.at(-1) ?? this.shown;
+    this.settle();
     clearTimeout(this.quiet);
-    if (this.playing || (this.first && media)) this.here = true;
+    if (this.playing || (this.first && players.length)) this.here = true;
     this.first = false;
     if (this.here && !this.playing) this.quiet = setTimeout(() => { this.here = false; this.emit('change'); }, QUIET_MS);
     this.emit('change');
-    if (!this.playing) return;
-    const song = JSON.stringify([media.exe, media.title, media.artist]);
-    if (song === this.song) return;
-    this.song = song;
-    this.emit('song');
+    if (fresh.includes(this.shown)) this.emit('song');
+  }
+
+  settle() { if (!this.shown || (!this.stays && !this.shown.playing)) this.shown = this.players.find((player) => player.playing) ?? this.shown ?? this.players[0] ?? null; }
+
+  stay(on) {
+    if (on === this.stays) return;
+    this.stays = on;
+    if (on) return;
+    this.settle();
+    this.emit('change');
+  }
+
+  pick(id) {
+    const player = this.players.find((one) => one.id === id);
+    if (!player || player === this.shown) return;
+    this.shown = player;
+    this.emit('change');
   }
 
   view() {
-    if (!this.media) return { kind: 'nothing', title: 'Nothing is playing', detail: '', playing: false };
-    const { app, title, artist, only, playing, at, length, previous, next, seek, volume } = this.media;
-    if (only) return { kind: 'sound', title: app, detail: '', playing, volume };
+    const players = this.players.map(({ id, app, title, playing }) => ({ id, name: title || app, playing }));
+    if (!this.shown) return { kind: 'nothing', title: 'Nothing is playing', detail: '', playing: false, players };
+    const { id, app, title, artist, only, playing, at, length, previous, next, seek, volume, muted } = this.shown;
+    if (only) return { kind: 'sound', id, title: app, detail: '', playing, volume, muted, players };
     const since = playing ? (Date.now() - this.toldAt) / 1000 : 0;
-    return { kind: 'song', title: title || app, detail: artist || (title ? app : ''), playing, at: Math.min(at + since, length), length, previous, next, seek, volume };
+    return { kind: 'song', id, title: title || app, detail: artist || (title ? app : ''), playing, at: Math.min(at + since, length), length, previous, next, seek, volume, muted, players };
   }
 }
 

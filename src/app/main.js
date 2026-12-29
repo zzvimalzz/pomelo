@@ -185,10 +185,10 @@ app.whenReady().then(async () => {
     glass: { on: (...place) => tools.glassOn(...place), off: (window) => tools.glassOff(window) }, media: { on: (on) => tools.setMusic(on), tell: (...what) => tools.tellMusic(...what) },
   });
   tools.on('glass', (glass) => { stack.setGlass(glass); player.setGlass(glass); });
-  tools.on('media', (media) => player.setMedia(media));
+  tools.on('media', (players) => player.setMedia(players));
   tools.on('cover', (cover) => player.setCover(cover));
   tools.on('loud', (loud) => player.setLoud(loud));
-  tools.on('full', (full) => player.setFull(full));
+  tools.on('full', (filled) => player.setFull(filled));
   tools.on('music-lost', () => player.lost());
   timed('player');
 

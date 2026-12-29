@@ -6,8 +6,8 @@ using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
 sealed class Tone {
-  const int Block = 16, OwnBlack = 0x0E0E11;
-  const float Least = 0.2f, Most = 0.7f;
+  const int Block = 16, OwnBlack = 0x0E0E11, Lift = 26;
+  const float Least = 0.2f, Most = 0.7f, Dark = 0.2f;
 
   readonly bool darkInk;
   public readonly Color Tint;
@@ -20,6 +20,7 @@ sealed class Tone {
   public string Ink { get { return darkInk ? "dark" : "light"; } }
 
   static Tone Over(float darkest, float lightest) {
+    if (lightest < Dark) return new Tone(false, Color.FromArgb(Lift, 255, 255, 255));
     float black = Clamp(1 - 0.36f / Math.Max(lightest, 0.01f)), white = Clamp((0.75f - darkest) / Math.Max(1 - darkest, 0.01f));
     return white <= black ? new Tone(true, Color.FromArgb((int)(white * 255), 255, 255, 255)) : new Tone(false, Color.FromArgb((int)(black * 255), 16, 16, 20));
   }
@@ -28,8 +29,8 @@ sealed class Tone {
 
   public static Tone Behind(Rectangle area) { return Read(area, Rectangle.Empty); }
 
-  // What is on the glass itself cannot be told from what is behind it, so a second look takes the strip around it.
-  public static Tone Around(Rectangle area, int rim) { return Read(Rectangle.Inflate(area, rim, rim), area); }
+  // What is on the glass itself cannot be told from what is behind it, so a second look takes a strip around it, beyond the shadow of the glass.
+  public static Tone Around(Rectangle area, int shadow, int rim) { return Read(Rectangle.Inflate(area, shadow + rim, shadow + rim), Rectangle.Inflate(area, shadow, shadow)); }
 
   static Tone Read(Rectangle area, Rectangle without) {
     area.Intersect(System.Windows.Forms.SystemInformation.VirtualScreen);

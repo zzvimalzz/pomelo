@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Where the player is on the screens. It hangs from a point on a free edge, and that point is the middle of its window at rest.
-const WINDOW = { width: 760, height: 400 };
-const BOX = { width: 324, height: 100 };
-const PANE = { x: 0, y: 8, width: 310, height: 84, radius: 42, underBall: 86 };
-const GAP = 12, SHADOW = 26;
+const WINDOW = { width: 1000, height: 420 };
+const BOX = { width: 428, height: 140 };
+const PANE = { x: 0, y: 6, width: 280, height: 128, radius: 40 };
+const GAP = 14, SHADOW = 44;
 const SIDES = ['right', 'left', 'top', 'bottom'];
-const CORNER = { right: 62, left: 62, top: 150, bottom: 150 };
+const CORNER = { right: 84, left: 84, top: 150, bottom: 150 };
 const FIRST = { side: 'right', part: 0.38 };
 const TASKBAR = 120;
 
@@ -35,6 +35,10 @@ function nearest(point, screens) {
   return (free.length ? free : docks).reduce((best, dock) => (dock.away < best.away ? dock : best));
 }
 
+const withoutBar = (screens, filled) => screens.map((s) => (filled.some((point) => holds(s.bounds, point)) ? { bounds: s.bounds, workArea: s.bounds, filled: true } : s));
+
+const screenOf = (dock, screens) => screens.find((s) => touches(s.workArea, dock) && distance(s.workArea, dock.side, dock) === 0) ?? screens[0];
+
 function dockFor(saved, screens) {
   const known = SIDES.includes(saved?.side) && Number.isFinite(saved.x) && Number.isFinite(saved.y);
   const screen = known && screens.find((s) => touches(s.bounds, saved) && distance(s.bounds, saved.side, saved) < TASKBAR && !isShared(s, saved.side, saved, screens));
@@ -46,7 +50,7 @@ function dockFor(saved, screens) {
 const windowAt = ({ x, y }) => ({ x: x - WINDOW.width / 2, y: y - WINDOW.height / 2, ...WINDOW });
 
 function boxFrom({ side, x, y }, screens) {
-  const { workArea: a } = screens.find((s) => touches(s.workArea, { x, y }) && distance(s.workArea, side, { x, y }) === 0) ?? screens[0];
+  const { workArea: a } = screenOf({ side, x, y }, screens);
   if (isFlat(side)) return { x: clamp(x - BOX.width / 2, a.x + GAP, a.x + a.width - BOX.width - GAP) - x, y: side === 'top' ? GAP : -BOX.height - GAP };
   return { x: side === 'left' ? GAP : -BOX.width - GAP, y: clamp(y - BOX.height / 2, a.y + GAP, a.y + a.height - BOX.height - GAP) - y };
 }
@@ -64,4 +68,4 @@ function shapeFor(mode, side, box) {
   return { x: side === 'left' ? middle.x : middle.x - depth, y: middle.y - reach, width: depth, height: 2 * reach };
 }
 
-module.exports = { WINDOW, PANE, nearest, dockFor, windowAt, boxFrom, paneInside, shapeFor };
+module.exports = { WINDOW, BOX, PANE, nearest, withoutBar, screenOf, dockFor, windowAt, boxFrom, paneInside, shapeFor };

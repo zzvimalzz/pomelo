@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Where the player docks: every side, corners, a taskbar at any side, a second screen and one that is gone.
-const { WINDOW, PANE, nearest, dockFor, windowAt, boxFrom, paneInside, shapeFor } = require('../../../src/features/player/dock');
+const { WINDOW, BOX, PANE, nearest, withoutBar, screenOf, dockFor, windowAt, boxFrom, paneInside, shapeFor } = require('../../../src/features/player/dock');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
@@ -16,7 +16,7 @@ const SIDES = ['left', 'right', 'top', 'bottom'];
 console.log('the nearest side');
 expect('each of the four', is(nearest({ x: 30, y: 500 }, [main]), 'left', 0, 500) && is(nearest({ x: 1800, y: 500 }, [main]), 'right', 1920, 500) && is(nearest({ x: 900, y: 40 }, [main]), 'top', 900, 0) && is(nearest({ x: 900, y: 1000 }, [main]), 'bottom', 900, 1032));
 expect('how far it is', nearest({ x: 30, y: 500 }, [main]).away === 30);
-expect('in a corner it keeps its distance, so that it fits', is(nearest({ x: 1919, y: 3 }, [main]), 'right', 1920, 62) && is(nearest({ x: 4, y: 1 }, [main]), 'top', 150, 0));
+expect('in a corner it keeps its distance, so that it fits', is(nearest({ x: 1919, y: 3 }, [main]), 'right', 1920, 84) && is(nearest({ x: 4, y: 1 }, [main]), 'top', 150, 0));
 const bars = { left: screenAt(0, 0, 1920, 1080, { left: 60 }), top: screenAt(0, 0, 1920, 1080, { top: 48 }), right: screenAt(0, 0, 1920, 1080, { right: 60 }) };
 expect('it stands on a taskbar at any side', is(nearest({ x: 20, y: 500 }, [bars.left]), 'left', 60, 500) && is(nearest({ x: 900, y: 10 }, [bars.top]), 'top', 900, 48) && is(nearest({ x: 1910, y: 500 }, [bars.right]), 'right', 1860, 500));
 
@@ -35,6 +35,13 @@ expect('an edge that another screen begins at since: as the first time', is(dock
 expect('a taskbar that has moved: at the new edge', is(dockFor({ side: 'left', x: 0, y: 500 }, [bars.left]), 'left', 60, 500) && is(dockFor({ side: 'top', x: 700, y: 48 }, [main]), 'top', 700, 0));
 expect('a file with nonsense: as the first time', [{ side: 'middle', x: 1, y: 1 }, { side: 'left', x: 'a', y: 1 }, null, 7].every((saved) => is(dockFor(saved, [main]), 'right', 1920, 392)));
 
+console.log('a program that fills a screen');
+const filled = withoutBar([main, second], [{ x: 2560, y: 560 }]);
+expect('only the screen it is on is quiet, and has no taskbar', !filled[0].filled && filled[0].workArea.height === 1032 && filled[1].filled && filled[1].workArea.height === 720);
+const low = dockFor({ side: 'bottom', x: 700, y: 1032 }, withoutBar([main], [{ x: 960, y: 540 }]));
+expect('at the lower edge it goes down to where the taskbar was', is(low, 'bottom', 700, 1080));
+expect('the screen it hangs on is found, also where two meet', screenOf({ side: 'bottom', x: 700, y: 1032 }, [main, second]) === main && screenOf({ side: 'right', x: 3200, y: 500 }, [main, second]) === second && screenOf({ side: 'right', x: 1920, y: 100 }, [main, second]) === main);
+
 console.log('the window');
 const wholeOn = (r, { workArea: a }) => r.x >= a.x && r.y >= a.y && r.x + r.width <= a.x + a.width && r.y + r.height <= a.y + a.height;
 const places = [];
@@ -44,7 +51,7 @@ for (const [screens, at, sides] of [[[main], main, SIDES], [[main, second], seco
   places.push({ dock, screens, at, box: boxFrom(dock, screens) });
 }
 expect('its middle is the point it hangs from', places.every(({ dock }) => { const w = windowAt(dock); return w.x + w.width / 2 === dock.x && w.y + w.height / 2 === dock.y; }));
-expect('the open player is whole on its screen, at every side and in every corner', places.every(({ dock, box, at }) => wholeOn({ x: dock.x + box.x, y: dock.y + box.y, width: 324, height: 100 }, at)), JSON.stringify(places.find(({ dock, box, at }) => !wholeOn({ x: dock.x + box.x, y: dock.y + box.y, width: 324, height: 100 }, at))));
+expect('the open player is whole on its screen, at every side and in every corner', places.every(({ dock, box, at }) => wholeOn({ ...BOX, x: dock.x + box.x, y: dock.y + box.y }, at)), JSON.stringify(places.find(({ dock, box, at }) => !wholeOn({ ...BOX, x: dock.x + box.x, y: dock.y + box.y }, at))));
 expect('its glass has its size and leaves room for the shadow', places.every(({ dock, box }) => { const [l, t, r, b] = paneInside(dock.side, box); return WINDOW.width - l - r === PANE.width && WINDOW.height - t - b === PANE.height && Math.min(l, t, r, b) >= 0; }));
 const inWindow = (r) => r.x >= 0 && r.y >= 0 && r.x + r.width <= WINDOW.width && r.y + r.height <= WINDOW.height && Object.values(r).every(Number.isInteger);
 expect('what can be clicked is inside the window, in whole pixels', places.every(({ dock, box }) => ['rest', 'song', 'open'].every((mode) => inWindow(shapeFor(mode, dock.side, box)))));
