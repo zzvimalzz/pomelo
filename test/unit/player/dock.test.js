@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Where the player docks: every side, corners, a taskbar at any side, a second screen and one that is gone.
-const { WINDOW, BOX, PANE, nearest, withoutBar, screenOf, dockFor, windowAt, boxFrom, paneInside, shapeFor } = require('../../../src/features/player/dock');
+const { WINDOW, BOX, PANE, nearest, withoutBar, screenOf, dockFor, windowAt, originOf, boxFrom, paneInside, recordAt, shapeFor } = require('../../../src/features/player/dock');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
@@ -50,11 +50,13 @@ for (const [screens, at, sides] of [[[main], main, SIDES], [[main, second], seco
   const dock = dockFor({ side, x: flat ? x + width * part : side === 'left' ? x : x + width, y: flat ? (side === 'top' ? y : y + height) : y + height * part }, screens);
   places.push({ dock, screens, at, box: boxFrom(dock, screens) });
 }
-expect('its middle is the point it hangs from', places.every(({ dock }) => { const w = windowAt(dock); return w.x + w.width / 2 === dock.x && w.y + w.height / 2 === dock.y; }));
+expect('it ends at the edge it hangs from', places.every(({ dock, box }) => { const w = windowAt(dock, box); return { left: w.x === dock.x, right: w.x + w.width === dock.x, top: w.y === dock.y, bottom: w.y + w.height === dock.y }[dock.side]; }));
+expect('and holds the point it hangs from and the whole player', places.every(({ dock, box }) => { const w = windowAt(dock, box), from = originOf(dock.side, box); return w.x + from.x === dock.x && w.y + from.y === dock.y && wholeOn({ ...BOX, x: dock.x + box.x, y: dock.y + box.y }, { workArea: w }); }));
+expect('the record is whole in the open player, and inside the edge at rest', places.every(({ dock, box }) => { const { x, y } = recordAt(dock, box, true), rest = recordAt(dock, box, false); return wholeOn({ x: x - 76, y: y - 76, width: 152, height: 152 }, { workArea: { ...BOX, x: dock.x + box.x, y: dock.y + box.y } }) && rest.x === dock.x && rest.y === dock.y; }));
 expect('the open player is whole on its screen, at every side and in every corner', places.every(({ dock, box, at }) => wholeOn({ ...BOX, x: dock.x + box.x, y: dock.y + box.y }, at)), JSON.stringify(places.find(({ dock, box, at }) => !wholeOn({ ...BOX, x: dock.x + box.x, y: dock.y + box.y }, at))));
 expect('its glass has its size and leaves room for the shadow', places.every(({ dock, box }) => { const [l, t, r, b] = paneInside(dock.side, box); return WINDOW.width - l - r === PANE.width && WINDOW.height - t - b === PANE.height && Math.min(l, t, r, b) >= 0; }));
 const inWindow = (r) => r.x >= 0 && r.y >= 0 && r.x + r.width <= WINDOW.width && r.y + r.height <= WINDOW.height && Object.values(r).every(Number.isInteger);
 expect('what can be clicked is inside the window, in whole pixels', places.every(({ dock, box }) => ['rest', 'song', 'open'].every((mode) => inWindow(shapeFor(mode, dock.side, box)))));
-expect('the bud and the pill take nothing of the taskbar or of the other screen', places.every(({ dock, box, at }) => ['rest', 'song'].every((mode) => { const s = shapeFor(mode, dock.side, box), w = windowAt(dock); return wholeOn({ ...s, x: w.x + s.x, y: w.y + s.y }, at); })));
+expect('the bud and the pill take nothing of the taskbar or of the other screen', places.every(({ dock, box, at }) => ['rest', 'song'].every((mode) => { const s = shapeFor(mode, dock.side, box), w = windowAt(dock, box); return wholeOn({ ...s, x: w.x + s.x, y: w.y + s.y }, at); })));
 
 finish();

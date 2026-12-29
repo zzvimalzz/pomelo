@@ -231,9 +231,15 @@ app.whenReady().then(async () => {
       tell(`media volume ${now.id} ${Math.round(now.volume * 100)}`);
       await media((is) => is.volume === now.volume);
       tell(`media loud ${now.id}`);
-      expect('how loud it is', await until('a number', () => last('loud')?.loud > 0));
+      expect('how loud it is', await until('a number', () => last('loud')?.loud.level > 0 && last('loud').loud.id === now.id));
       tell('media loud 0');
     } else console.log('  no sound device here, so volume and loudness are not checked');
+    const edge = screen.dipToScreenPoint({ x: screen.getPrimaryDisplay().workArea.x, y: 500 }), isBud = (w) => w.pid === helper.pid && w.top && w.box[0] === edge.x;
+    tell(`media tag on ${edge.x} ${edge.y} 28 30 24 16 left playing dark ff9a3c 45f3d3`);
+    expect('the bud at the edge, which it says once it is drawn', await until('the bud', () => last('tag')?.tag === 'drawn' && stack().some(isBud)), JSON.stringify(stack().filter((w) => w.pid === helper.pid)));
+    tell('media tag on 1 2 left');
+    tell('media tag off');
+    expect('and it goes', await until('no bud', () => !stack().some(isBud)));
     tell(`media play ${now.id + 1000}`);
     tell(`media play ${now.id}`);
     expect('paused', await media((is) => !is.playing));

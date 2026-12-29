@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Where the player is on the screens. It hangs from a point on a free edge, and that point is the middle of its window at rest.
-const WINDOW = { width: 1100, height: 440 };
+// Where the player is on the screens. It hangs from a point on a free edge, and its window reaches from that edge as far as the open player needs.
 const BOX = { width: 488, height: 152 };
 const PANE = { x: 0, y: 10, width: 392, height: 132, radius: 34 };
 const GAP = 14, SHADOW = 44;
+const WINDOW = { width: BOX.width + 2 * SHADOW, height: BOX.height + 2 * SHADOW };
 const SIDES = ['right', 'left', 'top', 'bottom'];
 const CORNER = { right: 84, left: 84, top: 150, bottom: 150 };
 const FIRST = { side: 'right', part: 0.38 };
 const TASKBAR = 120;
+const RECORD = 76;
 
 const clamp = (v, low, high) => Math.max(low, Math.min(v, high));
 const isFlat = (side) => side === 'top' || side === 'bottom';
@@ -47,25 +48,36 @@ function dockFor(saved, screens) {
   return { side: FIRST.side, ...onEdge(screens[0], FIRST.side, { x, y: y + height * FIRST.part }) };
 }
 
-const windowAt = ({ x, y }) => ({ x: x - WINDOW.width / 2, y: y - WINDOW.height / 2, ...WINDOW });
-
 function boxFrom({ side, x, y }, screens) {
   const { workArea: a } = screenOf({ side, x, y }, screens);
   if (isFlat(side)) return { x: clamp(x - BOX.width / 2, a.x + GAP, a.x + a.width - BOX.width - GAP) - x, y: side === 'top' ? GAP : -BOX.height - GAP };
   return { x: side === 'left' ? GAP : -BOX.width - GAP, y: clamp(y - BOX.height / 2, a.y + GAP, a.y + a.height - BOX.height - GAP) - y };
 }
 
+function originOf(side, box) {
+  if (isFlat(side)) return { x: SHADOW - box.x, y: side === 'top' ? 0 : WINDOW.height };
+  return { x: side === 'left' ? 0 : WINDOW.width, y: SHADOW - box.y };
+}
+
+function windowAt(dock, box) {
+  const from = originOf(dock.side, box);
+  return { x: dock.x - from.x, y: dock.y - from.y, ...WINDOW };
+}
+
 function paneInside(side, box) {
-  const left = WINDOW.width / 2 + box.x + (side === 'left' ? BOX.width - PANE.width : PANE.x), top = WINDOW.height / 2 + box.y + PANE.y;
+  const from = originOf(side, box), left = from.x + box.x + (side === 'left' ? BOX.width - PANE.width : PANE.x), top = from.y + box.y + PANE.y;
   return [left, top, WINDOW.width - left - PANE.width, WINDOW.height - top - PANE.height];
 }
 
-function shapeFor(mode, side, box) {
-  const middle = { x: WINDOW.width / 2, y: WINDOW.height / 2 };
-  if (mode === 'open') return { x: middle.x + box.x - SHADOW, y: middle.y + box.y - SHADOW, width: BOX.width + 2 * SHADOW, height: BOX.height + 2 * SHADOW };
-  const [depth, reach] = mode === 'rest' ? [40, 58] : isFlat(side) ? [54, 148] : [256, 46];
-  if (isFlat(side)) return { x: middle.x - reach, y: side === 'top' ? middle.y : middle.y - depth, width: 2 * reach, height: depth };
-  return { x: side === 'left' ? middle.x : middle.x - depth, y: middle.y - reach, width: depth, height: 2 * reach };
+function recordAt({ side, x, y }, box, open) {
+  return open ? { x: x + box.x + (side === 'left' ? RECORD : BOX.width - RECORD), y: y + box.y + RECORD, size: 1 } : { x, y, size: 0.3 };
 }
 
-module.exports = { WINDOW, BOX, PANE, nearest, withoutBar, screenOf, dockFor, windowAt, boxFrom, paneInside, shapeFor };
+function shapeFor(mode, side, box) {
+  if (mode === 'open') return { x: 0, y: 0, ...WINDOW };
+  const from = originOf(side, box), [depth, reach] = mode === 'rest' ? [40, 58] : isFlat(side) ? [54, 148] : [256, 46];
+  if (isFlat(side)) return { x: from.x - reach, y: side === 'top' ? 0 : from.y - depth, width: 2 * reach, height: depth };
+  return { x: side === 'left' ? 0 : from.x - depth, y: from.y - reach, width: depth, height: 2 * reach };
+}
+
+module.exports = { WINDOW, BOX, PANE, nearest, withoutBar, screenOf, dockFor, windowAt, originOf, boxFrom, paneInside, recordAt, shapeFor };

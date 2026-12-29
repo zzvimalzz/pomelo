@@ -3,7 +3,7 @@
 //   npx electron test/ui/player-shot.js
 const fs = require('fs');
 const path = require('path');
-const { app, BrowserWindow, nativeTheme, screen } = require('electron');
+const { app, BrowserWindow, nativeImage, nativeTheme, screen } = require('electron');
 const sharp = require('sharp');
 const { createFloatingWindow } = require('../../src/shared/electron/windows');
 const { createPlayer } = require('../../src/features/player');
@@ -26,6 +26,7 @@ app.whenReady().then(async () => {
     navy: await picture('<rect width="300" height="300" fill="#0a1040"/>'),
     yellow: await picture('<rect width="300" height="300" fill="#fff200"/>'),
   };
+  const shrunk = (cover) => nativeImage.createFromBuffer(Buffer.from(cover, 'base64')).resize({ height: 256, quality: 'best' }).toDataURL().slice(-40);
   const SONG = { id: 1, app: 'Browser', exe: process.execPath, title: 'Slow Mornings', artist: 'Hana Mori', only: false, playing: true, at: 71, length: 214, previous: true, next: true, seek: true, shuffle: null, repeat: null, volume: 0.6, muted: false };
   const VIDEO = { ...SONG, id: 2, title: 'A film', artist: 'Cinema' };
 
@@ -42,12 +43,12 @@ app.whenReady().then(async () => {
   const is = (what, code, page) => until(what, async () => !!windowWith(page ?? 'player') && run(code, page).catch(() => false));
   const still = 'new Promise((done) => { let last = ""; const look = () => { const now = document.getElementById("bud").getAttribute("d"); if (now === last && !document.getAnimations().length) requestAnimationFrame(() => requestAnimationFrame(() => done(true))); else { last = now; setTimeout(look, 60); } }; look(); })';
   const mode = (name) => is(name, `document.body.dataset.mode === '${name}'`);
-  const shot = async (name, theme = 'light') => {
-    await run(still);
-    fs.writeFileSync(path.join(out, `player-${name}.png`), await sharp((await windowWith('player').webContents.capturePage()).toPNG()).flatten({ background: BACK[theme] }).toBuffer());
+  const shot = async (name, theme = 'light', page = 'player') => {
+    if (page === 'player') await run(still);
+    fs.writeFileSync(path.join(out, `player-${name}.png`), await sharp((await windowWith(page).webContents.capturePage()).toPNG()).flatten({ background: BACK[theme] }).toBuffer());
   };
   const both = async (each) => { for (const theme of ['dark', 'light']) { nativeTheme.themeSource = theme; await is(`the ${theme} theme`, `matchMedia('(prefers-color-scheme: ${theme})').matches`); await each(theme); } };
-  const at = (selector) => run(`(() => { const r = $('${selector}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width }; })()`);
+  const at = (selector, page) => run(`(() => { const r = $('${selector}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width }; })()`, page);
 
   const pointer = { x: 0, y: 0 };
   screen.getCursorScreenPoint = () => ({ ...pointer });
@@ -58,7 +59,8 @@ app.whenReady().then(async () => {
   };
   const mouseTo = (type, { x, y }, more) => { const b = windowWith('player').getBounds(); mouse(type, x - b.x, y - b.y, more); };
   const click = async (selector) => { const { x, y } = await at(selector); mouse('mouseMove', x, y); mouse('mouseDown', x, y); mouse('mouseUp', x, y); };
-  const away = () => mouse('mouseMove', 380, 410);
+  const clickBud = async () => { await is('the bud', `$('#bud').getBoundingClientRect().width > 15`); await run(still); await click('#bud'); };
+  const away = () => mouse('mouseMove', 8, 8);
   const last = () => told.at(-1);
   const area = screen.getPrimaryDisplay().workArea;
 
@@ -71,14 +73,14 @@ app.whenReady().then(async () => {
   expect('with nothing playing it says so', await is('the words', `$('.song b').textContent === 'Nothing is playing' && $('.song img').naturalWidth > 0 && document.body.dataset.art === 'fruit'`));
   await shot('nothing');
   const b = windowWith('player').getBounds();
-  expect('at the right edge of the main screen, half of its window beyond it', b.width === WINDOW.width && b.x + b.width / 2 === area.x + area.width, JSON.stringify(b));
+  expect('at the right edge of the main screen, and not beyond it', b.width === WINDOW.width && b.x + b.width === area.x + area.width, JSON.stringify(b));
   expect('and goes', await until('no window', () => !windowWith('player')));
 
   console.log('a song');
   player.setMedia([SONG]);
   player.setCover({ id: 1, picture: covers.orange });
   await mode('song');
-  expect('a new song pours out of the edge with its title and artist', await is('the words', `$('.song b').textContent === 'Slow Mornings' && $('.song i').textContent === 'Hana Mori' && document.body.dataset.art === 'cover' && $('.song img').naturalWidth === 300`));
+  expect('a new song pours out of the edge with its title and artist', await is('the words', `$('.song b').textContent === 'Slow Mornings' && $('.song i').textContent === 'Hana Mori' && document.body.dataset.art === 'cover' && $('.song img').naturalWidth === 256`));
   await shot('song-right');
   expect('and flows back', await mode('rest'));
   await both((theme) => shot(`rest-${theme}`, theme));
@@ -87,12 +89,12 @@ app.whenReady().then(async () => {
   const calm = await run(`matchMedia('(prefers-reduced-motion: reduce)').matches`), bars = () => run(`document.getElementById('slice').innerHTML`);
   if (calm) {
     const before = await bars();
-    for (const loud of [0.1, 0.9]) { player.setLoud(loud); await new Promise((done) => setTimeout(done, 150)); }
+    for (const loud of [0.1, 0.9]) { player.setLoud({ id: 1, level: loud }); await new Promise((done) => setTimeout(done, 150)); }
     expect('with animations off the bud stands still and nothing is measured', !told.some((what) => /^loud [1-9]/.test(what)) && await bars() === before, told.join());
   } else {
     expect('the bud listens to its player', told.includes('loud 1'), told.join());
     const drawn = new Set();
-    for (let k = 0; k < 12; k++) { player.setLoud(k % 4 ? 0.1 : 0.9); await new Promise((done) => setTimeout(done, 100)); drawn.add(await bars()); }
+    for (let k = 0; k < 12; k++) { player.setLoud({ id: 1, level: k % 4 ? 0.1 : 0.9 }); await new Promise((done) => setTimeout(done, 100)); drawn.add(await bars()); }
     expect('and moves with it', drawn.size >= 6, String(drawn.size));
   }
   expect('each segment has a colour of its own', await run(`new Set($$('#slice > *').map((one) => one.getAttribute('fill') || one.style.fill)).size >= 4`), await bars());
@@ -112,34 +114,44 @@ app.whenReady().then(async () => {
   console.log('open');
   await click('.song b');
   await mode('open');
-  expect('a click opens it on glass that grows from the ball', /^48,154,660,154 34 dark right$/.test(glass.at(-1)), glass.at(-1));
+  expect('a click opens it on glass that grows from the ball', /^74,54,110,54 34 dark right$/.test(glass.at(-1)), glass.at(-1));
   await away();
-  expect('title, artist, and the line where the song is', await run(`$('.meta b').textContent === 'Slow Mornings' && $('.meta i').textContent === 'Hana Mori' && Math.abs($('.line').style.getPropertyValue('--at') - 71 / 214) < .03 && $('.line').ariaLabel === 'Position' && /^1:1\\d of 3:34$/.test($('.line').ariaValueText)`));
+  expect('title, artist, and the line where the song is', await run(`$('.meta b').textContent === 'Slow Mornings' && $('.meta i').textContent === 'Hana Mori' && Math.abs($('.line').ariaValueNow - 33) <= 2 && $('.line').ariaLabel === 'Position' && /^1:1\\d of 3:34$/.test($('.line').ariaValueText)`));
   const readable = async (name) => {
-    const { words, faded, under, lines, bars } = await run(`{ words: paint(['#fff', getComputedStyle($('.meta i')).color]), faded: +getComputedStyle($('.meta i')).opacity, under: paint(['#fff', getComputedStyle($('.pane')).backgroundColor, 'rgba(255, 255, 255, .08)']), lines: colours.card, bars: colours.black }`);
+    const { words, faded, under, lines, bars } = await run(`(() => {
+      const card = $('#card'), to = Object.assign(document.createElement('canvas'), { width: card.width, height: card.height }).getContext('2d'), k = card.width / card.clientWidth;
+      to.fillStyle = '#fff';
+      to.fillRect(0, 0, card.width, card.height);
+      to.drawImage(card, 0, 0);
+      const { data } = to.getImageData(130 * k, 12 * k, 200 * k, 62 * k), under = [0, 0, 0];
+      for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) under[c] = Math.max(under[c], data[i + c]);
+      return { words: paint(['#fff', getComputedStyle($('.meta i')).color]), faded: +getComputedStyle($('.meta i')).opacity, under, lines: record.colours.card, bars: record.colours.black };
+    })()`);
     const line = Math.min(...lines.map((one) => contrast(one, under))), bar = Math.min(...bars.map((one) => contrast(one, [14, 14, 17]))), artist = contrast(words.map((v, i) => v * faded + under[i] * (1 - faded)), under);
     expect(`${name}: over white the artist has 4.5:1, every colour of the line 3:1, and the bud's have 3:1 on black`, artist >= 4.5 && line >= 3 && bar >= 3, [artist, line, bar].map((n) => n.toFixed(2)).join(' '));
   };
   for (const [name, cover] of Object.entries(covers)) {
     player.setCover({ id: 1, picture: cover });
-    await is('the cover', `$('.tile img').complete && ['.tile img', '.song img'].every((one) => $(one).src.endsWith('${cover.slice(-40)}'))`);
+    await is('the cover', `$('.tile img').complete && ['.tile img', '.song img'].every((one) => $(one).src.endsWith('${shrunk(cover)}'))`);
     await new Promise((done) => setTimeout(done, 80));
     await readable(`${name} cover`);
     await shot(`open-${name}`, 'dark');
   }
-  expect('the record has the logo of the program', await is('the logo', `$('.logo').naturalWidth >= 32 && $('.logo').src !== $('.tile img').src && !document.body.classList.contains('own')`));
+  const label = () => run(`$('.label').toDataURL()`), marks = [await label()];
+  expect('the record is drawn, with the logo of the program', await run(`['.disk', '.label', '.ring'].every((one) => $(one).getContext('2d').getImageData(0, 0, $(one).width, $(one).height).data.some(Boolean))`));
   player.setMedia([{ ...SONG, exe: '' }]);
   player.setCover({ id: 1, picture: covers.navy });
-  expect('a program whose file is not known has its cover there', await is('the cover', `document.body.classList.contains('own') && $('.logo').src === $('.tile img').src && $('.logo').src.endsWith('${covers.navy.slice(-40)}')`));
+  expect('a program whose file is not known has its cover there', await until('another label', async () => (await label()) !== marks[0]));
   player.setMedia([SONG]);
   player.setCover({ id: 1, picture: covers.orange });
   plain = true;
   await click('#ball');
   await mode('rest');
-  await click('#bud');
+  await clickBud();
   await mode('open');
   await both(async (theme) => { await shot(`open-plain-${theme}`, theme); });
-  expect('without glass its card is opaque', await run(`document.body.classList.contains('plain') && getComputedStyle($('.pane')).backgroundColor.indexOf('/') < 0`), await run(`getComputedStyle($('.pane')).backgroundColor`));
+  const cover = () => run(`$('#card').getContext('2d').getImageData($('#card').width / 2, $('#card').height / 2, 1, 1).data[3]`);
+  expect('without glass its card is opaque', await cover() === 255, String(await cover()));
 
   console.log('its keys');
   for (const [button, key] of [['#play', 'play'], ['#previous', 'previous'], ['#next', 'next']]) { await click(button); expect(key, await until('it is told', () => last() === `${key} 1`), last()); }
@@ -151,6 +163,7 @@ app.whenReady().then(async () => {
   const line = await at('.line');
   mouse('mouseMove', line.left + line.width / 2, line.y);
   expect('the times stand under the line', await run(`/^1:1\\d$/.test($('#at').textContent) && $('#length').textContent === '3:34'`));
+  expect('over the line it says the time there', await is('the tip', `$('.line').classList.contains('over') && $('.tip').textContent === '1:47'`), await run(`$('.tip').textContent`));
   await shot('line');
   mouse('mouseDown', line.left + line.width / 2, line.y);
   mouse('mouseMove', line.left + line.width * 0.75, line.y, { held: true });
@@ -176,7 +189,7 @@ app.whenReady().then(async () => {
   player.setMedia([{ ...SONG, volume: null }]);
   expect('without a volume there is no speaker', await is('none', `getComputedStyle($('#mute')).display === 'none'`));
   player.setMedia([{ ...SONG, length: 0, at: 0, seek: false }]);
-  expect('in something without an end the line cannot be pulled', await is('fixed', `document.body.classList.contains('fixed') && getComputedStyle($('.times')).display === 'none' && getComputedStyle($('.fruit')).display === 'none'`));
+  expect('in something without an end the line cannot be pulled', await is('fixed', `$('.line').classList.contains('fixed') && getComputedStyle($('.times')).display === 'none' && getComputedStyle($('.fruit')).display === 'none'`));
   await shot('timeless');
 
   console.log('shuffle and repeat');
@@ -195,7 +208,7 @@ app.whenReady().then(async () => {
   await shot('two');
   const wheelTo = async (deltaY) => { await new Promise((done) => setTimeout(done, 300)); mouse('mouseWheel', line.x, line.y, { deltaX: 0, deltaY, wheelTicksY: Math.sign(deltaY) }); };
   await wheelTo(-120);
-  expect('the mouse wheel turns to the next, with its own cover', await is('the film', `$('.meta b').textContent === 'A film' && $$('.dot')[1].ariaCurrent === 'true' && $('.tile img').src.endsWith('${covers.navy.slice(-40)}')`));
+  expect('the mouse wheel turns to the next, with its own cover', await is('the film', `$('.meta b').textContent === 'A film' && $$('.dot')[1].ariaCurrent === 'true' && $('.tile img').src.endsWith('${shrunk(covers.navy)}')`));
   await click('#play');
   expect('its keys are for that one alone', await until('it is told', () => last() === 'play 2'), last());
   player.setMedia([SONG, { ...VIDEO, playing: false }]);
@@ -209,9 +222,13 @@ app.whenReady().then(async () => {
 
   console.log('long and other words');
   plain = false;
-  await click('#ball');
-  await mode('rest');
-  await click('#bud');
+  const beside = (x, y) => { const now = windowWith('player').getBounds(); player.pressedAt(screen.dipToScreenPoint({ x: now.x + x, y: now.y + y })); };
+  beside(300, 120);
+  await new Promise((done) => setTimeout(done, 100));
+  expect('a click in the open player leaves it open', await run(`document.body.dataset.mode === 'open'`));
+  beside(-300, 40);
+  expect('a click anywhere else folds it', await mode('rest'));
+  await clickBud();
   await mode('open');
   for (const [name, title, artist] of [['long', 'A very long title '.repeat(12).slice(0, 200), 'An artist with a very long name '.repeat(6)], ['right-to-left', 'أغنية الصباح الهادئ فوق البحر الأزرق الكبير', 'فيروز'], ['markup', '<img src=x onerror=alert(1)><b>bold</b>', '&amp;']]) {
     player.setMedia([{ ...SONG, title, artist }]);
@@ -220,7 +237,7 @@ app.whenReady().then(async () => {
   }
   player.setMedia([{ id: 3, app: 'Talk', exe: process.execPath, only: true, playing: true, volume: 0.4 }]);
   player.setCover({ id: 3, picture: '' });
-  expect('a program that only makes sound: its icon, its name and its volume', await is('it', `$('.meta b').textContent === 'Talk' && document.body.dataset.art === 'icon' && getComputedStyle($('.keys')).display === 'none' && Math.abs($('.line').style.getPropertyValue('--at') - .4) < .001`));
+  expect('a program that only makes sound: its icon, its name and its volume', await is('it', `$('.meta b').textContent === 'Talk' && document.body.dataset.art === 'icon' && getComputedStyle($('.keys')).display === 'none' && $('.line').ariaValueNow === '40'`));
   await shot('sound-only', 'dark');
   player.setMedia([]);
   expect('nothing any more', await is('it', `$('.meta b').textContent === 'Nothing is playing' && document.body.dataset.art === 'fruit' && getComputedStyle($('.line')).display === 'none'`));
@@ -237,21 +254,22 @@ app.whenReady().then(async () => {
     await until('the ball', () => run(`document.body.dataset.mode === 'held'`));
     await until('the cross', () => windowWith('put-away')?.isVisible());
     mouseTo('mouseMove', { x, y }, { held: true });
-    await until('it is there', async () => { const ball = await at('#ball'), now = windowWith('player').getBounds(); return Math.hypot(now.x + ball.x - x, now.y + ball.y - y) < 4; });
+    await until('it is there', async () => { const ball = await at('#ball', 'carry'), now = windowWith('carry').getBounds(); return Math.hypot(now.x + ball.x - x, now.y + ball.y - y) < 12; });
   };
   const letGo = () => mouseTo('mouseUp', pointer);
   const middle = { x: area.x + area.width / 2, y: area.y + area.height / 2 };
   const PLACES = { left: { x: area.x + 90, y: middle.y }, top: { x: middle.x, y: area.y + 90 }, bottom: { x: middle.x + 300, y: area.y + area.height - 90 }, right: { x: area.x + area.width - 90, y: middle.y } };
   for (const [side, place] of Object.entries(PLACES)) {
     await pullTo('#ball', place.x, place.y);
-    const near = await at('#bud');
-    expect(`near the ${side} edge the frame bulges out to meet the ball`, await is('the bulge', `document.getElementById('bud').getAttribute('d') !== ''`) && near.width > 10, JSON.stringify(near));
-    await shot(`held-${side}`);
+    const bulge = await is('the bulge', `(({ width, height }) => Math.min(width, height) > 10)($('#bud').getBoundingClientRect())`, 'carry'), near = await at('#bud', 'carry');
+    expect(`near the ${side} edge the frame bulges out to meet the ball`, bulge, JSON.stringify(near));
+    expect('and the player itself is not seen', await run(`['.pane', '.ball'].every((one) => +getComputedStyle($(one)).opacity < .01 || document.getAnimations().length) && document.body.dataset.mode === 'held'`));
+    await shot(`held-${side}`, 'light', 'carry');
     letGo();
     await mode('rest');
-    const now = windowWith('player').getBounds(), hangs = { x: now.x + now.width / 2, y: now.y + now.height / 2 };
-    expect(`let go, it hangs from the ${side} edge`, settings.player.side === side && (side === 'left' || side === 'right' ? Math.abs(hangs.y - place.y) <= 1 : Math.abs(hangs.x - place.x) <= 1) && (side !== 'bottom' || hangs.y === area.y + area.height), JSON.stringify([settings.player, hangs]));
-    expect('and its bud is there', await is('the bud', `$('#bud').getBoundingClientRect().width > 20`));
+    expect('let go, its bud springs out', await is('the bud', `$('#bud').getBoundingClientRect().width > 20`));
+    const now = windowWith('player').getBounds(), there = await at('#bud'), hangs = { x: now.x + there.x, y: now.y + there.y };
+    expect(`and hangs from the ${side} edge`, settings.player.side === side && (side === 'left' || side === 'right' ? Math.abs(hangs.y - place.y) <= 1 : Math.abs(hangs.x - place.x) <= 1) && ({ left: now.x === area.x, right: now.x + now.width === area.x + area.width, top: now.y === area.y, bottom: now.y + now.height === area.y + area.height })[side], JSON.stringify([settings.player, hangs]));
     await shot(`rest-${side}`);
     player.setMedia([{ ...SONG, title: `Song at the ${side}` }]);
     await mode('song');
@@ -261,13 +279,38 @@ app.whenReady().then(async () => {
     await shot(`open-${side}`);
   }
   await pullTo('#ball', middle.x, middle.y);
-  expect('far from every edge there is only the ball', await is('no bulge', `document.getElementById('bud').getAttribute('d') === ''`));
-  await shot('held');
+  expect('far from every edge there is only the ball', await is('no bulge', `document.getElementById('bud').getAttribute('d') === ''`, 'carry'));
+  await shot('held', 'light', 'carry');
   const cross = { x: area.x + area.width / 2, y: area.y + area.height - 60 };
   mouseTo('mouseMove', cross, { held: true });
   await is('the cross lights up', `$('#cross').classList.contains('near')`, 'put-away');
   letGo();
   expect('let go over the cross, Music is off', await until('it goes', () => !windowWith('player') && !windowWith('put-away')) && !player.isOn() && settings.player.shown === false && music.at(-1) === false);
+
+  console.log('left alone');
+  player.toggle();
+  player.setMedia([SONG]);
+  player.setCover({ id: 1, picture: covers.orange });
+  await mode('rest');
+  await away();
+  const asked = () => told.filter((what) => what.startsWith('tag on')).at(-1), tags = () => told.filter((what) => what.startsWith('tag on')).length;
+  const put = async () => { const before = tags(); return until('the tag', () => tags() > before, 9000); };
+  expect('after a while the helper is asked to draw the bud', await put() && /^tag on \d+ \d+ 28 30 24 16 right playing (light|dark)( [0-9a-f]{6}){12}$/.test(asked()), asked());
+  expect('until it has, the window stays', windowWith('player').isVisible());
+  player.onTag('drawn');
+  expect('then it is closed', await until('no window', () => !windowWith('player')) && player.isOn());
+  player.onTag('over');
+  expect('the pointer over the bud brings it back, and the bud of the helper goes', await until('the window', () => windowWith('player')?.isVisible() && last() === 'tag off') && await mode('rest'), last());
+  await put();
+  player.onTag('drawn');
+  player.setMedia([{ ...SONG, title: 'Evening' }]);
+  expect('a new song is announced from there too', await mode('song'));
+  await mode('rest');
+  await put();
+  player.onTag('drawn');
+  player.onTag('click');
+  expect('and a click opens it', await mode('open'));
+  player.toggle();
 
   console.log('full screen, and the helper gone');
   player.toggle();
@@ -284,7 +327,7 @@ app.whenReady().then(async () => {
   player.setMedia([{ ...SONG, title: 'Evening' }]);
   await new Promise((done) => setTimeout(done, 200));
   expect('a new song is not announced there', await run(`document.body.dataset.mode === 'rest'`));
-  await click('#bud');
+  await clickBud();
   expect('a click opens it there too', await mode('open'));
   player.setFull([]);
   await mode('rest');

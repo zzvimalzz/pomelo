@@ -23,7 +23,8 @@ sealed class Frost : NativeWindow {
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint flags);
   [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
 
-  const float X1 = 0.4f, X2 = 0.2f, Solid = 0.4f;
+  const float X1 = 0.4f, X2 = 0.2f, Solid = 0.4f, Drawn = 0.18f;
+  const int Waits = 170;
 
   static object queue;
   static Compositor compositor;
@@ -91,17 +92,20 @@ sealed class Frost : NativeWindow {
   }
 
   public void Stretch(bool fromLeft, bool open, int ms) {
-    var none = new Vector2(0, size.Y);
-    var curve = open ? compositor.CreateCubicBezierEasingFunction(new Vector2(0.22f, 1), new Vector2(0.36f, 1)) : compositor.CreateCubicBezierEasingFunction(new Vector2(0.3f, 0), new Vector2(0.1f, 1));
-    Animate("Size", open ? none : size, open ? size : none, curve, ms);
-    if (!fromLeft) Animate("Offset", new Vector2(open ? size.X : 0, 0), new Vector2(open ? 0 : size.X, 0), curve, ms);
+    var none = new Vector2(0, size.Y * (1 - 2 * Drawn));
+    var place = new Vector2(fromLeft ? 0 : size.X, size.Y * Drawn);
+    var curve = open ? compositor.CreateCubicBezierEasingFunction(new Vector2(0.32f, 0.72f), new Vector2(0, 1)) : compositor.CreateCubicBezierEasingFunction(new Vector2(0.5f, 0), new Vector2(0.2f, 1));
+    Animate("Size", open ? none : size, open ? size : none, curve, ms, open ? Waits : 0);
+    Animate("Offset", open ? place : Vector2.Zero, open ? Vector2.Zero : place, curve, ms, open ? Waits : 0);
   }
 
-  void Animate(string what, Vector2 from, Vector2 to, CompositionEasingFunction curve, int ms) {
+  void Animate(string what, Vector2 from, Vector2 to, CompositionEasingFunction curve, int ms, int waits) {
     var frames = compositor.CreateVector2KeyFrameAnimation();
     frames.InsertKeyFrame(0, from);
     frames.InsertKeyFrame(1, to, curve);
     frames.Duration = TimeSpan.FromMilliseconds(ms);
+    frames.DelayTime = TimeSpan.FromMilliseconds(waits);
+    frames.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
     corners.StartAnimation(what, frames);
   }
 

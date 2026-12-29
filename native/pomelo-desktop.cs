@@ -2,6 +2,8 @@
 // pomelo-desktop: Focus and On top, on the windows of other programs, Awake, what is playing, and glass behind Pomelo's own. Its commands and events are in src/features/desktop-tools/README.md.
 using System;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -117,6 +119,7 @@ static class PomeloDesktop {
     int id, value;
     if (p.Length == 2 && p[1] == "on") media.On();
     if (p.Length == 2 && p[1] == "off") { media.Off(); full = ""; }
+    if (p.Length >= 3 && p[1] == "tag") { RunBud(p); return; }
     if (p.Length < 3 || !int.TryParse(p[2], out id)) return;
     if (p.Length == 3 && p[1] == "loud") media.Loud(id);
     else if (p.Length == 3) media.Press(id, p[1]);
@@ -124,6 +127,16 @@ static class PomeloDesktop {
     if (p[1] == "seek") media.Seek(id, value);
     if (p[1] == "volume" && value <= 100) media.SetVolume(id, value);
     if (p[1] == "mute") media.Mute(id, value == 1);
+  }
+
+  static void RunBud(string[] p) {
+    if (p[2] == "off") media.Bud.Off();
+    var n = new int[6];
+    var colours = new Color[p.Length - 12 > 0 ? p.Length - 12 : 0];
+    if (p[2] != "on" || colours.Length == 0 || !media.IsOn) return;
+    for (int i = 0; i < n.Length; i++) if (!int.TryParse(p[i + 3], out n[i])) return;
+    for (int i = 0, rgb; i < colours.Length; i++) { if (!int.TryParse(p[i + 12], NumberStyles.HexNumber, null, out rgb)) return; colours[i] = Color.FromArgb(255, Color.FromArgb(rgb)); }
+    media.Bud.On(new Point(n[0], n[1]), p[9], n.Skip(2).ToArray(), p[10] == "playing", p[11] == "dark", colours);
   }
 
   static void End() {

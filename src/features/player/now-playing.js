@@ -60,6 +60,8 @@ class NowPlaying extends EventEmitter {
     this.emit('change');
   }
 
+  hear(id) { if (!this.stays) this.pick(id); }
+
   view() {
     const players = this.players.map(({ id, app, title, playing }) => ({ id, name: title || app, playing }));
     if (!this.shown) return { kind: 'nothing', title: 'Nothing is playing', detail: '', playing: false, players };

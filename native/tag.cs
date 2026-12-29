@@ -5,27 +5,14 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-sealed class Tag : NativeWindow {
-  const int WS_POPUP = unchecked((int)0x80000000), WS_EX_TOPMOST = 8, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x8000000;
-  const int WM_SETCURSOR = 0x20, WM_MOUSEACTIVATE = 0x21, WM_MOUSEMOVE = 0x200, WM_LBUTTONUP = 0x202, WM_MOUSELEAVE = 0x2A3, MA_NOACTIVATE = 3;
-  const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40, SWP_HIDEWINDOW = 0x80, TME_LEAVE = 2, ULW_ALPHA = 2;
+sealed class Tag : Layer {
+  const int WM_MOUSEMOVE = 0x200, WM_LBUTTONUP = 0x202;
   const float Curve = 0.5523f;
   const float RestHalf = 25, RestDepth = 28, OpenDepth = 36, Room = 6, Beside = 12, IconSize = 17, IconsApart = 34, Between = 8, Capital = 9.1f;
-  const int Introduced = 2200, Moving = 15, Waiting = 100, OwnTransparency = 0x01FF0000;
-  static readonly Color Black = Color.FromArgb(14, 14, 17), Edge = Color.FromArgb(41, 255, 255, 255), Green = Color.FromArgb(76, 208, 138), Pale = Color.FromArgb(196, 255, 255, 255);
-
-  [StructLayout(LayoutKind.Sequential)] struct Pair { public int X, Y; }
-  [StructLayout(LayoutKind.Sequential)] struct Track { public int Size; public uint Flags; public IntPtr Window; public uint Hover; }
-  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint flags);
-  [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr h, IntPtr screen, ref Pair at, ref Pair size, IntPtr source, ref Pair from, uint key, ref int blend, uint flags);
-  [DllImport("user32.dll")] static extern bool TrackMouseEvent(ref Track track);
-  [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
-  [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
-  [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr what);
-  [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr what);
+  const int Introduced = 2200, Moving = 15, Waiting = 100;
+  static readonly Color Green = Color.FromArgb(76, 208, 138), Pale = Color.FromArgb(196, 255, 255, 255);
 
   readonly Timer timer = new Timer();
   readonly Stopwatch clock = Stopwatch.StartNew();
@@ -34,13 +21,10 @@ sealed class Tag : NativeWindow {
   Point edge;
   float scale = 1;
   int windowLeft, pointer;
-  bool over, still;
+  bool still;
   long last;
 
-  public Tag() {
-    CreateHandle(new CreateParams { Style = WS_POPUP, ExStyle = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED });
-    timer.Tick += (s, e) => Step();
-  }
+  public Tag() { timer.Tick += (s, e) => Step(); }
 
   public TagPart ForFocus { get { return left; } }
 
@@ -60,7 +44,7 @@ sealed class Tag : NativeWindow {
     part.On = on;
     still = !Focus.Moves();
     if (on && part.Introduced < 0) part.Introduced = clock.ElapsedMilliseconds;
-    if (on) SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    if (on) Reveal(true);
     Start();
   }
 
@@ -75,7 +59,7 @@ sealed class Tag : NativeWindow {
     long now = clock.ElapsedMilliseconds;
     float seconds = Math.Min(now - last, 50) / 1000f;
     last = now;
-    TagPart hovered = over ? Under(pointer) : null;
+    TagPart hovered = Over ? Under(pointer) : null;
     bool fresh = depth.At == 0, introducing = false, moving = depth.Move(Shown ? 1 : 0, seconds, still);
     foreach (var part in new[] { left, right }) {
       bool introduced = part.On && now - part.Introduced < Introduced;
@@ -87,7 +71,7 @@ sealed class Tag : NativeWindow {
     timer.Interval = moving ? Moving : Waiting;
     if (moving || introducing) return;
     timer.Stop();
-    if (!Shown) SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_HIDEWINDOW);
+    if (!Shown) Reveal(false);
   }
 
   float Together { get { return Whole(left.There.At * right.There.At); } }
@@ -133,7 +117,8 @@ sealed class Tag : NativeWindow {
         Draw(g, left, middle - apart, deep / 2, outwards, Math.Abs(2 * together - 1));
         Draw(g, right, middle + apart, deep / 2, false, 1);
       }
-      Put(picture, edge.X + start);
+      windowLeft = edge.X + start;
+      Put(picture, windowLeft, edge.Y);
     }
   }
 
@@ -159,37 +144,16 @@ sealed class Tag : NativeWindow {
     g.Restore(whole);
   }
 
-  void Put(Bitmap picture, int x) {
-    IntPtr dc = CreateCompatibleDC(IntPtr.Zero), bits = picture.GetHbitmap(Color.FromArgb(0)), before = SelectObject(dc, bits);
-    windowLeft = x;
-    var at = new Pair { X = x, Y = edge.Y };
-    var size = new Pair { X = picture.Width, Y = picture.Height };
-    var from = new Pair();
-    int blend = OwnTransparency;
-    UpdateLayeredWindow(Handle, IntPtr.Zero, ref at, ref size, dc, ref from, 0, ref blend, ULW_ALPHA);
-    SelectObject(dc, before);
-    DeleteObject(bits);
-    DeleteDC(dc);
-  }
-
   // A second click must not reach the other tool, which moves under the pointer when the first one leaves.
   void Press() {
     TagPart part = Under(pointer);
     if (part.On && left.There.Speed == 0 && right.There.Speed == 0) part.Pressed();
   }
 
-  void Hover(bool on) {
-    if (on && !over) { var track = new Track { Size = Marshal.SizeOf(typeof(Track)), Flags = TME_LEAVE, Window = Handle }; TrackMouseEvent(ref track); }
-    over = on;
-    Start();
-  }
+  protected override void Hover() { Start(); }
 
   protected override void WndProc(ref Message m) {
-    if (m.Msg == WM_MOUSEACTIVATE) { m.Result = (IntPtr)MA_NOACTIVATE; return; }
-    if (m.Msg == WM_SETCURSOR) { Cursor.Current = Cursors.Hand; m.Result = (IntPtr)1; return; }
     if (m.Msg == WM_MOUSEMOVE || m.Msg == WM_LBUTTONUP) pointer = windowLeft + (short)((long)m.LParam & 0xFFFF);
-    if (m.Msg == WM_MOUSEMOVE) Hover(true);
-    if (m.Msg == WM_MOUSELEAVE) Hover(false);
     if (m.Msg == WM_LBUTTONUP) { Press(); return; }
     base.WndProc(ref m);
   }

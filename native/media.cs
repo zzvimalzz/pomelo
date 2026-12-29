@@ -10,7 +10,7 @@ using Windows.Foundation;
 using Windows.Media.Control;
 
 sealed class Media {
-  const int LoudEvery = 50, ListenEvery = 1000, SureAfter = 3;
+  const int LoudEvery = 50, ListenEvery = 1000, SureAfter = 3, SilentAfter = 30;
   const float Silence = 0.0005f;
 
   readonly Action<string> say;
@@ -23,13 +23,16 @@ sealed class Media {
   Sounds sounds;
   List<Player> players = new List<Player>();
   string said;
-  int lastId, loudId;
+  int lastId, loudId, heardId, silent;
   float level;
+
+  public readonly Bud Bud;
 
   public bool IsOn { get; private set; }
 
   public Media(Action<string> say) {
     this.say = say;
+    Bud = new Bud(what => say("{\"tag\":\"" + what + "\"}"));
     onSessions = (m, e) => ui.Post(_ => Follow(), null);
     soon.Tick += (s, e) => { soon.Stop(); Tell(); };
     loud.Tick += (s, e) => Measure();
@@ -58,6 +61,7 @@ sealed class Media {
     foreach (var player in players) player.LetGo();
     players.Clear();
     heard.Clear();
+    Bud.Off();
     sounds.Off();
   }
 
@@ -133,15 +137,25 @@ sealed class Media {
 
   public void Loud(int id) {
     loudId = id;
+    heardId = silent = 0;
     loud.Enabled = IsOn && id > 0;
   }
 
+  // A video without a sound must not keep the tag still while music plays, so after a while the other one is heard.
   void Measure() {
     var player = Find(loudId);
     float now = player != null ? player.Peak : 0;
-    if (Math.Abs(now - level) < Silence) return;
+    silent = now > Silence ? 0 : silent + 1;
+    if (silent > SilentAfter) {
+      var other = players.OrderByDescending(one => one.Peak).FirstOrDefault();
+      if (other != null && other.Peak > Silence) { player = other; now = other.Peak; }
+    }
+    if (player == null) return;
+    Bud.Hear(now);
+    if (player.Id == heardId && (Bud.IsOn || Math.Abs(now - level) < Silence)) return;
     level = now;
-    say("{\"loud\":" + Player.Number(now) + "}");
+    heardId = player.Id;
+    say("{\"loud\":{\"id\":" + player.Id + ",\"level\":" + Player.Number(now) + "}}");
   }
 
   public void Press(int id, string key) { var player = Find(id); if (player != null) player.Press(key); }

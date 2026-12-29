@@ -4,7 +4,7 @@ window.pomeloSound = (() => {
   const EVERY = 33, KEPT = 48, RISE = 35, FALL = 150, WAKE = 260;
   const clamp = (v) => Math.max(0, Math.min(v, 1));
 
-  let high = 0, low = 0, wanted = 0, level = 0, energy = 0, time = 0, since = 0, past = new Array(KEPT).fill(0);
+  let high = 0, low = 0, wanted = 0, level = 0, energy = 0, time = 0, since = 0, past = new Float32Array(KEPT);
 
   return {
     // Music is mastered to stay near its loudest, so what is drawn is where it lies between its own quiet and loud of the last seconds.
@@ -18,7 +18,7 @@ window.pomeloSound = (() => {
       energy += ((plays ? 1 : 0) - energy) * (1 - Math.exp(-ms / WAKE));
       level += (wanted - level) * (1 - Math.exp(-ms / (wanted > level ? RISE : FALL)));
       time += ms / 1000;
-      for (since += ms; since >= EVERY; since -= EVERY) past = [level, ...past.slice(0, KEPT - 1)];
+      for (since += ms; since >= EVERY; since -= EVERY) { past.copyWithin(1, 0); past[0] = level; }
       if (!plays && energy < 0.01) energy = 0;
       return plays || energy > 0;
     },

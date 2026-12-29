@@ -74,6 +74,21 @@ expect('open, a player that ends makes room for the next', seen() === 'A film');
 playing.take([]);
 expect('and the last one for nothing', playing.view().kind === 'nothing');
 
+console.log('a video without a sound');
+playing = start();
+playing.take([SONG, { ...VIDEO, playing: false }]);
+playing.take([SONG, VIDEO]);
+playing.hear(3);
+expect('while it is heard it is shown', seen() === 'A film');
+playing.hear(1);
+expect('once another one is heard, that is shown, without being announced', seen() === 'Slow Mornings' && songs() === 2, String(songs()));
+playing.take([{ ...SONG, at: 30 }, VIDEO]);
+expect('and it stays when something is said of both', seen() === 'Slow Mornings');
+playing.stay(true);
+playing.pick(3);
+playing.hear(1);
+expect('open, the one that the user turned to stays', seen() === 'A film');
+
 console.log('silence');
 playing = start();
 playing.take([SONG]);

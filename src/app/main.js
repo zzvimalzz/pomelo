@@ -188,6 +188,7 @@ app.whenReady().then(async () => {
   tools.on('media', (players) => player.setMedia(players));
   tools.on('cover', (cover) => player.setCover(cover));
   tools.on('loud', (loud) => player.setLoud(loud));
+  tools.on('tag', (what) => player.onTag(what));
   tools.on('full', (filled) => player.setFull(filled));
   tools.on('music-lost', () => player.lost());
   timed('player');
@@ -196,7 +197,7 @@ app.whenReady().then(async () => {
   trigger.on('open', (files, { wheel: kind }) => openWheel(files, false, kind).catch((e) => log('wheel failed to open:', e.message)));
   trigger.on('desktop', (window) => desktopWheel.onOpen(window).catch((e) => log('wheel failed to open:', e.message)));
   trigger.on('key', (key) => wheel.pressKey(key));
-  trigger.on('press', (point) => wheel.pressAt(point));
+  trigger.on('press', (point) => { wheel.pressAt(point); player.pressedAt(point); });
   trigger.on('switch', flow.onSwitch);
   trigger.on('page', flow.onPage);
   trigger.on('unsupported', () => jobs.addInfo({ title: 'Nothing to convert here', detail: 'Drag a file or folder from Explorer or the desktop.' }));

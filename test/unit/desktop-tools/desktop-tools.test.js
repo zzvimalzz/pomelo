@@ -27,7 +27,7 @@ const tools = new DesktopTools({ keepAwake: (on) => kept.push(on), lidRecord, ex
 for (const name of ['change', 'denied']) tools.on(name, () => heard.push(name));
 tools.on('glass', ({ window, on }) => heard.push(`glass ${window} ${on}`));
 tools.on('music-lost', () => heard.push('music-lost'));
-for (const about of ['media', 'cover', 'loud', 'full']) tools.on(about, (value) => heard.push(`${about} ${value}`));
+for (const about of ['media', 'cover', 'loud', 'tag', 'full']) tools.on(about, (value) => heard.push(`${about} ${value}`));
 
 tools.restoreLid();
 expect('with nothing to put back, no helper is started', helpers.length === 0);
@@ -127,8 +127,9 @@ tools.tellMusic('volume', 40);
 expect('Music starts it once, and passes on what is pressed', helpers.length === 9 && listener.lines.join() === 'media on,media volume 40');
 listener.say({ media: [] });
 listener.say({ loud: 0.5 });
+listener.say({ tag: 'over' });
 listener.say({ full: [[960, 540]] });
-expect('what it says is passed on, also that nothing plays', heard.join() === 'media ,loud 0.5,full 960,540' && !listener.stopped);
+expect('what it says is passed on, also that nothing plays', heard.join() === 'media ,loud 0.5,tag over,full 960,540' && !listener.stopped);
 heard.length = 0;
 listener.emit('gone', true);
 expect('a helper that ends by itself is said once', heard.join() === 'music-lost' && !tools.music);

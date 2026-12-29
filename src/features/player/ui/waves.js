@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The sound as it is drawn: a liquid ring around the cover, and woven strands along the line of the song that run back from where it is now.
 window.pomeloWaves = (() => {
-  const TURN = Math.PI * 2, STEPS = 90, FULL = 0.86, ROOM = 10;
-  const REACH = 74, FLAT = 27, TILT = -0.5, SPARKS = [[-0.75, 74, 4], [0.95, 72, 5], [2.2, 72, 3.5]];
+  const TURN = Math.PI * 2, STEPS = 60, FULL = 0.86, ROOM = 10;
+  const REACH = 74, FLAT = 27, TILT = -0.5, TRAIL = 36, HUES = 48, SPARKS = [[-0.75, 74, 4], [0.95, 72, 5], [2.2, 72, 3.5]];
+  const STRANDS = [[0, 2.5, 1], [1, 1.75, 0.72], [2, 1.5, 0.42]], PLAIN = [[0, 4, 1]];
   const { sin, cos, abs, min } = Math;
   const sound = window.pomeloSound;
 
@@ -13,10 +14,16 @@ window.pomeloWaves = (() => {
     return a.map((v, i) => v + (b[i] - v) * part);
   }
 
+  const dyed = new WeakMap();
+  function hue(colours, at) {
+    if (!dyed.has(colours)) dyed.set(colours, Array.from({ length: HUES }, (_, k) => css(tint(colours, k / HUES))));
+    return dyed.get(colours)[Math.floor((((at % 1) + 1) % 1) * HUES)];
+  }
+
   function pen(canvas) {
     const width = canvas.clientWidth, height = canvas.clientHeight, scale = devicePixelRatio;
     if (canvas.width !== Math.round(width * scale)) Object.assign(canvas, { width: Math.round(width * scale), height: Math.round(height * scale) });
-    const to = canvas.getContext('2d');
+    const to = canvas.getContext('2d', { willReadFrequently: true });
     to.setTransform(scale, 0, 0, scale, 0, 0);
     to.clearRect(0, 0, width, height);
     return { to, width, height };
@@ -34,9 +41,11 @@ window.pomeloWaves = (() => {
       }
       to.closePath();
       to.arc(middle, middle, inner, 0, TURN);
-      to.fillStyle = css(tint(colours, k / 3 + time * 0.03), 0.56);
+      to.fillStyle = hue(colours, k / 3 + time * 0.03);
+      to.globalAlpha = 0.56;
       to.fill('evenodd');
     }
+    to.globalAlpha = 1;
   }
 
   function ring(canvas, colours, inner) {
@@ -59,59 +68,60 @@ window.pomeloWaves = (() => {
   function orbit(canvas, { black, card }, inner) {
     const { to, width } = pen(canvas), middle = width / 2, { time, level } = sound;
     drops(to, middle, black, inner, ROOM);
-    const place = (turn) => {
-      const x = REACH * cos(turn), y = FLAT * sin(turn);
-      return [middle + x * cos(TILT) - y * sin(TILT), middle + x * sin(TILT) + y * cos(TILT)];
-    };
-    const seen = (turn, [x, y]) => sin(turn) > 0 || Math.hypot(x - middle, y - middle) > inner + 2;
-    const now = time * 0.9;
+    const now = time * 0.9, tilted = cos(TILT), leaning = sin(TILT);
+    const xOf = (turn) => middle + REACH * cos(turn) * tilted - FLAT * sin(turn) * leaning, yOf = (turn) => middle + REACH * cos(turn) * leaning + FLAT * sin(turn) * tilted;
+    const seen = (turn) => sin(turn) > 0 || Math.hypot(xOf(turn) - middle, yOf(turn) - middle) > inner + 2;
     to.lineCap = 'round';
     to.lineWidth = 1.5;
-    for (let step = 0; step < 72; step++) {
-      const from = step / 72 * TURN, until = from + TURN / 72, a = place(from), b = place(until), behind = ((now - from) % TURN + TURN) % TURN / TURN;
-      if (!seen(from, a) || !seen(until, b)) continue;
-      to.strokeStyle = css(tint(card, step / 72), 0.18 + 0.72 * (1 - behind) ** 2);
+    for (let step = 0; step < TRAIL; step++) {
+      const from = step / TRAIL * TURN, half = from + TURN / TRAIL / 2, until = from + TURN / TRAIL, behind = ((now - from) % TURN + TURN) % TURN / TURN;
+      if (!seen(from) || !seen(until)) continue;
+      to.strokeStyle = hue(card, step / TRAIL);
+      to.globalAlpha = 0.18 + 0.72 * (1 - behind) ** 2;
       to.beginPath();
-      to.moveTo(...a);
-      to.lineTo(...b);
+      to.moveTo(xOf(from), yOf(from));
+      to.lineTo(xOf(half), yOf(half));
+      to.lineTo(xOf(until), yOf(until));
       to.stroke();
     }
-    const at = place(now);
-    if (seen(now, at)) star(to, ...at, 6 + 4 * level, '#fff');
-    SPARKS.forEach(([turn, far, size], k) => star(to, middle + far * cos(turn), middle + far * sin(turn), size * (0.55 + 0.9 * sound.ago(k * 120)), css(tint(card, k / 3), 0.95)));
+    to.globalAlpha = 1;
+    if (seen(now)) star(to, xOf(now), yOf(now), 6 + 4 * level, '#fff');
+    for (let k = 0; k < SPARKS.length; k++) {
+      const [turn, far, size] = SPARKS[k];
+      star(to, middle + far * cos(turn), middle + far * sin(turn), size * (0.55 + 0.9 * sound.ago(k * 120)), hue(card, k / 3));
+    }
   }
 
-  function heightAt(x, k, width, room, at) {
-    const { time } = sound, ends = min(1, x / 16, (width - x) / 16), swell = min(1, 0.14 * sound.energy + sound.ago(abs(x - at) * 4) * 1.15) * (x > at ? 0.6 : 1);
+  function heightAt(x, k, width, room, at, ripple) {
+    const { time } = sound, ends = min(1, x / 16, (width - x) / 16), far = abs(x - at), swell = min(1, (0.14 * sound.energy + sound.ago(far * 4) * 1.15) * (x > at ? 0.6 : 1) + ripple * Math.exp(-far / 34));
     return room * ends * swell * sin(x * (0.1 + k * 0.028) - time * (5 + k * 1.7) + k * 2.1) * (0.72 + 0.28 * sin(x * 0.037 + time * 1.3 + k));
   }
 
-  function line(canvas, colours, part, plain) {
-    const { to, width, height } = pen(canvas), middle = height / 2, room = plain ? 0 : middle - 3, at = part * width;
-    const strands = [0, 1, 2].map((k) => Array.from({ length: Math.ceil(width / 3) }, (_, i) => [1.5 + i * 3, middle + heightAt(1.5 + i * 3, k, width, room, at)]));
-    const washed = (played, left) => {
-      const colour = to.createLinearGradient(0, 0, width, 0);
-      for (let k = 0; k <= 6; k++) colour.addColorStop(part * k / 6, css(tint(colours, part * k / 6 * 0.9 - sound.time * 0.06), played));
-      colour.addColorStop(part, css([255, 255, 255], left));
-      return colour;
-    };
-    const along = (points) => { for (const [x, y] of points) to.lineTo(x, y); };
+  function line(canvas, colours, { part, ahead, plain, lift, held, ripple }) {
+    const { to, width, height } = pen(canvas), middle = height / 2, room = plain ? 0 : (middle - 3) * (0.86 + 0.14 * lift), at = part * width;
+    const colour = to.createLinearGradient(0, 0, width, 0), white = (alpha) => css([255, 255, 255], alpha);
+    for (let k = 0; k <= 6; k++) colour.addColorStop(part * k / 6, hue(colours, part * k / 6 * 0.9 - sound.time * 0.06));
+    colour.addColorStop(part, white(0.36 + (ahead > part ? 0.35 * lift : 0)));
+    if (ahead > part) for (const more of [0.35 * lift, 0]) colour.addColorStop(ahead, white(0.36 + more));
+    const along = (k, back) => { for (let i = 0, last = Math.ceil(width / 3) - 1; i <= last; i++) { const x = 1.5 + (back ? last - i : i) * 3; to.lineTo(x, middle + heightAt(x, k, width, room, at, ripple)); } };
     to.lineCap = to.lineJoin = 'round';
+    to.strokeStyle = to.fillStyle = colour;
     if (!plain) {
-      to.fillStyle = washed(0.28, 0.08);
+      to.globalAlpha = 0.28;
       to.beginPath();
-      along(strands[0]);
-      along(strands[1].reverse());
+      along(0);
+      along(1, true);
       to.fill();
     }
-    for (const [k, wide, played, left] of plain ? [[0, 4, 1, 0.34]] : [[0, 2.5, 1, 0.4], [1, 1.75, 0.75, 0.24], [2, 1.5, 0.5, 0]]) {
-      to.strokeStyle = washed(played, left);
-      to.lineWidth = wide;
+    for (const [k, wide, strong] of plain ? PLAIN : STRANDS) {
+      to.globalAlpha = strong;
+      to.lineWidth = wide * (1 + 0.2 * lift + 0.2 * held);
       to.beginPath();
-      along(strands[k]);
+      along(k);
       to.stroke();
     }
+    to.globalAlpha = 1;
   }
 
-  return { ring, orbit, line, tint, css };
+  return { ring, orbit, line, tint, css, pen };
 })();

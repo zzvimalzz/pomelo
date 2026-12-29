@@ -8,7 +8,7 @@ using System.Windows.Forms;
 sealed class Glass {
   const uint EVENT_OBJECT_HIDE = 0x8003, EVENT_OBJECT_REORDER = 0x8004, EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
   const uint GW_HWNDNEXT = 2;
-  const int Soft = 180, Grows = 520, Shrinks = 460;
+  const int Soft = 180, Grows = 540, Shrinks = 320;
   static readonly IntPtr HWND_TOPMOST = (IntPtr)(-1);
 
   delegate void EventProc(IntPtr hook, uint what, IntPtr h, int part, int child, uint thread, uint time);

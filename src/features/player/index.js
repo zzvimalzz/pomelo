@@ -2,7 +2,7 @@
 // The player: what plays in any program, at the edge of the screen.
 const { NowPlaying } = require('./now-playing');
 const { PlayerWindow } = require('./player.window');
-const { registerPlayerIpc } = require('./player.ipc');
+const { registerPlayerIpc, registerCarryIpc } = require('./player.ipc');
 
 function createPlayer({ openWindow, getSaved, save, glass, media, isFocused, fruit }) {
   const playing = new NowPlaying();
@@ -10,6 +10,7 @@ function createPlayer({ openWindow, getSaved, save, glass, media, isFocused, fru
   playing.on('change', () => player.changed());
   playing.on('song', () => player.announce());
   registerPlayerIpc(player);
+  registerCarryIpc(player.carry);
 
   function set(on, greets) {
     save({ shown: on });
@@ -24,6 +25,8 @@ function createPlayer({ openWindow, getSaved, save, glass, media, isFocused, fru
     isOn: () => player.on,
     lost: () => { playing.clear(); player.stop(); },
     setGlass: (glassNow) => player.setGlass(glassNow),
+    onTag: (what) => player.onTag(what),
+    pressedAt: (point) => player.pressedAt(point),
     setFull: (filled) => player.setFull(filled),
     setLoud: (loud) => player.setLoud(loud),
     setCover: (cover) => player.setCover(cover),
