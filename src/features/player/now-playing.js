@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// What is playing, from what Windows says of it: which of the players is shown, when a new song starts, where it is now, and when it has been silent long enough to go.
+// What is playing, from what Windows says of it: which of the players is shown, when a new song starts and where it is now.
 const { EventEmitter } = require('events');
-
-const QUIET_MS = 60000;
 
 const songOf = ({ exe, title, artist }) => JSON.stringify([exe, title, artist]);
 
@@ -13,17 +11,12 @@ class NowPlaying extends EventEmitter {
   }
 
   clear() {
-    clearTimeout(this.quiet);
     this.players = [];
     this.shown = null;
     this.stays = false;
     this.toldAt = 0;
     this.songs = new Map();
-    this.here = false;
-    this.first = true;
   }
-
-  get playing() { return this.players.some((player) => player.playing); }
 
   take(players) {
     const before = this.players, playing = players.filter((player) => player.playing);
@@ -35,10 +28,6 @@ class NowPlaying extends EventEmitter {
     this.shown = players.find(({ id }) => id === this.shown?.id) ?? null;
     if (!this.stays) this.shown = fresh.at(-1) ?? started.at(-1) ?? this.shown;
     this.settle();
-    clearTimeout(this.quiet);
-    if (this.playing || (this.first && players.length)) this.here = true;
-    this.first = false;
-    if (this.here && !this.playing) this.quiet = setTimeout(() => { this.here = false; this.emit('change'); }, QUIET_MS);
     this.emit('change');
     if (fresh.includes(this.shown)) this.emit('song');
   }

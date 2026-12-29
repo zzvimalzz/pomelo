@@ -119,7 +119,7 @@ const autoUpdate = new updates.AutoUpdate({
     updateTray();
   },
 });
-const desktopWheel = createDesktopWheel({ getWheel: () => wheel, getStack: () => stack, getPlayer: () => player, holdKeys: (on) => helper.holdKeys(on), fruit: asset('icon.png'), notify: (message) => jobs?.addInfo(message), onChange: () => { updateTray(); tray?.refreshMenu(); }, log });
+const desktopWheel = createDesktopWheel({ getWheel: () => wheel, getStack: () => stack, getPlayer: () => player, holdKeys: (on) => helper.holdKeys(on), lookAtClipboard: () => helper.clipboard(), getSettings: () => settings.get(), setSettings: (patch) => settings.set(patch), fruit: asset('icon.png'), notify: (message) => jobs?.addInfo(message), onChange: () => { updateTray(); tray?.refreshMenu(); }, log });
 const updateTray = () => tray?.setTooltip(desktopWheel.tools.awake ? 'Pomelo: keeping this PC awake' : autoUpdate.available ? `Pomelo: version ${autoUpdate.available.latest} is available` : 'Pomelo');
 
 // Login starts are silent (tray only). Running from source, Windows must be told which app folder to open.

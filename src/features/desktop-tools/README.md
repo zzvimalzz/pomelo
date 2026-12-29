@@ -1,10 +1,10 @@
 # Desktop tools
 
-Focus, On top and Awake: what the wheel does when it is opened without a file. **Focus** keeps the window in use sharp and frosts everything behind it. **On top** keeps a window above the others. **Awake** keeps the screen on and the PC running, also with the lid of a laptop closed, and shows a tag while it does. For Pomelo's own windows it also draws the glass, says what is playing and lays one on the desktop.
+Focus, On top, Snip, Colour and Awake: what the wheel does when it is opened without a file. **Focus** keeps the window in use sharp and frosts everything behind it. **On top** keeps a window above the others. **Snip** puts a piece of the screen on the stack. **Colour** copies the code of a colour on the screen. **Awake** keeps the screen on and the PC running, also with the lid of a laptop closed, and shows a tag while it does. For Pomelo's own windows it also draws the glass, says what is playing and lays one on the desktop.
 
 ## How it works
 
-`src/app/desktop-wheel.js` offers these tools, with **Stack** (`src/features/stack`) and **Music** (`src/features/player`), for the window that was in front when the wheel opened, and calls `DesktopTools`. Awake is a function the app hands in (Electron's `powerSaveBlocker`). The rest, the tag of Awake included, needs `native/bin/pomelo-desktop.exe`, which `DesktopTools` starts at the first use and stops when nothing is on any more, so nothing runs in the tray for them.
+`src/app/desktop-wheel.js` offers these tools, with **Stack** (`src/features/stack`) and **Music** (`src/features/player`), for the window that was in front when the wheel opened, and calls `DesktopTools`. Awake is a function the app hands in (Electron's `powerSaveBlocker`). Focus, On top, Colour and the tag of Awake need `native/bin/pomelo-desktop.exe`, which `DesktopTools` starts at the first use and stops when nothing is on any more, so nothing runs in the tray for them.
 
 A window is named by its number and its process (`1234.56`), because Windows gives the number of a closed window to a new one.
 
@@ -19,7 +19,7 @@ A veil (`native/veil.cs`) lies over the taskbar. It is two windows: the tint, ex
 - A click on the frost brings the window under it to the front. With no window there, or a click on the desktop, Focus ends.
 - When the window is closed or minimised, the next one gets the focus. With none left, Focus ends.
 - The tag at the upper edge of the screen says **Focus**. It is not there while a window fills the screen.
-- The taskbar has a veil of its own, whose blur reaches up to 60 px above it, but never over the window in use. It clears while the pointer is over it or a window fills the screen.
+- The taskbar has a veil of its own, whose blur reaches up to 60 px above it, but never over the window in use. It clears while the pointer is over it or a window fills the screen. The taskbar can put itself above its veil when such a window closes, so the helper checks the order and puts the veil back.
 - With Windows' animations off everything is instant. With transparency off the frost is a plain, thicker tint.
 
 **Awake** (`native/awake.cs`) says in the same tag: **Awake | You can close the lid** on a laptop, **Awake | Screen stays on** elsewhere. The tag hangs at the main screen, or with Focus at the screen of the window in use. It is not there while a program fills the screen.
@@ -29,6 +29,12 @@ A veil (`native/veil.cs`) lies over the taskbar. It is two windows: the tint, ex
 Closing a lid ends every request to stay awake, so on a laptop the helper changes Windows' own settings (`native/lid.cs`): **When I close the lid** to **Do nothing**, and sleep after a time to **Never**, plugged in and on battery. It writes the user's values to a file before it changes them and puts them back when Awake ends, Pomelo quits or the user signs out. After a crash or a power cut the file is still there: `restoreLid` starts the helper for it at the next start of Pomelo, and the uninstaller does the same before it deletes the file. A value the user has changed in the meantime is left alone. An ordinary account may change these settings. Where a company's policy forbids it, the tag says **Screen stays on**.
 
 **On top** sets Windows' own always-on-top mark. One window has it at a time: choosing another takes it off the first, which is then an ordinary window again.
+
+**Snip** (`snip.js`) opens Windows' own snipping (`ms-screenclip:`), which puts a PNG on the clipboard. The input helper says how often the clipboard has changed and whether the snipping is in front, and `takeSnip` asks it ten times a second. The first picture after a change is the snip. It waits as long as the snipping is on the screen and 2 s longer, so a picture that is copied after a cancelled snip is not taken for one. The snip stays on the clipboard too.
+
+**Colour** (`native/loupe.cs`) lays a still picture of all screens over them, so nothing moves under the pointer and no window can lie between it and the colour. Beside the pointer a loupe shows 11 by 11 pixels, twelve times as large, with a ring in the colour of the middle one and its code. A click, Enter or Space takes it, the arrow keys go one pixel on, and a right click, Esc or a change of the screens ends it. The window never takes the focus, so the program below keeps it; the keys are registered with Windows while the loupe is there. Each frame is drawn in memory first and shown in one step.
+
+Both wait until the wheel has folded, so that it is not in the picture.
 
 **Glass** (`native/glass.cs`) is the same blur right behind a window of Pomelo's own, at a given distance from its sides and with round corners. Each window can have one. It follows that window when it moves, changes its size or gets another place among the windows, which Windows changes when a window over it closes, and goes when it is hidden. `glassOn` starts it; the event `glass` says `on: true` once it is drawn, and `false` when Windows' transparency is off.
 
@@ -46,8 +52,10 @@ A program that runs as administrator refuses **On top**; the helper says `denied
 
 | File | Role |
 |---|---|
-| `index.js` | `DesktopTools` |
+| `index.js` | `DesktopTools`, `takeSnip` |
 | `desktop-tools.js` | What is on, and the client of the helper |
+| `snip.js` | Opens the snipping of Windows and waits for its picture |
+| `native/loupe.cs` | The loupe of Colour |
 | `native/pomelo-desktop.cs` | The helper: its commands, On top and the clean-up at the end |
 | `native/focus.cs` | Focus |
 | `native/frost.cs`, `native/mirror.cs`, `native/veil.cs` | One window of blur or tint, the live picture of a window, the frost of the taskbar |
@@ -77,20 +85,22 @@ It reads one command a line and ignores what it does not know. It ends when its 
 | `media loud <id>` | `{"loud":{"id","level":<0 to 1>}}`, up to 20 times a second, until `media loud 0`. `id` is another player while the one asked for is silent |
 | `media tag on <x> <y> <depth> <half> <corner> <shoulder> <left\|right\|top\|bottom> <playing\|paused> <light\|dark> <colour>…` | `{"tag":"drawn"}` once the bud is there, then `over`, `click`, and for a pull `pull`, `move` and `drop`. The point is in physical pixels, the sizes are at 100 %, a colour is `rrggbb` |
 | `media tag off` | |
+| `loupe` | `{"loupe":"open"}` once it is there, then `{"loupe":"#2f7fd6"}`, or `{"loupe":""}` when nothing was chosen |
 | `awake <on\|off>` | `{"lid":<true\|false>}` after `on`: whether the lid can be closed. `{"awake":false}` when the tag is clicked |
 | `desktop <window> <on\|off>` | `{"desktop":"<window>"}` once it lies there or is picked up |
 | `top <window> <on\|off>` | `{"top":"<window>","on":true,"denied":false}`, and with `"on":false` when a window that was kept on top is closed or another takes its place |
 
-The helper has no network code. The debug log gets `focus on in` with the time from the click to the frost, never the name of a program, a window or a song.
+The helper has no network code. The debug log gets `focus on in` with the time from the click to the frost, and `loupe shown in`, never the name of a program, a window or a song, nor a colour.
 
 ## Testing
 
 - `node test/unit/desktop-tools/desktop-tools.test.js`: what is on, and when the helper runs.
+- `node test/unit/desktop-tools/snip.test.js`: which picture on the clipboard is the snip, and when the waiting ends.
 - `node test/integration/desktop-tools/lid.test.js`: the real power settings. It changes them, so it runs only on GitHub and prints `skip` elsewhere.
 - `node test/unit/app/desktop-wheel.test.js`: what the wheel offers and what a click does.
 - `npx electron test/integration/desktop-tools/desktop-helper.test.js`: the helper on windows and a sound of its own, which is too low to hear. It takes the focus for about 10 s, so leave the mouse alone.
 
-A lid that is really closed, a second screen, screens with different scaling and a window that runs as administrator are checked by hand.
+A lid that is really closed, a second screen, screens with different scaling and a window that runs as administrator are checked by hand, and so is Snip, which needs a real mouse on the real screen.
 
 ## Known limits
 
@@ -99,5 +109,7 @@ A lid that is really closed, a second screen, screens with different scaling and
 - With another power plan chosen while Awake is on, the lid does what that plan says.
 - After Explorer has crashed, Windows + D hides the window that was laid on the desktop until it is laid there again.
 - A window that is on top stays sharp in Focus.
+- Snip takes what Windows' snipping puts on the clipboard. With **Automatically copy changes** switched off in the Snipping Tool, or for a video, nothing lands on the stack.
+- Windows shows its own notification after a snip, which can cover the stack in its first place for a few seconds.
 - A program that makes sound and tells Windows nothing about it has a name and a volume, but no title and no keys.
 - A game that draws the screen by itself, a presentation and any other full-screen program get no wheel.

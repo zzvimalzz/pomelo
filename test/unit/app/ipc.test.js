@@ -12,6 +12,7 @@ const drops = [];
 const picks = [];
 const cards = [];
 const revealed = [];
+const sized = [];
 const fromSettings = (sender) => sender === 'the settings page';
 const registered = { handle: new Set(), on: new Set(), once: new Set() };
 const handlers = {};
@@ -34,7 +35,7 @@ const quiet = { log: noop, sendToSettings: noop };
 
 console.log('registering the IPC modules');
 require(path.join(features, 'gesture', 'wheel.ipc')).registerWheelIpc({ onLog: noop, onReady: noop, onDrop: (paths, targetId) => drops.push([paths, targetId]), onPick: (targetId) => picks.push(targetId), onCancel: noop, onUnlock: (request) => { unlockRequests.push(request); return { state: 'ok' }; }, onCard: (rect) => cards.push(rect), isWheel: (sender) => sender === 'the wheel page' });
-require(path.join(features, 'jobs', 'toast.ipc')).registerToastIpc({ onReady: noop, onReveal: (id) => revealed.push(id), onRemove: noop, onCancel: noop, onClick: noop, allowed: (sender) => sender === 'the toast page' });
+require(path.join(features, 'jobs', 'toast.ipc')).registerToastIpc({ onReady: noop, onReveal: (id) => revealed.push(id), onRemove: noop, onCancel: noop, onClick: noop, onSize: (...size) => sized.push(size.join()), allowed: (sender) => sender === 'the toast page' });
 const stored = [];
 require(path.join(features, 'settings', 'settings.ipc')).registerSettingsIpc({ store: { get: () => ({}), set: (patch) => stored.push(patch) }, getState: noop, onChange: noop, logPath: noop, describe: noop, history: noop, allowed: fromSettings });
 const served = [];
@@ -76,7 +77,7 @@ registerStackIpc({ stack: { remove: did('remove') }, pile: windowOf('the stack p
 const { registerPlayerIpc, registerCarryIpc } = require(path.join(features, 'player', 'player.ipc'));
 const played = [];
 const playerDid = (name) => (...args) => { played.push([name, ...args].join(' ')); };
-registerPlayerIpc({ ...Object.fromEntries(['onReady', 'open', 'fold', 'hold', 'move', 'letGo', 'drawn', 'sleep', 'ask', 'listen'].map((name) => [name, playerDid(name)])), playing: { pick: playerDid('pick') }, win: { webContents: 'the player page' } });
+registerPlayerIpc({ ...Object.fromEntries(['onReady', 'open', 'fold', 'hold', 'move', 'letGo', 'drawn', 'sleep', 'ask', 'listen'].map((name) => [name, playerDid(name)])), playing: { pick: playerDid('pick') }, carry: { near: playerDid('near') }, win: { webContents: 'the player page' } });
 registerCarryIpc({ ...Object.fromEntries(['begun', 'onShown', 'left', 'landed'].map((name) => [name, playerDid(name)])), win: { webContents: 'the page in the hand' } });
 registerLookIpc(windowOf('the look page', ['onReady', 'step', 'act', 'leave', 'picture', 'text', 'read']));
 require(path.join(features, 'engine-setup', 'engine-setup.ipc')).registerEngineSetupIpc({ installer: {}, getEngines: noop, allowed: fromSettings, ...quiet });
@@ -163,19 +164,19 @@ ask('the look page', [['look:step', 5], ['look:step', 'C:/a.png'], ['look:pictur
 expect('anything else is dropped', stacked.length === 0, JSON.stringify(stacked));
 
 const twelve = Array(12).fill('ff9a3c');
-const playerCalls = [['player:ready'], ['player:open'], ['player:fold'], ['player:hold'], ['player:move'], ['player:let-go'], ['player:drawn'], ['player:sleep', [28, 30, 24, 16], twelve], ['player:listen', true], ['player:pick', 2], ['player:mute', true], ['player:press', 'next'], ['player:press', 'shuffle'], ['player:press', 'repeat'], ['player:seek', 61.4], ['player:volume', 0.255]];
+const playerCalls = [['player:ready'], ['player:open'], ['player:fold'], ['player:near', true], ['player:near'], ['player:hold', [36.2, 34, 28, 18]], ['player:move'], ['player:let-go'], ['player:drawn'], ['player:sleep', [28, 30, 24, 16], twelve], ['player:listen', true], ['player:pick', 2], ['player:mute', true], ['player:press', 'next'], ['player:press', 'shuffle'], ['player:press', 'repeat'], ['player:seek', 61.4], ['player:volume', 0.255]];
 const carryCalls = [['carry:ready'], ['carry:shown'], ['carry:left'], ['carry:landed']];
 ask('another page', [...playerCalls, ...carryCalls]);
 ask('the player page', carryCalls);
 ask('the page in the hand', playerCalls);
 expect('another page cannot touch the player', played.length === 0, played.join());
 ask('the player page', playerCalls);
-expect('its own can', played.join() === `onReady,open,fold,hold,move,letGo,drawn,sleep 28,30,24,16 ${twelve},listen true,pick 2,ask mute 1,ask next,ask shuffle,ask repeat,ask seek 61,ask volume 26`, played.join());
+expect('its own can', played.join() === `onReady,open,fold,near true,near false,hold 36.2,34,28,18,move,letGo,drawn,sleep 28,30,24,16 ${twelve},listen true,pick 2,ask mute 1,ask next,ask shuffle,ask repeat,ask seek 61,ask volume 26`, played.join());
 played.length = 0;
 ask('the page in the hand', carryCalls);
 expect('nor the page in the hand more than its own part', played.join() === 'begun,onShown,left,landed', played.join());
 played.length = 0;
-ask('the player page', [['player:press', 'off'], ['player:press', 'volume 5'], ['player:press'], ['player:seek', -1], ['player:seek', '5'], ['player:seek', Infinity], ['player:volume', 2], ['player:volume', null], ['player:volume', '1'], ['player:volume', NaN], ['player:sleep'], ['player:sleep', [28, 30, 24], twelve], ['player:sleep', [28, 30, 24, '16 off'], twelve], ['player:sleep', [28, 30, 24, 16], ['a b', ...twelve.slice(1)]], ['player:sleep', [28, 30, 24, 16], [...twelve, 'ffffff']]]);
+ask('the player page', [['player:press', 'off'], ['player:press', 'volume 5'], ['player:press'], ['player:seek', -1], ['player:seek', '5'], ['player:seek', Infinity], ['player:volume', 2], ['player:volume', null], ['player:volume', '1'], ['player:volume', NaN], ['player:sleep'], ['player:hold'], ['player:hold', [36, 34, 28, '18']], ['player:hold', [36, 34, 28, 300]], ['player:hold', [36, NaN, 28, 18]], ['player:sleep', [28, 30, 24], twelve], ['player:sleep', [28, 30, 24, '16 off'], twelve], ['player:sleep', [28, 30, 24, 16], ['a b', ...twelve.slice(1)]], ['player:sleep', [28, 30, 24, 16], [...twelve, 'ffffff']]]);
 expect('no other key, place, volume or tag gets through', played.length === 0, played.join());
 
 // Only the wheel page may send a password, and only in the one shape the card uses.
@@ -202,6 +203,8 @@ expect('another page is refused the settings, an engine install, the uninstaller
   .every((c) => refused(() => handlers[c]({ sender: 'another page' }, { theme: 'dark', forensics: true }))) && stored.length === before);
 handlers['toast:reveal']({ sender: 'another page' }, 'job1');
 handlers['toast:reveal']({ sender: 'the toast page' }, 'job2');
+for (const size of [[180, 56], [0, 56], ['180', 56], [180], [180, 5600], [NaN, 56], [18.5, 56]]) handlers['toast:size']({ sender: 'the toast page' }, ...size);
+expect('and says how much room its cards take, in whole pixels', sized.join() === '180,56', sized.join());
 expect('the toast reveals a card by its id, and only when the toast page asks', JSON.stringify(revealed) === '["job2"]', JSON.stringify(revealed));
 expect('only the wheel page can say where the card is, as four numbers or as none, and nothing else is passed on', JSON.stringify(cards) === JSON.stringify([box, null]), JSON.stringify(cards));
 

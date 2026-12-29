@@ -3,7 +3,7 @@
 const path = require('path');
 const { screen } = require('electron');
 
-const GOES_MS = 380, LOST_MS = 1500;
+const GOES_MS = 380, LOST_MS = 1500, SPARE_MS = 1000;
 
 class Carry {
   constructor({ openWindow, onShown, onLanded }) {
@@ -12,15 +12,34 @@ class Carry {
     this.asked = 0;
   }
 
-  begin(from, cover, plays) {
+  near(on) {
+    if (this.id && !this.fresh) return;
+    clearTimeout(this.unused);
+    if (on) this.prepare(screen.getCursorScreenPoint()); else this.unused = setTimeout(() => { if (this.fresh) this.end(); }, SPARE_MS);
+  }
+
+  // Windows fades and grows every window that opens, so this one opens empty before it is needed.
+  prepare(point) {
+    const { id, bounds } = screen.getDisplayNearestPoint(point);
+    if (this.fresh && id === this.id) return;
     this.end();
-    const asked = ++this.asked, { id, bounds } = screen.getDisplayNearestPoint(from);
-    Object.assign(this, { id, bounds, ready: false, leaves: false, next: null, waiting: [() => this.win.webContents.send('carry:take', { from: { ...from, ...this.local(from) }, cover, plays })] });
+    const asked = ++this.asked;
+    Object.assign(this, { id, bounds, fresh: true, leaves: false, next: null, waiting: [] });
     this.openWindow(path.join(__dirname, 'ui', 'carry.html'), { width: bounds.width, height: bounds.height, preload: path.join(__dirname, 'ui', 'carry-preload.js'), level: 'screen-saver', type: 'toolbar' }, (win) => {
       if (asked !== this.asked) { win.destroy(); return; }
       this.win = win;
       win.setIgnoreMouseEvents(true);
       win.setBounds(this.bounds);
+    });
+  }
+
+  begin(from, cover, plays, shape) {
+    this.prepare(from);
+    clearTimeout(this.unused);
+    this.fresh = false;
+    this.when(() => {
+      this.win.webContents.send('carry:take', { from: { ...from, ...this.local(from) }, cover, plays, shape });
+      if (this.next) this.follow(...this.next);
     });
   }
 
@@ -32,10 +51,8 @@ class Carry {
 
   begun() {
     this.ready = true;
-    this.waiting.shift()();
-    if (this.next) this.follow(...this.next);
-    this.flush();
     this.win.showInactive();
+    this.flush();
   }
 
   follow(point, { dock, near, over }) {
@@ -85,6 +102,9 @@ class Carry {
   end() {
     this.asked++;
     clearTimeout(this.lost);
+    clearTimeout(this.unused);
+    this.fresh = false;
+    this.id = null;
     this.win?.destroy();
     this.win = null;
     this.ready = false;

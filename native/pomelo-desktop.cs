@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// pomelo-desktop: Focus and On top, on the windows of other programs, Awake, what is playing, and glass behind Pomelo's own. Its commands and events are in src/features/desktop-tools/README.md.
+// pomelo-desktop: Focus and On top, on the windows of other programs, Awake, the loupe that picks a colour, what is playing, and glass behind Pomelo's own. Its commands and events are in src/features/desktop-tools/README.md.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -15,7 +15,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Pomelo desktop helper")]
 [assembly: AssemblyProduct("Pomelo")]
-[assembly: AssemblyDescription("Frosts what lies behind the window in use, keeps a chosen window on top, says what is playing and draws glass, for Pomelo.")]
+[assembly: AssemblyDescription("Frosts what lies behind the window in use, keeps a chosen window on top, picks a colour from the screen, says what is playing and draws glass, for Pomelo.")]
 
 static class PomeloDesktop {
   const int GWLP_HWNDPARENT = -8;
@@ -31,6 +31,7 @@ static class PomeloDesktop {
   static readonly Dictionary<string, Glass> glasses = new Dictionary<string, Glass>();
   static Awake awake;
   static Media media;
+  static Loupe loupe;
   static string kept, laying, full = "";
 
   static void Say(string line) { try { output.WriteLine(line); } catch (IOException) { } }
@@ -82,6 +83,7 @@ static class PomeloDesktop {
     if (p.Length == 2 && p[0] == "focus" && p[1] == "off") focus.Off(() => { });
     if (p.Length == 2 && p[0] == "awake" && p[1] == "on") awake.On();
     if (p.Length == 2 && p[0] == "awake" && p[1] == "off") awake.Off();
+    if (p.Length == 1 && p[0] == "loupe") loupe.On();
     if (p.Length >= 2 && p[0] == "media") RunMedia(p);
     if (p.Length >= 3 && p[0] == "glass") RunGlass(p);
     if (p.Length != 3 || !p[1].All(c => c == '.' || (c >= '0' && c <= '9'))) return;
@@ -142,6 +144,7 @@ static class PomeloDesktop {
   static void End() {
     if (kept != null) LetGo(kept);
     foreach (var glass in glasses.Values) glass.End();
+    loupe.End("");
     awake.Off();
     media.Off();
     focus.Off(() => {
@@ -165,6 +168,7 @@ static class PomeloDesktop {
     }
     awake = new Awake(focus, tag, lid, runs => Say("{\"lid\":" + (runs ? "true" : "false") + "}"), () => Say("{\"awake\":false}"));
     media = new Media(Say);
+    loupe = new Loupe(what => Say("{\"loupe\":\"" + what + "\"}"));
     // Without this, WinForms opens an error window when a program that plays ends while it is being asked.
     Application.ThreadException += (s, e) => Console.Error.WriteLine(e.Exception);
     var closed = new System.Windows.Forms.Timer { Interval = 2000, Enabled = true };

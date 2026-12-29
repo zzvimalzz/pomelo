@@ -63,12 +63,12 @@ class Stack extends EventEmitter {
     }
   }
 
-  async addPicture(bytes, now = new Date()) {
+  async addPicture(bytes, name = 'Picture', now = new Date()) {
     if (!(bytes instanceof Uint8Array) || bytes.length > MAX_PICTURE || !PNG.equals(bytes.subarray(0, PNG.length))) return;
     const two = (n) => String(n).padStart(2, '0');
     const day = [two(now.getDate()), two(now.getMonth() + 1), now.getFullYear()].join('-');
     fs.mkdirSync(this.dir, { recursive: true });
-    const file = this.uniquePath(this.dir, `Picture ${day} ${[now.getHours(), now.getMinutes(), now.getSeconds()].map(two).join('.')}`, 'png');
+    const file = this.uniquePath(this.dir, `${name} ${day} ${[now.getHours(), now.getMinutes(), now.getSeconds()].map(two).join('.')}`, 'png');
     await fs.promises.writeFile(file, bytes, { flag: 'wx' });
     this.put([{ path: file, own: true }]);
   }

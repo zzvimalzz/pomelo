@@ -6,13 +6,15 @@
 //   - the trigger keys (ctrl, alt or shift; ctrl until told otherwise) and Esc, and only while the left button is held,
 //   - that Ctrl or Shift was tapped twice, with the window that is in front, when Pomelo asked for it with "tap", and
 //   - the arrow keys, Home, End, Enter, Space and Esc while the wheel this opened is up ("grab wheel"). Those are held back from the
-//     other programs until the wheel closes, for 10 seconds at most. Any other key ends that at once and is only reported as "Other".
+//     other programs until the wheel closes, for 10 seconds at most. Any other key ends that at once and is only reported as "Other", and
+//   - how often the clipboard has changed and whether Windows' snipping is in front, when asked with "clip". Never what is on it.
 // Nothing else is reported, stored or logged. Pomelo does not log keystrokes.
 //
 // stdout, one line per event:  {"ready":true,"keys":true}   md <x> <y>   mm <x> <y>   mu   kd <key>   held <key>
 //                              {"id":1,"files":["C:\\a.docx"],"why":"...","explorer":true}
+//                              {"id":2,"clip":41,"snipping":true}
 //                              {"wheel":{"window":"1234.56","exe":"C:\\...","app":"Notepad","top":false}}
-// stdin, one line per command: key <ctrl|alt|shift>   keys <name> <name>...   down <x> <y>   files <id>
+// stdin, one line per command: key <ctrl|alt|shift>   keys <name> <name>...   down <x> <y>   files <id>   clip <id>
 //                              tap <both|ctrl|shift|off>   grab <wheel|off>
 // x and y are physical screen pixels (this process is per-monitor DPI aware).
 //
@@ -49,6 +51,7 @@ static class PomeloInput {
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
   [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
+  [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
 
   static readonly BlockingCollection<string> output = new BlockingCollection<string>();
 
@@ -283,6 +286,7 @@ static class PomeloInput {
         try { files = DragFiles(); } catch { files = new string[0]; }
         Reply(a, files);
       }
+      else if (p[0] == "clip" && p.Length == 2 && int.TryParse(p[1], out a)) output.Add("{\"id\":" + a + ",\"clip\":" + GetClipboardSequenceNumber() + ",\"snipping\":" + (AppWindows.IsSnipping() ? "true" : "false") + "}");
     }
   }
 }

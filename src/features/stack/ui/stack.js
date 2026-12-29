@@ -13,7 +13,9 @@ const pins = document.querySelectorAll('.pin');
 for (const pin of pins) { pin.innerHTML = icon('pushpin'); pin.addEventListener('click', api.pin); }
 $('clear').innerHTML = icon('trash');
 $('fold').innerHTML = icon('close');
-$('hole').insertAdjacentHTML('afterbegin', icon('layers'));
+$('hole').innerHTML = icon('layers');
+
+const countOf = () => (items.length === 1 ? '1 file' : `${items.length} files`);
 
 function fill(node, id) {
   const place = node.appendChild(el('span'));
@@ -50,7 +52,7 @@ function drawPile() {
   }));
   $('sheets').hidden = !items.length;
   $('hole').hidden = items.length > 0;
-  $('grip').textContent = items.length || '';
+  $('grip').textContent = items.length ? countOf() : 'Drop files';
 }
 
 const tiles = new Map();
@@ -91,7 +93,7 @@ function mark() {
 }
 
 function drawCard() {
-  $('count').textContent = items.length === 1 ? '1 item' : `${items.length} items`;
+  $('count').textContent = countOf();
   for (const [id, tile] of tiles) {
     if (items.some((item) => item.id === id)) continue;
     inView.unobserve(tile);
@@ -120,7 +122,7 @@ $('clear').addEventListener('click', api.clear);
 $('fold').addEventListener('click', api.fold);
 window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('card').hidden) api.fold(); });
 
-for (const handle of [$('grip'), document.querySelector('header')]) {
+for (const handle of [$('grip'), $('hole'), document.querySelector('header')]) {
   handle.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || e.target.closest('button')) return;
     handle.setPointerCapture(e.pointerId);
@@ -133,6 +135,7 @@ for (const handle of [$('grip'), document.querySelector('header')]) {
 api.onView((view) => {
   items = view.items;
   $('pile').hidden = view.opened;
+  $('pile').className = `pile ${view.look}`;
   $('card').hidden = !view.opened;
   for (const pin of pins) pin.setAttribute('aria-pressed', view.pinned);
   if (view.opened) drawCard(); else { emptyCard(); document.body.classList.remove('glass'); drawPile(); }

@@ -71,17 +71,27 @@ app.whenReady().then(async () => {
   };
   const readable = async (what, selector, page) => { const { text: ink, back } = await run(`ink($('${selector}'))`, page); expect(`${what} has 4.5:1 contrast or more`, contrast(ink, back) >= 4.5, contrast(ink, back).toFixed(2)); };
   const both = async (each) => { for (const theme of ['dark', 'light']) { nativeTheme.themeSource = theme; await is(`the ${theme} theme`, `matchMedia('(prefers-color-scheme: ${theme})').matches`, each.page); await each(theme); } };
+  const pictures = `$$('.sheet, .picture').every((one) => !one.querySelector('span')) && $$('.sheet img, .picture img').every((img) => img.naturalWidth > 0)`;
+  const looks = async (each) => {
+    for (const look of ['caption', 'photo']) {
+      settings.stack.look = look;
+      stack.toggle();
+      stack.toggle();
+      await is(`the ${look}`, `$('#pile').classList.contains('${look}') && ${pictures}`);
+      await both((theme) => each(`${look}-${theme}`));
+    }
+  };
   const fire = (selector, type, more = '') => run(`$('${selector}').dispatchEvent(new MouseEvent('${type}', { bubbles: true, cancelable: true ${more} }))`);
   const drag = (type, more = '') => run(`(() => { const data = new DataTransfer(); data.items.add(new File(['x'], 'x.txt')); window.dispatchEvent(Object.assign(new DragEvent('${type}', { bubbles: true, cancelable: true, dataTransfer: data ${more} }))); })()`);
-  const pictures = `$$('.sheet, .picture').every((one) => !one.querySelector('span')) && $$('.sheet img, .picture img').every((img) => img.naturalWidth > 0)`;
 
   console.log('empty');
   stack.toggle();
   await is('the empty pile', `!$('#hole').hidden && !$('#pile').hidden`);
-  expect('it says what to do, and shows no number', await run(`$('#hole').textContent.trim() === 'Drop files here' && $('#sheets').hidden && $('#grip').textContent === ''`));
+  expect('the number stands under the pile unless the other look was chosen', await run(`$('#pile').classList.contains('caption')`));
+  expect('it says what to do', await run(`$('#grip').textContent === 'Drop files' && $('#sheets').hidden`));
   const area = screen.getPrimaryDisplay().workArea, at = windowWith('stack').getBounds();
   expect('it stands in the lower right corner of the main screen', at.width === PILE.width && at.height === PILE.height && at.x + at.width <= area.x + area.width && at.x > area.x + area.width / 2 && at.y > area.y + area.height / 2, JSON.stringify(at));
-  await both(async (theme) => { await shot(`empty-${theme}`); await readable(`${theme}: Drop files here`, '#hole'); });
+  await looks(async (look) => { await shot(`empty-${look}`); await readable(`${look}: Drop files`, '#grip'); });
   await drag('dragover');
   expect('a file over it rings it', await run(`document.body.classList.contains('over')`));
   await shot('empty-over');
@@ -90,12 +100,12 @@ app.whenReady().then(async () => {
 
   console.log('the pile');
   await stack.add([red]);
-  await is('one sheet', `$$('.sheet').length === 1 && $('#grip').textContent === '1' && $('#hole').hidden && ${pictures}`);
+  await is('one sheet', `$$('.sheet').length === 1 && $('#grip').textContent === '1 file' && $('#hole').hidden && ${pictures}`);
   await shot('pile-1');
   await stack.add([blue, green, text]);
-  await is('three sheets', `$$('.sheet').length === 3 && $('#grip').textContent === '4' && ${pictures}`);
+  await is('three sheets', `$$('.sheet').length === 3 && $('#grip').textContent === '4 files' && ${pictures}`);
   expect('the last three are on show, the newest on top', await run(`$$('.sheet').map((s) => s.dataset.id).join() === '2,3,4'`));
-  await both(async (theme) => { await shot(`pile-${theme}`); await readable(`${theme}: the number`, '#grip'); });
+  await looks(async (look) => { await shot(`pile-${look}`); await readable(`${look}: the count`, '#grip'); });
   await drag('dragover');
   await shot('pile-over');
   await drag('dragleave');
@@ -116,7 +126,7 @@ app.whenReady().then(async () => {
   const size = cardSize(6);
   expect('it is as large as its rows, and as the page draws it', await run(`(() => { const r = $('#card').getBoundingClientRect(); return innerWidth === ${size.width} && innerHeight === ${size.height} && r.width === 354 && $('#tiles').scrollHeight <= $('#tiles').clientHeight; })()`), JSON.stringify(windowWith('stack').getBounds()));
   expect('glass is asked for inside its shadow', glass.some((line) => /^\d+\.\d+ 32,32,32,32 26 (dark|light)$/.test(line)), glass.join(' | '));
-  expect('it says how many there are', await run(`$('#count').textContent === '6 items'`));
+  expect('it says how many there are', await run(`$('#count').textContent === '6 files'`));
   expect('a file that is gone is pale, says so and can only be taken off', await run(`(() => { const t = $('.tile.gone'); return t.querySelector('.name').textContent === 'Not found' && t.querySelector('.show').disabled && getComputedStyle(t.querySelector('.off')).opacity === '1'; })()`));
   expect('a text file and a folder are drawn as on the wheel', await run(`$$('.picture .drawing').length === 3`));
   expect('a long name is cut on one line, and whole in its tooltip', await run(`(() => { const t = $$('.tile').at(-1), n = t.querySelector('.name'); return n.scrollWidth > n.clientWidth && n.getBoundingClientRect().height < 20 && t.querySelector('.show').title.length === 200; })()`));
@@ -125,7 +135,7 @@ app.whenReady().then(async () => {
   await fire('.tile:nth-child(3) .show', 'click', ', ctrlKey: true');
   await both(async (theme) => {
     await shot(`card-${theme}`);
-    await readable(`${theme}: 6 items`, '#count');
+    await readable(`${theme}: 6 files`, '#count');
     await readable(`${theme}: a name`, '.tile:not(.gone) .name');
     await readable(`${theme}: Not found`, '.tile.gone .name');
   });
@@ -134,7 +144,7 @@ app.whenReady().then(async () => {
   await until('two drags', () => carried.length === 3);
   expect('a chosen tile carries all that are chosen, another one only itself', carried[1].files.join() === [red, green].join() && carried[2].files.join() === text, JSON.stringify(carried.slice(1)));
   await run(`$('.tile.gone .off').click()`);
-  await is('five', `$$('.tile').length === 5 && $('#count').textContent === '5 items'`);
+  await is('five', `$$('.tile').length === 5 && $('#count').textContent === '5 files'`);
   windowWith('stack').webContents.send('stack:glass', true);
   await is('glass', `document.body.classList.contains('glass')`);
   await both(async (theme) => {
@@ -148,7 +158,7 @@ app.whenReady().then(async () => {
 
   console.log('pasting and dropping a picture that is no file');
   await run(`(async () => { const c = new OffscreenCanvas(300, 200), g = c.getContext('2d'); g.fillStyle = '#c33'; g.fillRect(0, 0, 300, 200); const data = new DataTransfer(); data.items.add(new File([await c.convertToBlob({ type: 'image/jpeg' })], 'image.jpg', { type: 'image/jpeg' })); window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data })); })()`);
-  await is('six', `$('#count').textContent === '6 items'`);
+  await is('six', `$('#count').textContent === '6 files'`);
   const own = fs.readdirSync(path.join(dir, 'kept', 'stack'));
   expect('it is kept as a PNG of the stack\'s own', own.length === 1 && /^Picture \d\d-\d\d-\d{4} \d\d\.\d\d\.\d\d\.png$/.test(own[0]) && (await sharp(path.join(dir, 'kept', 'stack', own[0])).metadata()).width === 300, own.join());
 
@@ -220,7 +230,7 @@ app.whenReady().then(async () => {
   const many = [];
   for (let i = 0; i < 101; i++) { const file = path.join(dir, `photo ${i}.jpg`); fs.copyFileSync(red, file); many.push(file); }
   await stack.add(many);
-  await is('a hundred', `$('#count').textContent === '100 items' && $$('.tile').length === 100`);
+  await is('a hundred', `$('#count').textContent === '100 files' && $$('.tile').length === 100`);
   expect('no more fit, and that is said', JSON.stringify(notes) === JSON.stringify([{ title: 'The stack is full', detail: 'Take something off first.' }]), JSON.stringify(notes));
   expect('the card stops at three rows and scrolls', windowWith('stack').getBounds().height === cardSize(100).height && await run(`$('#tiles').scrollHeight > $('#tiles').clientHeight * 5`));
   await run(`$('#tiles').scrollTo(0, 800)`);
@@ -256,7 +266,7 @@ app.whenReady().then(async () => {
 
   console.log('closing');
   await run(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
-  await is('the pile', `!$('#pile').hidden && $('#card').hidden && $('#grip').textContent === '100' && $$('.tile').length === 0`);
+  await is('the pile', `!$('#pile').hidden && $('#card').hidden && $('#grip').textContent === '100 files' && $$('.tile').length === 0`);
   const now = boundsNow(), moved = { x: card.x + by.x + card.width / 2, y: card.y + by.y + card.height / 2 };
   expect('Esc folds it to the pile, which went along with the card', now.width === PILE.width && Math.abs(now.x + now.width / 2 - moved.x) <= 1 && Math.abs(now.y + now.height / 2 - moved.y) <= 1 && settings.stack.x === now.x && glass.at(-1).endsWith(' off'), JSON.stringify([now, moved]));
   const cross = { x: area.x + area.width / 2, y: area.y + area.height - 60 };
@@ -267,11 +277,11 @@ app.whenReady().then(async () => {
   expect('let go over the cross, it is gone with all that was on it', await until('it goes', () => !windowWith('stack')) && !settings.stack.shown && settings.stack.x === now.x && !windowWith('put-away'));
   expect('that touches no file of the user and deletes its own', fs.existsSync(red) && await until('its own', () => fs.readdirSync(path.join(dir, 'kept', 'stack')).length === 0));
   await stack.add([red, green]);
-  await is('a new pile', `$('#grip').textContent === '2'`);
+  await is('a new pile', `$('#grip').textContent === '2 files'`);
   stack.toggle();
   expect('Stack on the wheel hides it, and that is kept', !windowWith('stack') && !stack.isShown() && settings.stack.shown === false);
   stack.toggle();
-  await is('with its files', `$('#grip').textContent === '2'`);
+  await is('with its files', `$('#grip').textContent === '2 files'`);
 
   console.log('a click beside it');
   const elsewhere = new BrowserWindow({ x: area.x, y: area.y, width: 200, height: 200, frame: false });
@@ -279,7 +289,7 @@ app.whenReady().then(async () => {
   await is('the card', `!$('#card').hidden`);
   await until('it has the focus', () => windowWith('stack').isFocused());
   elsewhere.focus();
-  expect('folds the card', await is('the pile', `!$('#pile').hidden && $('#grip').textContent === '2'`));
+  expect('folds the card', await is('the pile', `!$('#pile').hidden && $('#grip').textContent === '2 files'`));
   await run(`$('#sheets').click()`);
   await until('it has the focus', () => windowWith('stack').isFocused());
   await run(`$('.tile:nth-child(1) .show').click()`);

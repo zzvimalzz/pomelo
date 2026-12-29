@@ -30,6 +30,7 @@ static class AppWindows {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder text, int max);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder text, int max);
   [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint which);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Point at, uint which);
   [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int kind, out uint x, out uint y);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out int value, int size);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out RECT value, int size);
@@ -83,6 +84,14 @@ static class AppWindows {
 
   public static IntPtr Front() { return AppOf(GetForegroundWindow()); }
 
+  // The second name is the one of Windows 10. The window of the program itself does not fill the screen.
+  static readonly string[] Snippers = { "SnippingTool.exe", "ScreenClippingHost.exe" };
+
+  public static bool IsSnipping() {
+    IntPtr h = GetForegroundWindow();
+    return h != IntPtr.Zero && Frame(h).Contains(Screen.FromHandle(h).Bounds) && Array.IndexOf(Snippers, Path.GetFileName(ExeOf(h))) >= 0;
+  }
+
   public static IntPtr NextAppUnder(IntPtr h, Point? at) {
     while ((h = GetWindow(h, GW_HWNDNEXT)) != IntPtr.Zero) if ((at == null || Frame(h).Contains(at.Value)) && IsApp(h)) return h;
     return IntPtr.Zero;
@@ -93,7 +102,11 @@ static class AppWindows {
     return DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, out r, 16) == 0 ? Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : Rectangle.Empty;
   }
 
-  public static float Scale(IntPtr h) { uint x, y; return GetDpiForMonitor(MonitorFromWindow(h, 2), 0, out x, out y) == 0 ? x / 96f : 1; }
+  static float ScaleOf(IntPtr monitor) { uint x, y; return GetDpiForMonitor(monitor, 0, out x, out y) == 0 ? x / 96f : 1; }
+
+  public static float Scale(IntPtr h) { return ScaleOf(MonitorFromWindow(h, 2)); }
+
+  public static float ScaleAt(Point at) { return ScaleOf(MonitorFromPoint(at, 2)); }
 
   // Windows gives the number of a closed window to a new one, so the program goes with it.
   public static string Id(IntPtr h) { return h == IntPtr.Zero ? "" : h.ToInt64() + "." + ProcessOf(h); }

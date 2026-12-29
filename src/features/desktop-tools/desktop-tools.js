@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Focus, On top, Awake, what is playing and glass: what is on, and the client of native/pomelo-desktop.cs, which runs only while one of them needs it.
+// Focus, On top, Awake, the loupe, what is playing and glass: what is on, and the client of native/pomelo-desktop.cs, which runs only while one of them needs it.
 const fs = require('fs');
 const { EventEmitter } = require('events');
 const log = require('#shared/node/log');
@@ -20,6 +20,7 @@ class DesktopTools extends EventEmitter {
     this.glass = new Set();
     this.music = false;
     this.laying = null;
+    this.picked = null;
   }
 
   restoreLid() { if (!this.helper && fs.existsSync(this.lidRecord)) this.start(); }
@@ -61,6 +62,17 @@ class DesktopTools extends EventEmitter {
     this.rest();
   }
 
+  pickColour() {
+    this.picked?.(null);
+    this.pickAt = Date.now();
+    return new Promise((resolve) => { this.picked = resolve; this.send('loupe'); });
+  }
+
+  endPick(colour) {
+    this.picked?.(colour);
+    this.picked = null;
+  }
+
   setMusic(on) {
     if (on === this.music) return;
     this.music = on;
@@ -98,6 +110,7 @@ class DesktopTools extends EventEmitter {
       this.helper = null;
       this.waiting = [];
       this.laying = null;
+      this.endPick(null);
       this.onTop.clear();
       this.setFocused(false);
       for (const window of this.glass) this.emit('glass', { window, on: false });
@@ -108,12 +121,13 @@ class DesktopTools extends EventEmitter {
   }
 
   take(message) {
-    const { focus, top, on, denied, glass, awake, lid, desktop } = message;
+    const { focus, top, on, denied, glass, awake, lid, desktop, loupe } = message;
     if (focus && this.askedAt) { log('focus on in', log.took(this.askedAt)); this.askedAt = 0; }
     if (focus === '') this.setFocused(false);
     if (lid !== undefined) log('awake on, and with the lid closed:', lid);
     if (awake === false) this.setAwake(false);
     if (desktop && desktop === this.laying?.window) { log('window laid on the desktop or picked up in', log.took(this.laying.at)); this.laying = null; }
+    if (loupe === 'open') log('loupe shown in', log.took(this.pickAt)); else if (loupe !== undefined) this.endPick(loupe || null);
     if (top) {
       if (!on) this.onTop.delete(top);
       if (denied) this.emit('denied');
@@ -126,7 +140,7 @@ class DesktopTools extends EventEmitter {
     this.rest();
   }
 
-  rest() { if (!this.focused && !this.onTop.size && !this.glass.size && !this.music && !this.awake && !this.laying) this.stop(); }
+  rest() { if (!this.focused && !this.onTop.size && !this.glass.size && !this.music && !this.awake && !this.laying && !this.picked) this.stop(); }
 
   stop() {
     this.helper?.stop();

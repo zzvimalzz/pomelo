@@ -7,14 +7,11 @@ const { registerToastIpc } = require('./toast.ipc');
 const { createFloatingWindow } = require('#shared/electron/windows');
 const log = require('#shared/node/log');
 
-const W = 408;          // card (380) plus a margin for its shadow
-const CARD_H = 88;
-const GAP = 8;
-const PAD = 14;         // shadow margin around the stack
+const PAD = 14;         // shadow margin around the cards
+const W = 380 + 2 * PAD;
+const H = 4 * 80 + 2 * PAD;   // three cards of two lines, and one that is just leaving
 const RESTED = 1000;    // ms a page must have lived to be opened again when it crashes, so that one that crashes at once is not opened over and over
 const EDGE = 4;         // gap to the work area edge (the work area already excludes the taskbar)
-
-const heightFor = (n) => n * CARD_H + (n - 1) * GAP + 2 * PAD;
 
 // The window exists only while there is a card: its page is a process of its own, about 20 MB that Pomelo would hold all day.
 class Toast {
@@ -32,13 +29,13 @@ class Toast {
       onReady: () => this.markLoaded(),
       onReveal: (id) => { const file = this.files.get(id); if (file) shell.showItemInFolder(file); },
       onRemove: (id) => { this.files.delete(id); this.onRemove(id); },
-      onCancel: (id) => this.onCancel(id), onClick: (id) => this.onClick(id),
+      onCancel: (id) => this.onCancel(id), onClick: (id) => this.onClick(id), onSize: (width, height) => this.shape(width, height),
     });
   }
 
   open() {
     const created = Date.now();
-    this.win = createFloatingWindow({ width: W, height: heightFor(1), preload: path.join(__dirname, 'ui', 'preload.js'), level: 'status' });
+    this.win = createFloatingWindow({ width: W, height: H, preload: path.join(__dirname, 'ui', 'preload.js'), level: 'status' });
     this.loaded = new Promise((resolve) => { this.markLoaded = resolve; }).then(() => log('toast page loaded after', log.took(created)));
     const { win } = this;
     win.webContents.on('render-process-gone', (_e, { reason }) => {
@@ -58,11 +55,16 @@ class Toast {
     this.files.clear();
   }
 
-  // Bottom-right of the primary display (where the taskbar tray is), inside the work area. Grows upward.
-  place(n) {
-    const h = heightFor(n);
+  // Bottom-right of the primary display (where the taskbar tray is), inside the work area.
+  place() {
     const wa = screen.getPrimaryDisplay().workArea;
-    this.win.setBounds({ x: wa.x + wa.width - W - EDGE, y: wa.y + wa.height - h - EDGE, width: W, height: h });
+    this.win.setBounds({ x: wa.x + wa.width - W - EDGE, y: wa.y + wa.height - H - EDGE, width: W, height: H });
+  }
+
+  // Changing the size of a transparent window shows for a frame, so only the part that is drawn and takes clicks changes.
+  shape(cardsWide, cardsHigh) {
+    const width = Math.min(W, cardsWide + 2 * PAD), height = Math.min(H, cardsHigh + 2 * PAD);
+    this.win.setShape([{ x: W - width, y: H - height, width, height }]);
   }
 
   // view = { mode, cards: [...] } from Jobs.view(), newest card first.
@@ -75,7 +77,7 @@ class Toast {
     await this.loaded;
     if (win !== this.win || win.isDestroyed()) return;
     const first = !this.count;
-    if (n !== this.count) this.place(n);
+    if (n !== this.count) this.place();
     this.count = n;
     for (const c of view.cards) if (c.outPath) this.files.set(c.id, c.outPath);
     win.webContents.send('toast:view', view);
@@ -83,4 +85,4 @@ class Toast {
   }
 }
 
-module.exports = { Toast, heightFor };
+module.exports = { Toast };

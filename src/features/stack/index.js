@@ -12,11 +12,13 @@ function createStack({ openWindow, file, dir, temp, uniquePath, getSaved, save, 
   stack.on('full', () => notify({ title: 'The stack is full', detail: 'Take something off first.' }));
   const landing = (work) => work.then(() => pile.landed()).catch((e) => log('not put on the stack:', e.code ?? e.message));
   const add = (paths) => landing(stack.add(paths));
+  const addPicture = (bytes, name) => landing(stack.addPicture(bytes, name));
   registerLookIpc(look);
-  registerStackIpc({ stack, pile, look: (id) => look.show(id), add, addPicture: (bytes) => landing(stack.addPicture(bytes)) });
+  registerStackIpc({ stack, pile, look: (id) => look.show(id), add, addPicture: (bytes) => addPicture(bytes) });
   if (getSaved().shown && stack.items.length) pile.show();
   return {
     add,
+    addPicture,
     toggle: () => pile.toggle(),
     isShown: () => pile.shown,
     carried: () => pile.carried,

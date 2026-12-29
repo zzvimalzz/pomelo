@@ -123,5 +123,10 @@ window.pomeloWaves = (() => {
     to.globalAlpha = 1;
   }
 
-  return { ring, orbit, line, tint, css, pen };
+  function slices(colours, plays) {
+    const { time, energy } = sound, five = [0, 1, 2, 3, 4], moves = plays ? 1 : energy;
+    return [five.map((k) => 0.62 + (0.16 - 0.62) * moves + sound.ago(abs(k - 2) * 70) * (0.8 + 0.24 * sin(time * (6 + k * 1.7) + k * 2))), five.map((k) => css(tint(colours, k / 5 + time * 0.04)))];
+  }
+
+  return { ring, orbit, line, slices, tint, css, pen };
 })();
