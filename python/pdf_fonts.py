@@ -36,6 +36,11 @@ def norm(family):
     return re.sub(r"[^a-z0-9]", "", family.lower())
 
 
+def bare(name):
+    """A font name without the six letters that mark a subset."""
+    return re.sub(r"^[A-Z]{6}\+", "", name)
+
+
 LATIN = re.compile(r"[\x00-\u024f\u1e00-\u1eff\u2000-\u206f\u20a0-\u20cf\u2100-\u214f\ufb00-\ufb06]*")
 
 

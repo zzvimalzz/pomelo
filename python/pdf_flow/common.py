@@ -69,18 +69,5 @@ def cluster(values, tol=1.6):
     return [sum(c) / len(c) for c in out]
 
 
-def bare(name):
-    """A font name without the six letters that mark a subset."""
-    return re.sub(r"^[A-Z]{6}\+", "", name)
-
-
-def spot(origin):
-    return round(origin[0], 1), round(origin[1], 1)
-
-
-def table_cell(tags):
-    return next((t for t in reversed(tags) if t[1] in ("TD", "TH")), None)
-
-
 def nearest(xs, v):
     return min(range(len(xs)), key=lambda i: abs(xs[i] - v))

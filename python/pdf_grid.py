@@ -10,7 +10,7 @@ from statistics import median
 
 import pymupdf
 
-from pdf_flow.letters import name_dingbats, recover_symbols
+from pdf_letters import name_dingbats, recover_symbols
 from pdf_spans import FIGURE, RTL
 
 LEADER = re.compile(r"([.·…]{4,})")

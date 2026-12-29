@@ -7,9 +7,7 @@ from itertools import groupby
 
 import pymupdf
 
-from pdf_fonts import MATH_ITALIC, MATH_SYMBOLS, TX_SYMBOLS, math_font, symbol_glyphs, word_family
-
-from .common import bare, spot, table_cell
+from pdf_fonts import MATH_ITALIC, MATH_SYMBOLS, TX_SYMBOLS, bare, math_font, symbol_glyphs, word_family
 
 MATHS = re.compile("[\u2100-\u214f\u2190-\u22ff\u27c0-\u27ff\u2900-\u2aff\U0001d400-\U0001d7ff]")
 RELATION = re.compile("[\u2190-\u22ff]")
@@ -18,6 +16,14 @@ STROKE = re.compile(f"[\u0338{''.join(ACCENTS)}]")
 ACCENT = re.compile("[\\^~\u00a8\u00af\u00b4\u02c6-\u02dd\u0300-\u036f\u20d0-\u20ff]")
 CLOSING = frozenset(")]},.;:!?\u2032")
 APART = re.compile(r"(?!\s)[!-\u058f\u2010-\u2fff]")          # the letters of Arabic, Hindi or Thai overlap and leave gaps inside words
+
+
+def spot(origin):
+    return round(origin[0], 1), round(origin[1], 1)
+
+
+def table_cell(tags):
+    return next((t for t in reversed(tags) if t[1] in ("TD", "TH")), None)
 
 
 def glyph_numbers(page):

@@ -6,9 +6,8 @@ import re
 import unicodedata
 from itertools import groupby
 
+from pdf_letters import spot
 from pdf_spans import RTL
-
-from .common import spot
 
 
 BRACKETS = ("()", "[]", "{}", "«»", "‹›")

@@ -9,11 +9,11 @@ from functools import cache
 import pymupdf
 
 from pdf_fonts import MATH_ITALIC, kind_of, math_font, tex_style
+from pdf_letters import MATHS, glyph_numbers, maths_blanks, mend_letters, name_dingbats, name_signs, off_level, recover_symbols, spell_ligatures, split_at_cells, split_levels, spot, strike_signs, table_cell, tight_blanks
 from pdf_spans import RTL, TEXT_FLAGS, has_unmapped_symbols
 
 from .bidi import left_to_right, ligatures
-from .common import BULLETS, NUMBER, ZERO_WIDTH, spot, table_cell
-from .letters import MATHS, glyph_numbers, maths_blanks, mend_letters, name_dingbats, name_signs, off_level, recover_symbols, spell_ligatures, split_at_cells, split_levels, strike_signs, tight_blanks
+from .common import BULLETS, NUMBER, ZERO_WIDTH
 
 
 class Line:
