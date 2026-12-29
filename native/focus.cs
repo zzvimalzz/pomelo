@@ -215,11 +215,17 @@ sealed class Focus {
       int margin = Math.Max(0, Math.Min(BarMargin, Gap(area, inUse)));
       if (area != bar.Area || margin != bar.Margin) bar.Veil.Place(HWND_TOPMOST, bar.Area = area, bar.Margin = margin);
       bool clear = area.Contains(Cursor.Position) || inUse.Contains(area);
-      if (clear == bar.Clear) continue;
+      // The taskbar goes above the veil when a program that filled the screen, such as Windows' snipping, has closed.
+      if (clear == bar.Clear && (clear || IsOver(bar.Veil.Lowest, bar.Window))) continue;
       bar.Clear = clear;
       bar.Veil.Restack(HWND_TOPMOST);
       bar.Veil.Fade(clear ? 0 : 1, clear ? quick : slow);
     }
+  }
+
+  static bool IsOver(IntPtr upper, IntPtr lower) {
+    while (upper != IntPtr.Zero && upper != lower) upper = GetWindow(upper, GW_HWNDNEXT);
+    return upper == lower;
   }
 
   static int Gap(Rectangle a, Rectangle b) { return Math.Max(Math.Max(a.Left - b.Right, b.Left - a.Right), Math.Max(a.Top - b.Bottom, b.Top - a.Bottom)); }

@@ -116,6 +116,11 @@ app.whenReady().then(async () => {
   expect('a click on it ends Focus', await until('no frost', () => last('focus').focus === '' && !stack().some((w) => w.pid === helper.pid)));
   tell(`focus ${id(a)} dark`);
   await until('focus', () => last('focus').focus === id(a));
+  const wide = (w) => w.top && w.box[2] === main.width && w.box[3] < 200 && w.box[1] > main.y + main.height / 2;
+  const veiled = () => { const low = stack().filter(wide), at = low.findIndex((w) => w.pid !== helper.pid); return at > 0; };
+  await until('the veil over the taskbar', veiled);
+  spawnSync(stackExe, [stack().find((w) => wide(w) && w.pid !== helper.pid).window], { windowsHide: true });
+  expect('a taskbar that puts itself above its veil is veiled again', await until('the veil over it', veiled));
   tell('focus off');
   expect('off: the frost fades and is gone', await until('no frost', () => last('focus').focus === '' && !stack().some((w) => w.pid === helper.pid)));
 

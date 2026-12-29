@@ -19,6 +19,7 @@ sealed class Veil {
     tint.Place(blur == null ? after : blur.Handle, area, 0);
   }
 
+  public IntPtr Lowest { get { return tint.Handle; } }
   public void Restack(IntPtr after) { foreach (var pane in panes) pane.Restack(after); }
   public void Fade(float to, int ms) { foreach (var pane in panes) pane.Fade(to, ms); }
   public void Destroy() { foreach (var pane in panes) pane.DestroyHandle(); }
