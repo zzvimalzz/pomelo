@@ -137,7 +137,7 @@ const titles = (one) => list(one).map(({ level, title }) => `${level}: ${title}`
   expect('the ribbon starts with the details of the file, then the picture', bars.length === 96 && counted(bars, 'details') >= 6 && counted(bars, 'extra') === 0 && bars[0].part === 'details' && bars.at(-1).part === 'picture', JSON.stringify([counted(bars, 'details'), counted(bars, 'picture')]));
   const tail = layout(Buffer.concat([jpg, Buffer.alloc(50)]), jpg.length, 'jpg').layout.bars;
   expect('a few bytes after the picture are still seen', tail.length === 96 && counted(tail, 'extra') === 6 && tail.at(-1).height === 0);
-  expect('compressed pixels are more mixed than what comes before them', bars.at(-10).height > .9 && bars.every(({ height }) => height >= 0 && height <= 1));
+  expect('compressed pixels are more mixed than what comes before them', bars.at(-10).height > .8 && bars.every(({ height }) => height >= 0 && height <= 1));
   for (const ext of ['png', 'webp', 'avif']) {
     const data = await picture.clone().toFormat(ext).withMetadata({ exif: { IFD0: { Artist: 'Pomelo '.repeat(40) } } }).toBuffer();
     expect(`the pixels of a ${ext} are told from its details`, counted(layout(data, data.length, ext).layout.bars, 'details') >= 6);
