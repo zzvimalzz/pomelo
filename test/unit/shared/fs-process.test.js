@@ -28,6 +28,19 @@ const rejection = async (p) => { try { await p; return null; } catch (e) { retur
     expect('a temp folder is removed with its contents, and the result is passed on', !fs.existsSync(dir) && value === 42);
     await rejection(withTempDir(async (d) => { dir = d; throw new Error('boom'); }));
     expect('also when the callback throws', !fs.existsSync(dir));
+
+    // Windows refuses to delete the current folder of a running program.
+    const holder = (folder, ms) => new Promise((resolve) => {
+      const child = spawn(process.execPath, ['-e', `console.log('in'); setTimeout(() => {}, ${ms})`], { cwd: folder });
+      child.stdout.once('data', () => resolve(child));
+    });
+    const held = await withTempDir(async (d) => { dir = d; await holder(d, 600); return 'done'; }).catch((err) => err);
+    expect('a folder that another program holds for a moment is still removed', held === 'done' && !fs.existsSync(dir), String(held));
+    let child;
+    const stuck = await withTempDir(async (d) => { dir = d; child = await holder(d, 30000); return 'done'; }).catch((err) => err);
+    expect('one that stays held does not fail the work that was done in it', stuck === 'done', String(stuck));
+    child.kill();
+    await removeDirReliably(dir);
   }
 
   console.log('session folders');
@@ -61,6 +74,7 @@ const rejection = async (p) => { try { await p; return null; } catch (e) { retur
     expect('UTF-16 little endian with a BOM', readText(write('c.txt', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('héllo', 'utf16le')]))) === 'héllo');
     const be = Buffer.from('héllo', 'utf16le').swap16();
     expect('UTF-16 big endian with a BOM', readText(write('d.txt', Buffer.concat([Buffer.from([0xfe, 0xff]), be]))) === 'héllo');
+    expect('UTF-16 big endian that was cut in the middle of a character loses only that one', readText(write('f.txt', Buffer.concat([Buffer.from([0xfe, 0xff]), be, Buffer.from([0x00])]))) === 'héllo');
     expect('anything else is read as Windows-1252', readText(write('e.txt', Buffer.from([0x63, 0x61, 0x66, 0xe9]))) === 'café');
   }
 
@@ -162,6 +176,9 @@ const rejection = async (p) => { try { await p; return null; } catch (e) { retur
     const progress = [];
     await runStatus(...node("console.log('Downloading 10 MB / 20 MB'); console.log('..'); console.log('45%')", { onLine: (l) => progress.push(l) }));
     expect('runStatus passes on lines with words or progress numbers only', progress.join('|') === 'Downloading 10 MB / 20 MB|45%', progress.join('|'));
+    const pieces = [];
+    await runStatus(...node("process.stdout.write('Downloading 10 M'); process.stderr.write('Fetching '); setTimeout(() => { process.stdout.write('B / 20 MB\\nInstalling '); process.stderr.write('models\\n'); }, 300); setTimeout(() => process.stdout.write('packages'), 600);", { onLine: (l) => pieces.push(l) }));
+    expect('a line that comes in pieces is passed on once, whole, and so is a last one without an end', pieces.sort().join('|') === 'Downloading 10 MB / 20 MB|Fetching models|Installing packages', pieces.join('|'));
     const echoed = await runCapture(...node("process.stdin.setEncoding('utf8'); let s = ''; process.stdin.on('data', (d) => { s += d; }); process.stdin.on('end', () => console.log('got ' + s.trim()));", { input: 'Pa55\n' }));
     expect('input is written to the program, which sees the end of it', echoed.trim() === 'got Pa55', echoed);
     const t1 = Date.now();
@@ -197,6 +214,12 @@ ${text}
     const created = await replaceFile(next, target, null);
     expect('with nothing expected the file is made', fs.readFileSync(target).equals(pdf('new new')) && !created.stop && listing() === 'Report.pdf|next.pdf');
     expect('and a file that is there already is not overwritten', (await replaceFile(next, target, null)).stop === 'changed');
+
+    const long = path.join(dir, `${'n'.repeat(250 - dir.length)}.pdf`);
+    fs.writeFileSync(long, pdf('old'));
+    const longDone = await replaceFile(next, long, await fileIdentity(long)).catch((e) => e);
+    expect('a file whose path is nearly as long as Windows takes is replaced too', !!longDone.identity && fs.readFileSync(long).equals(pdf('new new')), String(longDone));
+    fs.rmSync(long);
 
     expected = await reset();
     fs.chmodSync(target, 0o444);
