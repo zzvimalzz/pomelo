@@ -129,6 +129,16 @@ await flow.onDrop(['C:\\a.jpg', 'C:\\b.docx'], 'collage');
 await flow.onDrop(['C:\\a.jpg'], 'collage');
 expect('a drop the wheel would not have offered it for does nothing', take().length === 0);
 
+console.log('a wheel that cannot open');
+{
+  const broken = createDropFlow({ conversion, log: () => {}, ...pictures, getWheel: () => ({ openWheel: async () => { throw new Error('no window'); } }), getJobs: () => ({ addInfo: () => {} }), openPdfs: () => {}, keysSupported: () => true });
+  const told = async (run) => { try { await run(); return ''; } catch (e) { return e.message; } };
+  expect('whoever asked for the formats is told', await told(() => broken.onOpen(['C:\\a.pdf'])) === 'no window');
+  expect('and for the tools', await told(() => broken.onOpen(['C:\\a.pdf'], false, 'open')) === 'no window');
+  await broken.onOpen(['C:\\a.docx'], false, 'open');
+  expect('and whoever turned to a wheel that was not up yet', await told(() => broken.onSwitch('convert')) === 'no window');
+}
+
 console.log('turning the wheel');
 flow.onOpen(['C:\\a.pdf'], false, 'open'); take();
 flow.onSwitch('convert');

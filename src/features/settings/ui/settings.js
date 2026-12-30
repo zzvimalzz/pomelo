@@ -22,6 +22,7 @@ const ENGINES = [
 let state;                    // { settings, engines, installing, pending, version, os }
 let pending = null;           // where to go, when the main process asks before the page has its state
 let update = { state: 'idle' };
+const COPY = `${icon('copy')}Copy`;
 let current = 'general';
 const failures = {};          // engine key -> why the last install failed
 
@@ -103,7 +104,6 @@ function engines() {
 
 // What the update row shows: the version line and its note, and the button's label, state and fill (a percentage, or null).
 function updateLook() {
-  const mb = (n) => `${((n || 0) / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB`;
   const now = esc(state.version || '');
   const look = { title: `Version ${now}`, note: '', cls: '', label: 'Check for updates', primary: false, disabled: false, fill: null, phase: update.state };
   const found = () => { look.title = `Version ${now}<span class="vnew">&gt;</span>Version ${esc(update.latest)}`; };
@@ -118,7 +118,7 @@ function updateLook() {
       Object.assign(look, {
         label: installing ? 'Installing…' : `Downloading ${p.fraction ? `${Math.floor(p.fraction * 100)}%` : ''}`.trim(),
         disabled: true,
-        note: installing ? 'Pomelo will restart in a moment' : `${mb(p.received)} of ${mb(p.total)}${p.left ? ` · about ${esc(p.left)} s left` : ''}`,
+        note: installing ? 'Pomelo will restart in a moment' : window.pomeloUi.downloadText(p),
         fill: installing ? 100 : Math.floor(Math.min(1, p.fraction || 0) * 100),
         phase: installing ? 'installing' : 'downloading',
       });
@@ -158,7 +158,7 @@ function paintUpdate() {
 
 const diagnostics = () => group([
   row('Log file', '', `<button class="btn" data-action="log">${icon('file')}Open log</button>`),
-  row('Support info', '', `<button class="btn" id="copyBtn" data-action="copy">${icon('copy')}Copy</button>`),
+  row('Support info', '', `<button class="btn" id="copyBtn" data-action="copy">${COPY}</button>`),
 ]);
 
 const about = () =>
@@ -361,9 +361,12 @@ async function install(key) {
 }
 
 async function checkNow() {
+  if (['checking', 'downloading'].includes(update.state)) return;
   update = { state: 'checking' };
   renderUpdates();
-  update = await api.checkUpdates();
+  const result = await api.checkUpdates();
+  if (update.state !== 'checking') return;
+  update = result;
   renderUpdates();
 }
 
@@ -388,7 +391,7 @@ async function updateClick() {
 function diagnosticsText() {
   const lines = [`Pomelo ${state.version}`, state.os || '', `Save conversions to: ${state.settings.outputDir ? 'a chosen folder' : 'next to the original'}`, 'Engines:'];
   for (const e of ENGINES) lines.push(`  ${e.name}: ${e.always ? 'built in' : state.engines[e.key] || 'not found'}`);
-  return lines.filter(Boolean).join('\n');
+  return lines.filter(Boolean).join('\n').replace(/[a-z]:\\Users\\[^\\\n]+/gi, '%USERPROFILE%');
 }
 
 async function uninstall() {
@@ -399,10 +402,10 @@ async function uninstall() {
 }
 
 function copyDiagnostics() {
-  const btn = $('#copyBtn'), before = btn.innerHTML;
+  const btn = $('#copyBtn');
   api.copy(diagnosticsText());
   btn.textContent = 'Copied';
-  setTimeout(() => { btn.innerHTML = before; }, 1600);
+  setTimeout(() => { btn.innerHTML = COPY; }, 1600);
 }
 
 const ACTIONS = {
@@ -419,7 +422,7 @@ const ACTIONS = {
 function openTarget(target) {
   if (!state) { pending = target; return; }
   if (target?.page) go(target.page);
-  if (target?.check && update.state !== 'checking') checkNow();
+  if (target?.check) checkNow();
 }
 
 document.addEventListener('click', (e) => {
@@ -447,7 +450,7 @@ document.addEventListener('keydown', (e) => {
 $('#q').addEventListener('input', applySearch);
 
 api.onUpdateProgress((p) => { if (update.state === 'downloading') { update = { ...update, progress: p }; renderUpdates(); } });
-api.onUpdateFound((result) => { update = result; renderUpdates(); });         // the automatic check found something: show the button, do not download
+api.onUpdateFound((result) => { if (update.state !== 'downloading') { update = result; renderUpdates(); } });         // the automatic check found something: show the button, do not download
 api.onEngineProgress((installing) => {
   if (!state || !installing) return;
   if (installing.engines) { state = { ...state, installing: null, engines: installing.engines, pending: installing.pending }; renderPage('engines'); return; }

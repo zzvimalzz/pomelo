@@ -79,5 +79,11 @@
     return end;
   }
 
-  window.pomeloReorder = { start };
+  function land(row, from) {
+    if (window.pomeloUi.reducedMotion()) return;
+    const to = row.getBoundingClientRect();
+    row.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+  }
+
+  window.pomeloReorder = { start, land };
 })();

@@ -57,7 +57,10 @@ class LineProcess extends EventEmitter {
   send(line) { if (this.ready) this.proc.stdin.write(`${line}\n`); }
 
   // Every helper ends when its stdin closes.
-  stop() { this.proc?.stdin.end(); }
+  stop() {
+    this.ready = false;
+    this.proc?.stdin.end();
+  }
 }
 
 module.exports = { LineProcess };

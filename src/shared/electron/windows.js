@@ -3,7 +3,7 @@
 const os = require('os');
 const { pathToFileURL } = require('url');
 const { BrowserWindow, nativeTheme, screen, session } = require('electron');
-const { startBounds, MIN } = require('../core/bounds');
+const { startBounds, MIN, TITLE_ROW } = require('../core/bounds');
 const log = require('../node/log');
 
 const WINDOWS_11 = 22621;
@@ -51,7 +51,6 @@ function floatingFrom(host) {
   };
 }
 
-const TITLE_ROW = 44;
 const CHROME = { dark: { color: '#242427', symbolColor: '#f5f5f7' }, light: { color: '#efece8', symbolColor: '#1c1c1e' } };
 const chrome = () => CHROME[nativeTheme.shouldUseDarkColors ? 'dark' : 'light'];
 const overlay = (solid) => ({ color: solid ? chrome().color : '#00000000', symbolColor: chrome().symbolColor, height: TITLE_ROW });
@@ -105,4 +104,4 @@ function createAppWindow({ asset, solid = Number(os.release().split('.')[2]) < W
   return win;
 }
 
-module.exports = { createAppWindow, createFloatingWindow, floatingFrom, lockNavigation, blockNetwork };
+module.exports = { createAppWindow, createFloatingWindow, floatingFrom, chrome, lockNavigation, blockNetwork };

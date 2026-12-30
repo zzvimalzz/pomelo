@@ -132,13 +132,89 @@ page((720, 405), (0, 0, 720, 405), photo(), "Spring 2027")
 doc.save(sys.argv[1])
 `;
 
+// Letters that a text map or MuPDF gets wrong, each in a line of its own: "ft" as one glyph that the map leaves out, a check mark of a font that is not in the file,
+// mathematical letters without their first digit, a line set so tightly that its blanks are lost, and a character beyond U+FFFF, which was right. Then five links, and a table with a mathematical letter.
+const MAKE_LETTERS = `
+import re, sys, pymupdf
+doc = pymupdf.open(); p = doc.new_page(width=595, height=842)
+roman = pymupdf.Font("tiro")
+lig = p.insert_font(fontname="lig", fontbuffer=roman.buffer.replace(b"sun", b"f_t"))
+italic = open("C:/Windows/Fonts/timesi.ttf", "rb").read()
+maths = p.insert_font(fontname="maths", fontbuffer=italic)
+faces = p.insert_font(fontname="faces", fontbuffer=open("C:/Windows/Fonts/arial.ttf", "rb").read())
+p.insert_text((60, 130), "Signed", fontname="helv", fontsize=11)
+p.insert_text((97, 130), chr(0x34), fontname="zadb", fontsize=11)
+p.insert_text((60, 160), "The success rate is", fontname="helv", fontsize=11)
+p.insert_text((160, 160), "pq", fontname="maths", fontsize=11)
+x = 60
+for word in "we use it at all of the ten towns on the coast".split():
+    p.insert_text((x, 190), word, fontname="cour", fontsize=10); x += 6 * len(word) + 1.44
+p.insert_text((60, 220), "A face", fontname="faces", fontsize=11)
+for i in range(4):
+    p.draw_line((60, 560 + 20 * i), (300, 560 + 20 * i))
+    p.draw_line((60 + 80 * i, 560), (60 + 80 * i, 620))
+for i in range(9):
+    p.insert_text((66 + 80 * (i % 3), 574 + 20 * (i // 3)), "p" if i == 4 else "Entry%d" % i, fontname="maths" if i == 4 else "helv", fontsize=10)
+glyphs = "".join("%04x" % roman.has_glyph(0x263c if c == "#" else ord(c)) for c in "Give up on the target a#er this long")
+for n, uri in enumerate(["https://example.com/a", "HTTP://example.com/b", "mailto:a@example.com", "javascript:alert(1)", "file:///C:/Windows/win.ini"]):
+    p.insert_text((60, 300 + 40 * n), "Link number %d" % n, fontname="helv", fontsize=11)
+    p.insert_link({"kind": pymupdf.LINK_URI, "from": pymupdf.Rect(58, 286 + 40 * n, 140, 304 + 40 * n), "uri": uri})
+content = p.get_contents()[-1]
+doc.update_stream(content, doc.xref_stream(content) + ("\\nq BT /lig 11 Tf 60 742 Td <%s> Tj ET Q" % glyphs).encode())
+def text_map(xref, file, letters):
+    font = pymupdf.Font(fontbuffer=open(file, "rb").read()); cmap = doc.get_new_xref(); doc.update_object(cmap, "<<>>")
+    doc.update_stream(cmap, ("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Test def /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange %d beginbfchar %s endbfchar endcmap CMapName currentdict /CMap defineresource pop end end"
+        % (len(letters), " ".join("<%04x> <%s>" % (font.has_glyph(ord(c)), u) for c, u in letters.items()))).encode())
+    doc.xref_set_key(xref, "ToUnicode", "%d 0 R" % cmap)
+text_map(maths, "C:/Windows/Fonts/timesi.ttf", {"p": "D45D", "q": "D45E"})
+text_map(faces, "C:/Windows/Fonts/arial.ttf", {"A": "D83DDE00", **{c: "%04X" % ord(c) for c in " face"}})
+doc.xref_set_key(lig, "BaseFont", "/ABCDEF+NimbusRoman-Regular")
+for key in (maths, int(re.search(r"\\d+", doc.xref_get_key(maths, "DescendantFonts")[1]).group())):
+    doc.xref_set_key(key, "BaseFont", "/LibertineMathMI")
+doc.save(sys.argv[1])
+`;
+
+// A landscape sheet with a heading, a table with a shaded row and a mark, stored turned by 90, 270 and 180 degrees, with an upright page of the same size before the last.
+const MAKE_TURNED = `
+import sys, pymupdf
+doc = pymupdf.open()
+for angle in (90, 270, 0, 180):
+    p = doc.new_page(width=842, height=595)
+    p.insert_text((60, 80), "Heading of sheet %d" % angle, fontname="hebo", fontsize=18)
+    p.draw_rect(pymupdf.Rect(60, 120, 660, 144), color=None, fill=(0.85, 0.89, 0.94))
+    for i in range(6):
+        p.draw_line((60, 120 + 24 * i), (660, 120 + 24 * i))
+    for j in range(4):
+        p.draw_line((60 + 200 * j, 120), (60 + 200 * j, 240))
+    for i in range(5):
+        for j in range(3):
+            p.insert_text((66 + 200 * j, 136 + 24 * i), "cell%d%d" % (i, j), fontname="helv", fontsize=10)
+    p.draw_rect(pymupdf.Rect(700, 400, 760, 480), color=None, fill=(0.8, 0.1, 0.1))
+    p.set_rotation(angle)
+doc.save(sys.argv[1])
+`;
+
+// Of each page: its angle, its size as shown, where the middle of each word is, and the middle of what is red.
+const WORDS_AND_RED = `
+import json, sys, pymupdf
+pages = []
+for p in pymupdf.open(sys.argv[1]):
+    m = p.rotation_matrix
+    pix = p.get_pixmap(dpi=36, alpha=False)
+    red = [(x * 2, y * 2) for x in range(pix.width) for y in range(pix.height) if pix.pixel(x, y)[0] > 150 and pix.pixel(x, y)[1] < 90]
+    middle = lambda r: [round((r.x0 + r.x1) / 2), round((r.y0 + r.y1) / 2)]
+    pages.append({"angle": p.rotation, "size": [round(p.rect.width), round(p.rect.height)], "words": {w[4]: middle(pymupdf.Rect(w[:4]) * m) for w in p.get_text("words")},
+                  "red": [round(sum(c) / len(red)) for c in zip(*red)] if red else None})
+print(json.dumps(pages))
+`;
+
 const fresh = (name, ext) => path.join(os.tmpdir(), `pomelo-fmt-${process.pid}-${name}.${ext}`);
 
 (async () => {
   const engines = convert.detectEngines();
   if (!engines.pdf) { console.log('PDF engine not installed: skipped'); return; }
   const dir = tmp.dir('formats');
-  const py = (code, ...args) => { const f = path.join(dir, `m${Math.random().toString(36).slice(2)}.py`); fs.writeFileSync(f, code); execFileSync(engines.pdf, ['-W', 'ignore', f, ...args], { windowsHide: true }); };
+  const py = (code, ...args) => { const f = path.join(dir, `m${Math.random().toString(36).slice(2)}.py`); fs.writeFileSync(f, code); return execFileSync(engines.pdf, ['-W', 'ignore', f, ...args], { encoding: 'utf8', windowsHide: true }); };
   const pdf = path.join(dir, 'report.pdf');
   const plain = path.join(dir, 'note.pdf');
   py(MAKE_PDF, pdf);
@@ -219,12 +295,58 @@ const fresh = (name, ext) => path.join(os.tmpdir(), `pomelo-fmt-${process.pid}-$
   expect('the banner and the picture are there as the slide background', /image/.test(rels) && /ppt\/media\//.test(Object.keys(deck.files).join(' ')));
   expect('the link points where it did', /Target="mailto:team@example\.com"/.test(rels));
 
+  {
+    const poster = path.join(dir, 'poster.pdf');
+    py(`
+import sys, pymupdf
+doc = pymupdf.open(); p = doc.new_page(width=3456, height=4320)
+p.draw_rect(pymupdf.Rect(200, 200, 3000, 2000), color=None, fill=(0.2, 0.5, 0.7)); p.insert_text((300, 3000), "Open day", fontsize=200); doc.save(sys.argv[1])`, poster);
+    const slides = await JSZip.loadAsync(fs.readFileSync(await to(poster, 'pptx')));
+    const { width, height } = await require('sharp')(await slides.file(/^ppt\/media\//)[0].async('nodebuffer')).metadata();
+    expect('the picture behind the text of a poster has at most 40 million pixels', width * height > 3e7 && width * height <= 4e7, `${width} x ${height}`);
+  }
+
+  console.log('letters that the PDF gets wrong, and its links');
+  {
+    const letters = path.join(dir, 'letters.pdf');
+    py(MAKE_LETTERS, letters);
+    const wanted = ['Give up on the target after this long', 'Signed', '✔', 'The success rate is', '\u{1D45D}\u{1D45E}', 'we use it at all of the ten towns on the coast', '\u{1F600} face'];
+    const slide = async (file) => (await JSZip.loadAsync(fs.readFileSync(file)));
+    const outs = await Promise.all(['txt', 'md', 'html', 'pptx'].map((format) => to(letters, format)));
+    const deck = await slide(outs[3]);
+    const words = [...outs.slice(0, 3).map(text), [...(await deck.file('ppt/slides/slide1.xml').async('string')).matchAll(/<a:p>.*?<\/a:p>/gs)].map((para) => [...para[0].matchAll(/<a:t>([^<]*)/g)].map((m) => m[1]).join('')).join('\n')];
+    for (const [i, name] of ['text', 'Markdown', 'HTML', 'PowerPoint'].entries()) {
+      const plainWords = words[i].replace(/<[^>]*>|\*/g, '');
+      const lost = wanted.filter((line) => !plainWords.includes(line));
+      expect(`${name} has the letters the page shows`, !lost.length, `${lost.join(' | ')} not in ${plainWords.slice(0, 300)}`);
+    }
+    expect('a mathematical letter in a table too', words[1].includes('| Entry3 | \u{1D45D} | Entry5 |') && words[2].includes('<td>\u{1D45D}</td>'), words[1].slice(-200));
+    const [docx] = await convert.convertFile(letters, 'docx');
+    const targets = { HTML: words[2], Markdown: words[1], PowerPoint: await deck.file('ppt/slides/_rels/slide1.xml.rels').async('string'), Word: await (await slide(docx)).file('word/_rels/document.xml.rels').async('string') };
+    for (const [name, held] of Object.entries(targets)) {
+      expect(`${name} links to web pages and mail addresses, and to nothing else`, ['https://example.com/a', 'example.com/b', 'mailto:a@example.com'].every((link) => held.includes(link)) && !/javascript:|file:/.test(held), held.slice(-900));
+    }
+  }
+
   console.log('RTF');
   if (!engines.soffice) console.log('  LibreOffice not installed: skipped');
   else {
     out = await to(pdf, 'rtf');
     const rtf = fs.readFileSync(out, 'latin1');
     expect('opens as rich text with its words', rtf.startsWith('{\\rtf') && rtf.includes('Opened the Jakarta office') && rtf.includes('Second page'));
+
+    console.log('pages stored turned, to Word and back');
+    const turned = path.join(dir, 'turned.pdf');
+    py(MAKE_TURNED, turned);
+    const [word] = await convert.convertFile(turned, 'docx');
+    const [back] = await convert.convertFile(word, 'pdf');
+    const [was, is] = [turned, back].map((file) => JSON.parse(py(WORDS_AND_RED, file)));
+    const near = (a, b) => Boolean(a && b) && Math.hypot(a[0] - b[0], a[1] - b[1]) < 15;
+    expect('the PDF has the same pages, turned the same way and the same size', JSON.stringify(is.map((p) => p.angle)) === '[90,270,0,180]' && is.every((p, i) => near(p.size, was[i].size)), JSON.stringify(is.map((p) => [p.angle, ...p.size])));
+    was.forEach((page, i) => {
+      const off = Object.keys(page.words).filter((w) => !near(page.words[w], is[i]?.words[w]));
+      expect(`every word and the mark are where they were on the page turned by ${page.angle} degrees`, !off.length && near(page.red, is[i].red), `${off.join(' ')} red ${page.red} ${is[i]?.red}`);
+    });
   }
 
   console.log('a blank scan says so');

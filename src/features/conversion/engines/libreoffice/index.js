@@ -7,6 +7,7 @@ const { OFFICE } = require('../../catalog/formats');
 const { uniquePath } = require('../../engine-kit/outputs');
 const { run } = require('../../engine-kit/run');
 const { acquireProfile, releaseProfile } = require('./profiles');
+const { uprightCopy, turnPages } = require('./turned-pages');
 const { withTempDir } = require('#shared/node/fs');
 const { profileUrl } = require('#shared/node/paths');
 const { findExe } = require('#shared/node/which');
@@ -31,10 +32,12 @@ module.exports = {
     const slot = await acquireProfile();
     try {
       return await withTempDir(async (work) => {
+        const turned = from === 'docx' && to === 'pdf' ? await uprightCopy(src, path.join(work, 'upright')) : null;
         const importFilter = from === 'pdf' ? ['--infilter=impress_pdf_import'] : [];
-        await run(engines.soffice, [`-env:UserInstallation=${profileUrl(slot)}`, '--headless', '--norestore', ...importFilter, '--convert-to', SO_FILTER[to], '--outdir', work, src], { timeout: 300000 });
+        await run(engines.soffice, [`-env:UserInstallation=${profileUrl(slot)}`, '--headless', '--norestore', ...importFilter, '--convert-to', SO_FILTER[to], '--outdir', work, turned?.file ?? src], { timeout: 300000 });
         const made = fs.readdirSync(work).find((f) => f.toLowerCase().endsWith('.' + to));
         if (!made) throw new Error('LibreOffice produced no output');
+        if (turned) await turnPages(path.join(work, made), turned.sheets);
         const out = uniquePath(dir, base, to);
         fs.copyFileSync(path.join(work, made), out);
         return [out];

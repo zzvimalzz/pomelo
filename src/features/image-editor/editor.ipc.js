@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The editor page's messages to the main process. The preload (ui/preload.js) sends the same channel names. Only the editor window
 // may ask: a handler refuses any other sender.
-const { ipcMain } = require('electron');
+const { fromWindow } = require('#shared/electron/ipc');
 
 // images: the open pictures (images.js). state(): what the page starts from. closeImage(token): close a tab's picture, and the
 // window with the last one. openDropped(paths): open the pictures among the paths of a drop. addImages(): ask for pictures to add
@@ -16,35 +16,35 @@ const { ipcMain } = require('electron');
 // long something in the page took (TOOK in index.js).
 // isEditor(sender): is this the editor window's page.
 function registerEditorIpc({ images, state, closeImage, openDropped, addImages, collage, showInFolder, reader, cutter, installFor, details, setView, recentColours, setFullScreen, save, setDirty, closeWindow, timings, took, isEditor }) {
-  const guard = (e) => { if (!isEditor(e.sender)) throw new Error('not the editor window'); };
-  ipcMain.handle('imged:state', (e) => { guard(e); return state(); });
-  ipcMain.handle('imged:pixels', (e, token, begin, end) => { guard(e); return images.pixels(token, begin, end); });
-  ipcMain.handle('imged:pixels-done', (e, token) => { guard(e); images.pixelsDone(token); });
-  ipcMain.handle('imged:close', (e, token) => { guard(e); closeImage(token); });
-  ipcMain.handle('imged:drop', (e, paths) => { guard(e); openDropped(paths); });
-  ipcMain.handle('imged:add-images', (e) => { guard(e); return addImages(); });
-  ipcMain.handle('imged:collage-choose', (e, count) => { guard(e); return collage.choose(count); });
-  ipcMain.handle('imged:collage-drop', (e, paths, count) => { guard(e); return collage.drop(paths, count); });
-  ipcMain.handle('imged:collage-read', (e, token, part) => { guard(e); return collage.read(token, part); });
-  ipcMain.handle('imged:collage-create', (e) => { guard(e); return collage.create(); });
-  ipcMain.handle('imged:show', (e, token) => { guard(e); showInFolder(token); });
-  ipcMain.handle('imged:read-text', (e, token, jpg) => { guard(e); return reader.read(token, jpg); });
-  ipcMain.handle('imged:copy-text', (e, text) => { guard(e); reader.copy(text); });
-  ipcMain.handle('imged:open-link', (e, url) => { guard(e); reader.open(url); });
-  ipcMain.handle('imged:install-engine', (e, purpose) => { guard(e); return installFor(purpose); });
-  ipcMain.handle('imged:cut-out', (e, token, jpg) => { guard(e); return cutter.find(token, jpg); });
-  ipcMain.handle('imged:stop-cut-out', (e, token) => { guard(e); cutter.stop(token); });
-  ipcMain.handle('imged:details', (e, token) => { guard(e); return details.read(token); });
-  ipcMain.handle('imged:places', (e, text) => { guard(e); return details.places(text); });
-  ipcMain.handle('imged:view', (e, patch) => { guard(e); setView(patch); });
-  ipcMain.handle('imged:recent-colours', (e, colour) => { guard(e); return recentColours(colour); });
-  ipcMain.handle('imged:full-screen', (e, on) => { guard(e); setFullScreen(on === true); });
-  ipcMain.handle('imged:save-pixels', (e, token, total, begin, piece) => { guard(e); images.receive(token, total, begin, piece); });
-  ipcMain.handle('imged:save', (e, token, options) => { guard(e); return save(token, options); });
-  ipcMain.handle('imged:dirty', (e, token, dirty) => { guard(e); setDirty(token, dirty); });
-  ipcMain.handle('imged:close-window', (e) => { guard(e); closeWindow(); });
-  ipcMain.handle('imged:timings', (e, times) => { guard(e); timings(times); });
-  ipcMain.handle('imged:took', (e, what, ...numbers) => { guard(e); took(what, numbers); });
+  const ipcMain = fromWindow(isEditor);
+  ipcMain.handle('imged:state', () => state());
+  ipcMain.handle('imged:pixels', (_e, token, begin, end) => images.pixels(token, begin, end));
+  ipcMain.handle('imged:pixels-done', (_e, token) => { images.pixelsDone(token); });
+  ipcMain.handle('imged:close', (_e, token) => { closeImage(token); });
+  ipcMain.handle('imged:drop', (_e, paths) => { openDropped(paths); });
+  ipcMain.handle('imged:add-images', () => addImages());
+  ipcMain.handle('imged:collage-choose', (_e, count) => collage.choose(count));
+  ipcMain.handle('imged:collage-drop', (_e, paths, count) => collage.drop(paths, count));
+  ipcMain.handle('imged:collage-read', (_e, token, part) => collage.read(token, part));
+  ipcMain.handle('imged:collage-create', () => collage.create());
+  ipcMain.handle('imged:show', (_e, token) => { showInFolder(token); });
+  ipcMain.handle('imged:read-text', (_e, token, jpg) => reader.read(token, jpg));
+  ipcMain.handle('imged:copy-text', (_e, text) => { reader.copy(text); });
+  ipcMain.handle('imged:open-link', (_e, url) => { reader.open(url); });
+  ipcMain.handle('imged:install-engine', (_e, purpose) => installFor(purpose));
+  ipcMain.handle('imged:cut-out', (_e, token, jpg) => cutter.find(token, jpg));
+  ipcMain.handle('imged:stop-cut-out', (_e, token) => { cutter.stop(token); });
+  ipcMain.handle('imged:details', (_e, token) => details.read(token));
+  ipcMain.handle('imged:places', (_e, text) => details.places(text));
+  ipcMain.handle('imged:view', (_e, patch) => { setView(patch); });
+  ipcMain.handle('imged:recent-colours', (_e, colour) => recentColours(colour));
+  ipcMain.handle('imged:full-screen', (_e, on) => { setFullScreen(on === true); });
+  ipcMain.handle('imged:save-pixels', (_e, token, total, begin, piece) => { images.receive(token, total, begin, piece); });
+  ipcMain.handle('imged:save', (_e, token, options) => save(token, options));
+  ipcMain.handle('imged:dirty', (_e, token, dirty) => { setDirty(token, dirty); });
+  ipcMain.handle('imged:close-window', () => { closeWindow(); });
+  ipcMain.handle('imged:timings', (_e, times) => { timings(times); });
+  ipcMain.handle('imged:took', (_e, what, ...numbers) => { took(what, numbers); });
 }
 
 module.exports = { registerEditorIpc };

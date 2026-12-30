@@ -3,7 +3,7 @@
 // it lists the signatures a person keeps, each of which can be placed, renamed, made the default, edited, deleted and dragged into another
 // place. A classic script that adds window.workspaceSignatures.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, icon, iconButton } = window.pomeloUi;
   const panel = document.getElementById('sigpanel');
   const add = document.getElementById('sigadd');
   const says = document.getElementById('sigsays');
@@ -16,16 +16,6 @@
   add.innerHTML = icon('plus');
   add.append('Add signature');
 
-  const control = (cls, name, title, run) => {
-    const b = el('button', cls);
-    b.type = 'button';
-    b.innerHTML = icon(name);
-    b.title = title;
-    b.setAttribute('aria-label', title);
-    b.onclick = run;
-    return b;
-  };
-
   const api = () => window.workspaceSignature;
 
   function say(text) {
@@ -35,36 +25,20 @@
     if (text) spoken = setTimeout(() => say(''), 7000);
   }
 
-  // The move listeners are on the window: moving the row in the list drops the pointer capture a grip would hold.
   function drag(e, row) {
     if (e.button !== 0) return;
     e.preventDefault();
-    const grab = e.clientY - row.getBoundingClientRect().top;
-    row.classList.add('lifted');
-    const ids = () => [...list.children].map((r) => r.dataset.id);
-    const was = ids().join();
-    const follow = (ev) => {
-      row.style.transform = '';
-      const height = row.getBoundingClientRect().height;
-      const centre = ev.clientY - grab + height / 2;
-      const next = [...list.children].filter((r) => r !== row).find((r) => { const b = r.getBoundingClientRect(); return centre < b.top + b.height / 2; }) ?? null;
-      if (next !== row.nextElementSibling) list.insertBefore(row, next);
-      const box = list.getBoundingClientRect();
-      if (ev.clientY < box.top + 24) list.scrollBy(0, -12);
-      else if (ev.clientY > box.bottom - 24) list.scrollBy(0, 12);
-      row.style.transform = `translateY(${ev.clientY - grab - row.getBoundingClientRect().top}px)`;
-    };
-    const drop = () => {
-      window.removeEventListener('pointermove', follow);
-      window.removeEventListener('pointerup', drop);
-      window.removeEventListener('pointercancel', drop);
-      row.style.transform = '';
-      row.classList.remove('lifted');
-      if (ids().join() !== was) api().reorder(ids());
-    };
-    window.addEventListener('pointermove', follow);
-    window.addEventListener('pointerup', drop);
-    window.addEventListener('pointercancel', drop);
+    const rows = [...list.children], from = rows.indexOf(row);
+    window.pomeloReorder.start(e, row, rows, list, {
+      done(at) {
+        if (at === null || !row.isConnected) return;
+        for (const other of rows) other.style.transform = '';
+        if (at === from) return;
+        rows.splice(at, 0, rows.splice(from, 1)[0]);
+        list.replaceChildren(...rows);
+        api().reorder(rows.map((other) => other.dataset.id));
+      },
+    });
   }
 
   function build(kept, chosen, armed) {
@@ -72,7 +46,7 @@
     row.dataset.id = kept.id;
     row.classList.toggle('armed', armed);
 
-    const grip = control('siggrip', 'grip', `Drag to move ${kept.name}`, () => {});
+    const grip = iconButton('siggrip', 'grip', `Drag to move ${kept.name}`);
     grip.dataset.part = 'grip';
     grip.onpointerdown = (e) => drag(e, row);
     grip.onkeydown = (e) => {
@@ -122,12 +96,12 @@
       else if (e.key === 'Escape') { name.value = kept.name; name.blur(); }
     };
 
-    const star = control('sigstar', 'star', kept.id === chosen ? 'Default signature' : 'Make this the default', () => { if (kept.id !== chosen) api().makeDefault(kept); });
+    const star = iconButton('sigstar', 'star', kept.id === chosen ? 'Default signature' : 'Make this the default', () => { if (kept.id !== chosen) api().makeDefault(kept); });
     star.dataset.part = 'star';
     star.setAttribute('aria-pressed', String(kept.id === chosen));
-    const edit = control('sigedit', 'pen', 'Edit', () => api().edit(kept));
+    const edit = iconButton('sigedit', 'pen', 'Edit', () => api().edit(kept));
     edit.dataset.part = 'edit';
-    const remove = control('sigdelete', 'trash', 'Delete', () => api().remove(kept));
+    const remove = iconButton('sigdelete', 'trash', 'Delete', () => api().remove(kept));
     remove.dataset.part = 'delete';
 
     row.append(grip, tile, name, ...(kept.id === chosen ? [el('span', 'sigbadge', 'Default')] : []), star, edit, remove);

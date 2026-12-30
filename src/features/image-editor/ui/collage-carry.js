@@ -26,7 +26,7 @@
       async home() {
         const { translate, scale } = getComputedStyle(node);
         node.classList.remove('up');
-        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) await node.animate([{ translate, scale }, { translate: '0 0', scale: 1 }], { duration: HOME_MS, easing: EASING, fill: 'forwards' }).finished;
+        if (!window.pomeloUi.reducedMotion()) await node.animate([{ translate, scale }, { translate: '0 0', scale: 1 }], { duration: HOME_MS, easing: EASING, fill: 'forwards' }).finished;
         node.remove();
       },
     };

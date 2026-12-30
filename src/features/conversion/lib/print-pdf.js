@@ -47,7 +47,7 @@ async function htmlToPdf(html, out, { landscape = false, src, signal = currentCo
       return win.webContents.printToPDF({
         pageSize: 'A4', landscape, printBackground: true, preferCSSPageSize: true,   // a document that states its own page size keeps it
         margins: { top: 0.7, bottom: 0.7, left: 0.8, right: 0.8 },
-      });
+      }).catch((e) => { throw /Printing failed/.test(e.message) ? new Error('This document is too long for one PDF. Split it and try again') : e; });
     };
     let timer;
     const stopped = new Promise((_, reject) => {

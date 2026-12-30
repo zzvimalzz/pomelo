@@ -30,7 +30,6 @@
   button.setAttribute('aria-label', 'Document info');
   const slide = window.pomeloSidePanel.create(panel, { button, group: 'right', shut: () => setOpen(false), hidden: () => body.replaceChildren() });
 
-  const size = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB` : `${(n / 1073741824).toFixed(2)} GB`);
   const day = (when) => { const d = new Date(when); return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString(undefined, { dateStyle: 'medium' }); };
   const moment = (when) => { const d = new Date(when); return Number.isNaN(d.getTime()) ? null : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); };
 
@@ -97,7 +96,7 @@
     const where = el('span', 'where');
     where.append(folder, show);
     const modified = details?.modified ? moment(details.modified) : null;
-    const section = card('File', field, hint, facts([['Location', where], ['Size', size(doc.size)], ['Modified', modified ?? 'Unknown']]));
+    const section = card('File', field, hint, facts([['Location', where], ['Size', window.pomeloUi.fileSize(doc.size)], ['Modified', modified ?? 'Unknown']]));
     section.input = input;
     // A place too long for its three lines would lose the folder that holds the file, so the outer folder then gets one line and the
     // inner one the other two. Measured once the card is in the panel.

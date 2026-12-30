@@ -61,6 +61,19 @@ for a in p.annots():
 words = [{"text": w[4], "rect": shown(w[:4])} for w in p.get_text("words")]
 print(json.dumps({"annots": notes, "words": words, "size": [p.rect.width, p.rect.height], "repaired": d.is_repaired, "encrypted": d.metadata["encryption"], "rotation": p.rotation}))`;
 
+const BEHIND = String.raw`import sys, pymupdf
+d = pymupdf.open(sys.argv[1])
+if d.needs_pass: d.authenticate(sys.argv[3])
+for a in d[0].annots():
+    if a.type[1] == "Underline":
+        a.set_opacity(0.5)
+    if a.type[1] == "Ink":
+        stroke, whole = d.get_new_xref(), d.get_new_xref()
+        d.update_object(stroke, d.xref_get_key(a.xref, "InkList")[1].strip()[1:-1])
+        d.update_object(whole, "[%d 0 R]" % stroke)
+        d.xref_set_key(a.xref, "InkList", "%d 0 R" % whole)
+d.save(sys.argv[2], encryption=pymupdf.PDF_ENCRYPT_KEEP)`;
+
 const list = (...ops) => { const file = at(`ops-${crypto.randomBytes(4).toString('hex')}.json`); fs.writeFileSync(file, JSON.stringify({ version: 1, ops: check(ops) })); return file; };
 const run = (src, out, file, secrets) => conversion.runPdfTool('pdf_edit.py', [src, out, file], { src, secrets });
 const look = (file, password = '') => JSON.parse(python(READ, file, password));
@@ -209,6 +222,16 @@ const SECRET = { password: 'open-me' };
     expect('a text box moves and its words change', near(of('FreeText').rect.slice(0, 2), [text.rect[0], text.rect[1] + 30], 3) && of('FreeText').content === 'Changed words' && of('FreeText').ink, JSON.stringify([of('FreeText').rect, text.rect]));
     expect('an underline gets a comment, a highlight a colour, and a note can be deleted', of('Underline').content === 'Why underlined' && near(of('Highlight').colors.stroke.map((c) => Math.round(c * 255)), [0, 200, 0], 1) && !changed.some((a) => a.type === 'Text'), changed.map((a) => a.type).join());
     expect('what was not touched is still there', changed.length === look(second, 'open-me').annots.filter((a) => a.type !== 'Link').length - 1);
+    const solid = at(`solid-${mode}-${turn}.pdf`);
+    const behind = at(`behind-${mode}-${turn}.pdf`);
+    python(BEHIND, third, behind, 'open-me');
+    await run(behind, solid, list(
+      { op: 'annot.update', page: 1, xref: xrefs.Underline, opacity: 1 },
+      { op: 'annot.update', page: 1, xref: xrefs.Ink, paths: [stroke] },
+    ), mode === 'locked' ? SECRET : undefined);
+    const whole = look(solid, 'open-me').annots;
+    expect('a faint mark can be made solid again', look(behind, 'open-me').annots.find((a) => a.type === 'Underline').opacity === 0.5 && [1, -1].includes(whole.find((a) => a.type === 'Underline').opacity), String(whole.find((a) => a.type === 'Underline').opacity));
+    expect('ink whose points are kept in objects of their own can be placed', near(whole.find((a) => a.type === 'Ink').rect, ink.rect, 2), JSON.stringify([whole.find((a) => a.type === 'Ink').rect, ink.rect]));
     const cleared = at(`cleared-${mode}-${turn}.pdf`);
     const comment = look(third, 'open-me').annots;
     const carrier = JSON.parse(python('import sys, json, pymupdf\nd = pymupdf.open(sys.argv[1])\nif d.needs_pass: d.authenticate(sys.argv[2])\nprint(json.dumps([a.xref for a in d[0].annots() if a.type[1] == "Highlight" and a.opacity == 0]))', third, 'open-me'));

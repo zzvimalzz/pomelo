@@ -11,6 +11,7 @@ const { userDataFile } = require('#shared/electron/user-data');
 log.setFile(userDataFile('debug.log'));             // first, so everything below can log
 const parts = [`before main.js ${Math.round(process.uptime() * 1000)} ms`];
 let partStart = Date.now();
+process.on('unhandledRejection', (e) => log('unhandled rejection:', e?.code || e?.message));
 const timed = (part) => { parts.push(`${part} ${log.took(partStart)}`); partStart = Date.now(); };
 
 const { APP_ROOT, SYSTEM32 } = require('#shared/node/paths');
@@ -48,7 +49,8 @@ app.on('window-all-closed', () => { /* tray app: keep running */ });
 // Explorer's right-click menu starts Pomelo once per selected file: the primary instance gathers them and opens one wheel.
 let flow;
 const openWheel = (...args) => { const opened = flow.onOpen(...args); converter.wake(); return opened; };
-const convertBatch = createBatcher(400, (files) => app.whenReady().then(() => openWheel(files, true)));
+const wheelFailed = (e) => log('wheel failed to open:', e.message);
+const convertBatch = createBatcher(400, (files) => app.whenReady().then(() => openWheel(files, true)).catch(wheelFailed));
 const openBatch = createBatcher(400, (files) => app.whenReady().then(() => showPdf(files)));
 const editBatch = createBatcher(400, (files) => app.whenReady().then(() => editor.openDropped(files)).catch((e) => log('image window failed:', e.message)));
 app.on('second-instance', (_e, argv, cwd) => {
@@ -194,11 +196,11 @@ app.whenReady().then(async () => {
   timed('player');
 
   trigger = new Trigger(helper, () => stack.carried());
-  trigger.on('open', (files, { wheel: kind }) => openWheel(files, false, kind).catch((e) => log('wheel failed to open:', e.message)));
-  trigger.on('desktop', (window) => desktopWheel.onOpen(window).catch((e) => log('wheel failed to open:', e.message)));
+  trigger.on('open', (files, { wheel: kind }) => openWheel(files, false, kind).catch(wheelFailed));
+  trigger.on('desktop', (window) => desktopWheel.onOpen(window).catch(wheelFailed));
   trigger.on('key', (key) => wheel.pressKey(key));
   trigger.on('press', (point) => { wheel.pressAt(point); player.pressedAt(point); });
-  trigger.on('switch', flow.onSwitch);
+  trigger.on('switch', (kind) => flow.onSwitch(kind).catch(wheelFailed));
   trigger.on('page', flow.onPage);
   trigger.on('unsupported', () => jobs.addInfo({ title: 'Nothing to convert here', detail: 'Drag a file or folder from Explorer or the desktop.' }));
   trigger.on('release', () => wheel.releaseSoon());

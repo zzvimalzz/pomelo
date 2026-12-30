@@ -2,7 +2,7 @@
 // Removing Pomelo from inside the app.
 //
 // Installed with the installer: the Windows uninstaller (unins000.exe) does everything and shows its own progress window.
-// It removes the engines Pomelo installed (the engine switches in engineCli.js), "Start with Windows", the program files and
+// It removes the engines Pomelo installed (the engine switches in features/engine-setup/cli.js), "Start with Windows", the program files and
 // Pomelo's settings, so uninstalling here and from Windows Settings > Apps is the same thing.
 // Running from source there is no installer: only the engines, "Start with Windows" and the right-click menu are removed.
 const { spawn } = require('child_process');

@@ -36,6 +36,49 @@ Module._load = realLoad;
   await wheel.drop(['C:\\a.jpg'], 'compress');
   expect('a drop that arrives after the wheel closed starts nothing', dropped.length === 1);
 
+  // A window that notes what is asked of it, with a page that is ready when the test says so.
+  const rig = (onDrop) => {
+    const log = [];
+    const w = new WheelWindow({ onDrop, onUnlock: () => {}, onUnlockEnd: () => {} });
+    const noted = Object.fromEntries(['hide', 'show', 'showInactive', 'focus', 'setFocusable', 'setBounds', 'getBounds', 'setAlwaysOnTop', 'setSkipTaskbar', 'setMovable', 'setIgnoreMouseEvents'].map((name) => [name, () => { log.push(name); }]));
+    w.win = { ...noted, webContents: { send: (channel) => log.push(channel) } };
+    return { w, log };
+  };
+  const info = { name: 'a.pdf' }, targets = [{ id: 'docx' }];
+  {
+    let answer;
+    const { w, log } = rig(() => new Promise((resolve) => { answer = resolve; }));
+    w.markLoaded();
+    await w.openWheel(info, targets);
+    const checking = w.drop(['C:\\locked.pdf'], 'docx');
+    await w.openWheel(info, targets);
+    log.length = 0;
+    answer([{ token: 't' }]);
+    await checking;
+    expect('files found locked after the next wheel is up do not turn that wheel into their card', w.shown && !w.asking && log.length === 0, log.join());
+    const next = w.drop(['C:\\locked.pdf'], 'docx');
+    answer([{ token: 't' }]);
+    await next;
+    expect('on the wheel they were dropped on they do', w.asking && log.includes('wheel:unlock-open'), log.join());
+    w.hide();
+  }
+  for (const [what, end] of [['released', (w) => w.releaseSoon()], ['cancelled', (w) => w.hide()]]) {
+    const { w, log } = rig(async () => []);
+    const opening = w.openWheel(info, targets);
+    end(w);
+    w.markLoaded();
+    await opening;
+    expect(`a gesture ${what} before the page is ready leaves no wheel up`, !w.shown && !log.includes('wheel:open'), log.join());
+    await w.openWheel(info, targets);
+    expect('and the next one opens as usual', w.shown && log.includes('wheel:open'));
+    w.hide();
+    w.waitForPage();
+    const asked = w.openDesktop(info, targets, { onPick: () => [], onEnd: () => {} });
+    end(w);
+    w.markLoaded();
+    expect('nor does it leave the wheel without a file half open', (await asked) === false && !w.desktop && !w.shown);
+  }
+
   console.log('the wheel without a file');
   let bounds = null;
   Object.assign(wheel.win, { getBounds: () => bounds, setBounds: (b) => { bounds = b; }, showInactive() { sent.push('shown'); }, focus() { sent.push('focused'); }, setAlwaysOnTop() {} });

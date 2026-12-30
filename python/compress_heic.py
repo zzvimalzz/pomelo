@@ -46,8 +46,8 @@ def main(src, dst, quality):
     except SystemExit:
         raise
     except Exception as e:
-        sys.stderr.write("HEIC compress failed: %s\n" % str(e).replace("\n", " ")[:300])
-        sys.exit(1)
+        helper.log("failed (%s)" % type(e).__name__)
+        helper.refuse("HEIC compress failed")
     print("OK")
 
 

@@ -28,4 +28,4 @@ const CROSS = { width: 128, height: 128 };
 const crossPlace = (area) => ({ x: Math.round(area.x + (area.width - CROSS.width) / 2), y: area.y + area.height - CROSS.height + 4, ...CROSS });
 const isOver = (point, cross) => Math.hypot(point.x - cross.x - cross.width / 2, point.y - cross.y - cross.height / 2) < 48;
 
-module.exports = { startBounds, MIN, crossPlace, isOver };
+module.exports = { startBounds, MIN, TITLE_ROW, crossPlace, isOver };

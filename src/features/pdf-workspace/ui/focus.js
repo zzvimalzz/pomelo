@@ -2,8 +2,7 @@
 // Focus reading: the window goes full screen and only the pages stay. The title row returns at the top edge and the dock at the bottom
 // edge, and both leave again with the pointer. The main process owns the full-screen state and says when it changes. A classic script.
 (() => {
-  const { icon } = window.pomeloUi;
-  const { label, bind } = window.workspaceKeys;
+  const { bind, fill } = window.workspaceKeys;
   const TOP = 56;
   const DOCK_EDGE = 120;
   const body = document.body;
@@ -13,10 +12,7 @@
   function paint(entered) {
     body.classList.toggle('focus', entered);
     body.classList.remove('reveal-top', 'reveal-dock');
-    const text = entered ? 'Leave focus reading' : 'Focus reading';
-    button.innerHTML = icon(entered ? 'shrink' : 'expand');
-    button.title = `${text} (${label(entered ? 'escape' : 'focusReading')})`;
-    button.setAttribute('aria-label', text);
+    if (entered) fill(button, 'shrink', 'Leave focus reading', 'escape'); else fill(button, 'expand', 'Focus reading', 'focusReading');
     button.setAttribute('aria-pressed', String(entered));
   }
 

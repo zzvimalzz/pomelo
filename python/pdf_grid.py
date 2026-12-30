@@ -10,7 +10,7 @@ from statistics import median
 
 import pymupdf
 
-from pdf_flow.letters import name_dingbats, recover_symbols
+from pdf_letters import name_dingbats, read_letters, recover_symbols, spans_of
 from pdf_spans import FIGURE, RTL
 
 LEADER = re.compile(r"([.·…]{4,})")
@@ -41,14 +41,12 @@ def without_leader(word):
 def page_lines(page, textpage):
     """{(block, line): line} of a page, the signs of a symbol font read as the characters they show."""
     blocks = page.get_text("dict", textpage=textpage)["blocks"]
-    spans = lambda blocks: [s for b in blocks for line in b.get("lines", ()) for s in line["spans"]]
-    if any(s["font"] == "ZapfDingbats" or "\ufffd" in s["text"] for s in spans(blocks)):
-        letters = page.get_text("rawdict", textpage=textpage)["blocks"]
+    if any(s["font"] == "ZapfDingbats" or "\ufffd" in s["text"] for s in spans_of(blocks)):
+        letters = read_letters(page, textpage)
         recover_symbols(page, letters)
         name_dingbats(page, letters)
-        for s, named in zip(spans(blocks), spans(letters)):
-            # rawdict gives half of a character beyond U+FFFF
-            s["text"] = "".join(c if "\ud800" <= n["c"] <= "\udfff" else n["c"] for c, n in zip(s["text"], named["chars"]))
+        for s, named in zip(spans_of(blocks), spans_of(letters)):
+            s["text"] = "".join(c["c"] for c in named["chars"])
     return {(b["number"], n): line for b in blocks for n, line in enumerate(b.get("lines", ()))}
 
 

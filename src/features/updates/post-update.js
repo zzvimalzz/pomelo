@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Pomelo started again by an in-app update (--updated[=<version>]): add the engines the new version pins, say how it went,
 // and drop the downloaded installer.
+const files = require('#shared/node/fs');
 
 // True when this start followed an update that landed: --updated alone, or --updated=<version> with the running version.
 function updatedStart(argv, current) {
@@ -10,14 +11,12 @@ function updatedStart(argv, current) {
   return !wanted || wanted === current;
 }
 
-const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
-
 // argv: the command line. current: the running version. notify({ title, detail }): shows a message.
 // engines: { missing(): [{ key, label }], add(key, note): { ok, message } }  the installed engine packs that are not the ones
 //   this version pins (see engine-setup), and a way to install one; note(text, fraction) reports progress.
 // ui: the Downloader window ({ show, update, close }), which shows the engines being added.
 // -> true when this start followed an update, whether or not it landed.
-async function reportUpdate({ argv, current, notify, cleanup, log, engines, ui, sleep = pause }) {
+async function reportUpdate({ argv, current, notify, cleanup, log, engines, ui, sleep = files.sleep }) {
   const flag = argv.find((a) => a.startsWith('--updated'));
   if (!flag) return false;
   cleanup();

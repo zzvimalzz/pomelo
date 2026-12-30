@@ -155,6 +155,10 @@ app.whenReady().then(async () => {
   const slow = await within(5000, failure(conversion.htmlToPdf('<p>Slow</p>', f('slow.pdf'))));
   global.setTimeout = wait;
   expect('is stopped at the time limit, and its window goes', slow?.message === 'This file took too long and was stopped' && windows() === 0, `${slow?.message}, ${windows()} window(s)`);
+  BrowserWindow.prototype.loadFile = function () { this.webContents.printToPDF = () => Promise.reject(new Error('Failed to generate PDF: Printing failed')); return Promise.resolve(); };
+  const endless = await within(5000, failure(converter.convertFile(page('endless.html', ''), 'pdf')));
+  expect('one that is too long to print says so', endless?.message === 'This document is too long for one PDF. Split it and try again', endless?.message);
+  BrowserWindow.prototype.loadFile = () => new Promise(() => {});
   const quit = new AbortController();
   const unprinted = failure(converter.convertFile(page('cancelled.html', ''), 'pdf', { signal: quit.signal }));
   expect('its window is there while it prints', await until(() => windows() === 1));

@@ -3,6 +3,8 @@
 // (Run `npm run build:helper` first.)
 const { inApp } = require('../../../src/shared/node/paths');
 const { spawn } = require('child_process');
+const { InputHelper } = require('../../../src/features/gesture/input-helper');
+const until = require('../../support/until');
 
 const { expect, failed } = require('../../support/expect');
 const finish = require('../../support/finish');
@@ -42,6 +44,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const closed = new Promise((r) => proc.on('exit', r));
   proc.stdin.end();
   expect('exits when Pomelo closes its stdin', await Promise.race([closed.then(() => true), sleep(10000).then(() => false)]));
+
+  console.log('the client');
+  const helper = new InputHelper();
+  helper.start();
+  expect('is ready when the helper is', await until('the helper', () => helper.ready));
+  const events = [];
+  helper.on('input', (event) => events.push(event.join(' ')));
+  helper.onData('kd ct');
+  helper.proc.kill();
+  for (let i = 0; i < 20; i++) { helper.down(1, 1); await sleep(5); }
+  expect('a helper that dies while it is written to is started again', await until('the next helper', () => helper.ready && helper.proc.exitCode === null));
+  helper.onData('kd shift\n');
+  expect('and half a line of the one before does not spoil the first line of the next', events.includes('kd shift'), events.join('|'));
+  helper.stop();
+  helper.down(1, 1);
+  await sleep(200);
+  expect('once stopped it takes no more commands', !helper.ready);
 
   console.log(failed() ? `\n${failed()} failed` : '\nall passed');
   finish();

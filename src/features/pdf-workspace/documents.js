@@ -7,7 +7,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { pipeline } = require('stream/promises');
-const { fileIdentity, sameFile, replaceFile, makeTempDir, sweepTempDirs, removeDirReliably, withTempFile } = require('#shared/node/fs');
+const { oneAtATime } = require('#shared/core/queue');
+const { FREE_MARGIN, freeBytes, keyOf, driveOf, fileIdentity, sameFile, replaceFile, makeTempDir, sweepTempDirs, removeDirReliably, withTempFile } = require('#shared/node/fs');
 const { took } = require('#shared/node/log');
 const { isRunning } = require('#shared/node/process');
 const { passwordBuffer } = require('#shared/node/secrets');
@@ -17,7 +18,6 @@ const { createRevisions } = require('./revisions');
 const MAX_SPAN = 4 * 1048576;
 const NO_ENGINE_SAVE_LIMIT = 100 * 1048576;
 const SESSION_TAG = 'pdfws';
-const FREE_MARGIN = 64 * 1048576;
 const MIN_BUDGET = 2 * 1024 ** 3;
 const MAX_TRACKED_PAGES = 50000;
 const MAX_SOURCES = 100;
@@ -31,10 +31,7 @@ const badName = (name) => !name || name.length > 200 || /[\\/:*?"<>|]/.test(name
 // The numbers of the pages that were not in the file when it was opened.
 const addedPages = (rev) => (rev.layout?.pages ?? []).flatMap(([from], i) => (from ? [] : [i + 1]));
 const info = (doc) => ({ token: doc.token, name: doc.name, size: doc.revisions.current().size, dirty: doc.revisions.dirty(), canUndo: doc.revisions.canUndo(), canRedo: doc.revisions.canRedo(), added: addedPages(doc.revisions.current()), ...(doc.revisions.current().rewrote && { rewrote: true }) });
-const keyOf = (file) => path.resolve(file).toLowerCase();
 const metaOf = (values) => JSON.stringify(['title', 'author', 'subject', 'keywords'].map((key) => values[key] ?? ''));
-const driveOf = (where) => path.parse(path.resolve(where)).root.replace(/\\$/, '');
-const freeBytes = async (dir) => { const f = await fs.promises.statfs(dir); return f.bavail * f.bsize; };
 
 const MARGIN_LINE = /\n%PomeloMargin (\d{1,15})\n$/;
 
@@ -72,11 +69,6 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
     return doc;
   };
   const stopped = (doc, stop, where) => ({ stop, name: doc.name, drive: driveOf(where) });
-  const serial = (doc, fn) => {
-    const turn = doc.turn.then(fn);
-    doc.turn = turn.catch(() => {});
-    return turn;
-  };
 
   // Windows paths are not case-sensitive, so two spellings of one file are one document.
   const find = (file) => { const doc = [...byToken.values()].find((d) => d.key === keyOf(file)); return doc ? info(doc) : null; };
@@ -103,7 +95,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
   }
 
   async function open(file) {
-    const doc = { token: crypto.randomBytes(32).toString('hex'), name: path.basename(file), served: 0, key: keyOf(file), turn: Promise.resolve(), stop: new AbortController(), ...(await load(file)) };
+    const doc = { token: crypto.randomBytes(32).toString('hex'), name: path.basename(file), served: 0, key: keyOf(file), inTurn: oneAtATime((work) => work()), stop: new AbortController(), ...(await load(file)) };
     byToken.set(doc.token, doc);
     return info(doc);
   }
@@ -169,7 +161,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
     const data = bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : bytes;
     if (!(data instanceof Uint8Array) || !data.length || !Buffer.from(data.buffer, data.byteOffset, Math.min(data.length, 1024)).includes('%PDF-')) throw new Error('not a PDF');
     if (data.length > NO_ENGINE_SAVE_LIMIT) return Promise.resolve(stopped(doc, 'too-large', doc.file));
-    return serial(doc, async () => {
+    return doc.inTurn(async () => {
       const room = await prepare(doc, data.length + FREE_MARGIN);
       if (room.stop) return room;
       const file = path.join(doc.session, `revision-${++doc.count}.pdf`);
@@ -239,7 +231,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
     // Agreement to add to a signed file holds for later changes of the same kinds. A rewrite is agreed to one at a time.
     const kinds = [...new Set(list.map((op) => OPS[op.op].kind))].sort().join();
     const taken = list.flatMap((op) => op.sources ?? []);
-    return serial(doc, async () => {
+    return doc.inTurn(async () => {
       if (accept && accept !== 'rewrite') doc.agreed.add(`${accept} ${kinds}`);
       const room = await prepare(doc, 2 * doc.revisions.current().size + (await sourceBytes(taken)) + FREE_MARGIN);
       if (room.stop) return room;
@@ -324,7 +316,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
   const extract = (token, pages, target) => {
     const [change] = check([{ op: 'pages.extract', pages }]);
     const doc = get(token);
-    return serial(doc, () => writeOutput(doc, token, change, target));
+    return doc.inTurn(() => writeOutput(doc, token, change, target));
   };
 
   // Each list of pages as a new PDF, in one turn so they all come from the same revision. `nameFor(pages)` gives the path of the next
@@ -332,7 +324,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
   function split(token, parts, nameFor) {
     const changes = parts.map((pages) => check([{ op: 'pages.extract', pages }])[0]);
     const doc = get(token);
-    return serial(doc, async () => {
+    return doc.inTurn(async () => {
       const files = [];
       for (const change of changes) {
         const target = nameFor(change.pages);
@@ -348,7 +340,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
   // document has no copy yet, so the helper reads the file itself, which keeps Pomelo's own rename and save waiting its turn.
   function facts(token) {
     const doc = get(token);
-    return serial(doc, async () => {
+    return doc.inTurn(async () => {
       const rev = doc.revisions.current();
       if (doc.facts?.rev !== rev) {
         const data = await withTempFile('json', async (out) => {
@@ -380,7 +372,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
     const key = keyOf(target);
     if (target === doc.file) return Promise.resolve({ info: info(doc) });
     if ([...byToken.values()].some((other) => other !== doc && other.key === key)) return Promise.resolve({ stop: 'open' });
-    return serial(doc, async () => {
+    return doc.inTurn(async () => {
       if (key !== doc.key && (await fs.promises.lstat(target).then(() => true, () => false))) return { stop: 'exists' };
       try {
         await fs.promises.rename(doc.file, target);
@@ -397,13 +389,13 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
     });
   }
 
-  const step = (token, way) => { const doc = get(token); return serial(doc, async () => (doc.revisions[way]() ? { info: info(doc) } : null)); };
+  const step = (token, way) => { const doc = get(token); return doc.inTurn(async () => (doc.revisions[way]() ? { info: info(doc) } : null)); };
   const undo = (token) => step(token, 'undo');
   const redo = (token) => step(token, 'redo');
 
   function save(token) {
     const doc = get(token);
-    return serial(doc, async () => {
+    return doc.inTurn(async () => {
       if (!doc.revisions.dirty()) return { info: info(doc) };
       const result = await putSaved(doc, token, doc.revisions.current().file, doc.file, doc.identity);
       if (result.stop) return stopped(doc, result.stop, doc.file);
@@ -415,7 +407,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
 
   function saveCopy(token, target) {
     const doc = get(token);
-    return serial(doc, async () => {
+    return doc.inTurn(async () => {
       const there = await fileIdentity(target).catch((e) => { if (e.code === 'ENOENT') return null; throw e; });
       const result = await putSaved(doc, token, doc.revisions.current().file, target, there);
       return result.stop ? stopped(doc, result.stop, target) : { info: info(doc) };
@@ -424,7 +416,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
 
   function reload(token) {
     const doc = get(token);
-    return serial(doc, async () => {
+    return doc.inTurn(async () => {
       const { revisions, session } = doc;
       Object.assign(doc, await load(doc.file));
       await end({ revisions, session });
@@ -458,11 +450,11 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
     doc.stop.abort();
     passwords.get(token)?.fill(0);
     passwords.delete(token);
-    return doc.turn.then(() => end(doc));
+    return doc.inTurn(() => end(doc));
   }
 
   function closeAll() {
-    const ending = [...byToken.values()].map((doc) => { doc.stop.abort(); return doc.turn.then(() => end(doc)); });
+    const ending = [...byToken.values()].map((doc) => { doc.stop.abort(); return doc.inTurn(() => end(doc)); });
     byToken.clear();
     for (const secret of passwords.values()) secret.fill(0);
     passwords.clear();

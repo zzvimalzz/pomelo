@@ -5,7 +5,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { PIECE, pieceOf } = require('#shared/core/pieces');
-const { fileIdentity, sameFile } = require('#shared/node/fs');
+const { oneAtATime } = require('#shared/core/queue');
+const { fileIdentity, keyOf, sameFile } = require('#shared/node/fs');
 const { took, pageTimes } = require('#shared/node/log');
 const { MAX_FILE, createScan } = require('./scan');
 const { registerForensicsIpc } = require('./forensics.ipc');
@@ -33,7 +34,6 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
   const scan = createScan({ readDetails, findHidden, log });
   let win = null;
   let asked = 0;
-  let queue = Promise.resolve();
 
   const examines = (file) => EXAMINED.includes(extOf(file));
   // What the page is told of a picture. It never gets a path.
@@ -55,17 +55,13 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
   }
 
   // Opens each picture as a tab, in the open window or in a new one, and brings the window to the front. Calls are served one at a time.
-  function open(paths) {
-    const turn = queue.then(() => add(paths));
-    queue = turn.catch(() => {});
-    return turn;
-  }
+  const open = oneAtATime(add);
 
   async function add(paths) {
     const shown = [];
     let refusal = null;
     for (const file of paths) {
-      const known = [...pictures.values()].find((picture) => picture.file.toLowerCase() === path.resolve(file).toLowerCase());
+      const known = [...pictures.values()].find((picture) => keyOf(picture.file) === keyOf(file));
       if (known) { shown.push(known); continue; }
       if (pictures.size >= MAX_TABS) { refusal = { title: 'Too many pictures open', detail: 'Close one to open another.' }; break; }
       const stat = await fs.promises.stat(file).catch(() => null);
@@ -90,7 +86,7 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
   }
 
   async function openDialog() {
-    const files = await (choosePictures ?? (() => require('./forensics.window').choosePictures(win)))();
+    const files = await (choosePictures ?? (() => require('./forensics.window').choosePictures(win, EXAMINED)))();
     if (files.length) await openDropped(files);
   }
 

@@ -563,6 +563,15 @@ app.whenReady().then(async () => {
     await sleep(80);
     const gliding = await js(win, `(() => { const b = document.querySelector('#page-updates [data-action="update"]'); return { kept: b.dataset.mark, share: parseFloat(getComputedStyle(b, '::before').width) / b.getBoundingClientRect().width, label: b.textContent }; })()`);
     check('more progress changes the same button, and the fill glides there instead of jumping', same && gliding.kept === 'kept' && gliding.label === 'Downloading 80%' && gliding.share > 0.42 && gliding.share < 0.79, JSON.stringify(gliding));
+    win.webContents.send('updates:progress', { phase: 'download', fraction: 0.05, received: 5 * 1048576, total: 100 * 1048576, left: 240 });
+    await sleep(80);
+    check('a long wait is told in minutes, as the update window does', (await ui()).status === '5.0 MB of 100 MB · about 4 min left', (await ui()).status);
+    win.webContents.send('updates:found', installable);
+    win.webContents.send('settings:go', { page: 'updates', check: true });
+    await js(win, `(() => { const box = document.querySelector('[data-bind="autoUpdate"]'); for (const on of [false, true]) { box.checked = on; box.dispatchEvent(new Event('change', { bubbles: true })); } })()`);
+    await sleep(300);
+    const undisturbed = await ui();
+    check('an update found meanwhile, or a check asked for, leaves the download on screen', undisturbed.btn === 'Downloading 5%' && undisturbed.disabled, JSON.stringify(undisturbed));
     win.webContents.send('updates:progress', { phase: 'install' });
     await sleep(700);
     const installing = await js(win, `(() => { const b = document.querySelector('#page-updates [data-action="update"]'); return { label: b.textContent, share: parseFloat(getComputedStyle(b, '::before').width) / b.getBoundingClientRect().width, swap: b.firstElementChild.classList.contains('swap') }; })()`);
@@ -676,7 +685,11 @@ app.whenReady().then(async () => {
     await sleep(200);
     const text = String(await clipboard.readText());
     check('Copy puts version, Windows and engine info on the clipboard', /Pomelo 0\.1\.0/.test(text) && /Windows 10/.test(text) && /FFmpeg/.test(text) && /LibreOffice/.test(text), JSON.stringify(text.slice(0, 120)));
+    check('the folder of the person who uses the PC is not in it', text.includes('%USERPROFILE%') && !/someone-with/.test(text), JSON.stringify(text.slice(-200)));
     check('and the button says Copied', (await js(win, `document.getElementById('copyBtn').textContent`)) === 'Copied');
+    await js(win, `document.getElementById('copyBtn').click()`);
+    await sleep(2000);
+    check('pressed twice, it says Copy again afterwards', (await js(win, `document.getElementById('copyBtn').textContent`)) === 'Copy');
     await open(win, 'about');
     const about = await js(win, `({ version: /Version 0\\.1\\.0/.test(document.querySelector('.about').textContent), link: document.querySelector('#page-about a.btn').href, last: document.querySelector('#page-about .group:last-child').classList.contains('danger') })`);
     check('About shows the version and the licence link, with Uninstall in its own group at the bottom', about.version && about.link === 'https://github.com/zzvimalzz/pomelo#licence' && about.last, JSON.stringify(about));

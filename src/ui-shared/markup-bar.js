@@ -2,7 +2,7 @@
 // The parts of the markup option bar that do not touch pdf.js: its buttons and groups, and the colours. Each colour row shows three colours
 // and a fourth button that opens the card with every other (colour-card.js). A classic script that adds window.pomeloMarkupBar.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, icon, iconButton } = window.pomeloUi;
   const card = window.pomeloColourCard;
 
   const HIGHLIGHT_COLOURS = [
@@ -41,15 +41,7 @@
     return b;
   }
 
-  function action(name, title, run) {
-    const b = el('button', 'sm');
-    b.type = 'button';
-    b.innerHTML = icon(name);
-    b.title = title;
-    b.setAttribute('aria-label', title);
-    b.onclick = run;
-    return b;
-  }
+  const action = (name, title, run) => iconButton('sm', name, title, run);
 
   // Moves the focus among items that stand in rows of `columns` when an arrow key is pressed. The ends hold.
   function arrows(e, items, columns) {

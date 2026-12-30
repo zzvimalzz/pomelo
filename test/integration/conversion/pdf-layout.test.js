@@ -800,8 +800,20 @@ if kind == "sideways":                              # a landscape sheet stored t
             page.insert_text((60, 90 + i * 16), "Running paragraph line %d of text set on a sheet stored sideways, long enough to span the sheet." % (i + 1), fontname="helv", fontsize=11)
     page.set_rotation(angle)
     doc.save(sys.argv[1]); sys.exit()
-if kind == "scan-sideways":                         # a landscape page stored with /Rotate 270, its picture and its invisible text layer turned with it; argument: the size of the text
-    size = float(sys.argv[3])
+if kind == "level":                                 # a sheet stored turned whose text is upright as it is shown; argument: the angle
+    angle = int(sys.argv[3])
+    page = doc.new_page(width=842, height=595) if angle == 180 else doc.new_page(width=595, height=842)
+    stored = lambda x, y: {90: (y, 842 - x), 180: (842 - x, 595 - y), 270: (595 - y, x)}[angle]
+    for i in range(6):
+        page.insert_text(stored(60, 80 + i * 16), "Running paragraph line %d of text that is upright on the sheet as a reader shows it, long enough to span it." % (i + 1), fontname="helv", fontsize=11, rotate=angle)
+    place = pymupdf.Rect(*stored(58, 162), *stored(400, 146)).normalize()
+    page.insert_link({"kind": pymupdf.LINK_URI, "from": place, "uri": "https://example.com/sheet"})
+    page.insert_text(stored(20, 20), "Cropped away", fontname="helv", fontsize=11, rotate=angle)
+    page.set_cropbox(pymupdf.Rect(*stored(40, 50), *stored(800, 560)).normalize())
+    page.set_rotation(angle)
+    doc.save(sys.argv[1]); sys.exit()
+if kind == "scan-sideways":                         # a landscape page stored with /Rotate 270, its picture and its invisible text layer turned with it; argument: the size of the text : the angle to show it at, 270 being upright
+    size, angle = map(int, sys.argv[3].split(":"))
     words = ["Cost summary for the harbour depot", "The first line of the report runs across the page.", "A second line follows it on the same sheet."]
     src = pymupdf.open(); sp = src.new_page(width=842, height=595)
     for i, t in enumerate(words):
@@ -810,7 +822,7 @@ if kind == "scan-sideways":                         # a landscape page stored wi
     page.insert_image(page.rect, pixmap=sp.get_pixmap(dpi=100), rotate=270)
     for i, t in enumerate(words):
         page.insert_text((495 - i * 30, 60), t, fontname="helv", fontsize=size + (6 if i == 0 else 0), rotate=270, render_mode=3)
-    page.set_rotation(270)
+    page.set_rotation(angle)
     doc.save(sys.argv[1]); sys.exit()
 if kind == "scan-faint":                            # one dark line and the show-through of the other side of the sheet; argument: grey of the ghost : mirror or plain : size
     grey, how, size = sys.argv[3].split(":")
@@ -3162,6 +3174,17 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     fs.rmSync(docx);
   }
 
+  for (const angle of ['90', '180', '270']) {
+    [docx] = await convert.convertFile(draw(`level-${angle}`, 'level', angle), 'docx');
+    d = await read(docx);
+    const sheet = /<w:pgSz w:w="(\d+)" w:h="(\d+)"/.exec(d.xml) || [];
+    expect(`text that is upright on a sheet stored turned by ${angle} degrees is ordinary text on a sheet the shape the PDF shows`,
+      !/<wps:txbx>|<pic:pic/.test(d.xml) && Number(sheet[1]) > Number(sheet[2]) && !missingFrom(d.text, ['line 1 of', 'line 6 of']).length, `${sheet[1]} x ${sheet[2]}`);
+    const linked = (d.xml.match(/<w:hyperlink .*?<\/w:hyperlink>/gs) || []).join(' ').replace(/<[^>]+>/g, '');
+    expect(`turned by ${angle} degrees, its link is on the same words and what the PDF crops away stays away`, /line 6 of/.test(linked) && !/line 5 of/.test(linked) && !d.text.includes('Cropped away'), linked);
+    fs.rmSync(docx);
+  }
+
   console.log('a scan that carries its own text layer');
   for (const [name, extra] of [['layer', ''], ['layer-under', 'under'], ['layer-skew', 'skew']]) {
     [docx] = await convert.convertFile(draw(name, 'layer', extra), 'docx');
@@ -3748,10 +3771,17 @@ const isFramed = (d, word) => /<w:framePr /.test((new RegExp(`<w:p>(?:(?!</w:p>)
     return { red: n, low, coloured };
   };
   for (const size of ['11', '14']) {
-    [docx] = await convert.convertFile(draw(`scan-sideways-${size}`, 'scan-sideways', size), 'docx');
-    d = await read(docx);
     const said = ['Cost summary for the harbour depot', 'The first line of the report', 'A second line follows it'];
-    expect(`the layer of a sideways scan is written once, as hidden text, and does not print over the text of the picture (${size} pt)`,
+    [docx] = await convert.convertFile(draw(`scan-stored-sideways-${size}`, 'scan-sideways', `${size}:270`), 'docx');
+    d = await read(docx);
+    const picture = await d.zip.file(Object.keys(d.zip.files).find((n) => n.startsWith('word/media/'))).async('nodebuffer');
+    const darkest = (await require('sharp')(picture).greyscale().stats()).channels[0].min;
+    expect(`a scan that is upright on a sheet stored sideways is text once, and is painted out of the picture (${size} pt)`,
+      said.every((t) => textOf(d.xml).split(t).length === 2) && !hiddenRuns(d.xml).length && darkest > 200, `${textOf(d.xml).slice(0, 160)} | darkest ${darkest}`);
+    fs.rmSync(docx);
+    [docx] = await convert.convertFile(draw(`scan-sideways-${size}`, 'scan-sideways', `${size}:90`), 'docx');
+    d = await read(docx);
+    expect(`the layer of a scan that is shown turned is written once, as hidden text, and does not print over the text of the picture (${size} pt)`,
       said.every((t) => hiddenOf(d.xml).includes(squash(t)) && !squash(textOf(shown(d.xml))).includes(squash(t))), `${hiddenOf(d.xml).slice(0, 80)} | ${textOf(shown(d.xml)).slice(0, 80)}`);
     fs.rmSync(docx);
   }

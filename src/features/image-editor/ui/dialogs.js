@@ -2,7 +2,7 @@
 // The editor's questions: a card over a veil on the picture. A classic script that adds window.editorDialogs.
 (() => {
   const { el } = window.pomeloUi;
-  const { loop } = window.pomeloCard;
+  const { heading, loop } = window.pomeloCard;
   const FORMATS = [['same', 'Same'], ['jpg', 'JPG'], ['png', 'PNG'], ['webp', 'WebP'], ['avif', 'AVIF'], ['heic', 'HEIC'], ['tiff', 'TIFF'], ['bmp', 'BMP'], ['gif', 'GIF'], ['pdf', 'PDF']];
   const WITH_QUALITY = ['jpg', 'webp', 'avif'];
   const HOLD_DETAILS = ['jpg', 'png', 'webp', 'avif', 'heic', 'tiff'];
@@ -12,34 +12,7 @@
 
   const frame = () => window.pomeloCard.frame(document.getElementById('well'));
 
-  function heading(box, title) {
-    const h = el('h3', '', title);
-    h.id = 'dialog-title';
-    const head = el('div', 'uhead');
-    head.append(h);
-    box.append(head);
-  }
-
-  // Asks a question with its answers as buttons, drawn left to right with the last one as the main one. Resolves with the value of the
-  // button chosen, or null on Esc.
-  function choose(title, detail, buttons) {
-    const { box, close } = frame();
-    heading(box, title);
-    if (detail) box.append(el('p', 'note', detail));
-    const row = el('div', 'row');
-    const made = buttons.map(({ label, primary }) => el('button', primary ? 'btn primary' : 'btn', label));
-    row.append(...made);
-    box.append(row);
-    return new Promise((resolve) => {
-      const done = (answer) => { close(); resolve(answer); };
-      made.forEach((button, i) => { button.onclick = () => done(buttons[i].value); });
-      box.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') { e.preventDefault(); done(null); }
-        else if (e.key === 'Tab') loop(e, made);
-      });
-      made[made.length - 1].focus();
-    });
-  }
+  const choose = (title, detail, buttons) => window.pomeloCard.choose(frame(), title, detail, buttons);
 
   function chips(label, options, current, pick) {
     const group = el('div', 'chips');

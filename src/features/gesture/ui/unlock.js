@@ -5,7 +5,7 @@
 window.pomeloCard = (() => {
   const api = window.pomelo;
   const { svg } = window.pomeloWheelShapes;
-  const { el } = window.pomeloUi;
+  const { el, reducedMotion } = window.pomeloUi;
   const icon = window.pomeloUi.icon;
   const $ = (id) => document.getElementById(id);
   const stage = $('stage');
@@ -13,7 +13,6 @@ window.pomeloCard = (() => {
   const SPRING = 'cubic-bezier(0.2, 0.9, 0.25, 1.12)';
   const NO_ENTER_MS = 300;
   const NAME_MAX = 30;
-  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const shorten = (s) => (s.length <= NAME_MAX ? s : `${s.slice(0, Math.ceil((NAME_MAX - 1) * 0.6))}…${s.slice(s.length - (NAME_MAX - 1 - Math.ceil((NAME_MAX - 1) * 0.6)))}`);
   const LINES = { odt: "OpenDocument passwords aren't supported", ods: "OpenDocument passwords aren't supported", rar: "RAR passwords aren't supported" };
 
@@ -160,7 +159,7 @@ window.pomeloCard = (() => {
     if (field && S.errorKind === 'wrong' && S.shake) {
       S.shake = false;
       const wrap = $('fwrap');
-      if (!reduced()) { wrap.classList.add('shake'); later(() => wrap.classList.remove('shake'), 400); }
+      if (!reducedMotion()) { wrap.classList.add('shake'); later(() => wrap.classList.remove('shake'), 400); }
     }
   }
 
@@ -170,7 +169,7 @@ window.pomeloCard = (() => {
     const card = $('ucard');
     const slot = document.querySelector('.tile.on') || $('ico');
     const centre = document.querySelector('#center .doc');
-    if (reduced()) {
+    if (reducedMotion()) {
       card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, fill: 'backwards' });
       $('wheel').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
       later(() => stage.classList.add('asking'), 170);

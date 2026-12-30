@@ -16,8 +16,10 @@ from collections import Counter
 
 import pymupdf
 
+from pdf_fonts import MATH_LETTERS
+from pdf_letters import text_blocks
 from pdf_ocr import MIN_CHARS
-from pdf_spans import dedupe, dominant_size
+from pdf_spans import dedupe, dominant_size, web_links
 
 BULLETS = set("•●▪◦·‣⁃■○✓✔❖➢–—-*")
 NUMBERED = re.compile(r"^(\(?\d{1,3}[.)]|\(?[a-z][.)])$")
@@ -60,7 +62,7 @@ class Line:
 
 def read_lines(page, links):
     out = []
-    blocks = page.get_text("dict")["blocks"]
+    blocks = text_blocks(page, pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES)
     for bi, block in enumerate(blocks):
         if block["type"] != 0:
             continue
@@ -193,7 +195,10 @@ def trusted_tables(tables, lines):
     """A table is believed only if its cells hold what the page text inside its box holds: nothing lost, nothing made up.
     (The table finder reads alignment too eagerly: a résumé's whole body can look like a grid.)"""
     ok = []
+    said = "".join(l.text for l in lines)
+    mended = {ord(c) - 0x10000: c for c in MATH_LETTERS.findall(said) if chr(ord(c) - 0x10000) not in said}      # the table finder reads the letters as the file gives them
     for rect, rows in tables:
+        rows = [[c.translate(mended) for c in r] for r in rows]
         inside = Counter()
         for l in lines:
             cx, cy = (l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2
@@ -352,7 +357,7 @@ def build(doc, progress):
     pages = []
     pictures = Pictures(doc)
     for page in doc:
-        links = [(pymupdf.Rect(l["from"]), l["uri"]) for l in page.get_links() if l.get("uri")]
+        links = web_links(page)
         lines = read_lines(page, links)
         pages.append((page, lines))
         all_lines += [l for l in lines if not l.rotated]
