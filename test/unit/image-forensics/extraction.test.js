@@ -3,6 +3,7 @@
 // picture, and what the cards and the checks say.   node test/unit/image-forensics/extraction.test.js
 const path = require('path');
 const sharp = require('sharp');
+const { sleep } = require('../../../src/shared/node/fs');
 const { identify } = require('../../../src/features/image-forensics/scan');
 const { loadPageScriptsWith, PageWorker } = require('../../support/page-script');
 const made = require('../../support/jpg-messages');
@@ -22,7 +23,7 @@ function pictureWith(hidden, { answer, bytes = null, facts = '\0rijndael-128\000
     api: { identify, took: (...what) => took.push(what) }, isOpen: () => !t.closed, bytesOf: async () => bytes && Uint8Array.from(bytes),
     extract: async (_t, words) => { const output = hidden[Buffer.from(words).toString()]; return answer ?? { output: output && Uint8Array.from(Buffer.concat([Buffer.from(facts), output])) }; },
   });
-  const run = (words, { method = 'Automatic', signal = never, typed = new TextEncoder().encode(words) } = {}) => extraction.run(t, method, typed, signal, (name) => began.push(name));
+  const run = (words, { method = 'Automatic', signal = never, typed = new TextEncoder().encode(words), seen } = {}) => extraction.run(t, method, typed, signal, (name) => began.push(name), seen);
   return { t, extraction, began, took, run, cards: () => list(t).map(({ title, text, method }) => `${title}: ${text} (${method})`).join(' | '), checked: () => checks(t).filter(({ name }) => /Steghide|OutGuess|Jsteg|F5/.test(name)).map(({ name, state, result }) => `${name} ${state} ${result}`).join(' | ') };
 }
 
@@ -66,6 +67,23 @@ function pictureWith(hidden, { answer, bytes = null, facts = '\0rijndael-128\000
   p = pictureWith({ pier: Buffer.from('meet at nine') });
   p.t.closed = true;
   expect('nothing is kept for a tab that was closed', !(await p.run('pier')).first && !p.t.taken);
+
+  console.log('while the look at the picture is on show');
+  for (const [what, words, end] of [['a file', 'pier', ({ first }) => first && p.t.taken.length === 1], ['nothing', 'nope', ({ say }) => say === 'Could not extract with this passphrase.']]) {
+    p = pictureWith({ pier: Buffer.from('meet at nine') });
+    const { promise, resolve } = Promise.withResolvers();
+    let over = false;
+    const look = p.run(words, { method: 'Steghide', seen: promise }).then((found) => { over = true; return found; });
+    await sleep(100);
+    expect(`${what} is not told before its end`, !over && p.cards() === '' && p.checked() === '');
+    resolve();
+    expect('and then it is', end(await look));
+  }
+  p = pictureWith({ pier: Buffer.from('meet at nine') });
+  const halt = new AbortController(), shown = p.run('pier', { signal: halt.signal, seen: new Promise(() => {}) });
+  await sleep(100);
+  halt.abort();
+  expect('one that is stopped meanwhile keeps nothing', (await shown).say === 'Cancelled.' && !p.t.taken && p.checked() === 'Steghide off Cancelled', p.checked());
 
   console.log('the methods');
   const methods = (t) => p.extraction.methods(t).join();

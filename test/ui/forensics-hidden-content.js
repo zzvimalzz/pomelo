@@ -187,5 +187,26 @@ module.exports = async function hiddenContent({ at, start, open, ready, keep, sh
     check('a BMP offers what fits it', await until('the methods', async () => await methods() === 'Automatic: Automatic,Steghide'), await methods());
     check('and the field is back', await page(`!document.querySelector('.hiding input').hidden`));
   }
+
+  console.log('the light while a file is looked for');
+  await start('light', ['parcel.bmp'], {}, [900, 600]);
+  await ready();
+  windowOf().webContents.debugger.attach();
+  await windowOf().webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await click('.hiding .tog');
+  const scans = () => page(`!document.getElementById('sweep').hidden && document.querySelector('.job b').checkVisibility() && document.querySelector('.job button').checkVisibility() && document.querySelector('.hiding .said').textContent === '' && !document.querySelector('.finding')`);
+  const extract = async (words) => { await type(words); await press('Enter'); return Date.now(); };
+  const lasted = (since) => Date.now() - since > 2500;
+  let since = await extract('wrong phrase');
+  check('it passes over the picture at once, with what is running', await until('the light', scans) && Date.now() - since < 1000);
+  await shot('light-looking');
+  check('a wrong passphrase is told after three seconds, however soon it is known', await until('the reply', async () => await said() === 'Could not extract with this passphrase.') && lasted(since) && await page(`document.getElementById('sweep').hidden`), `${Date.now() - since} ms`);
+  await extract(phrase);
+  await until('the light', scans);
+  await tap('.job button');
+  check('Stop ends it, and nothing is taken out', await until('the reply', async () => await said() === 'Cancelled.') && await page(`document.getElementById('sweep').hidden && !document.querySelector('.finding')`));
+  since = await extract(phrase);
+  check('a file is looked for as long, with no card before', await until('the light', scans) && await until('the explorer', isOpen) && lasted(since), `${Date.now() - since} ms`);
+  await push('Close');
   check('no error in the page', errors().length === 0, errors().join('\n'));
 };

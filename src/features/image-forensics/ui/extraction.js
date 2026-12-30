@@ -45,34 +45,42 @@
     }
 
     // sure: what can be chance does not count. It can when nothing in the file says that the bytes are there and they are of no known kind.
-    async function judge(t, method, { output, marked, slow, flooded, off }, sure, signal) {
+    async function judge(t, method, { output, marked, slow, flooded, off }, sure) {
       if (slow) return { ran: 'Timed out', say: `${method} did not finish in time.`, bad: true };
       if (flooded) return { say: LARGE, bad: true };
       if (off) return { say: `${method} cannot examine ${off}.` };
       if (!output?.length) return { say: method === JSTEG ? NONE : NOTHING };
       const file = method === STEGHIDE ? steghideFile(output) : { bytes: output, facts: { Integrity: 'Not known' } }, { kind: told, hashes } = await api.identify(file.bytes), { kind } = describe(file.bytes, told);
       const chance = method !== STEGHIDE && !marked && (kind === 'data' || (method === JSTEG && output.length < LEAST_JSTEG));
-      if (!isOpen(t) || signal.aborted || (sure && chance)) return { say: NOTHING };
-      const first = keep(t, file, hashes.sha256, kind, method, chance);
-      return first ? { first } : { say: LARGE, bad: true };
+      return sure && chance ? { say: NOTHING } : { found: () => keep(t, file, hashes.sha256, kind, method, chance) };
     }
 
-    // chosen: AUTOMATIC or one of methods(t). began(method): called as each begins.
-    async function run(t, chosen, input, signal, began) {
-      const stopped = new Promise((resolve) => signal.addEventListener('abort', () => resolve({ ran: 'Cancelled', say: 'Cancelled.' }))), automatic = chosen === AUTOMATIC, said = [];
+    // chosen: AUTOMATIC or one of methods(t). began(method): called as each begins. seen: resolves when the answer may be told.
+    async function run(t, chosen, input, signal, began, seen) {
+      const stopped = new Promise((resolve) => signal.addEventListener('abort', () => resolve({}))), automatic = chosen === AUTOMATIC, said = [];
       let numbers = null;
       t.ran = null;
       for (const method of automatic ? methods(t) : [chosen]) {
         began(method);
         const work = method === STEGHIDE ? extract(t, input.slice(), signal) : fromNumbers(numbers ??= openNumbers(t, signal), method, input);
-        const one = await Promise.race([work.then((found) => judge(t, method, found, automatic, signal)).catch(() => ({ say: NOTHING })), stopped]);
-        said.push(one);
+        const one = await Promise.race([work.then((found) => judge(t, method, found, automatic)).catch(() => ({ say: NOTHING })), stopped]);
+        said.push({ method, ...one });
         if (one.ran) t.ran = { method, result: one.ran };
-        if (one.first || signal.aborted) break;
+        if (one.found || signal.aborted) break;
       }
       numbers?.end();
       input.fill(0);
-      const told = said.at(-1).first || signal.aborted ? said.at(-1) : said.find(({ bad }) => bad) ?? said[0];
+      await Promise.race([seen, stopped]);
+      const { method, found } = said.at(-1);
+      if (signal.aborted || !isOpen(t)) {
+        t.ran = { method, result: 'Cancelled' };
+        return { say: 'Cancelled.' };
+      }
+      if (found) {
+        const first = found();
+        return first ? { first } : { say: LARGE, bad: true };
+      }
+      const told = said.find(({ bad }) => bad) ?? said[0];
       return told.say === NOTHING && !input.length ? { say: WITHOUT } : told;
     }
 

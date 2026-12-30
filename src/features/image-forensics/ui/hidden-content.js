@@ -2,7 +2,7 @@
 // The Hidden content section of the panel: the method, one passphrase, and what is running. The work is in extraction.js, and a tab keeps its
 // own while another is on show. Adds window.forensicsHiddenContent.
 (() => {
-  const { el } = window.pomeloUi, { button } = window.forensicsLines;
+  const { el, reducedMotion } = window.pomeloUi, { button } = window.forensicsLines;
   const { AUTOMATIC, JSTEG } = window.forensicsExtraction, PATIENCE_MS = 1000, ASKED = 'Passphrase (optional)';
 
   // extraction: what extraction.js makes. changed(t): its job began, ended or moved on.
@@ -45,8 +45,9 @@
         t.job.long = true;
         changed(t);
         if (held) stop.focus();
-      }, PATIENCE_MS);
-      const { first, say, bad } = await extraction.run(t, chosen, input, t.job.stop.signal, began);
+      }, reducedMotion() ? PATIENCE_MS : 0);
+      const seen = new Promise((resolve) => setTimeout(resolve, reducedMotion() ? 0 : window.forensicsRibbon.LEAST_MS));
+      const { first, say, bad } = await extraction.run(t, chosen, input, t.job.stop.signal, began, seen);
       clearTimeout(long);
       const here = t === tab && section.el.contains(document.activeElement);
       t.job = null;

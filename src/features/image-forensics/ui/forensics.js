@@ -82,7 +82,7 @@
 
   const manyOf = (t) => (t?.done && t.picture?.full ? timesOf(t)?.length ?? t.picture.pages : 1);
   const hasMovie = (t) => !!t?.done && !!t.picture?.full && !!(t.carried?.video || t.carried?.live?.name) && views.isPlain();
-  const shine = () => { $('sweep').hidden = $('canvas').hidden || (active.done && active.played && !(active.job?.deep && views.isPlain())); };
+  const shine = () => { $('sweep').hidden = $('canvas').hidden || (active.done && active.played && !(active.job && views.isPlain())); };
 
   function paintFrames(smooth) {
     const t = active, many = manyOf(t);
