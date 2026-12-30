@@ -7,12 +7,13 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using Windows.Foundation;
+using Windows.Graphics.Imaging;
 using Windows.Media;
 using Windows.Media.Control;
 using Windows.Storage.Streams;
 
 sealed class Player {
-  const int LargestCover = 1024 * 1024;
+  const int LargestCover = 1024 * 1024, WidestCover = 4096;
 
   readonly SynchronizationContext ui = SynchronizationContext.Current;
   readonly Action changed;
@@ -83,14 +84,23 @@ sealed class Player {
       if (song != asked || status != AsyncStatus.Completed) return;
       var stream = opened.GetResults();
       if (stream.Size == 0 || stream.Size > LargestCover) { TellCover(""); return; }
-      uint size = (uint)stream.Size;
-      stream.ReadAsync(new Windows.Storage.Streams.Buffer(size), size, InputStreamOptions.None).Completed = (read, ended) => ui.Post(__ => {
-        if (song != asked || ended != AsyncStatus.Completed) return;
-        var bytes = new byte[read.GetResults().Length];
-        DataReader.FromBuffer(read.GetResults()).ReadBytes(bytes);
-        stream.Dispose();
-        TellCover(Convert.ToBase64String(bytes));
+      // A file of a few KB can hold a picture that takes gigabytes once it is drawn.
+      BitmapDecoder.CreateAsync(stream).Completed = (known, ended) => ui.Post(__ => {
+        if (song != asked) return;
+        if (ended == AsyncStatus.Completed && Math.Max(known.GetResults().PixelWidth, known.GetResults().PixelHeight) <= WidestCover) PassOn(stream, asked); else TellCover("");
       }, null);
+    }, null);
+  }
+
+  void PassOn(IRandomAccessStream stream, GlobalSystemMediaTransportControlsSessionMediaProperties asked) {
+    uint size = (uint)stream.Size;
+    stream.Seek(0);
+    stream.ReadAsync(new Windows.Storage.Streams.Buffer(size), size, InputStreamOptions.None).Completed = (read, ended) => ui.Post(_ => {
+      if (song != asked || ended != AsyncStatus.Completed) return;
+      var bytes = new byte[read.GetResults().Length];
+      DataReader.FromBuffer(read.GetResults()).ReadBytes(bytes);
+      stream.Dispose();
+      TellCover(Convert.ToBase64String(bytes));
     }, null);
   }
 
