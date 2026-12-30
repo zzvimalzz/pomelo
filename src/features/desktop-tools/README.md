@@ -20,7 +20,7 @@ A veil (`native/veil.cs`) lies over the taskbar. It is two windows: the tint, ex
 - When the window is closed or minimised, the next one gets the focus. With none left, Focus ends.
 - The tag at the upper edge of the screen says **Focus**. It is not there while a window fills the screen.
 - The taskbar has a veil of its own, whose blur reaches up to 60 px above it, but never over the window in use. It clears while the pointer is over it or a window fills the screen. The taskbar can put itself above its veil when such a window closes, so the helper checks the order and puts the veil back.
-- With Windows' animations off everything is instant. With transparency off the frost is a plain, thicker tint.
+- With Windows' animations off everything is instant. With transparency off, and on Windows 10, which has no such blur for a program like this, the frost is a plain, thicker tint.
 
 **Awake** (`native/awake.cs`) says in the same tag: **Awake | You can close the lid** on a laptop, **Awake | Screen stays on** elsewhere. The tag hangs at the main screen, or with Focus at the screen of the window in use. It is not there while a program fills the screen.
 

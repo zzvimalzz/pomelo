@@ -40,7 +40,7 @@ sealed class Glass {
   public void On(bool dark, string side) {
     grows = side != null;
     fromLeft = side == "left";
-    if (!new Windows.UI.ViewManagement.UISettings().AdvancedEffectsEnabled) { tell(this, false); return; }
+    if (!Frost.CanBlur()) { tell(this, false); return; }
     frost = new Frost(1, dark ? Color.FromArgb(70, 60, 60, 68) : Color.FromArgb(90, 255, 255, 255), null);
     frost.Restack(HWND_TOPMOST);       // Windows puts a window that is not on top itself below all that are
     Place();

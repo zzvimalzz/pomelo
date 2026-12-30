@@ -51,7 +51,7 @@ sealed class Focus {
     Land();
     Remove();
     bool moves = Moves();
-    bool plain = !new Windows.UI.ViewManagement.UISettings().AdvancedEffectsEnabled;
+    bool plain = !Frost.CanBlur();
     slow = moves ? Slow : 0;
     quick = moves ? Quick : 0;
     window = target;
