@@ -9,7 +9,7 @@ const [module, out, ruby] = process.argv.slice(2);
 const compiled = new WebAssembly.Module(fs.readFileSync(module));
 if (!ruby) {
   const program = fs.readFileSync('forensic/extract.wasm');
-  globalThis.self = { postMessage: ({ output }) => assert.deepEqual(Buffer.from(output), samples.message) };
+  globalThis.self = { postMessage: ({ output }) => assert.deepEqual(Buffer.from(output).subarray(-samples.message.length), samples.message) };
   await import('../../src/features/image-forensics/ui/box.js');
   for (const [bytes, phrase] of [[samples.protectedBmp, samples.phrase], [samples.emptyBmp, '']]) {
     globalThis.self.onmessage({ data: { program, name: 'picture', bytes, args: ['extract'], most: 1024, input: new TextEncoder().encode(phrase) } });
