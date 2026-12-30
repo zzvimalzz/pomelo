@@ -152,6 +152,25 @@ helpers.at(-1).say({ ready: true });
 tools.setMusic(false);
 helpers.at(-1).say({ loud: 0.5 });
 expect('off, it ends and no more is passed on', helpers.at(-1).lines.join() === 'media on,media off' && helpers.at(-1).stopped && heard.join() === 'music-lost');
+
+const count = helpers.length;
+tools.glassOn('70.80', inside, 22, 'dark');
+tools.glassOff('70.80');
+tools.focusOn('10.20', 'dark');
+const [early, late] = helpers.slice(count);
+early.say({ ready: true });
+late.say({ ready: true });
+expect('a helper that was stopped before it was ready takes nothing from the next one, and leaves it nothing', early.stopped && early.lines.length === 0 && late.lines.join() === 'focus 10.20 dark' && !late.stopped, JSON.stringify([early.lines, late.lines]));
+tools.setAwake(true);
+late.emit('gone', true);
+expect('Awake outlives a helper that ends by itself', tools.awake && !tools.focused && !tools.helper);
+tools.focusOn('10.20', 'dark');
+helpers.at(-1).say({ ready: true });
+expect('and the next helper hears of it first', helpers.at(-1).lines.join() === 'awake on,focus 10.20 dark');
+tools.setAwake(false);
+tools.focusOff();
+helpers.at(-1).say({ focus: '' });
+
 setImmediate(() => {
   expect('the colour is given back, and none when it was cancelled or the helper ended', picked.join() === '#2f7fd6,,');
   finish();
