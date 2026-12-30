@@ -28,7 +28,7 @@ module.exports = async function hiddenContent({ at, start, open, ready, keep, sh
     await ready();
     check('nothing runs until the user asks', !logged.some((line) => /extraction|ZIP/.test(line)) && await text('.hiding .tog') === 'Hidden content');
     await click('.hiding .tog');
-    check('the cursor is in the field', await until('the cursor', () => page(`document.activeElement.matches('.hiding input[type=password][aria-label=Passphrase]')`)));
+    check('the cursor is in the field', await until('the cursor', () => page(`document.activeElement.matches('.hiding input[type=password][placeholder="Passphrase (optional)"][aria-label="Passphrase (optional)"]')`)));
     await until('the section', () => page(`document.querySelector('.hiding .fine').getBoundingClientRect().bottom < innerHeight && !document.getAnimations().length`));
     check('the method stands over the field', await page(`document.querySelector('.hiding .dd-btn').textContent + ': ' + [...document.querySelectorAll('.hiding [role=option]')].map((one) => one.textContent).join()`) === 'Automatic: Automatic,Steghide');
     await shot(`${theme}-hidden-content`);
@@ -57,6 +57,10 @@ module.exports = async function hiddenContent({ at, start, open, ready, keep, sh
     await listed('true,true,Steghide');
     await tap('.hiding .fine');
     check('so does a press beside it, and the choice stays', await until('the end of it', async () => (await list()).startsWith('false')) && await text('.hiding .dd-btn') === 'Steghide', await list());
+    await type('');
+    await press('Enter');
+    check('an empty field is tried too, and the answer does not speak of one that was typed', await until('the reply', async () => await said() === 'Nothing found without a passphrase.'), await said());
+    await shot(`${theme}-no-passphrase`);
     await type('wrong phrase');
     await page(`(() => { const look = () => [...document.querySelector('.hiding .secin').children].filter((n) => !n.matches('.said, .fine') && n.checkVisibility()).map((n) => n.className + n.getBoundingClientRect().top).join(), was = look(); window.moved = 0; (function watch() { if (look() !== was) window.moved++; window.watched = requestAnimationFrame(watch); })(); })()`);
     await press('Enter');

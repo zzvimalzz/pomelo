@@ -4,7 +4,7 @@
 (() => {
   const { describe } = window.forensicsDescribe;
   const MOST = 16 * 1048576, NUMBERS_MS = 30000;
-  const LARGE = 'Too large to take out, over 16 MB', NOTHING = 'Could not extract with this passphrase.', NONE = 'No hidden content found by this check.';
+  const LARGE = 'Too large to take out, over 16 MB', NOTHING = 'Could not extract with this passphrase.', WITHOUT = 'Nothing found without a passphrase.', NONE = 'No hidden content found by this check.';
   // In 655 ordinary pictures Jsteg gave up to 3 bytes that read as text in 8, and never more.
   const LEAST_JSTEG = 8;
   const AUTOMATIC = 'Automatic', STEGHIDE = 'Steghide', JSTEG = 'Jsteg', METHODS = { [STEGHIDE]: ['jpg', 'bmp'], OutGuess: ['jpg'], [JSTEG]: ['jpg'], F5: ['jpg'] };
@@ -72,7 +72,8 @@
       }
       numbers?.end();
       input.fill(0);
-      return said.at(-1).first || signal.aborted ? said.at(-1) : said.find(({ bad }) => bad) ?? said[0];
+      const told = said.at(-1).first || signal.aborted ? said.at(-1) : said.find(({ bad }) => bad) ?? said[0];
+      return told.say === NOTHING && !input.length ? { say: WITHOUT } : told;
     }
 
     return { run, methods };

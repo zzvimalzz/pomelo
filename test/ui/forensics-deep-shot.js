@@ -155,7 +155,7 @@ const FOUND = { kind: 'qr', text: 'javascript:document.title="hit"\n<b>under the
   await click(SIGN);
   check('it cannot start while a file is taken out, nor end that', await until('the wait', async () => (await name()) === 'Start deep analysis (off)') && !code.asked);
   await page('goOn()');
-  await until('the reply', async () => (await text('.hiding .said')) === 'Could not extract with this passphrase.');
+  await until('the reply', async () => (await text('.hiding .said')) === 'Nothing found without a passphrase.');
   await click(SIGN);
   await until('the reader', () => code.asked);
   check('and no file is taken out while it runs', await page(`document.querySelector('.hiding .btn.wide').disabled && !document.querySelector('.hiding .job').checkVisibility()`));

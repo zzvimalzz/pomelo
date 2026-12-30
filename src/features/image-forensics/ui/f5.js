@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Takes out what F5 hid in the numbers of a JPG, with a passphrase. Written from how the program works, with none of its code. It adds forensicsF5.
 (() => {
-  const MOST_BITS = 16;
+  const NO_PASSPHRASE = 'abc123', MOST_BITS = 16;
 
   // SHA-1 of 20 bytes, from one Int32Array of 5 words into another.
   function digest(from, to, words) {
@@ -75,7 +75,8 @@
 
   // Gives { output } with the bytes, or null when no message fits. Nothing in the file says that the passphrase was right.
   async function extract({ values }, passphrase) {
-    const byte = randomBytes(new Uint8Array(await crypto.subtle.digest('SHA-1', passphrase))), order = shuffled(values.length, byte);
+    const key = passphrase.length ? passphrase : new TextEncoder().encode(NO_PASSPHRASE);
+    const byte = randomBytes(new Uint8Array(await crypto.subtle.digest('SHA-1', key))), order = shuffled(values.length, byte);
     let at = 0;
     function bit() {
       while (at < order.length) {

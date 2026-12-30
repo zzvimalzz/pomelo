@@ -3,7 +3,7 @@
 // own while another is on show. Adds window.forensicsHiddenContent.
 (() => {
   const { el } = window.pomeloUi, { button } = window.forensicsLines;
-  const { AUTOMATIC, JSTEG } = window.forensicsExtraction, PATIENCE_MS = 1000;
+  const { AUTOMATIC, JSTEG } = window.forensicsExtraction, PATIENCE_MS = 1000, ASKED = 'Passphrase (optional)';
 
   // extraction: what extraction.js makes. changed(t): its job began, ended or moved on.
   function create({ extraction, changed }) {
@@ -13,8 +13,8 @@
     const section = window.pomeloSection.create('Hidden content', { toggled: (on) => { if (on) field.focus(); else field.value = ''; } });
     section.el.classList.add('hiding');
     pick.append(el('span', '', 'Method'), method.el);
-    Object.assign(field, { type: 'password', autocomplete: 'off', placeholder: 'Passphrase' });
-    field.setAttribute('aria-label', 'Passphrase');
+    Object.assign(field, { type: 'password', autocomplete: 'off', placeholder: ASKED });
+    field.setAttribute('aria-label', ASKED);
     field.oninput = () => { tab.reply = null; said.textContent = ''; };
     field.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); extract(); } };
     said.setAttribute('role', 'status');

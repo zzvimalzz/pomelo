@@ -4,7 +4,7 @@
 const path = require('path');
 const sharp = require('sharp');
 const { loadPageScripts, PageWorker } = require('../../support/page-script');
-const { message, phrase, outguessOpen, outguess, f5, jsteg, jstegOld, jstegShort } = require('../../support/jpg-messages');
+const { message, phrase, outguessOpen, outguess, f5Open, f5, jsteg, jstegOld, jstegShort } = require('../../support/jpg-messages');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
@@ -30,7 +30,8 @@ async function ask(bytes, ...questions) {
   console.log('files of the programs themselves');
   expect('OutGuess with a passphrase, spaces and other letters kept', (await ask(outguess, ['OutGuess', phrase]))[0] === message);
   expect('OutGuess without one', (await ask(outguessOpen, ['OutGuess', '']))[0] === message);
-  expect('F5', (await ask(f5, ['F5', phrase]))[0] === message);
+  expect('F5 with a passphrase', (await ask(f5, ['F5', phrase]))[0] === message);
+  expect('F5 without one', (await ask(f5Open, ['F5', '']))[0] === message);
   expect('Jsteg, the later program and that of 1993, whatever the passphrase', [...await ask(jsteg, ['Jsteg', '']), ...await ask(jstegOld, ['Jsteg', phrase])].every((said) => said === message));
   expect('two letters', (await ask(jstegShort, ['Jsteg', '']))[0] === 'hi');
   const again = await ask(f5, ['OutGuess', phrase], ['F5', phrase.trim()], ['F5', phrase]);

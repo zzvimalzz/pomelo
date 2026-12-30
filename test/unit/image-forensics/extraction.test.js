@@ -43,6 +43,7 @@ function pictureWith(hidden, { answer, bytes = null, facts = '\0rijndael-128\000
   expect('the same file again is the card that is there', again.first === first && p.t.taken.length === 3);
   const wrong = await p.run('nope');
   expect('a wrong passphrase says so', wrong.say === 'Could not extract with this passphrase.' && !wrong.bad && !wrong.first);
+  expect('an empty field is not called a passphrase', (await p.run('')).say === 'Nothing found without a passphrase.');
   p = pictureWith({});
   await p.run('nope');
   expect('and leaves nothing in the cards or the checks', p.cards() === '' && p.checked() === '');
@@ -84,12 +85,13 @@ function pictureWith(hidden, { answer, bytes = null, facts = '\0rijndael-128\000
   expect('the last one is reached', (await p.run(made.phrase)).first?.method === 'F5' && p.began.join() === 'Steghide,OutGuess,Jsteg,F5');
   expect('one that was chosen is the only one tried', (await pictureWith({}, { bytes: made.f5 }).run(made.phrase, { method: 'OutGuess' })).say === 'Could not extract with this passphrase.');
   p = pictureWith({}, { bytes: made.f5 });
+  expect('an empty field finds what F5 hid without a passphrase', (await pictureWith({}, { bytes: made.f5Open }).run('')).first?.method === 'F5');
   expect('a wrong passphrase says so once', (await p.run('nope')).say === 'Could not extract with this passphrase.' && p.cards() === '' && p.checked() === '');
 
   p = pictureWith({}, { bytes: made.jstegOld });
   expect('Jsteg is found whatever the passphrase', (await p.run('nope')).first?.method === 'Jsteg' && p.cards() === 'Hidden file recovered: hidden file, 32 B (Jsteg)', p.cards());
   expect('so are bytes of no known kind, when the file has its mark', (await pictureWith({}, { bytes: made.jstegData }).run('')).first?.bytes.length === 10);
-  expect('two letters without a mark can be chance, so Automatic leaves them', (await pictureWith({}, { bytes: made.jstegShort }).run('')).say === 'Could not extract with this passphrase.');
+  expect('two letters without a mark can be chance, so Automatic leaves them', (await pictureWith({}, { bytes: made.jstegShort }).run('')).say === 'Nothing found without a passphrase.');
   p = pictureWith({}, { bytes: made.jstegShort });
   expect('and Jsteg by itself shows them, as what can be chance', Buffer.from((await p.run('', { method: 'Jsteg' })).first.bytes).toString() === 'hi' && list(p.t)[0].level === 'worth' && p.cards() === 'Possible hidden file: hidden file, 2 B (Jsteg)', p.cards());
   p = pictureWith({}, { bytes: made.jstegData });
@@ -101,6 +103,6 @@ function pictureWith(hidden, { answer, bytes = null, facts = '\0rijndael-128\000
   const progressive = await sharp(made.f5).jpeg({ progressive: true }).toBuffer();
   p = pictureWith({}, { bytes: progressive });
   expect('a JPG that a method cannot read is named', (await p.run('', { method: 'F5' })).say === 'F5 cannot examine a progressive JPG.');
-  expect('Automatic only says that nothing came out', (await p.run('')).say === 'Could not extract with this passphrase.');
+  expect('Automatic only says that nothing came out', (await p.run('')).say === 'Nothing found without a passphrase.');
   finish();
 })();
