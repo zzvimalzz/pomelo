@@ -1,55 +1,102 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The black tag at the upper edge of the screen. It holds the icons of Focus and Awake, opens at the one under the pointer, and a click there ends that tool.
+// The black tag at the upper edge of the screen. It holds the icons of Focus and Awake, and the pin of a window that reaches it. It opens at the one under the pointer, and a click there ends that tool.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Linq;
 using System.Windows.Forms;
 
 sealed class Tag : Layer {
   const int WM_MOUSEMOVE = 0x200, WM_LBUTTONUP = 0x202;
   const float Curve = 0.5523f;
-  const float RestHalf = 25, RestDepth = 28, OpenDepth = 36, Room = 6, Beside = 12, IconSize = 17, IconsApart = 34, Between = 8, Capital = 9.1f;
+  public const float RestHalf = 25, RestDepth = 28, OpenDepth = 36, Beside = 12;
+  const float Room = 6, IconSize = 17, IconsApart = 34, Between = 8, Capital = 9.1f;
   const int Introduced = 2200, Moving = 15, Waiting = 100;
   static readonly Color Pale = Color.FromArgb(196, 255, 255, 255);
 
   readonly Timer timer = new Timer();
   readonly Stopwatch clock = Stopwatch.StartNew();
   readonly Spring depth = new Spring();
-  readonly TagPart left = new TagPart(TagPart.FrameIcon()), right = new TagPart(TagPart.CupIcon());
+  readonly TagPart pin = TagPart.OfPin(), focus = new TagPart(TagPart.FrameIcon()), awake = new TagPart(TagPart.CupIcon());
+  readonly TagPart[] parts;
   Point edge;
   float scale = 1;
   int windowLeft, pointer;
   bool still;
   long last;
 
-  public Action Moved = () => { };
+  public Action Opens = () => { }, Moved = () => { };
 
   public Rectangle Area { get; private set; }
 
-  public Tag() { timer.Tick += (s, e) => Step(); }
+  public Tag() {
+    parts = new[] { pin, focus, awake };
+    timer.Tick += (s, e) => Step();
+  }
 
-  public TagPart ForFocus { get { return left; } }
+  public TagPart ForPin { get { return pin; } }
 
-  public TagPart ForAwake { get { return right; } }
+  public TagPart ForFocus { get { return focus; } }
 
-  bool Shown { get { return left.On || right.On; } }
+  public TagPart ForAwake { get { return awake; } }
+
+  public bool InUse { get { return focus.On || awake.On; } }
+
+  public bool HoldsOnlyThePin { get { return !InUse && focus.There.At == 0 && awake.There.At == 0; } }
+
+  public Point Middle { get { return edge; } }
+
+  public PointF PinAt { get { return new PointF(edge.X + pin.At * scale, edge.Y + Deep / 2 * scale); } }
 
   public void Place(Point at, float zoom) {
     if (at == edge && zoom == scale) return;
     edge = at;
     scale = zoom;
-    if (Shown || timer.Enabled) Draw();
+    if (InUse || pin.On || timer.Enabled) Draw();
   }
 
   public void Show(TagPart part, bool on) {
     if (on == part.On) return;
+    if (on && depth.At == 0) Opens();
     part.On = on;
     still = !Focus.Moves();
     if (on && part.Introduced < 0) part.Introduced = clock.ElapsedMilliseconds;
     if (on) Reveal(true);
     Start();
+  }
+
+  public void Fill(TagPart part, bool introduce) {
+    part.Empty = false;
+    if (introduce) part.Introduced = clock.ElapsedMilliseconds;
+    Draw();
+    Start();
+  }
+
+  // The tag of a pin in the middle of the upper edge looks the same, so it can become this one unseen, and this one that again.
+  public void Take(float open) {
+    foreach (var part in parts) part.There.Move(part == pin ? 1 : 0, 0, true);
+    depth.Move(1, 0, true);
+    pin.Open.Move(open, 0, true);
+    pin.Introduced = 0;
+    pin.On = true;
+    Fill(pin, false);
+    Reveal(true);
+  }
+
+  public void GiveBack() {
+    pin.On = false;
+    depth.Move(0, 0, true);
+    timer.Stop();
+    Close();
+  }
+
+  void Close() {
+    Reveal(false);
+    Area = Rectangle.Empty;
+    Moved();
   }
 
   void Start() {
@@ -64,28 +111,25 @@ sealed class Tag : Layer {
     float seconds = Math.Min(now - last, 50) / 1000f;
     last = now;
     TagPart hovered = Over ? Under(pointer) : null;
-    bool fresh = depth.At == 0, introducing = false, moving = depth.Move(Shown ? 1 : 0, seconds, still);
-    foreach (var part in new[] { left, right }) {
+    bool shown = InUse || pin.On, fresh = depth.At == 0, introducing = false, moving = depth.Move(shown ? 1 : 0, seconds, still);
+    foreach (var part in parts) {
       bool introduced = part.On && now - part.Introduced < Introduced;
       introducing |= introduced;
       moving |= part.Open.Move(introduced || (part.On && part == hovered) ? 1 : 0, seconds, still);
-      if (Shown) moving |= part.There.Move(part.On ? 1 : 0, seconds, still || fresh);
+      if (shown) moving |= part.There.Move(part.On ? 1 : 0, seconds, still || fresh);
     }
     Draw();
     timer.Interval = moving ? Moving : Waiting;
     if (moving || introducing) return;
     timer.Stop();
-    if (Shown) return;
-    Reveal(false);
-    Area = Rectangle.Empty;
-    Moved();
+    if (!shown) Close();
   }
 
-  float Together { get { return Whole(left.There.At * right.There.At); } }
+  float Deep { get { return Math.Max(0, depth.At) * Mix(RestDepth, OpenDepth, parts.Max(part => part.Open.At)); } }
 
-  TagPart Under(int x) { return Together > 0.5f ? (x < edge.X ? left : right) : left.On ? left : right; }
+  TagPart Under(int x) { return parts.LastOrDefault(part => part.On && x >= edge.X + part.From * scale) ?? parts.FirstOrDefault(part => part.On); }
 
-  static float Whole(float t) { return Math.Max(0, Math.Min(1, t)); }
+  public static float Whole(float t) { return Math.Max(0, Math.Min(1, t)); }
 
   static float Mix(float a, float b, float t) { return a + (b - a) * t; }
 
@@ -100,34 +144,44 @@ sealed class Tag : Layer {
     return path;
   }
 
-  // Side by side the icons stay where they are and each opens outwards, so the pointer never ends up on the other one.
+  // The first of several icons opens to the left and the others to the right, so the pointer never ends up on another one.
+  RectangleF Arrange() {
+    for (int i = 0; i < parts.Length; i++) parts[i].Leftwards = Without(parts.Take(i)) * (1 - Without(parts.Skip(i + 1)));
+    float before = parts.Sum(part => Grows(part) * part.Leftwards), wide = parts.Sum(part => Grows(part));
+    float others = Math.Max(0, parts.Sum(part => Whole(part.There.At)) - 1);
+    float from = (before - wide / 2) * (1 - Whole(others)) - others * IconsApart / 2 - RestHalf - before, x = from + RestHalf;
+    foreach (var part in parts) {
+      part.From = x - IconsApart / 2;
+      part.At = x + Grows(part) * part.Leftwards;
+      x += Grows(part) + IconsApart * Whole(part.There.At);
+    }
+    return new RectangleF(from, 0, 2 * RestHalf + others * IconsApart + wide, Deep);
+  }
+
+  static float Without(IEnumerable<TagPart> some) { return some.Aggregate(1f, (none, part) => none * (1 - Whole(part.There.At))); }
+
   void Draw() {
-    float together = Together, deep = Math.Max(0, depth.At) * Mix(RestDepth, OpenDepth, Math.Max(left.Open.At, right.Open.At));
-    float leftGrows = Grows(left), before = leftGrows * together, behind = Grows(right) + leftGrows * (1 - together);
-    float middle = (before - behind) / 2 * (1 - together), apart = IconsApart / 2 * together;
-    float from = middle - apart - RestHalf - before, to = middle + apart + RestHalf + behind;
-    int start = (int)Math.Floor((from - Beside) * scale), end = (int)Math.Ceiling((to + Beside) * scale);
+    RectangleF body = Arrange();
+    int start = (int)Math.Floor((body.Left - Beside) * scale), end = (int)Math.Ceiling((body.Right + Beside) * scale);
     using (var picture = new Bitmap(end - start, (int)Math.Ceiling((OpenDepth + Room) * scale), PixelFormat.Format32bppPArgb)) {
       using (var g = Graphics.FromImage(picture))
-      using (var shape = Outline((to - from) / 2, deep))
+      using (var shape = Outline(body.Width / 2, body.Height))
       using (var fill = new SolidBrush(Black))
       using (var line = new Pen(Edge, 1)) {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.TranslateTransform(-start, 0);
         g.ScaleTransform(scale, scale);
-        using (var centre = new Matrix(1, 0, 0, 1, (from + to) / 2, 0)) shape.Transform(centre);
+        using (var centre = new Matrix(1, 0, 0, 1, body.Left + body.Width / 2, 0)) shape.Transform(centre);
         g.FillPath(fill, shape);
         g.DrawPath(line, shape);
-        g.SetClip(new RectangleF(from, 0, to - from, deep));
-        bool outwards = together > 0.5f;
-        Draw(g, left, middle - apart, deep / 2, outwards, Math.Abs(2 * together - 1));
-        Draw(g, right, middle + apart, deep / 2, false, 1);
+        g.SetClip(body);
+        foreach (var part in parts) if (!part.Empty) Draw(g, part, part.At, body.Height / 2, part.Leftwards > 0.5f, Math.Abs(2 * part.Leftwards - 1));
       }
       windowLeft = edge.X + start;
       Put(picture, windowLeft, edge.Y);
     }
-    Area = new Rectangle((int)(edge.X + from * scale), edge.Y, (int)((to - from) * scale), (int)(deep * scale));
+    Area = new Rectangle((int)(edge.X + body.Left * scale), edge.Y, (int)(body.Width * scale), (int)(body.Height * scale));
     Moved();
   }
 
@@ -156,10 +210,10 @@ sealed class Tag : Layer {
     g.Restore(whole);
   }
 
-  // A second click must not reach the other tool, which moves under the pointer when the first one leaves.
+  // A second click must not reach another tool, which moves under the pointer when the first one leaves.
   void Press() {
     TagPart part = Under(pointer);
-    if (part.On && left.There.Speed == 0 && right.There.Speed == 0) part.Pressed();
+    if (part != null && parts.All(one => one.There.Speed == 0)) part.Pressed();
   }
 
   protected override void Hover() { Start(); }

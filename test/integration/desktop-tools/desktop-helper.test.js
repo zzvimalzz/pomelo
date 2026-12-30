@@ -49,6 +49,7 @@ app.whenReady().then(async () => {
   const isSmall = (w) => w.pid === helper.pid && w.top && w.box[2] < 400 && w.box[3] < 120;
   const isTag = (w) => isSmall(w) && Math.abs(middle(w) - main.x - main.width / 2) <= 1;
   const small = () => stack().filter(isSmall);
+  const tags = () => stack().filter(isTag), atRest = (least, most) => { const [tag, more] = tags(); return tag && !more && tag.box[2] >= least * scale && tag.box[2] <= most * scale; };
   // The pin of a window stands on its upper edge, or hangs from it at the top of the screen, and nothing is between the two.
   const pinned = (window, inside = false) => {
     const list = stack(), at = list.findIndex((w) => w.window === window.id), pin = list[at - 1], one = list[at];
@@ -154,11 +155,24 @@ app.whenReady().then(async () => {
   a.win.maximize();
   expect('on a maximised window it hangs from the upper edge of the screen', await until('the pin', () => pinned(a, true)), JSON.stringify(stack().slice(0, 6)));
   tell('awake on');
-  const apart = () => { const [one, other] = small().sort((p, q) => p.box[0] - q.box[0]); return other && one.box[0] + one.box[2] <= other.box[0] + 24 * scale && focusTag(); };
-  expect('and beside the tag of Awake', await until('both', apart), JSON.stringify(small()));
-  tell('awake off');
-  expect('and back in the middle without it', await until('the pin', () => pinned(a, true) && small().length === 1));
+  const merged = () => atRest(100, 116) && small().length === 1;
+  expect('and becomes a part of the tag of Awake', await until('both at rest', merged), JSON.stringify(small()));
+  click(small()[0], 0.35);
+  expect('a click on it there lets the window go and leaves Awake on', await until('an answer', () => last('top').on === false) && !last('awake') && await until('one icon', () => atRest(66, 82)));
+  tell(`top ${id(a)} on`);
+  expect('a window that is put on top now has its pin in the tag', await until('both at rest', merged), JSON.stringify(small()));
   a.win.unmaximize();
+  expect('it leaves the tag with a window that goes away from it', await until('the pin', () => pinned(a) && small().length === 2 && small().some(isTag)), JSON.stringify(small()));
+  const [width] = a.win.getSize(), { bounds, workArea } = screen.getPrimaryDisplay();
+  a.win.setPosition(Math.round(bounds.x + bounds.width / 2 - width / 2) + 40, workArea.y);
+  expect('and joins it again with one that touches it, also beside the middle', await until('both at rest', merged), JSON.stringify(small()));
+  a.win.maximize();
+  await until('both at rest', merged);
+  tell('awake off');
+  expect('without Awake it is a pin of its own again', await until('the pin', () => pinned(a, true) && small().length === 1));
+  a.win.unmaximize();
+  await until('the window is back', () => !a.win.isMaximized());
+  a.win.setPosition(240, 330);
   await until('the pin', () => pinned(a));
   a.win.setFullScreen(true);
   expect('a window that fills the screen keeps its pin', await until('the pin', () => pinned(a, true)), JSON.stringify(stack().slice(0, 6)));
@@ -190,7 +204,6 @@ app.whenReady().then(async () => {
   expect('a tag at the upper edge says that it is on', await until('the tag', focusTag));
   expect('without a record of the lid setting it leaves the lid alone', await until('an answer', () => last('lid')?.lid === false));
   tell(`focus ${id(a)} dark`);
-  const tags = () => stack().filter(isTag), atRest = (least, most) => { const [tag, more] = tags(); return tag && !more && tag.box[2] >= least * scale && tag.box[2] <= most * scale; };
   expect('with Focus there is still one tag, which holds both icons', await until('both at rest', () => atRest(100, 116)), JSON.stringify(tags()));
   click(focusTag(), 0.35);
   expect('a click on the left one ends Focus and not Awake', await until('no focus', () => last('focus').focus === '') && !last('awake') && await until('one icon', () => atRest(66, 82)));

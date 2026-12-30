@@ -21,15 +21,15 @@ sealed class Spring {
 
 sealed class TagPart {
   const float Gap = 21;
-  public static readonly Color Green = Color.FromArgb(76, 208, 138);
+  static readonly Color Green = Color.FromArgb(76, 208, 138), Pink = Color.FromArgb(255, 111, 145);
   public readonly Spring There = new Spring(), Open = new Spring();
   public readonly GraphicsPath Icon, Word = new GraphicsPath(), More = new GraphicsPath();
   public Action Pressed;
   public Color Colour = Green;
-  public bool On, Solid;
+  public bool On, Solid, Empty;
   public long Introduced;
   public RectangleF Text;
-  public float Bar;
+  public float Bar, At, From, Leftwards;
 
   public TagPart(GraphicsPath icon) { Icon = icon; }
 
@@ -46,6 +46,12 @@ sealed class TagPart {
     Text.Width = More.GetBounds().Right - Text.X;
   }
 
+  public static TagPart OfPin() {
+    var part = new TagPart(PinIcon()) { Colour = Pink, Solid = true };
+    part.Announce("On top", null);
+    return part;
+  }
+
   public static GraphicsPath CupIcon() {
     var path = new GraphicsPath();
     path.AddLines(new[] { new PointF(5, 9), new PointF(16, 9), new PointF(16, 15) });
@@ -60,7 +66,7 @@ sealed class TagPart {
     return path;
   }
 
-  public static GraphicsPath PinIcon() {
+  static GraphicsPath PinIcon() {
     var path = new GraphicsPath();
     path.AddLine(12, 17, 12, 22);
     path.StartFigure();
