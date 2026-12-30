@@ -49,7 +49,13 @@ app.whenReady().then(async () => {
   const isSmall = (w) => w.pid === helper.pid && w.top && w.box[2] < 400 && w.box[3] < 120;
   const isTag = (w) => isSmall(w) && Math.abs(middle(w) - main.x - main.width / 2) <= 1;
   const small = () => stack().filter(isSmall);
-  const tags = () => stack().filter(isTag), atRest = (least, most) => { const [tag, more] = tags(); return tag && !more && tag.box[2] >= least * scale && tag.box[2] <= most * scale; };
+  const tags = () => stack().filter(isTag);
+  let stood = '';
+  const atRest = (least, most) => {
+    const [tag, more] = tags(), still = stood === String(tag?.box);
+    stood = String(tag?.box);
+    return still && tag && !more && tag.box[2] >= least * scale && tag.box[2] <= most * scale;
+  };
   // The pin of a window stands on its upper edge, or hangs from it at the top of the screen, and nothing is between the two.
   const pinned = (window, inside = false) => {
     const list = stack(), at = list.findIndex((w) => w.window === window.id), pin = list[at - 1], one = list[at];
@@ -161,6 +167,25 @@ app.whenReady().then(async () => {
   expect('a click on it there lets the window go and leaves Awake on', await until('an answer', () => last('top').on === false) && !last('awake') && await until('one icon', () => atRest(66, 82)));
   tell(`top ${id(a)} on`);
   expect('a window that is put on top now has its pin in the tag', await until('both at rest', merged), JSON.stringify(small()));
+  tell('media on');
+  tell(`media tag on ${main.x + 300} ${main.y} 28 30 24 16 top playing dark ff9a3c 45f3d3`);
+  const areAbove = () => { const list = stack(); return list.slice(0, list.findIndex((w) => w.window === a.id)).filter(isSmall).length === 2; };
+  await until('the tag of the music', areAbove);
+  a.win.moveTop();
+  expect('this tag and the one of the music stay above the window when a click raises it', await until('both tags', areAbove), JSON.stringify(stack().slice(0, 6)));
+  const music = 'dark ff9a3c 45f3d3', centre = `${main.x + main.width / 2} ${main.y}`;
+  tell(`media tag room ${centre}`);
+  expect('a record that comes near gets a place in the tag, and the resting player goes', await until('the place', () => atRest(150, 164) && small().length === 1), JSON.stringify(small()));
+  expect('where its middle is, is told', last('slot')?.slot.join() === `${main.x + main.width / 2 + 34 * scale},${main.y}`, JSON.stringify(last('slot')));
+  tell(`media tag on ${centre} 28 30 24 16 tag playing ${music}`);
+  tell(`media tag says ${Buffer.from('A song\nSomebody').toString('base64')} show`);
+  expect('the player is in the tag, and a new song opens it', await until('the words', () => small().some((w) => w.box[2] > 230 * scale)) && await until('at rest', () => atRest(150, 164)), JSON.stringify(small()));
+  click(small()[0], 0.85);
+  expect('a click on it there is one on the player', await until('an answer', () => last('tag')?.tag === 'click') && last('top').on && !last('awake'));
+  tell('media tag says not-base64! show');
+  tell('media tag off');
+  expect('it leaves the others in the tag', await until('two icons', merged), JSON.stringify(small()));
+  tell('media off');
   a.win.unmaximize();
   expect('it leaves the tag with a window that goes away from it', await until('the pin', () => pinned(a) && small().length === 2 && small().some(isTag)), JSON.stringify(small()));
   const [width] = a.win.getSize(), { bounds, workArea } = screen.getPrimaryDisplay();
@@ -175,7 +200,7 @@ app.whenReady().then(async () => {
   tell('awake off');
   expect('without Awake it is a pin of its own again', await until('the pin', () => pinned(a, true) && small().length === 1));
   a.win.unmaximize();
-  await until('the window is back', () => !a.win.isMaximized());
+  await until('the window is back with its pin', () => !a.win.isMaximized() && a.win.getSize()[0] === width && pinned(a, true));
   a.win.setPosition(240, 330);
   await until('the pin', () => pinned(a));
   a.win.setFullScreen(true);

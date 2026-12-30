@@ -26,6 +26,7 @@ function createPlayer({ openWindow, getSaved, save, glass, media, isFocused, fru
     lost: () => { playing.clear(); player.stop(); },
     setGlass: (glassNow) => player.setGlass(glassNow),
     onTag: (what) => player.onTag(what),
+    setSlot: (point) => player.setSlot(point),
     pressedAt: (point) => player.pressedAt(point),
     setFull: (filled) => player.setFull(filled),
     setLoud: (loud) => player.setLoud(loud),

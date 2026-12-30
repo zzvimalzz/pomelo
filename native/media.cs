@@ -26,13 +26,16 @@ sealed class Media {
   int lastId, loudId, heardId, silent;
   float level;
 
+  readonly Tag tag;
   public readonly Bud Bud;
 
   public bool IsOn { get; private set; }
 
-  public Media(Action<string> say) {
+  public Media(Tag tag, Action<string> say) {
     this.say = say;
-    Bud = new Bud(what => say("{\"tag\":\"" + what + "\"}"));
+    this.tag = tag;
+    tag.Slotted = at => { if (IsOn) say("{\"slot\":[" + at.X + "," + at.Y + "]}"); };
+    Bud = new Bud(tag, what => say("{\"tag\":\"" + what + "\"}"));
     onSessions = (m, e) => ui.Post(_ => Follow(), null);
     soon.Tick += (s, e) => { soon.Stop(); Tell(); };
     loud.Tick += (s, e) => Measure();
@@ -42,6 +45,7 @@ sealed class Media {
   public void On() {
     if (IsOn) return;
     IsOn = true;
+    tag.TellSlot(true);
     said = null;
     sounds = new Sounds(Later);
     GlobalSystemMediaTransportControlsSessionManager.RequestAsync().Completed = (made, status) => ui.Post(_ => {

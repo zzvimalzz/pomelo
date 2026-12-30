@@ -21,29 +21,62 @@ sealed class Spring {
 
 sealed class TagPart {
   const float Gap = 21;
+  static readonly float Capitals = TopOfCapitals();
   static readonly Color Green = Color.FromArgb(76, 208, 138), Pink = Color.FromArgb(255, 111, 145);
-  public readonly Spring There = new Spring(), Open = new Spring();
+  public readonly Spring There = new Spring(), Open = new Spring(), Filled = new Spring();
   public readonly GraphicsPath Icon, Word = new GraphicsPath(), More = new GraphicsPath();
+  public Fruit Fruit;
   public Action Pressed;
+  public string[] Next;
   public Color Colour = Green;
-  public bool On, Solid, Empty, Leftwards;
+  public bool On, Solid, Empty, Leftwards, Shows;
   public long Introduced;
   public RectangleF Text;
-  public float Bar, At, From;
+  public float Bar, At, From, Extra;
 
   public TagPart(GraphicsPath icon) { Icon = icon; }
 
   public void Announce(string word, string more) {
     On = false;
     Introduced = -1;
+    Write(word, more);
+  }
+
+  public void Write(string word, string more) {
+    Bar = 0;
     Word.Reset();
     More.Reset();
     using (var family = new FontFamily("Segoe UI Semibold")) Word.AddString(word, family, 0, 13, PointF.Empty, StringFormat.GenericTypographic);
     Text = Word.GetBounds();
+    Text.Y = Capitals;
     if (more == null) return;
     Bar = Text.Right + Gap / 2 + 0.5f;
     using (var family = new FontFamily("Segoe UI")) More.AddString(more, family, 0, 13, new PointF(Text.Right + Gap, 0), StringFormat.GenericTypographic);
     Text.Width = More.GetBounds().Right - Text.X;
+  }
+
+  static float TopOfCapitals() {
+    using (var family = new FontFamily("Segoe UI Semibold")) using (var path = new GraphicsPath()) {
+      path.AddString("H", family, 0, 13, PointF.Empty, StringFormat.GenericTypographic);
+      return path.GetBounds().Y;
+    }
+  }
+
+  static string Cut(string text, string family, float widest) {
+    for (int length = text.Length; ; length--) {
+      string now = length == text.Length ? text : text.Substring(0, length).TrimEnd() + "\u2026";
+      using (var face = new FontFamily(family)) using (var path = new GraphicsPath()) {
+        path.AddString(now, face, 0, 13, PointF.Empty, StringFormat.GenericTypographic);
+        if (length == 0 || path.GetBounds().Right <= widest) return now;
+      }
+    }
+  }
+
+  public static TagPart OfMusic() { return new TagPart(null) { Colour = Color.White, Extra = 8 }; }
+
+  public void Say(string title, string artist, bool show) {
+    Next = new[] { Cut(title, "Segoe UI Semibold", 180), artist == "" ? null : Cut(artist, "Segoe UI", 120) };
+    Shows = show;
   }
 
   public static TagPart OfPin() {

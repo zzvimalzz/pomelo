@@ -40,8 +40,7 @@ sealed class Awake {
   }
 
   void Watch() {
-    Screen screen = Screen.PrimaryScreen;
-    if (!focus.IsOn) tag.Place(new Point(screen.Bounds.X + screen.Bounds.Width / 2, screen.WorkingArea.Top), AppWindows.Scale(tag.Handle));
+    if (!focus.IsOn) tag.GoHome();
     tag.Show(tag.ForAwake, !AppWindows.FillsScreen());
   }
 }

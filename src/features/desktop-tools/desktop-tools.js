@@ -140,7 +140,7 @@ class DesktopTools extends EventEmitter {
       this.emit('glass', { window: glass, on });
       if (!on) this.glass.delete(glass);
     }
-    if (this.music) for (const about of ['media', 'cover', 'loud', 'tag', 'full']) if (about in message) this.emit(about, message[about]);
+    if (this.music) for (const about of ['media', 'cover', 'loud', 'tag', 'slot', 'full']) if (about in message) this.emit(about, message[about]);
     this.rest();
   }
 

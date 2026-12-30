@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The window of the player: a bud at the edge of the screen, a pill for a new song, and the open player on glass.
 const path = require('path');
-const { app, nativeImage, nativeTheme, screen } = require('electron');
+const { nativeTheme, screen } = require('electron');
 const log = require('#shared/node/log');
 const { PutAway } = require('#shared/electron/put-away/put-away.window');
 const { Carry } = require('./carry.window');
+const { Covers } = require('./covers.window');
 const { RestingTag } = require('./resting-tag');
 const { WINDOW, BOX, PANE, nearest, withoutBar, screenOf, dockFor, windowAt, originOf, boxFrom, paneInside, recordAt, shapeFor } = require('./dock');
 
@@ -12,7 +13,6 @@ const SONG_MS = 3200;
 const SETTLED_MS = 700;
 const RESTED_MS = 1000;
 const NEAR = { from: 190, over: 150 };
-const COVER = 256;
 
 function screens() {
   const main = screen.getPrimaryDisplay();
@@ -21,15 +21,15 @@ function screens() {
 
 class PlayerWindow {
   constructor({ playing, openWindow, getSaved, save, glass, tell, fruit, isFocused, onPutAway }) {
-    Object.assign(this, { playing, openWindow, getSaved, save, glass, tell, fruit, isFocused, onPutAway });
+    Object.assign(this, { playing, openWindow, getSaved, save, glass, tell, isFocused, onPutAway });
     this.putAway = new PutAway();
-    this.carry = new Carry({ openWindow, onShown: () => { if (this.ready && this.carried) this.show('held'); }, onLanded: () => this.land() });
+    this.carry = new Carry({ openWindow, onOpened: () => { if (this.tag.on && this.dock.inTag) this.tag.join(this.edge); }, onShown: () => { if (this.ready && this.carried) { this.show('held'); this.move(); } }, onLanded: () => this.land() });
     this.tag = new RestingTag({ tell, onWake: () => { if (!this.opening && !this.win) this.openAt(Date.now()); } });
     this.win = null;
     this.opening = false;
     this.on = false;
     this.filled = [];
-    this.covers = new Map();
+    this.covers = new Covers(fruit);
     this.listening = false;
     this.heardId = 0;
     for (const event of ['display-removed', 'display-metrics-changed']) screen.on(event, () => { this.tag.wake(); if (this.ready && !this.carried) this.anchor(); });
@@ -51,21 +51,26 @@ class PlayerWindow {
     this.filled = [];
     this.covers.clear();
     this.tag.off();
+    this.tag.said = null;
     this.close();
   }
 
   changed() {
     if (this.tag.look !== this.look) this.tag.wake();
     if (this.on && !this.win && !this.opening && !this.tag.on) this.openAt(Date.now());
+    if (this.inTag) this.tag.say(this.playing.view(), false);
     const { shown, players } = this.playing;
-    for (const id of this.covers.keys()) if (!players.some((player) => player.id === id)) this.covers.delete(id);
+    this.covers.keepOnly(players);
     this.draw();
     if (shown?.id !== this.sent?.id || shown?.exe !== this.sent?.exe) this.sendCover();
     this.hear();
   }
 
+  get inTag() { return this.on && !this.carried && !!dockFor(this.getSaved(), this.screens).inTag; }
+
   announce() {
     if (this.quiet || this.isFocused()) return;
+    if (this.inTag) { if (this.mode !== 'open') this.tag.say(this.playing.view(), true); return; }
     if (this.ready && !this.tag.on) { if (['rest', 'song'].includes(this.mode)) this.show('song'); } else { this.greets = true; this.tag.wake(); }
   }
 
@@ -75,9 +80,13 @@ class PlayerWindow {
 
   sleep(shape, colours) {
     if (!this.rests) return;
-    const { x, y } = screen.dipToScreenPoint(this.dock);
-    this.tag.ask(this.look, x, y, ...shape, this.dock.side, this.playing.shown?.playing ? 'playing' : 'paused', nativeTheme.shouldUseDarkColors ? 'dark' : 'light', ...colours);
+    if (this.inTag) this.tag.say(this.playing.view(), false);
+    this.tag.ask(this.look, this.edge, shape, this.playing.shown?.playing ? 'playing' : 'paused', nativeTheme.shouldUseDarkColors ? 'dark' : 'light', ...colours);
   }
+
+  get edge() { return this.inPixels(dockFor(this.getSaved(), this.screens)); }
+
+  inPixels(dock) { return { ...dock, ...screen.dipToScreenPoint(dock) }; }
 
   settle() {
     if (!this.tag.asked) return;
@@ -85,8 +94,9 @@ class PlayerWindow {
   }
 
   drawn() {
-    const wants = this.tag.off();
-    if (wants === 'open') this.open(); else if (wants === 'hold') this.hold(); else if (this.greets && this.rests && !this.quiet) this.show('song');
+    const { inTag } = this, wants = inTag ? this.tag.wanted() : this.tag.off();
+    this.begun = true;
+    if (wants === 'open') this.open(); else if (wants === 'hold') this.hold(); else if (this.greets && this.rests && !this.quiet && !inTag) this.show('song');
     this.greets = false;
   }
 
@@ -94,8 +104,8 @@ class PlayerWindow {
     const { tag } = this;
     if (what === 'drawn') this.settle();
     if (what === 'over') tag.wake();
-    if (what === 'click') if (tag.on) tag.wake('open'); else this.open();
-    if (what === 'pull') if (tag.on) tag.wake('hold'); else this.hold();
+    if (what === 'click') if (!this.begun) tag.wake('open'); else if (this.mode === 'open') this.fold(); else this.open();
+    if (what === 'pull') if (this.begun) this.hold(); else tag.wake('hold');
     if (what === 'move') this.move();
     if (what === 'drop') { tag.wants = null; this.letGo(); }
   }
@@ -143,14 +153,15 @@ class PlayerWindow {
     }
     for (const timer of [this.shrinking, this.passing]) clearTimeout(timer);
     this.held = null;
+    this.mode = 'rest';
     this.win = null;
-    this.ready = false;
+    this.ready = this.begun = false;
   }
 
   get screens() { return withoutBar(screens(), this.filled); }
 
   anchor() {
-    this.dock = dockFor(this.getSaved(), this.screens);
+    this.dock = this.tag.place(dockFor(this.getSaved(), this.screens));
     this.box = boxFrom(this.dock, this.screens);
     this.quiet = !!screenOf(this.dock, this.screens).filled;
     this.win.setBounds(windowAt(this.dock, this.box));
@@ -160,7 +171,7 @@ class PlayerWindow {
   shape() {
     clearTimeout(this.shrinking);
     if (this.mode === 'held') { this.shapes = []; return; }
-    const next = shapeFor(this.mode, this.dock.side, this.box);
+    const next = shapeFor(this.mode, this.dock.side, this.box, this.dock.inTag);
     this.win.setShape([...this.shapes ?? [], next]);
     this.shapes = [next];
     this.shrinking = setTimeout(() => this.win.setShape([next]), SETTLED_MS);
@@ -201,6 +212,7 @@ class PlayerWindow {
   pressedAt(point) {
     if (!this.ready || this.mode !== 'open') return;
     const { x, y } = screen.screenToDipPoint(point), left = this.dock.x + this.box.x, top = this.dock.y + this.box.y;
+    if (this.dock.inTag && Math.abs(x - this.dock.x) < 30 && y < top) return;
     if (x < left || y < top || x > left + BOX.width || y > top + BOX.height) this.fold();
   }
 
@@ -229,24 +241,23 @@ class PlayerWindow {
 
   draw() {
     if (!this.ready) return;
-    const { side } = this.dock;
-    this.win.webContents.send('player:view', { mode: this.mode, side, box: this.box, origin: originOf(side, this.box), plain: this.plain, quiet: this.quiet, tag: this.tag.on ? this.tag.shape : null, now: this.playing.view() });
+    const { side, inTag } = this.dock, { tag } = this;
+    this.win.webContents.send('player:view', { inTag, late: inTag && (!tag.on || tag.look !== this.look), mode: this.mode, side, box: this.box, origin: originOf(side, this.box), plain: this.plain, quiet: this.quiet, tag: tag.on && !inTag ? tag.shape : null, now: this.playing.view() });
   }
 
   setCover({ id, picture }) {
-    const whole = picture ? nativeImage.createFromBuffer(Buffer.from(picture, 'base64')) : null, { width, height } = whole?.getSize() ?? {};
-    const small = Math.min(width, height) > COVER ? whole.resize(width < height ? { width: COVER, quality: 'best' } : { height: COVER, quality: 'best' }) : whole;
-    this.covers.set(id, whole && !whole.isEmpty() ? small.toDataURL() : '');
+    this.covers.set(id, picture);
     if (id !== this.playing.shown?.id) return;
-    if (this.tag.on) this.tag.wake(); else this.sendCover();
+    this.tag.look = null;
+    if (this.tag.on) this.tag.wake();
+    if (this.ready) this.sendCover();
   }
 
   async sendCover() {
-    const { shown } = this.playing, cover = this.covers.get(shown?.id), exe = shown?.exe;
+    const { shown } = this.playing, cover = this.covers.of(shown);
     this.sent = shown;
-    const icon = exe ? await app.getFileIcon(exe, { size: 'large' }).catch(() => null) : null;
-    if (!this.ready || shown?.id !== this.playing.shown?.id || cover !== this.covers.get(shown?.id)) return;
-    const logo = icon?.toDataURL(), picture = cover ? { kind: 'cover', src: cover, logo } : logo ? { kind: 'icon', src: logo, logo } : { kind: 'fruit', src: nativeImage.createFromPath(this.fruit).resize({ width: 160 }).toDataURL() };
+    const picture = await this.covers.pictureOf(shown);
+    if (!this.ready || shown?.id !== this.playing.shown?.id || cover !== this.covers.of(shown)) return;
     this.cover = picture;
     this.win.webContents.send('player:cover', picture);
   }
@@ -261,7 +272,7 @@ class PlayerWindow {
 
   hold(shape = this.tag.shape) {
     if (!this.ready || this.carried) return;
-    const at = screen.getCursorScreenPoint(), from = recordAt(this.dock, this.box, this.mode === 'open');
+    const at = screen.getCursorScreenPoint(), from = { ...recordAt(this.dock, this.box, this.mode === 'open'), inTag: this.dock.inTag };
     this.held = this.mode === 'open' ? { x: (from.x - at.x) * 0.7, y: (from.y - at.y) * 0.7 } : { x: 0, y: 0 };
     this.carry.begin(from, this.cover, !!this.playing.shown?.playing, this.mode === 'open' ? null : shape);
     this.putAway.show(screen.getDisplayNearestPoint(at).workArea);
@@ -270,9 +281,11 @@ class PlayerWindow {
 
   move() {
     if (!this.held) return;
-    const at = screen.getCursorScreenPoint(), over = this.putAway.near(), { place } = this.putAway, dock = nearest(at, this.screens);
+    const at = screen.getCursorScreenPoint(), over = this.putAway.near(), { place } = this.putAway, dock = this.tag.place(nearest(at, this.screens));
     const middle = over ? { x: place.x + place.width / 2, y: place.y + place.height / 2 } : { x: at.x + this.held.x, y: at.y + this.held.y };
-    this.carry.follow(middle, { dock, over, near: Math.max(0, Math.min(1 - (dock.away - NEAR.from + NEAR.over) / NEAR.over, 1)) });
+    const near = Math.max(0, Math.min(1 - (dock.away - NEAR.from + NEAR.over) / NEAR.over, 1));
+    this.carry.follow(middle, { dock, over, near });
+    if (this.mode === 'held') if (dock.inTag && near > 0.5 && !over) this.tag.await(this.inPixels(dock)); else this.tag.off();
     this.putAway.follow();
   }
 
@@ -284,16 +297,22 @@ class PlayerWindow {
       this.onPutAway();
       return;
     }
-    const { side, x, y } = nearest(screen.getCursorScreenPoint(), this.screens);
+    const dock = nearest(screen.getCursorScreenPoint(), this.screens), { side, x, y } = dock;
     this.mode = 'held';
     this.save({ side, x, y });
-    this.carry.land({ side, x, y });
+    if (dock.inTag) this.tag.join(this.edge);
+    this.carry.land(this.tag.place(dock));
   }
 
   land() {
     if (!this.ready || this.mode !== 'held') return;
     this.mode = 'rest';
     this.anchor();
+  }
+
+  setSlot([x, y]) {
+    this.tag.slot = screen.screenToDipPoint({ x, y });
+    if (this.ready && this.inTag && this.mode === 'rest') this.anchor();
   }
 }
 

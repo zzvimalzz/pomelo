@@ -24,11 +24,13 @@ A veil (`native/veil.cs`) lies over the taskbar. It is two windows: the tint, ex
 
 **Awake** (`native/awake.cs`) says in the same tag: **Awake | You can close the lid** on a laptop, **Awake | Screen stays on** elsewhere. The tag hangs at the main screen, or with Focus at the screen of the window in use. It is not there while a program fills the screen.
 
-**The tag** (`native/tag.cs`) is one black window in the middle of the upper edge for both tools. Each part (`native/tag-part.cs`) shows its words for 2.2 s, draws in to its icon and opens again under the pointer, and a click on it ends that tool. With several on, the first one opens to the left and the others to the right, so that no icon moves away from the pointer. Words that are open stay on their side until they have closed, also when a part comes or goes. While a part comes or goes a click does nothing: another one is about to move under the pointer.
+**The tag** (`native/tag.cs`) is one black window in the middle of the upper edge for both tools, the pin and the player. Each part (`native/tag-part.cs`) shows its words for 2.2 s, draws in to its icon and opens again under the pointer, and a click on it ends that tool. With several on, the first one opens to the left and the others to the right, so that no icon moves away from the pointer. Words that are open stay on their side until they have closed, also when a part comes or goes. While a part comes or goes a click does nothing: another one is about to move under the pointer.
 
 Closing a lid ends every request to stay awake, so on a laptop the helper changes Windows' own settings (`native/lid.cs`): **When I close the lid** to **Do nothing**, and sleep after a time to **Never**, plugged in and on battery. It writes the user's values to a file before it changes them and puts them back when Awake ends, Pomelo quits or the user signs out. After a crash or a power cut the file is still there: `restoreLid` starts the helper for it at the next start of Pomelo, and the uninstaller does the same before it deletes the file. A value the user has changed in the meantime is left alone. An ordinary account may change these settings. Where a company's policy forbids it, the tag says **Screen stays on**.
 
 **On top** sets Windows' own always-on-top mark. One window has it at a time: choosing another takes it off the first, which is then an ordinary window again.
+
+**Music in the tag.** The player has its part at the right end when it was dropped there (`src/features/player`): the same fruit in the same colours as its bud (`native/fruit.cs`), and a press on it is a click or a pull (`native/grip.cs`). The tag then hangs at the screen of the player. While a record is near, the part is an empty place and the tag has no outline, so that it runs together with the ink of the record.
 
 **The pin** (`native/pin.cs`) shows which window that is. It is a tag like the one of Focus and Awake, but it belongs to the window: it stands in the middle of its upper edge, goes where the window goes and lies right above it, so a window that covers the one covers the other. It says **On top** for 2.2 s, draws in to its icon and opens again under the pointer. A click lets the window go. It is pink and its icon is filled, so it is a little easier to find than the green ones.
 
@@ -36,6 +38,7 @@ Closing a lid ends every request to stay awake, so on a laptop the helper change
 - Near the top of the screen there is no room above the window, so the pin hangs from the edge instead. That is also where it is on a maximised window and on one that fills the screen.
 - Where it would touch the tag of Focus and Awake, the pin becomes a part of that tag and stays pink. It flies in and out, takes its place at the side it comes from, and leaves when the tag goes or the window is more than 340 px beside the middle of the tag or no longer near the upper edge of the screen. Only the place of the window decides that. The width of the tag must not: it changes with the pointer, and the pin would swing to and fro.
 - On a maximised window the pin already hangs where the tag appears. `Tag.Take` turns the one into the other without a flight, and `Tag.GiveBack` gives the pin its own window back when nothing else is left in the tag.
+- Windows puts a window on top above the others that are, each time it is clicked. `StayAbove` (`native/layer.cs`) then puts the tag and the bud of the player above it again.
 - A window that is minimised or on another desktop has no pin until it is back. Windows gives the new place of a window that is maximised or restored before it shows the way there, so the pin waits 220 ms for it.
 - With Windows' animations off it is there at once and does not fly.
 
@@ -73,6 +76,7 @@ A program that runs as administrator refuses **On top**; the helper says `denied
 | `native/media.cs`, `native/player.cs`, `native/sounds.cs` | Everything that plays, one player with its song and keys, the programs that make sound and their volume |
 | `native/awake.cs` | Awake: the lid, and when its part of the tag is there |
 | `native/tag.cs`, `native/tag-part.cs` | The black tag, and what one tool shows in it |
+| `native/fruit.cs`, `native/grip.cs` | The fruit that moves with the sound, and a press on it: a click or a pull. For the bud and the tag |
 | `native/pin.cs` | The pin on the window that is on top |
 | `native/window-events.cs` | What Windows reports of the windows of other programs, for Focus, the pin and glass |
 | `native/lid.cs` | The lid and sleep settings of Windows, and the file with the user's own |
@@ -95,7 +99,11 @@ It reads one command a line and ignores what it does not know. It ends when its 
 | `media <play\|previous\|next\|shuffle\|repeat> <id>`, `media seek <id> <seconds>`, `media volume <id> <0 to 100>`, `media mute <id> <0\|1>` | |
 | `media loud <id>` | `{"loud":{"id","level":<0 to 1>}}`, up to 20 times a second, until `media loud 0`. `id` is another player while the one asked for is silent |
 | `media tag on <x> <y> <depth> <half> <corner> <shoulder> <left\|right\|top\|bottom> <playing\|paused> <light\|dark> <colour>…` | `{"tag":"drawn"}` once the bud is there, then `over`, `click`, and for a pull `pull`, `move` and `drop`. The point is in physical pixels, the sizes are at 100 %, a colour is `rrggbb` |
+| `media tag on <x> <y> … tag …` | The same as a part of the black tag, at the screen of that point |
+| `media tag room <x> <y>` | An empty place for it in the black tag, until `on` or `off` |
+| `media tag says <words> <show\|keep>` | The song that the part shows under the pointer, and with `show` at once: title and artist on two lines, UTF-8 as base64 |
 | `media tag off` | |
+| | `{"slot":[x,y]}` after `media on` and when the part moves: where its middle is on the edge, in physical pixels |
 | `loupe` | `{"loupe":"open"}` once it is there, then `{"loupe":"#2f7fd6"}`, or `{"loupe":""}` when nothing was chosen |
 | `awake <on\|off>` | `{"lid":<true\|false>}` after `on`: whether the lid can be closed. `{"awake":false}` when the tag is clicked |
 | `desktop <window> <on\|off>` | `{"desktop":"<window>"}` once it lies there or is picked up |

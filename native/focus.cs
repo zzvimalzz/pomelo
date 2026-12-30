@@ -85,6 +85,7 @@ sealed class Focus {
     frost.Fade(0, slow);
     foreach (var bar in bars) bar.Veil.Fade(0, slow);
     tag.Show(tag.ForFocus, false);
+    tag.GoHome();
     tell("");
     Later(slow, () => { Remove(); then(); });
   }

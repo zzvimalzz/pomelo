@@ -6,11 +6,14 @@ const { screen } = require('electron');
 const GOES_MS = 380, LOST_MS = 1500, SPARE_MS = 1000;
 
 class Carry {
-  constructor({ openWindow, onShown, onLanded }) {
-    Object.assign(this, { openWindow, onShown, onLanded });
+  constructor({ openWindow, onOpened, onShown, onLanded }) {
+    Object.assign(this, { openWindow, onOpened, onShown, onLanded });
     this.win = null;
     this.asked = 0;
   }
+
+  // Windows takes one that covers the whole screen for a full-screen program.
+  place(bounds) { this.win.setBounds({ ...bounds, height: bounds.height - 1 }); }
 
   near(on) {
     if (this.id && !this.fresh) return;
@@ -29,7 +32,7 @@ class Carry {
       if (asked !== this.asked) { win.destroy(); return; }
       this.win = win;
       win.setIgnoreMouseEvents(true);
-      win.setBounds(this.bounds);
+      this.place(this.bounds);
     });
   }
 
@@ -52,6 +55,7 @@ class Carry {
   begun() {
     this.ready = true;
     this.win.showInactive();
+    this.onOpened();
     this.flush();
   }
 
@@ -62,14 +66,14 @@ class Carry {
       this.leaves = true;
     }
     this.next = [point, { dock, near, over }];
-    if (this.ready && !this.leaves) this.win.webContents.send('carry:to', { ...this.local(point), near, over, edge: { side: dock.side, ...this.local(dock) } });
+    if (this.ready && !this.leaves) this.win.webContents.send('carry:to', { ...this.local(point), near, over, edge: { side: dock.side, inTag: dock.inTag, ...this.local(dock) } });
   }
 
   // Moved before the page has drawn an empty frame, the record is seen to jump.
   left() {
     const before = this.bounds, { id, bounds } = screen.getDisplayNearestPoint(this.next[0]);
     Object.assign(this, { id, bounds, leaves: false });
-    this.win.setBounds(bounds);
+    this.place(bounds);
     this.win.webContents.send('carry:enter', { x: before.x - bounds.x, y: before.y - bounds.y });
     this.follow(...this.next);
     this.flush();
@@ -79,7 +83,7 @@ class Carry {
 
   land(dock) {
     this.lost = setTimeout(() => this.landed(), LOST_MS);
-    this.when(() => this.win.webContents.send('carry:land', { side: dock.side, ...this.local(dock) }));
+    this.when(() => this.win.webContents.send('carry:land', { side: dock.side, inTag: dock.inTag, ...this.local(dock) }));
   }
 
   drop() {

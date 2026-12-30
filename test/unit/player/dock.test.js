@@ -14,11 +14,16 @@ const is = (dock, side, x, y) => dock.side === side && dock.x === x && dock.y ==
 const SIDES = ['left', 'right', 'top', 'bottom'];
 
 console.log('the nearest side');
-expect('each of the four', is(nearest({ x: 30, y: 500 }, [main]), 'left', 0, 500) && is(nearest({ x: 1800, y: 500 }, [main]), 'right', 1920, 500) && is(nearest({ x: 900, y: 40 }, [main]), 'top', 900, 0) && is(nearest({ x: 900, y: 1000 }, [main]), 'bottom', 900, 1032));
+expect('each of the four', is(nearest({ x: 30, y: 500 }, [main]), 'left', 0, 500) && is(nearest({ x: 1800, y: 500 }, [main]), 'right', 1920, 500) && is(nearest({ x: 500, y: 40 }, [main]), 'top', 500, 0) && is(nearest({ x: 900, y: 1000 }, [main]), 'bottom', 900, 1032));
 expect('how far it is', nearest({ x: 30, y: 500 }, [main]).away === 30);
 expect('in a corner it keeps its distance, so that it fits', is(nearest({ x: 1919, y: 3 }, [main]), 'right', 1920, 84) && is(nearest({ x: 4, y: 1 }, [main]), 'top', 150, 0));
+const tagged = nearest({ x: 700, y: 3 }, [main]), tagBox = boxFrom(tagged, [main]);
+expect('near the middle of the upper edge it is in the black tag there', is(tagged, 'top', 960, 0) && tagged.inTag && is(nearest({ x: 660, y: 3 }, [main]), 'top', 660, 0) && !nearest({ x: 660, y: 3 }, [main]).inTag);
+expect('also when it was left there, but not at the lower edge', dockFor({ side: 'top', x: 1200, y: 0 }, [main]).inTag && is(nearest({ x: 960, y: 1030 }, [main]), 'bottom', 960, 1032) && !nearest({ x: 960, y: 1030 }, [main]).inTag);
+expect('on another screen it is in the middle of that one', is(nearest({ x: 2700, y: 203 }, [main, second]), 'top', 2560, 200) && nearest({ x: 2700, y: 203 }, [main, second]).inTag);
+expect('the open player and what can be clicked are below that tag', tagBox.y >= 36 && shapeFor('open', 'top', tagBox, true).y >= 36 && shapeFor('rest', 'top', tagBox, true).width === 1);
 const bars = { left: screenAt(0, 0, 1920, 1080, { left: 60 }), top: screenAt(0, 0, 1920, 1080, { top: 48 }), right: screenAt(0, 0, 1920, 1080, { right: 60 }) };
-expect('it stands on a taskbar at any side', is(nearest({ x: 20, y: 500 }, [bars.left]), 'left', 60, 500) && is(nearest({ x: 900, y: 10 }, [bars.top]), 'top', 900, 48) && is(nearest({ x: 1910, y: 500 }, [bars.right]), 'right', 1860, 500));
+expect('it stands on a taskbar at any side', is(nearest({ x: 20, y: 500 }, [bars.left]), 'left', 60, 500) && is(nearest({ x: 500, y: 10 }, [bars.top]), 'top', 500, 48) && is(nearest({ x: 1910, y: 500 }, [bars.right]), 'right', 1860, 500));
 
 console.log('two screens');
 expect('an edge that another screen begins at is not one', nearest({ x: 1900, y: 500 }, [main, second]).side !== 'right' && nearest({ x: 1930, y: 500 }, [main, second]).side !== 'left');
@@ -29,10 +34,10 @@ expect('also left of the main one', is(nearest({ x: -1270, y: 500 }, [main, left
 
 console.log('where it was left');
 expect('the first time it is at the right of the main screen', is(dockFor(undefined, [main, second]), 'right', 1920, 392));
-expect('then where it was dropped', is(dockFor({ side: 'top', x: 700, y: 0 }, [main]), 'top', 700, 0) && is(dockFor({ side: 'right', x: 3200, y: 500 }, [main, second]), 'right', 3200, 500) && is(dockFor({ side: 'bottom', x: 700, y: 1032 }, [main]), 'bottom', 700, 1032));
+expect('then where it was dropped', is(dockFor({ side: 'top', x: 600, y: 0 }, [main]), 'top', 600, 0) && is(dockFor({ side: 'right', x: 3200, y: 500 }, [main, second]), 'right', 3200, 500) && is(dockFor({ side: 'bottom', x: 700, y: 1032 }, [main]), 'bottom', 700, 1032));
 expect('a screen that is gone: as the first time', is(dockFor({ side: 'right', x: 3200, y: 500 }, [main]), 'right', 1920, 392));
 expect('an edge that another screen begins at since: as the first time', is(dockFor({ side: 'left', x: 1920, y: 500 }, [main, second]), 'right', 1920, 392));
-expect('a taskbar that has moved: at the new edge', is(dockFor({ side: 'left', x: 0, y: 500 }, [bars.left]), 'left', 60, 500) && is(dockFor({ side: 'top', x: 700, y: 48 }, [main]), 'top', 700, 0));
+expect('a taskbar that has moved: at the new edge', is(dockFor({ side: 'left', x: 0, y: 500 }, [bars.left]), 'left', 60, 500) && is(dockFor({ side: 'top', x: 600, y: 48 }, [main]), 'top', 600, 0));
 expect('a file with nonsense: as the first time', [{ side: 'middle', x: 1, y: 1 }, { side: 'left', x: 'a', y: 1 }, null, 7].every((saved) => is(dockFor(saved, [main]), 'right', 1920, 392)));
 
 console.log('a program that fills a screen');

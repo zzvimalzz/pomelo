@@ -192,6 +192,7 @@ app.whenReady().then(async () => {
   tools.on('cover', (cover) => player.setCover(cover));
   tools.on('loud', (loud) => player.setLoud(loud));
   tools.on('tag', (what) => player.onTag(what));
+  tools.on('slot', (point) => player.setSlot(point));
   tools.on('full', (filled) => player.setFull(filled));
   tools.on('music-lost', () => player.lost());
   timed('player');

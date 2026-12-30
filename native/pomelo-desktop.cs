@@ -134,6 +134,9 @@ static class PomeloDesktop {
 
   static void RunBud(string[] p) {
     if (p[2] == "off") media.Bud.Off();
+    if (p[2] == "says" && p.Length == 5 && media.IsOn) media.Bud.Says(p[3], p[4] == "show");
+    int x, y;
+    if (p[2] == "room" && p.Length == 5 && media.IsOn && int.TryParse(p[3], out x) && int.TryParse(p[4], out y)) media.Bud.Await(new Point(x, y));
     var n = new int[6];
     var colours = new Color[p.Length - 12 > 0 ? p.Length - 12 : 0];
     if (p[2] != "on" || colours.Length == 0 || !media.IsOn) return;
@@ -168,8 +171,8 @@ static class PomeloDesktop {
       SystemEvents.SessionEnded += (s, e) => lid.Restore();
     }
     awake = new Awake(focus, tag, lid, runs => Say("{\"lid\":" + (runs ? "true" : "false") + "}"), () => Say("{\"awake\":false}"));
-    pin = new Pin(tag, () => LetGo(kept));
-    media = new Media(Say);
+    media = new Media(tag, Say);
+    pin = new Pin(tag, media.Bud, () => LetGo(kept));
     loupe = new Loupe(what => Say("{\"loupe\":\"" + what + "\"}"));
     // Without this, WinForms opens an error window when a program that plays ends while it is being asked.
     Application.ThreadException += (s, e) => Console.Error.WriteLine(e.Exception);

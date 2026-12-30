@@ -5,19 +5,16 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 sealed class Pin : Layer {
-  const uint GW_HWNDPREV = 3;
   const int WM_LBUTTONUP = 0x202;
   const int Introduced = 2200, Moving = 15, Waiting = 100, WindowMoves = 220, Shortest = 280, Longest = 620;
   const float Disc = 13.5f, Reach = 22, Room = 5, Above = 72, Near = 340, Falls = 44, Rise = 46, Tilt = 40;
   enum Doing { Away, Leaving, Flying, There, Closing }
 
-  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint which);
-
   readonly Tag tag;
+  readonly Bud bud;
   readonly Action pressed;
   readonly Timer timer = new Timer();
   readonly Stopwatch clock = Stopwatch.StartNew();
@@ -34,8 +31,9 @@ sealed class Pin : Layer {
   long last, since;
   int takes;
 
-  public Pin(Tag tag, Action pressed) {
+  public Pin(Tag tag, Bud bud, Action pressed) {
     this.tag = tag;
+    this.bud = bud;
     this.pressed = pressed;
     events = new WindowEvents((what, h) => { if (what == WindowEvents.Reorder) Restack(); else if (h == window) Look(); });
     part.There.Move(1, 0, true);
@@ -57,6 +55,7 @@ sealed class Pin : Layer {
     still = !Focus.Moves();
     part.Introduced = -1;
     if (doing == Doing.Away) since = clock.ElapsedMilliseconds; else doing = Doing.Leaving;
+    Restack();
     Start();
   }
 
@@ -98,8 +97,10 @@ sealed class Pin : Layer {
   }
 
   void Restack() {
+    tag.StayAbove(window);
+    bud.StayAbove(window);
     if (doing != Doing.There || joined) return;
-    IntPtr above = GetWindow(window, GW_HWNDPREV);
+    IntPtr above = Before(window);
     if (above != Handle) PutUnder(above);
   }
 
