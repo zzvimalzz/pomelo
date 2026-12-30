@@ -12,8 +12,8 @@ sealed class Pin : Layer {
   const uint GW_HWNDPREV = 3;
   const int WM_LBUTTONUP = 0x202;
   const int Introduced = 2200, Moving = 15, Waiting = 100, WindowMoves = 220, Shortest = 280, Longest = 620;
-  const float Disc = 14.5f, Reach = 22, Room = 5, Above = 72, Near = 340, Falls = 44, Rise = 46, Tilt = 40;
-  enum Doing { Away, Leaving, Flying, There }
+  const float Disc = 13.5f, Reach = 22, Room = 5, Above = 72, Near = 340, Falls = 44, Rise = 46, Tilt = 40;
+  enum Doing { Away, Leaving, Flying, There, Closing }
 
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint which);
 
@@ -65,7 +65,7 @@ sealed class Pin : Layer {
     window = IntPtr.Zero;
     tag.Show(tag.ForPin, false);
     if (doing == Doing.Away) return;
-    doing = Doing.Leaving;
+    doing = doing != Doing.There ? Doing.Leaving : joined ? Doing.Away : Doing.Closing;
     Start();
   }
 
@@ -148,6 +148,7 @@ sealed class Pin : Layer {
 
   void Aim() {
     Settle();
+    if (!joined) tag.SeatPin(edge.X > tag.Middle.X + 1);
     joined = Joins();
     Settle();
   }
@@ -177,7 +178,7 @@ sealed class Pin : Layer {
 
   void Step() {
     long now = clock.ElapsedMilliseconds;
-    float seconds = Math.Min(now - last, 50) / 1000f;
+    float seconds = timer.Interval == Waiting ? 0 : Math.Min(now - last, 50) / 1000f;
     last = now;
     bool wanted = window != IntPtr.Zero && seen;
     if (doing == Doing.Away) {
@@ -191,17 +192,21 @@ sealed class Pin : Layer {
       Fly(new PointF(at.X, at.Y - Falls * scale), 0);
     } else if (doing == Doing.There) {
       Settle();
-      if (Joins() != joined) { if (joined) Fly(at, 0); else doing = Doing.Leaving; }
+      if (Joins() != joined) { if (joined) Fly(at, 0); else { doing = Doing.Leaving; Reveal(true); } }
       else if (joined && tag.HoldsOnlyThePin) BeItself();
       else if (joined) { timer.Stop(); return; }
     }
     bool there = doing == Doing.There, introducing = there && now - part.Introduced < Introduced;
     bool moving = depth.Move(there ? 1 : 0, seconds, still);
-    moving |= size.Move(wanted ? 1 : 0, seconds, still);
-    moving |= lean.Move(there || (joined && doing == Doing.Flying) ? 0 : 1, seconds, still);
+    moving |= size.Move(wanted || doing == Doing.Closing ? 1 : 0, seconds, still);
+    moving |= lean.Move(there || doing == Doing.Closing || (joined && doing == Doing.Flying) ? 0 : 1, seconds, still);
     moving |= part.Open.Move(introducing || (there && Over) ? 1 : 0, seconds, still);
     if (doing == Doing.Leaving && wanted && depth.At < 0.15f) Fly(at, Rise);
-    else if (doing == Doing.Leaving && !wanted && !moving) { Hide(); return; }
+    else if (doing == Doing.Leaving && !wanted && size.At < 0.05f) { Hide(); return; }
+    if (doing == Doing.Closing) {
+      if (depth.At <= 0) { Hide(); return; }
+      at.Y = edge.Y + Way * depth.At * Deep / 2 * scale;
+    }
     if (doing == Doing.Flying) {
       FlyOn(still ? 1 : Math.Min(1, (float)(now - since) / takes));
       if (still || now - since >= takes) Land(now);
@@ -213,6 +218,7 @@ sealed class Pin : Layer {
   }
 
   void Land(long now) {
+    if (Joins() != joined) { Fly(at, 0); return; }
     doing = Doing.There;
     bool introduce = part.Introduced < 0;
     if (introduce) part.Introduced = joined ? 0 : now;
@@ -228,7 +234,7 @@ sealed class Pin : Layer {
   }
 
   void Draw() {
-    float deep = Math.Max(0, depth.At) * Deep, half = Tag.RestHalf + Grows / 2, shown = Math.Max(0.01f, size.At);
+    float deep = Math.Max(0, depth.At) * Deep, half = Tag.RestHalf + Grows / 2, shown = Math.Max(0.01f, size.At), disc = deep < Deep - 0.5f && doing != Doing.Closing ? Disc * shown : 0;
     float x = (at.X - edge.X) / scale, y = (at.Y - edge.Y) / scale;
     RectangleF room = new RectangleF(-half - Tag.Beside, inside ? 0 : -Tag.OpenDepth - Room, 2 * (half + Tag.Beside), Tag.OpenDepth + Room), box = new RectangleF(x - Reach, y - Reach, 2 * Reach, 2 * Reach);
     if (doing == Doing.There) box = room; else if (deep > 0) box = RectangleF.Union(box, room);
@@ -241,23 +247,24 @@ sealed class Pin : Layer {
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.TranslateTransform(-area.X, -area.Y);
         g.ScaleTransform(scale, scale);
-        if (deep < Deep - 0.5f) using (var ring = new Pen(Color.FromArgb((int)(Edge.A * Tag.Whole(lean.At)), Edge), 1)) {
-          float disc = Disc * shown;
+        if (disc > 0) using (var ring = new Pen(Color.FromArgb((int)(Edge.A * Tag.Whole(lean.At)), Edge), 1)) {
           g.FillEllipse(fill, x - disc, y - disc, 2 * disc, 2 * disc);
           g.DrawEllipse(ring, x - disc, y - disc, 2 * disc, 2 * disc);
         }
-        if (deep > 0.5f) using (var shape = Tag.Outline(half, deep)) using (var place = new Matrix(1, 0, 0, Way, 0, 0)) {
+        if (deep > 0.5f) using (var shape = Tag.Outline(half, deep)) using (var place = new Matrix(1, 0, 0, Way, 0, 0)) using (var round = new GraphicsPath()) {
           shape.Transform(place);
           g.SetClip(room);
           g.FillPath(fill, shape);
+          round.AddEllipse(x - disc, y - disc, 2 * disc, 2 * disc);
+          g.SetClip(round, CombineMode.Exclude);
           g.DrawPath(line, shape);
           g.ResetClip();
         }
         if (doing == Doing.There) g.SetClip(new RectangleF(-half, -2 * Tag.OpenDepth, 2 * half, 4 * Tag.OpenDepth));
+        if (doing == Doing.Closing) g.SetClip(new RectangleF(-half, Math.Min(0, Way * deep), 2 * half, deep));
         g.TranslateTransform(x, y);
         g.ScaleTransform(shown, shown);
-        g.RotateTransform(lean.At * Tilt);
-        Tag.Draw(g, part, 0, 0, false, 1);
+        Tag.Draw(g, part, 0, 0, false, lean.At * Tilt);
       }
       Put(picture, edge.X + area.X, edge.Y + area.Y);
     }

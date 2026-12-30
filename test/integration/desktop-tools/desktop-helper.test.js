@@ -166,6 +166,10 @@ app.whenReady().then(async () => {
   const [width] = a.win.getSize(), { bounds, workArea } = screen.getPrimaryDisplay();
   a.win.setPosition(Math.round(bounds.x + bounds.width / 2 - width / 2) + 40, workArea.y);
   expect('and joins it again with one that touches it, also beside the middle', await until('both at rest', merged), JSON.stringify(small()));
+  click(small()[0], 0.65);
+  expect('at the side it comes from, where a click lets the window go', await until('an answer', () => last('top').on === false) && !last('awake') && await until('one icon', () => atRest(66, 82)));
+  tell(`top ${id(a)} on`);
+  await until('both at rest', merged);
   a.win.maximize();
   await until('both at rest', merged);
   tell('awake off');

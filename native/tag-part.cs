@@ -26,10 +26,10 @@ sealed class TagPart {
   public readonly GraphicsPath Icon, Word = new GraphicsPath(), More = new GraphicsPath();
   public Action Pressed;
   public Color Colour = Green;
-  public bool On, Solid, Empty;
+  public bool On, Solid, Empty, Leftwards;
   public long Introduced;
   public RectangleF Text;
-  public float Bar, At, From, Leftwards;
+  public float Bar, At, From;
 
   public TagPart(GraphicsPath icon) { Icon = icon; }
 
