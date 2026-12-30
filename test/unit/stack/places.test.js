@@ -10,7 +10,9 @@ const inside = (r, a) => r.x >= a.x - SHADOW && r.y >= a.y - SHADOW && r.x + r.w
 const at = (r) => `${r.x},${r.y}`;
 
 const first = pilePlace(null, [main, left]);
-expect('the first time it is near the lower right corner of the main screen', inside(first, main) && first.x > 1700 && first.y > 800, at(first));
+expect('the first time it is near the lower right corner of the main screen', inside(first, main) && first.x > 1700 && first.y > 700, at(first));
+const UNDER_COUNT = 18, NOTIFICATION = 74;
+expect('and above a notification', first.y + PILE.height - UNDER_COUNT < main.height - NOTIFICATION, at(first));
 for (const bad of [{}, { x: 'a', y: 1 }, { x: null, y: null }, { x: NaN, y: 0 }]) expect(`${JSON.stringify(bad)} counts as no place`, at(pilePlace(bad, [main])) === at(first));
 expect('a place on the second screen is kept', at(pilePlace({ x: -700, y: 300 }, [main, left])) === '-700,300');
 expect('when that screen is gone it comes to the main one', inside(pilePlace({ x: -700, y: 300 }, [main]), main));

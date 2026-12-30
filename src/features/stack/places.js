@@ -6,7 +6,7 @@ const RIM = 7;
 const RADIUS = 26;
 const SHADOW = 20;
 const HEAD = 44, TILE = 114, GAP = 8, FOOT = 12, ROWS = 3;
-const CORNER = { x: 20, y: 24 };
+const CORNER = { x: 20, y: 64 };
 
 function cardSize(count) {
   const rows = Math.min(ROWS, Math.max(1, Math.ceil(count / 3)));

@@ -168,7 +168,7 @@ app.whenReady().then(async () => {
     timings: new Timings(userDataFile('timings.json')),
     convert: (src, to, opts) => converter.convertFile(src, to, { ...opts, outDir: outputDir(src), level: compressLevel(src) }).catch((e) => { log('convert failed:', path.extname(src), e.message); throw e; }),
   });
-  const toast = new Toast({ onRemove: (id) => jobs.remove(id), onCancel: (id) => jobs.cancel(id), onClick: (id) => jobs.activate(id) });
+  const toast = new Toast({ onRemove: (id) => jobs.remove(id), onCancel: (id) => jobs.cancel(id), onClick: (id) => jobs.activate(id), isFocused: () => desktopWheel.tools.focused });
   jobs.on('change', (view) => toast.update(view));
   timed('wheel window');
 
