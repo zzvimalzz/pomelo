@@ -14,17 +14,16 @@ from pdf_spans import hexcolor
 
 from .bidi import kind, reading_order
 from .common import NUMBER, TW, cluster, esc, inside, tw
-from .lines import HEADINGS, end_figures, is_bold, is_letter, mostly_rtl, para_tag, rtl_item
+from .lines import HEADINGS, base_rows, end_figures, is_bold, is_letter, mostly_rtl, para_tag, rtl_item
 from .maths import mark_scripts
 from .page import Para, runs_xml, tracking
 from .shapes import Box, SIDES, Tbl, rule_key, table_look
 
-TENS = {"twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"}
-UNITS = {"one", "two", "three", "four", "five", "six", "seven", "eight", "nine"}
 QUOTES = "“”\"‘’«»"
 CLOSINGS = {"yours sincerely", "yours faithfully", "sincerely", "regards", "best regards", "kind regards", "warm regards"}
 CAPTION = re.compile(r"(?:Figure|Fig\.?|Table|Chart|Exhibit|Diagram)\s+[A-Z]?\d+(?:\.\d+)*[a-z]?\s*[.:–—-]\s*\S")
 NUMBERED = re.compile(r"\(\d{1,3}\)")
+BORDER = {None: "single", "sysDot": "dotted", "dash": "dashed"}
 WRAP_SQUARE = '<wp:wrapSquare wrapText="bothSides"/>'
 BREAK = '<w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr>'
 
@@ -40,6 +39,7 @@ class Builder:
     def __init__(self, doc, page_obj, meter, lists):
         self.doc, self.P, self.meter, self.lists = doc, page_obj, meter, lists
         self.first_top = None
+        self.flow = None
         self.page_x0 = 0.0
         self.page_x1 = None
         self.slack = 0.0
@@ -47,11 +47,12 @@ class Builder:
         self.on_sheet = []                # shapes that stand on the sheet and not in the text, as arguments of shape_xml
         self.placed = False               # text boxes at fixed places: a line ends where the PDF's does, unless the paragraph is justified
         self.depth = 0
+        self.apart = []
         self.nested = False               # what is written now stands right in a table cell, not in a Word column or a text box
         self.pad = 0.0                    # the padding of the table cell being written, in points
         self.titled = False
         self.columns_ok = False           # running text in columns may be written as Word columns (the page is flowed, not placed or turned)
-        self.cap = None                   # the height of the shortest row of the placed table being written: the font's own line height may be taller than the PDF's rows
+        self.cap = None                   # the height of the row, in a placed table of the shortest one, that is being written: the font's own line height may be taller than the PDF's rows
         self.emitted = set()
 
     def room(self, x1):
@@ -76,7 +77,7 @@ class Builder:
         spans = [(it.x0, it.x1, it) for it in sorted(items, key=lambda i: (i.x0, i.x1))]
         cols = []
         for x0, x1, it in spans:
-            gap_needed = -0.5 if (cols and it.kind == "box" and all(i.kind == "box" for i in cols[-1][2])) else g
+            gap_needed = -0.5 if (cols and it.kind == "box" and all(i.kind == "box" for i in cols[-1][2])) else g / 2 if it.kind == "tbl" else g
             if cols and getattr(it, "leader", None) and all(getattr(i, "leader", None) for i in cols[-1][2]):
                 gap_needed = 2.0                                  # an entry ends at its figure, so the next entry that starts a little after it is the next column
             if cols and x0 < cols[-1][1] + gap_needed:
@@ -244,11 +245,9 @@ class Builder:
                 inner += self.spacer(1)
             parts.append(inner)
             ends.append(end)
-        # Word balances a section that ends in a continuous break, so text typed into one column runs on into the next. Columns that end more than
-        # 1.5 lines (a line is about 1.2 times the body size) apart would come out different, so they keep a column break. The break is a paragraph
-        # of its own: inside the last paragraph of a column it stretches that paragraph's last line and takes a full line at the top of the next column.
-        if max(ends) - min(ends) > 1.5 * 1.2 * P.body:
-            parts = [p + f'<w:p><w:pPr>{BREAK}</w:pPr><w:r><w:br w:type="column"/></w:r></w:p>' for p in parts[:-1]] + parts[-1:]
+        # Word balances the columns of a section that ends in a continuous break, so each ends in a break. It is a paragraph of its own: inside
+        # the last one of a column it stretches that paragraph's last line and takes a full line at the top of the next column.
+        parts = [p + f'<w:p><w:pPr>{BREAK}</w:pPr><w:r><w:br w:type="column"/></w:r></w:p>' for p in parts[:-1]] + parts[-1:]
         xml += "".join(parts)
         widths = [tw(hi[k] - lo[k]) for k in range(n)]
         widths[-1] = tw(total) - sum(widths[:-1]) - (n - 1) * tw(space)
@@ -279,6 +278,8 @@ class Builder:
         lead = lambda m: NUMBER.match((m.text.split(None, 1) or [""])[0])
         if lead(l) and any(lead(m) or m.marker and m.marker[0] == "number" for m in cur.lines):
             return False                                             # the next item of a list whose lines wrap back under the number
+        if all(m.spans[0]["text"].strip().isdigit() and m.spans[0]["size"] <= 0.85 * m.size for m in (cur.lines[0], l)):
+            return False
         s = max(prev.size, l.size)
         dy = l.base - prev.base
         if abs(l.size - prev.size) > 1.6 or (prev.bold_all != l.bold_all and (prev.bold_all or l.bold_all)):
@@ -347,12 +348,16 @@ class Builder:
         ref = lines[1].x0 if n >= 2 else lines[0].x0
         right_edge = max(xs1)
         spread = max(xs0) - min(xs0)
+        at_edge = self.depth and not marker and x1 - right_edge <= 2.5 and min(xs0) - L > x1 - right_edge + 1      # held at the left, a line that ends at its cell's edge wraps on any rounding in Word
         if n >= 2:
             left_flush = all(abs(x - ref) <= tol for x in xs0[1:])
             right_all = all(abs(x - right_edge) <= tol for x in xs1)
-            spaced = any(" " in l.text.strip() for l in lines)    # a column of single words as wide as each other is not justified text
-            if all(abs(c - cxs[0]) <= tol for c in cxs) and spread > tol:
+            # a column of single words, or of one line again and again, is as wide in every row and not justified text
+            spaced = any(" " in l.text.strip() for l in lines) and len({l.text.strip() for l in lines}) > 1
+            if all(abs(c - cxs[0]) <= tol for c in cxs) and spread > tol and max(cxs) - min(cxs) <= max(xs1) - min(xs1):
                 jc = "center"
+            elif right_all and at_edge and not spaced:
+                jc = "right"
             elif right_all and spread > tol and not (left_flush and (n >= 3 or any(l.justified for l in lines))):
                 jc = "right"
             elif spaced and left_flush and all(abs(x - right_edge) <= tol for x in xs1[:-1]) and abs(lines[0].x0 - ref) <= 4.5 * lines[0].size                     and xs1[0] >= x1 - 0.12 * w and (right_edge - ref) > 0.4 * w and n >= 3:
@@ -362,7 +367,7 @@ class Builder:
         else:
             if abs(cxs[0] - (L + w / 2)) <= max(2.5, 0.012 * w) and (lines[0].left - L) > 0.08 * w and (x1 - lines[0].x1) > 0.08 * w:
                 jc = "center"
-            elif x1 - lines[0].x1 <= max(2.5, 0.012 * w) and (lines[0].left - L) > 0.12 * w:
+            elif at_edge or x1 - lines[0].x1 <= max(2.5, 0.012 * w) and (lines[0].left - L) > 0.12 * w:
                 jc = "right"
         rtl = not marker and mostly_rtl(lines)
         if rtl and jc == "left" and (n >= 2 or x1 - right_edge < ref - L):
@@ -494,12 +499,13 @@ class Builder:
                 t = last["text"]
                 nxt = lines[i + 1].text.lstrip()
                 if t.rstrip().endswith("-") and len(t.rstrip()) > 2 and t.rstrip()[-2].isalpha() and nxt[:1].islower():
-                    last["text"] = t.rstrip() if self.compound(t, nxt) or right_edge - l.x1 > 0.35 * l.size else t.rstrip()[:-1]
+                    last["text"] = t.rstrip() if self.meter.hyphens.kept(t, nxt) or right_edge - l.x1 > 0.35 * l.size else t.rstrip()[:-1]
                 elif last.get("rtl", False) != rtl:
                     spans.append(dict(last, text=" ", rtl=rtl))       # in a run of the other direction the blank would stand on the wrong side of it
                 elif not t.endswith(" "):
                     last["text"] = t + " "
-            body += runs_xml(self.P, mark_scripts(spans, l), justified, self.doc.part, self.meter, gap)
+            cut_off = justified and last_line and n >= 2 and l.x1 >= right_edge - 1           # Word squeezes the blanks of every justified line but the last
+            body += runs_xml(self.P, mark_scripts(spans, l), justified, self.doc.part, self.meter, 0.0 if cut_off else gap)
             if not last_line and breaks[i]:
                 body += "<w:r><w:br/></w:r>"
         drawings = "".join(self.float_xml(g, T - before) for l in lines for g in l.floats)
@@ -533,9 +539,12 @@ class Builder:
             shrink = self.meter.shrink(s)
             size = fit / shrink if s["size"] * shrink > 1.25 * fit else s["size"]    # a display font can draw a small capital on a large body
             spans.append(dict(s, size=size))
+        first = p.lines[0]
+        foot = (d.base if spans[0]["size"] == d.spans[0]["size"] else first.base + (lines - 1) * pitch) - first.base + pitch - 0.22 * first.size
+        low = max(0, round(2 * (foot - 0.8 * lines * pitch)))          # Word stands the text of an exact line at four fifths of its height
         return (f'<w:p><w:pPr><w:framePr w:dropCap="drop" w:lines="{lines}" w:wrap="around" w:vAnchor="text" w:hAnchor="text"/>'
                 f'<w:spacing w:before="0" w:after="0" w:line="{tw(lines * pitch)}" w:lineRule="exact"/><w:textAlignment w:val="baseline"/></w:pPr>'
-                f'{runs_xml(self.P, spans, False, self.doc.part, self.meter)}</w:p>')
+                f'{runs_xml(self.P, spans, False, self.doc.part, self.meter).replace("<w:sz ", f"""<w:position w:val="-{low}"/><w:sz """)}</w:p>')
 
     def wrapped(self, items, x0, x1):
         """A picture or a box at the left or right edge of the column, with its caption under it, that the lines of a paragraph run beside and that the same paragraph carries on
@@ -584,6 +593,10 @@ class Builder:
             found.append((g, side, carries_on))
         beside = {id(l) for _, side, on in found if on for l in side}
         found = [(g, side) for g, side, on in found if on or (len(side) >= 5 and g.members[0].kind == "box" and sum(len(l.text.split()) for l in side) >= 6 * len(side)) or 2 * sum(id(l) in beside for l in side) >= len(side)]
+        gone = {id(m) for g, _ in found for m in g.members + g.caps}
+        # Word moves a table that starts beside such a drawing down until it is clear of it, so there the drawing gets its place on the sheet
+        self.apart += [g for g, _ in found if any(t.kind == "tbl" and g.y0 < t.y0 < g.y1 for t in items)]
+        found = [(g, side) for g, side in found if g not in self.apart]
         beside = {id(l) for _, side in found for l in side}
         for g, side in found:
             rest = [l for l in lines if id(l) not in taken and id(l) not in beside and abs(l.size - side[0].size) <= 1.6]
@@ -595,15 +608,16 @@ class Builder:
                     l.x1 = reach
                 l.wrapped = True
             side[0].floats += (g,)
-        gone = {id(m) for g, _ in found for m in g.members + g.caps}
         return [i for i in items if id(i) not in gone]
 
-    def float_xml(self, g, T):
+    def float_xml(self, g, T=None):
         """The drawing of a wrapped group: a picture alone, else a text box that holds the pictures, boxes and captions as they stand. x counts from the column and y from the top of the paragraph, where Word starts counting above the space before it."""
-        x, y = g.x0 - self.page_x0, g.y0 - T
+        x, y = g.x0 - self.page_x0, g.y0 - (T or 0.0)
         wrap = (x, y, (0.0, g.gap) if g.left else (g.gap, 0.0), g.below)
+        if T is None:
+            x, y, wrap = g.x0, g.y0, None
         if len(g.members) == 1 and g.members[0].kind == "img" and not g.caps:
-            return self.picture_xml(g.members[0], wrap=wrap)
+            return self.picture_xml(g.members[0], floating=not wrap, wrap=wrap)
         inner, _ = self.in_cell(g.members + g.caps, g.x0, g.x1, g.y0, nested=False)
         if not inner.rstrip().endswith("</w:p>"):
             inner += self.spacer(1)
@@ -655,11 +669,6 @@ class Builder:
             return False
         below = [m for m in self.P.upright if m is not l and 0 <= m.y0 - l.y1 <= 2.0 * l.size and m.x0 < l.x1 and m.x1 > l.x0]
         return bool(below) and not any(m.bold_all for m in below)
-
-    def compound(self, t, nxt):
-        """A line that ends at the hyphen of a word the text spells with a hyphen elsewhere (three-year), or of a number from twenty-one to ninety-nine, keeps it; a word the typesetter broke is joined."""
-        a, b = re.search(r"([^\W\d_]+)-$", t.rstrip()), re.match(r"[^\W\d_]+", nxt)
-        return bool(a and b and (f"{a.group(1)}-{b.group()}".lower() in self.meter.hyphenated or (a.group(1).lower() in TENS and b.group().lower() in UNITS)))
 
     def frames(self, lines, extra=0.0):
         """Text that sits on a picture: positioned paragraphs (frames), each one still real text that reflows inside its frame."""
@@ -722,6 +731,8 @@ class Builder:
             part, T, B = self.para_xml(p, fx0, fx1, self.metrics(p)[1])
             if '<w:jc w:val="right"/>' in part and "<w:bidi/>" not in part:       # its right edge stays, and a font that is a little wider has room
                 fx0 -= 0.1 * (fx1 - fx0)
+            elif '<w:jc w:val="center"/>' in part:
+                fx0, fx1 = fx0 - 0.05 * (fx1 - fx0), fx1 + 0.05 * (fx1 - fx0)
             runs += self.text_box_xml(part, fx0, T, fx1 - fx0, B - T, wraps='<w:jc w:val="left"/>' not in part)
         return xml, runs
 
@@ -757,15 +768,12 @@ class Builder:
         return rows(items)
 
     def turned_text_box(self, l):
-        """A line at any angle: a text box as long as the line and as thick as a line of its font, turned about its middle. The box of a turned line holds the line
-        and is wider than the text by the thickness it covers, so the length along the text is read back from it. Word turns clockwise by the angle and the PDF's y
-        axis points down, so the angle of the text's direction is the angle to give."""
+        """A line at any angle: a text box as long as the line and as thick as a line of its font, turned about its middle. Word turns clockwise by the angle
+        and the PDF's y axis points down, so the angle of the text's direction is the angle to give."""
         dx, dy = l.dir
-        thick = (l.asc - l.desc) * l.size
-        along = lambda b: (b[2] - b[0]) * abs(dx) + (b[3] - b[1]) * abs(dy) - 2 * thick * abs(dx) * abs(dy)
-        long = along(l.bbox)
+        thick, long = l.thick, l.along(l.bbox)
         rtl = mostly_rtl([l])
-        spans = reading_order([dict(s, bbox=(0.0, 0.0, along(s["bbox"]), thick)) for s in l.spans], rtl)
+        spans = reading_order([dict(s, bbox=(0.0, 0.0, l.along(s["bbox"]), thick)) for s in l.spans], rtl)
         content = (f'<w:p><w:pPr>{"<w:bidi/>" if rtl else ""}<w:spacing w:before="0" w:after="0" w:line="{tw(thick)}" w:lineRule="exact"/><w:jc w:val="left"/></w:pPr>'
                    f'{runs_xml(self.P, spans, False, self.doc.part, self.meter)}</w:p>')
         # the text's first letter is where the PDF's is, and a box two points taller than the text turns about a point one point off the middle of the text
@@ -773,12 +781,15 @@ class Builder:
         angle = math.degrees(math.atan2(dy, dx)) % 360
         if self.turn:
             cx, cy, angle = *self.turned_centre(cx, cy), (angle + self.turn) % 360
-        return self.text_box_xml(content, cx - (long + 3.0) / 2, cy - (thick + 2.0) / 2, long + 3.0, thick, wraps=False, turn=angle)
+        return self.text_box_xml(content, cx - (long + 3.0) / 2, cy - (thick + 2.0) / 2, long + 3.0, thick, wraps=long > self.P.w, turn=angle)      # Word breaks a line that may not wrap where it is as long as the sheet is wide
 
     def text_box_xml(self, content, x, y, w, h, wraps, turn=0, wrap=None):
         """A text box without fill or line and with no inset, anchored to the sheet. A left-aligned paragraph is not allowed to wrap, so a substitute font that is a little wider cannot break a line; Word places centred and right-aligned text inside a box that does not wrap as if the box were empty, so those keep a box as wide as the text."""
         pid = self.next_id()
-        cx, cy = int(w * 12700), int((h + 2.0) * 12700)
+        h, upright = h + 2.0, {90: ' vert="vert"', 270: ' vert="vert270"'}.get(round(turn, 1), "")
+        if upright:                                       # Word makes a box that hangs from a table cell no wider than the cell, before it turns it
+            x, y, w, h, turn = x + (w - h) / 2, y + (h - w) / 2, h, w, 0
+        cx, cy = int(w * 12700), int(h * 12700)
         return (f'<w:r><w:drawing>{self.anchor(pid, x, y, wrap)}'
                 f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{WRAP_SQUARE if wrap else "<wp:wrapNone/>"}'
                 f'<wp:docPr id="{pid}" name="Text {pid}"/><wp:cNvGraphicFramePr/>'
@@ -786,16 +797,17 @@ class Builder:
                 f'<wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:cNvSpPr txBox="1"/>'
                 f'<wps:spPr><a:xfrm{f' rot="{round(turn * 60000)}"' if turn else ''}><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr>'
                 f'<wps:txbx><w:txbxContent>{content}</w:txbxContent></wps:txbx>'
-                f'<wps:bodyPr wrap="{"square" if wraps else "none"}" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:{"spAutoFit" if wrap else "noAutofit"}/></wps:bodyPr></wps:wsp>'
+                f'<wps:bodyPr{upright} wrap="{"square" if wraps else "none"}" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t"><a:{"spAutoFit" if wrap else "noAutofit"}/></wps:bodyPr></wps:wsp>'
                 f'</a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>')
 
     def anchor(self, pid, x, y, wrap):
         """The start of a drawing anchored to the sheet at x, y; with `wrap` (x from the column, y from the paragraph, the distance text keeps at the left and right, and
         below) it moves with its paragraph and text wraps round it."""
         if not wrap:
+            left, top = self.flow or (0, 0)
             return (f'<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="{pid}" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">'
-                    f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>{int(x * 12700)}</wp:posOffset></wp:positionH>'
-                    f'<wp:positionV relativeFrom="page"><wp:posOffset>{int(y * 12700)}</wp:posOffset></wp:positionV>')
+                    f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="{"column" if self.flow else "page"}"><wp:posOffset>{int((x - left) * 12700)}</wp:posOffset></wp:positionH>'
+                    f'<wp:positionV relativeFrom="{"paragraph" if self.flow else "page"}"><wp:posOffset>{int((y - top) * 12700)}</wp:posOffset></wp:positionV>')
         x, y, (left, right), below = wrap
         return (f'<wp:anchor distT="0" distB="{int(below * 12700)}" distL="{int(left * 12700)}" distR="{int(right * 12700)}" simplePos="0" relativeHeight="{pid}" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="0">'
                 f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>{int(x * 12700)}</wp:posOffset></wp:positionH>'
@@ -927,13 +939,13 @@ class Builder:
 
     def turned_page(self, xml, margins):
         """The page, built upright, as one text box the size of the upright sheet turned about its centre, so the shown sheet
-        keeps the PDF's orientation and the text stays text."""
+        keeps the PDF's orientation and the text stays text. It lies behind the labels, which its shaded cells would cover."""
         sw, sh = self.P.w, self.P.h
         pid = self.next_id()
         ox, oy = ((sh - sw) / 2, (sw - sh) / 2) if self.turn != 180 else (0.0, 0.0)
         top, right, bottom, left = (int(m * 12700) for m in margins)
         return (f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr><w:r><w:drawing>'
-                f'<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="{pid}" behindDoc="0" locked="1" layoutInCell="1" allowOverlap="1">'
+                f'<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="{pid}" behindDoc="1" locked="1" layoutInCell="1" allowOverlap="1">'
                 f'<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>{int(ox * 12700)}</wp:posOffset></wp:positionH>'
                 f'<wp:positionV relativeFrom="page"><wp:posOffset>{int(oy * 12700)}</wp:posOffset></wp:positionV>'
                 f'<wp:extent cx="{int(sw * 12700)}" cy="{int(sh * 12700)}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>'
@@ -950,10 +962,14 @@ class Builder:
         before = 0.0 if cursor is None else max(0.0, it.y0 - cursor)
         if cursor is None and self.first_top is None:
             self.first_top = it.y0
-        left = max(0.0, it.x0 - x0)
+        left, labels, lead = max(0.0, it.x0 - x0), "", ""
+        if getattr(it, "labels", None):
+            lead, before, self.flow = self.spacer(before), 0.0, (x0, it.y0)
+            labels = "".join(self.text_boxes([l])[1] for l in it.labels)
+            self.flow = None
         ppr = (f'<w:pPr><w:spacing w:before="{tw(before)}" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="{tw(left)}"/>'
                f'<w:rPr><w:sz w:val="2"/></w:rPr></w:pPr>')
-        return f"<w:p>{ppr}{self.picture_xml(it)}</w:p>", it.y0, it.y1
+        return f"{lead}<w:p>{ppr}{labels}{self.picture_xml(it)}</w:p>", it.y0, it.y1
 
     def stripes(self, items):
         """Boxes of the same width stacked one above another (the shaded rows of a table drawn without grid lines) are one
@@ -1207,7 +1223,7 @@ class Builder:
             if blk.kind != "rule":
                 last_rule = (None, 0.0, 0)
             if blk.kind == "rule" and blk.fixed:
-                self.on_sheet.append((blk.x0, (blk.y0 + blk.y1) / 2, blk.x1 - blk.x0, 0, "line", None, (blk.width, blk.color, None)))
+                self.on_sheet.append((blk.x0, (blk.y0 + blk.y1) / 2, blk.x1 - blk.x0, 0, "line", None, (blk.width, blk.color, blk.dash)))
             elif blk.kind == "rule":
                 cy = (blk.y0 + blk.y1) / 2
                 bw = max(0.5, blk.width)
@@ -1221,7 +1237,7 @@ class Builder:
                 before = 0.0 if cursor is None else max(0.0, cy - bw / 2 - 1.0 - cursor)
                 if cursor is None and self.first_top is None:
                     self.first_top = cy - bw / 2 - 1.0
-                xml += (f'<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="{max(2, int(round(bw * 8)))}" w:space="0" w:color="{blk.color}"/></w:pBdr>'
+                xml += (f'<w:p><w:pPr><w:pBdr><w:bottom w:val="{BORDER[blk.dash]}" w:sz="{max(2, int(round(bw * 8)))}" w:space="0" w:color="{blk.color}"/></w:pBdr>'
                         f'<w:spacing w:before="{tw(before)}" w:after="0" w:line="20" w:lineRule="exact"/>'
                         f'<w:ind w:left="{left}" w:right="{right}"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>')
                 cursor = cy + bw / 2 + late(cursor, cy - bw / 2 - 1.0)
@@ -1251,8 +1267,8 @@ class Builder:
             if styled and rule_key(b) == rule:
                 continue
             if b:
-                w, color = b
-                out += f'<w:{side} w:val="{"dashed" if dashed else "single"}" w:sz="{max(2, min(96, int(round(w * 8))))}" w:space="0" w:color="{color}"/>'
+                w, color, *double = b
+                out += f'<w:{side} w:val="{"dashed" if dashed else "double" if double else "single"}" w:sz="{max(2, min(96, int(round(w * 8))))}" w:space="0" w:color="{color}"/>'
             else:
                 out += f'<w:{side} w:val="nil"/>'
         return f"<w:tcBorders>{out}</w:tcBorders>" if out else ""
@@ -1268,10 +1284,9 @@ class Builder:
         sides.update(bx.edges)
         shd = f'<w:shd w:val="clear" w:color="auto" w:fill="{bx.fill}"/>' if bx.fill else ""
         xml = self.spacer(before)
-        if bx.radius >= 3 and not self.depth:
+        if bx.radius >= 2:
             # the shape sits in a paragraph just above the box, a point or more tall, and reaches down to the box's top, so it moves with the box's text
-            lead = max(before, 1.0)
-            xml = self.spacer(lead, self.box_shape(bx, bx.fill, (x0, bx.y0 - lead)))
+            xml = self.spacer(max(before, 1.0), self.box_shape(bx, bx.fill, (x0, bx.y0 - before)))
             sides, shd = {}, ""
         height = max(0.0, self.above_foot(bx.y1) - bx.y0)
         xml += (f'<w:tbl><w:tblPr><w:tblW w:w="{tw(bx.x1 - bx.x0)}" w:type="dxa"/><w:tblInd w:w="{tw(max(0.0, bx.x0 - x0))}" w:type="dxa"/><w:tblLayout w:type="fixed"/>'
@@ -1284,13 +1299,13 @@ class Builder:
     def box_shape(self, bx, fill, flow, text=""):
         """A box as a shape anchored to a paragraph; `flow` is where that one's column and top are on the sheet."""
         w, h = bx.x1 - bx.x0, bx.y1 - bx.y0
-        prst, adj = ("roundRect", min(50000, round(bx.radius / min(w, h) * 100000))) if bx.radius >= 3 else ("rect", None)
+        prst, adj = ("roundRect", min(50000, round(bx.radius / min(w, h) * 100000))) if bx.radius >= 2 else ("rect", None)
         line = (bx.border[0], bx.border[1], "dash" if bx.dashed else None) if bx.border else None
         return self.shape_xml(bx.x0 - flow[0], bx.y0 - flow[1], w, h, prst, fill, line, adj, flow, text)
 
     def box_over(self, bx, flow):
         """A box that lies over a table: one shape in front of it, filled also where it is white, for it hides the rows it covers."""
-        corner = 0.29 * bx.radius if bx.radius >= 3 else 0            # Word keeps text out of round corners: it starts where the arc is halfway
+        corner = 0.29 * bx.radius if bx.radius >= 2 else 0            # Word keeps text out of round corners: it starts where the arc is halfway
         text, _ = self.in_cell([bx] if bx.edges else bx.children, bx.x0 + corner, bx.x1 - corner, bx.y0 + corner, nested=False)
         if not text.endswith("</w:p>"):
             text += self.spacer(1)
@@ -1328,7 +1343,8 @@ class Builder:
         for c in t.cells:
             for side, k in (("top", c["r0"]), ("bottom", c["r1"])):
                 if c["borders"].get(side) and 0 <= k <= nrow:
-                    edge[k] = max(edge[k], max(2, round(c["borders"][side][0] * 8)) / 8)
+                    w, _, *double = c["borders"][side]
+                    edge[k] = max(edge[k], max(2, round(w * 8)) / 8 * (3 if double else 1))
         rows = ""
         grown = [0.0] * nrow
         for r in range(nrow):
@@ -1352,7 +1368,8 @@ class Builder:
                     vm = '<w:vMerge w:val="restart"/>' if r == c["r0"] else "<w:vMerge/>"
                 if r == c["r0"]:
                     cx0, cy0, cx1, cy1 = c["bbox"]
-                    self.cap = min(b - a for a, b in zip(ys, ys[1:])) if placed else c.get("pitch")
+                    one_line = all(i.kind == "line" for i in c["items"]) and len(base_rows(c["items"])) == 1
+                    self.cap = min(b - a for a, b in zip(ys, ys[1:])) if placed else c.get("pitch") or (cy1 - cy0 if one_line else None)
                     inner, end = self.in_cell(c["items"], cx0 + pad / 20, cx1 - pad / 20, cy0, pad=pad / 20)
                     grown[c["r1"] - 1] = max(grown[c["r1"] - 1], end - cy1)
                     if not inner:

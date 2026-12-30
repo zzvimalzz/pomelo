@@ -12,7 +12,7 @@
   const dot = document.getElementById('docdot');
   const savedNote = document.getElementById('docsaved');
   const saveButton = document.getElementById('savebtn');
-  const { choose, askSigned, chooseFormat, isOpen } = window.workspaceDialogs;
+  const { choose, askSigned, chooseFormat } = window.workspaceDialogs;
   const SIGNED_NOTE = 'This document is signed. Pomelo adds your changes after the signed part, so what you replace or delete can still be found in the file. It does not check signatures.';
   const REPAIRED_NOTE = 'Pomelo repaired this PDF. Save it to keep the repaired version.';
   const REPAIR_FAILED_NOTE = 'Pomelo could not repair this PDF.';
@@ -360,25 +360,11 @@
     else if (tab === active && tab.shown) { window.workspaceProperties.show(tab); window.workspaceOrganise.use(tab); }
   });
 
-  // The window was asked to close while a document has changes: each of those is asked about in turn, and the window goes only when
-  // none was cancelled.
-  let leaving = false;
-  window.workspaceApi.onClosing(async () => {
-    if (leaving || isOpen()) return;
-    leaving = true;
-    let go = true;
-    try {
-      for (const tab of tabs.filter(changed)) {
-        await activate(tab);
-        // A tab whose markup could not be written stays on show, and a card has said why.
-        go = tab === active && await settle(tab);
-        if (!go) break;
-      }
-    } finally {
-      leaving = false;
-    }
-    if (go) window.workspaceApi.closeWindow();
-  });
+  window.workspaceApi.onClosing(window.pomeloTabs.leaving(() => tabs.filter(changed), async (tab) => {
+    await activate(tab);
+    // A tab whose markup could not be written stays on show, and a card has said why.
+    return tab === active && settle(tab);
+  }, window.workspaceApi.closeWindow));
 
   // Files opened while the window is still starting wait for it, so none is lost between the first state and this listener.
   const ready = (async () => {

@@ -168,7 +168,19 @@ app.whenReady().then(async () => {
       await until('the document closed', async () => (await names(third)) === `Copy-target-${theme}.pdf`);
       await until('the target shown again', () => js(third, `!!document.querySelector('.page[data-loaded="true"] canvas')`));
       check(`${theme}: a copy saved over a file that is open in another tab shows that file as it is now, in that tab`, fs.readFileSync(target).equals(wrote) && third.getTitle() === `Copy-target-${theme}.pdf - Pomelo` && !(await buttons(third)).save, JSON.stringify([await names(third), third.getTitle()]));
-      await closeAndWait(third);
+      const mine = await makePdf(`Copy-mine-${theme}.pdf`, 1);
+      await workspaceTwo.open([mine]);
+      await until('both documents', async () => (await names(third)).split('|').length === 2);
+      const unsaved = Buffer.concat([fs.readFileSync(target), Buffer.from('\n% not saved\n%%EOF\n')]);
+      await edit(third, await tokenOf(third, `Copy-target-${theme}.pdf`), unsaved);
+      const before = fs.readFileSync(target);
+      notices.length = 0;
+      await press(third, 'S', ['control', 'shift']);
+      await until('the notice', () => notices.length > 0);
+      const kept = (await js(third, `workspaceApi.state()`)).documents.find((d) => d.name === `Copy-target-${theme}.pdf`);
+      check(`${theme}: a copy is not saved over a file whose tab has changes, and it says why`, fs.readFileSync(target).equals(before) && kept?.dirty && notices[0]?.detail === `Copy-target-${theme}.pdf has changes in another tab. Save it there first.`, JSON.stringify([notices, kept]));
+      third.destroy();
+      await until('the window gone', () => third.isDestroyed());
 
       const closing = await makePdf(`Copy-closing-${theme}.pdf`, 1);
       const fourth = await openAndWait(fresh(), closing);
@@ -839,14 +851,15 @@ app.whenReady().then(async () => {
     const add = async (win, text, count) => { await opening(win); await typeName(win, text); await cardButton(win, 'Use'); await until(`signature ${count} ready to place`, async () => { const list = (await sheet(win)).rows; return list.length === count && list.at(-1).armed; }); return sheet(win); };
     const names = (s) => s.rows.map((r) => r.name).join('|');
     const ids = (file) => kept(file).map((s) => s.id);
-    const drag = async (win, from, to) => {
+    const drag = async (win, from, to, cancel = false) => {
       const a = await centre(win, from, 'grip');
       const b = await centre(win, to, 'grip');
       const end = b.y + (to < from ? -22 : 22);
       mouse(win, 'mouseMove', a.x, a.y);
       mouse(win, 'mouseDown', a.x, a.y);
       for (let i = 1; i <= 12; i++) { mouse(win, 'mouseMove', a.x, a.y + ((end - a.y) * i) / 12); await sleep(30); }
-      const mid = await js(win, `({ lifted: document.querySelectorAll('.sigrow.lifted').length, order: [...document.querySelectorAll('.sigrow')].map((r) => r.dataset.id) })`);
+      const mid = await js(win, `(async () => { const rows = [...document.querySelectorAll('.sigrow')]; await Promise.all(rows.flatMap((r) => r.getAnimations().map((a) => a.finished))); return { lifted: document.querySelectorAll('.sigrow.held').length, order: rows.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((r) => r.dataset.id) }; })()`);
+      if (cancel) await press(win, 'Escape');
       mouse(win, 'mouseUp', a.x, end);
       await sleep(500);
       return mid;
@@ -1005,7 +1018,12 @@ app.whenReady().then(async () => {
       check(`${theme}: a signature is lifted by its grip and the others make room while it moves`, mid.lifted === 1 && mid.order[0] === before[2], JSON.stringify([mid, before]));
       check(`${theme}: dropped, the new order is kept and so is the default`, ids(store).join() === [before[2], before[0], before[1]].join() && keptState(store).default === before[1], JSON.stringify([ids(store), before]));
       panel = await sheet(win);
-      check(`${theme}: and the panel shows it, with nothing left lifted`, panel.rows.map((r) => r.id).join() === ids(store).join() && (await js(win, `document.querySelectorAll('.sigrow.lifted').length`)) === 0);
+      check(`${theme}: and the panel shows it, with nothing left lifted`, panel.rows.map((r) => r.id).join() === ids(store).join() && (await js(win, `document.querySelectorAll('.sigrow.held').length`)) === 0);
+
+      const order = ids(store);
+      await drag(win, 2, 0, true);
+      panel = await sheet(win);
+      check(`${theme}: Esc while dragging puts it back and leaves the panel open`, panel.open && panel.rows.map((r) => r.id).join() === order.join() && ids(store).join() === order.join() && (await js(win, `[...document.querySelectorAll('.sigrow')].every((r) => !r.style.transform && !r.classList.contains('held'))`)), JSON.stringify([panel.rows.map((r) => r.id), order]));
 
       await js(win, `document.querySelectorAll('.sigrow')[0].querySelector('[data-part="grip"]').focus()`);
       await press(win, 'Down');

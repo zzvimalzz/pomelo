@@ -2,13 +2,12 @@
 // The board of the Collage tab: a place for each picture that a collage can hold, and a fruit that fills with them. A tile is dragged onto another picture to swap the two or
 // moved with the arrow keys, and its cross or Delete takes it out. A classic script that adds window.editorCollageTray.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, icon, reducedMotion } = window.pomeloUi;
   const { MOST } = window.editorCollageModel;
   const { traced } = window.editorBackdropModel;
   const { fruit } = window.editorCollageShapes;
   const { MOVE_MS, EASING } = window.editorCollageMotion;
   const RADIUS = 10;
-  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function meter() {
     const root = el('div', 'count'), text = el('span'), segments = fruit(MOST, [48, 48], 46, [0.67, 0.087, 0.1]).map(({ x, y, points }) => `<path d="M${points.map(([px, py]) => `${(x + px).toFixed(2)} ${(y + py).toFixed(2)}`).join('L')}Z"/>`);
@@ -93,7 +92,7 @@
         node.dataset.at = i;
         node.setAttribute('aria-label', `Picture ${i + 1} of ${ids.length}. Move it with the arrow keys, take it out with Delete`);
         const start = released ? from.at : was.get(id), to = boxOf(node);
-        if (reduced() || (start && start[0] === to[0] && start[1] === to[1])) return;
+        if (reducedMotion() || (start && start[0] === to[0] && start[1] === to[1])) return;
         const frames = start ? [{ transform: `translate(${start[0] - to[0]}px, ${start[1] - to[1]}px)`, zIndex: released ? 2 : 1 }, { transform: 'none', zIndex: released ? 2 : 1 }] : [{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'none' }];
         node.animate(frames, { duration: MOVE_MS, easing: EASING });
       });

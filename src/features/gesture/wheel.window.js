@@ -11,7 +11,7 @@ const { createFloatingWindow } = require('#shared/electron/windows');
 const log = require('#shared/node/log');
 
 const WHEEL = 400;
-const ABOVE = 64;       // room over the wheel for the pill that names the other wheel's key
+const BAND = 64;        // room over the wheel for the pill that names the other wheel's key, and under it for the one with the page
 const IDLE_MS = 5 * 60 * 1000;
 
 class WheelWindow {
@@ -32,6 +32,7 @@ class WheelWindow {
     this.overCard = false;      // the pointer is over the card: the window takes the mouse there, and lets it through elsewhere
     this.busy = false;          // files were dropped and are being checked, or the card is asking: the mouse release must not fold the wheel
     this.shown = false;
+    this.current = null;        // the wheel that is on show or about to be; a new one each time
     this.gone = false;          // the page's process died; the next wheel loads it again
     this.waitForPage();
     this.hideTimer = null;
@@ -39,7 +40,7 @@ class WheelWindow {
   }
 
   create() {
-    this.win = createFloatingWindow({ width: WHEEL, height: WHEEL + ABOVE, preload: path.join(__dirname, 'ui', 'preload.js'), level: 'screen-saver' });
+    this.win = createFloatingWindow({ width: WHEEL, height: WHEEL + 2 * BAND, preload: path.join(__dirname, 'ui', 'preload.js'), level: 'screen-saver' });
     this.win.setIgnoreMouseEvents(false);
     if (this.icon) this.win.setIcon(this.icon);
     this.win.setTitle('Pomelo: password needed');
@@ -76,8 +77,8 @@ class WheelWindow {
     const p = screen.getCursorScreenPoint();
     const wa = screen.getDisplayNearestPoint(p).workArea;
     const cx = Math.min(Math.max(p.x, wa.x + WHEEL / 2), wa.x + wa.width - WHEEL / 2);
-    const cy = Math.min(Math.max(p.y, wa.y + ABOVE + WHEEL / 2), wa.y + wa.height - WHEEL / 2);
-    this.win.setBounds({ x: Math.round(cx - WHEEL / 2), y: Math.round(cy - WHEEL / 2 - ABOVE), width: WHEEL, height: WHEEL + ABOVE });
+    const cy = Math.min(Math.max(p.y, wa.y + BAND + WHEEL / 2), wa.y + wa.height - BAND - WHEEL / 2);
+    this.win.setBounds({ x: Math.round(cx - WHEEL / 2), y: Math.round(cy - WHEEL / 2 - BAND), width: WHEEL, height: WHEEL + 2 * BAND });
   }
 
   // The wheel stays up while the files are checked, so the page can turn it into the card. Anything else folds it away.
@@ -85,8 +86,10 @@ class WheelWindow {
     if (this.busy || !this.shown) return;
     clearTimeout(this.hideTimer);
     this.busy = true;
+    const { current } = this;
     let locked = [];
     try { locked = await this.onDrop(paths, targetId); } catch (e) { log('drop failed:', e.message); }
+    if (this.current !== current) return;
     if (locked.length && this.shown) this.ask(locked);
     else this.hide();
   }
@@ -167,10 +170,14 @@ class WheelWindow {
   // view: { wheel: 'convert' (the default) | 'open', switchable }. switchable: the other wheel can be reached with its key, so the pill
   // that names the key is shown.
   async openWheel(info, targets, pickFiles = null, view = {}) {
+    const current = {};
+    this.current = current;
     if (this.gone) this.reload();
     await this.loaded;
+    if (this.current !== current) return;
     clearTimeout(this.hideTimer);
     if (this.asking) await this.dismiss();
+    if (this.current !== current) return;
     this.place();
     this.pickFiles = pickFiles;
     this.busy = false;
@@ -187,8 +194,13 @@ class WheelWindow {
     if (this.shown) this.win.webContents.send('wheel:switch', { targets, ...view });
   }
 
+  nextPage() {
+    if (this.shown) this.win.webContents.send('wheel:next-page');
+  }
+
   // Released without a drop on us: give the drop event a moment to arrive, then fold the wheel away.
   releaseSoon() {
+    if (this.current && !this.shown) this.current = null;
     if (this.busy) return;
     clearTimeout(this.hideTimer);
     this.hideTimer = setTimeout(() => this.hide(), 450);
@@ -196,6 +208,7 @@ class WheelWindow {
 
   hide() {
     clearTimeout(this.hideTimer);
+    this.current = null;
     this.busy = false;
     if (this.asking) this.endAsking();
     this.onUnlockEnd();

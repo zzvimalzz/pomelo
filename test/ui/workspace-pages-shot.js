@@ -431,7 +431,9 @@ app.whenReady().then(async () => {
         await frames(win);
         await sleep(150);
         mouse(win, 'mouseMove', start);
+        await js(win, `window.__pressed = false; window.addEventListener('pointerdown', () => { window.__pressed = true; }, { once: true, capture: true }); 0`);
         mouse(win, 'mouseDown', start);
+        await until('the press to arrive', () => js(win, 'window.__pressed'));
         const to = await edge(win, n, side);
         await sleep(150);
         for (let i = 1; i <= 8; i++) { mouse(win, 'mouseMove', { x: start.x + (to.x - start.x) * i / 8, y: start.y + (to.y - start.y) * i / 8 }); await sleep(25); }
@@ -1167,13 +1169,13 @@ app.whenReady().then(async () => {
           mouse(win, 'mouseDown', gripAt);
           for (let y = gripAt.y; y <= gripAt.y + gripAt.step + 8; y += 6) { mouse(win, 'mouseMove', { x: gripAt.x, y }); await sleep(16); }
           await sleep(300);
-          const held = await js(win, `(() => { const r = document.querySelector('.veil .cfile.lift'); return { lifted: !!r, name: r?.querySelector('.cname').title, order: [...document.querySelectorAll('.veil .cfile .cname')].map((n) => n.title).join('|'), shadow: r ? getComputedStyle(r).boxShadow !== 'none' : false }; })()`);
+          const held = await js(win, `(() => { const r = document.querySelector('.veil .cfile.held'); return { lifted: !!r, name: r?.querySelector('.cname').title, order: [...document.querySelectorAll('.veil .cfile')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((n) => n.querySelector('.cname').title).join('|'), shadow: r ? getComputedStyle(r).boxShadow !== 'none' : false }; })()`);
           check(`${theme}: the document's row follows the pointer, lifted with a shadow, and the row below makes way while it is dragged`, held.lifted && held.name === `Grid add ${theme}.pdf` && held.shadow && held.order === `Grid join A ${theme}.pdf|Grid add ${theme}.pdf|Grid join B ${theme}.pdf`, JSON.stringify(held));
           await shot(win, `workspace-add-files-drag-${theme}.png`);
           mouse(win, 'mouseUp', { x: gripAt.x, y: gripAt.y + gripAt.step + 8 });
           await sleep(400);
           c = await veil(win);
-          check(`${theme}: letting go keeps the new order and nothing is lifted any more`, c.files === `Grid join A ${theme}.pdf|Grid add ${theme}.pdf*|Grid join B ${theme}.pdf` && (await js(win, `!document.querySelector('.veil .cfile.lift')`)), JSON.stringify(c));
+          check(`${theme}: letting go keeps the new order and nothing is lifted any more`, c.files === `Grid join A ${theme}.pdf|Grid add ${theme}.pdf*|Grid join B ${theme}.pdf` && (await js(win, `!document.querySelector('.veil .cfile.held')`)), JSON.stringify(c));
           await shot(win, `workspace-add-files-${theme}.png`);
           lag = 1500;
           await cardButton(win, 'Add to document');
@@ -1231,7 +1233,7 @@ app.whenReady().then(async () => {
           await press(win, 'Escape');
           await sleep(300);
           c = await veil(win);
-          check('Esc while dragging puts the rows back as they were and keeps the card open', c && c.files === 'Grid join C.pdf|Grid add more.pdf*' && (await js(win, `!document.querySelector('.veil .cfile.lift')`)), JSON.stringify(c));
+          check('Esc while dragging puts the rows back as they were and keeps the card open', c && c.files === 'Grid join C.pdf|Grid add more.pdf*' && (await js(win, `!document.querySelector('.veil .cfile.held')`)), JSON.stringify(c));
           mouse(win, 'mouseUp', { x: gripAt.x, y: gripAt.y + 60 });
           await sleep(200);
 
@@ -1310,6 +1312,26 @@ app.whenReady().then(async () => {
           await gone(win);
           dialog.showSaveDialog = realSave;
           dialog.showOpenDialog = realOpen;
+          win.destroy();
+          await sleep(500);
+          forgetSize();
+        }
+        {
+          const win = await openAndWait(fresh({ solid: true }), await makePdf('Grid drop clean.pdf', 2));
+          await openGrid(win);
+          await sheetsDrawn(win, 2);
+          await addFiles(win);
+          await sleep(300);
+          const debug = win.webContents.debugger;
+          debug.attach('1.3');
+          const at = await js(win, `(() => { const r = document.querySelector('.veil .card').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 30) }; })()`);
+          const photo = path.join(__dirname, '..', '..', 'assets', 'icon.png');
+          for (const type of ['dragEnter', 'dragOver', 'drop']) await debug.sendCommand('Input.dispatchDragEvent', { type, ...at, data: { items: [], files: [photo], dragOperationsMask: 1 } });
+          await until('the photo to be listed', async () => (await veil(win))?.files?.includes('icon.png'));
+          await sleep(500);
+          const now = await js(win, `({ dot: !document.getElementById('docdot').hidden, save: !document.getElementById('savebtn').hidden, over: document.querySelector('.veil .card').classList.contains('dropping') })`);
+          check('a photo dropped on the card changes nothing in the document yet, and the card is itself again', !now.dot && !now.save && !now.over, JSON.stringify(now));
+          debug.detach();
           win.destroy();
           await sleep(500);
           forgetSize();

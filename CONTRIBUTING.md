@@ -60,7 +60,7 @@ Each feature is a folder in `src/features/<feature>/`. Its `index.js` is the onl
 
 ## Adding a format or an engine
 
-1. Add the extension to `GROUP_OF`, `TARGET_ORDER` and `LABELS` in `src/features/conversion/catalog/formats.js` (the wheel shows the first 8 available targets). The lists the engines use are derived from it.
+1. Add the extension to `GROUP_OF`, `TARGET_ORDER` and `LABELS` in `src/features/conversion/catalog/formats.js` (the wheel shows the available targets in that order, 8 to a page). The lists the engines use are derived from it.
 2. For a new engine, make `src/features/conversion/engines/<name>/index.js`. It exports `name`, `supports(from, to, engines)` and `run(job)`, which returns the files it wrote, and `detect()` if it needs a program or a Python environment. Never overwrite a file: use `uniquePath`. An engine imports only `engine-kit`, `lib`, `catalog` and `shared`, never another engine.
 3. Register it with one line in `engines/registry.js` (and in `DETECTED` if it has `detect()`). Set its place in the order, and any chain through an intermediate format, in `routing/plans.js`.
 4. Add a fixture and a content check in `test/integration/conversion/matrix.test.js`. Check the output, not just that a file exists.

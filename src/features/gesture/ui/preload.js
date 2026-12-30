@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('pomelo', {
   onOpen: (cb) => ipcRenderer.on('wheel:open', (_e, data) => cb(data)),
   onSwitch: (cb) => ipcRenderer.on('wheel:switch', (_e, data) => cb(data)),
+  onNextPage: (cb) => ipcRenderer.on('wheel:next-page', () => cb()),
   onUnlock: (cb) => ipcRenderer.on('wheel:unlock-open', (_e, data) => cb(data)),
   unlock: (request) => ipcRenderer.invoke('wheel:unlock', request),
   card: (rect) => ipcRenderer.send('wheel:card', rect),

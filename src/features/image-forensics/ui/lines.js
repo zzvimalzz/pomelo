@@ -2,14 +2,14 @@
 // What the lists of the panel are made of: a button, one that copies, a text with the words that were searched for marked in it, and a search
 // box. Everything that comes from a file goes in as text. A classic script that adds window.forensicsLines.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, icon, iconButton } = window.pomeloUi;
   const api = window.forensicsApi;
   const MAX_VALUE = 500, BEFORE = 40, COPIED_MS = 1200;
 
   function button(cls, glyph, text, run) {
-    const made = el('button', cls);
+    if (glyph) return iconButton(cls, glyph, text, run);
+    const made = el('button', cls, text);
     made.type = 'button';
-    if (glyph) { made.innerHTML = icon(glyph); made.title = text; made.setAttribute('aria-label', text); } else made.textContent = text;
     made.onclick = run;
     return made;
   }

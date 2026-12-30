@@ -5,7 +5,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { PIECE, pieceOf } = require('#shared/core/pieces');
-const { fileIdentity, sameFile, makeTempDir, removeDirReliably, sweepLeftDirs, dropOwnDirs } = require('#shared/node/fs');
+const { oneAtATime } = require('#shared/core/queue');
+const { fileIdentity, freeBytes, keyOf, sameFile, makeTempDir, removeDirReliably, sweepLeftDirs, dropOwnDirs } = require('#shared/node/fs');
 const { inApp } = require('#shared/node/paths');
 const { took, pageTimes } = require('#shared/node/log');
 const { savedName } = require('./saved-name');
@@ -39,7 +40,6 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
   const codes = createCodes({ decoded, giveBack, hiddenCodes, log });
   let win = null;
   let asked = 0;
-  let queue = Promise.resolve();
 
   const examines = (file) => EXAMINED.includes(extOf(file));
   // What the page is told of a picture. It never gets a path.
@@ -68,12 +68,8 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
   }
 
   // Opens each picture as a tab, in the open window or in a new one, and brings the window to the front. Calls are served one at a time.
+  const inTurn = oneAtATime((work) => work());
   const open = (paths) => inTurn(() => add(paths));
-  function inTurn(work) {
-    const turn = queue.then(work);
-    queue = turn.catch(() => {});
-    return turn;
-  }
 
   // Opens the picture that lies in `poured` in a tab of its own. got: see pour.js.
   const examine = (folder, dir, poured, name, got) => inTurn(async () => {
@@ -107,8 +103,7 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
       return got.size;
     }).finally(() => fs.promises.rm(file, { force: true }));
     const start = async () => {
-      const { bavail, bsize } = await fs.promises.statfs(path.dirname(target));
-      if (bavail * bsize < size) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+      if (await freeBytes(path.dirname(target)) < size) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
       return pours.begin({ file, sum, most: size, hashed: false, done });
     };
     return start().catch(async (e) => { await done(null, e); return null; });
@@ -118,7 +113,7 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
     const shown = [];
     let refusal = null;
     for (const file of paths) {
-      const known = [...pictures.values()].find((picture) => picture.file.toLowerCase() === path.resolve(file).toLowerCase());
+      const known = [...pictures.values()].find((picture) => keyOf(picture.file) === keyOf(file));
       if (known) { shown.push(known); continue; }
       if (pictures.size >= MAX_TABS) { refusal = { title: 'Too many pictures open', detail: 'Close one to open another.' }; break; }
       const stat = await fs.promises.stat(file).catch(() => null);
@@ -143,7 +138,7 @@ function createForensics({ asset, getSettings, setSettings, notify, log, readIma
   }
 
   async function openDialog() {
-    const files = await (choosePictures ?? (() => require('./forensics.window').choosePictures(win)))();
+    const files = await (choosePictures ?? (() => require('./forensics.window').choosePictures(win, EXAMINED)))();
     if (files.length) await openDropped(files);
   }
 

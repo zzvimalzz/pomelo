@@ -28,7 +28,7 @@
   const MAX_ZOOM = 8;
   const STEPS = [0.125, 0.25, 1 / 3, 0.5, 2 / 3, 1, 1.5, 2, 3, 4, 6, 8];
   const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
-  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const { reducedMotion } = window.pomeloUi;
   const dpr = () => window.devicePixelRatio || 1;
 
   let renderer = null;
@@ -158,7 +158,7 @@
     stopGlide();
     const to = from && shown && framed(shown);
     const there = to && Math.abs(from.zoom / to.zoom - 1) < 0.01 && Math.hypot(from.cx - to.cx, from.cy - to.cy) * to.zoom < 4;
-    if (reduced() || !to || there) { want(); return; }
+    if (reducedMotion() || !to || there) { want(); return; }
     settling = { from, t: 0 };
     stopSettling = glide(0, 1, (t) => { settling = t < 1 ? { from, t } : null; });
     draw();
@@ -289,7 +289,7 @@
     gpuState();
     draw();
     if (how === 'first') stage.classList.add('first');
-    else if (how === 'switch' && !reduced()) stage.animate([{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+    else if (how === 'switch' && !reducedMotion()) stage.animate([{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.22, 1, .36, 1)' });
   }
 
   // Takes the picture of a tab from its pixels again, when they have changed.
@@ -313,7 +313,7 @@
   }
   // Copies the frame on screen over the picture and fades it out, so the change made next appears to melt in.
   function crossfade(ms) {
-    if (reduced() || !shown?.texture) return;
+    if (reducedMotion() || !shown?.texture) return;
     snap.width = canvas.width;
     snap.height = canvas.height;
     copyTo(snap.getContext('2d'));
@@ -346,7 +346,7 @@
       if (how) stopGlide();
       draw();
     }
-    if (reduced() || !how) return;
+    if (reducedMotion() || !how) return;
     const first = how.turn ? { transform: `rotate(${-90 * how.turn}deg) scale(${before / viewZoom(shown)})` } : { transform: how.flip === 'h' ? 'scaleX(-1)' : 'scaleY(-1)' };
     stage.animate([first, { transform: 'none' }], how.turn ? { duration: 320, easing: 'cubic-bezier(.2, .9, .25, 1.12)' } : { duration: 300, easing: 'cubic-bezier(.22, 1, .36, 1)' });
   }
@@ -373,7 +373,7 @@
   // Glides the view to { fit, zoom, x, y }. curve(t): how far it has come at the time t; both run from 0 to 1.
   function travel(to, ms, curve) {
     cancelAnimationFrame(tween);
-    if (reduced()) { apply(to); return; }
+    if (reducedMotion()) { apply(to); return; }
     const v = shown.view, from = { zoom: zoomOf(shown), x: v.panX, y: v.panY }, started = performance.now();
     v.fit = false;
     const step = (now) => {
@@ -460,7 +460,7 @@
   // Takes a value evenly from `from` to `to`, giving each step to `use`, and draws it. Returns what stops it.
   function glide(from, to, use) {
     let id = 0;
-    const started = performance.now(), still = reduced() || !shown?.texture;
+    const started = performance.now(), still = reducedMotion() || !shown?.texture;
     const step = (now) => {
       const t = still ? 1 : Math.min(1, (now - started) / GLIDE_MS);
       use(from + (to - from) * t);

@@ -7,11 +7,10 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { PIECE, pieceOf } = require('#shared/core/pieces');
-const { fileIdentity } = require('#shared/node/fs');
+const { fileIdentity, keyOf } = require('#shared/node/fs');
 const { MAX_EDGE, WRITABLE } = require('./limits');
 const { holds } = require('./metadata');
 
-const keyOf = (file) => path.resolve(file).toLowerCase();
 const info = ({ token, name, ext, width, height, density, alpha, cut }) => ({ token, name, ext, width, height, density, alpha, cut, writable: WRITABLE.includes(ext), holdsDetails: holds(ext) });
 
 // readImage(file, { maxEdge, part }): decodes a picture, or a part of it, to upright sRGB RGBA, resolving { data, width, height, density, hasAlpha, cut } (the conversion

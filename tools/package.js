@@ -13,7 +13,7 @@ const root = path.join(__dirname, '..');
 // Everything the running app needs is shipped; development folders and files are left out (paths start with "/").
 const IGNORE = [
   /^\/(\.git|\.github|\.claude|dist|docs|test|tools|installer|site|vendor)(\/|$)/,
-  /^\/(\.editorconfig|\.gitattributes|\.gitignore|\.npmrc|AGENTS\.md|CLAUDE\.md|eslint\.config\.js|package-lock\.json|Start Pomelo\.bat)$/,
+  /^\/(\.editorconfig|\.gitattributes|\.gitignore|\.npmrc|AGENTS\.md|CLAUDE\.md|\.env[^/]*|eslint\.config\.js|package-lock\.json|Start Pomelo\.bat)$/,
   /^\/(README|CONTRIBUTING|CLA|CODE_OF_CONDUCT|SECURITY)\.md$/,     // LICENSE, THIRD_PARTY_NOTICES.md and CHANGELOG.md (the release history in Settings) ship
   /^\/(src|python|native)\/.*\.md$/,                                         // developer notes next to the code
   /^\/native\/bin\/.*\.source$/,

@@ -28,7 +28,7 @@ let forensics = false;
 const pictures = { canEdit: (file) => editable(extOf(file)), openImages: record('openImages'), canCollage: (files) => isCollage(files.length) && files.every((file) => editable(extOf(file))), openCollage: record('openCollage'), canExamine: (file) => forensics && ['jpg', 'png', 'gif'].includes(extOf(file)), examine: record('examine') };
 const flow = createDropFlow({
   conversion, log: () => {}, ...pictures,
-  getWheel: () => ({ openWheel: record('openWheel'), switchWheel: record('switchWheel') }),
+  getWheel: () => ({ openWheel: record('openWheel'), switchWheel: record('switchWheel'), nextPage: record('nextPage') }),
   getJobs: () => ({ addInfo: record('addInfo'), addConversion: record('addConversion') }),
   openPdfs: record('openPdfs'),
   keysSupported: () => keys,
@@ -117,6 +117,16 @@ await flow.onDrop(['C:\\a.jpg', 'C:\\b.docx'], 'collage');
 await flow.onDrop(['C:\\a.jpg'], 'collage');
 expect('a drop the wheel would not have offered it for does nothing', take().length === 0);
 
+console.log('a wheel that cannot open');
+{
+  const broken = createDropFlow({ conversion, log: () => {}, ...pictures, getWheel: () => ({ openWheel: async () => { throw new Error('no window'); } }), getJobs: () => ({ addInfo: () => {} }), openPdfs: () => {}, keysSupported: () => true });
+  const told = async (run) => { try { await run(); return ''; } catch (e) { return e.message; } };
+  expect('whoever asked for the formats is told', await told(() => broken.onOpen(['C:\\a.pdf'])) === 'no window');
+  expect('and for the tools', await told(() => broken.onOpen(['C:\\a.pdf'], false, 'open')) === 'no window');
+  await broken.onOpen(['C:\\a.docx'], false, 'open');
+  expect('and whoever turned to a wheel that was not up yet', await told(() => broken.onSwitch('convert')) === 'no window');
+}
+
 console.log('turning the wheel');
 flow.onOpen(['C:\\a.pdf'], false, 'open'); take();
 flow.onSwitch('convert');
@@ -131,6 +141,10 @@ expect('with nothing to convert to the wheel stays and the reason is shown', jso
 flow.onOpen(['C:\\a.docx']); take();
 flow.onSwitch('open');
 expect('Shift on a document that is showing its wheel does nothing', take().length === 0);
+flow.onPage('open');
+expect('and Shift again does not turn the page of the formats', take().length === 0);
+flow.onPage('convert');
+expect('but Ctrl does', json(take()) === json([['nextPage']]));
 flow.onOpen(['C:\\a.pdf', 'C:\\b.docx']); take();
 flow.onSwitch('open');
 expect('and neither on a mix', take().length === 0);
@@ -139,7 +153,7 @@ flow.onSwitch('convert');
 [turn] = take();
 expect('Ctrl after a Shift that showed nothing opens the conversion wheel', turn[0] === 'openWheel' && json(turn[2]) === json(targets) && json(turn[4]) === json({ wheel: 'convert', switchable: false }), json(turn));
 flow.onSwitch('convert');
-expect('and Ctrl after that does not draw it again', take().length === 0);
+expect('and Ctrl after that turns its page', json(take()) === json([['nextPage']]));
 flow.onSwitch('open');
 expect('and Shift then does nothing', take().length === 0);
 

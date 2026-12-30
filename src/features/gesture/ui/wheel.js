@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 const api = window.pomelo;
-const { CX, CY, R_OUT, R_IN, svg: el, pt, segmentPath, ringPath } = window.pomeloWheelShapes;
+const { CX, CY, R_OUT, R_IN, MOST, svg: el, pt, segmentPath, ringPath } = window.pomeloWheelShapes;
 
 const stage = document.getElementById('stage');
 const segmentsEl = document.getElementById('segments');
 const centerEl = document.getElementById('center');
 const plate = document.getElementById('plate');
-const pill = document.getElementById('pill');
-const pillIn = document.getElementById('pillIn');
-const pillKey = document.getElementById('pillKey');
 const wheelEl = document.getElementById('wheel');
 window.pomeloIcons.addDefs(el, wheelEl);
 
+let all = [], page = 0;
 let targets = [];
 let leaving = [];          // targets turning away while the other wheel turns in
 let hot = -1;
@@ -28,11 +26,11 @@ const ICONS = {
   collage: ['M4 3h5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z', 'M15 3h5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z', 'M15 12h5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z', 'M4 16h5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z'],
   shrink: ['M21 3l-7.5 7.5', 'M13.5 5v5.5H19', 'M3 21l7.5-7.5', 'M10.5 19v-5.5H5'],
 };
-const OTHER = { convert: { key: 'Shift', name: 'Tools' }, open: { key: 'Ctrl', name: 'Convert' } };    // what the pill names: the other wheel
 const EASE_OUT = 'cubic-bezier(0.2, 0.9, 0.25, 1.12)';
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const { reducedMotion } = window.pomeloUi;
 
 const DISC = R_IN - 8, NAME_MAX = 84;
+const CLEAR = 4;
 let centerName = null, centerText = '';
 
 // Shrinks a name that would reach past the disc at its height. Below 10 px it is hard to read, so a name of wide letters or emoji that
@@ -68,6 +66,14 @@ function drawCenter(info) {
   setName(centerText = info.count > 1 ? `${info.count} files` : info.name);      // the main process has already shortened a long name
 }
 
+function towardsMiddle(text) {
+  const { x, y, width, height } = text.getBBox();
+  const [left, right, top, bottom] = [x - CX, x + width - CX, y - CY, y + height - CY];
+  const inside = Math.hypot(Math.max(left, -right, 0), Math.max(top, -bottom, 0)) - R_IN;
+  const outside = R_OUT - Math.hypot(Math.max(-left, right), Math.max(-top, bottom));
+  return Math.min(inside, outside) < CLEAR ? (outside - inside) / 2 : 0;
+}
+
 // One segment for each target, each inside a group of its own that the turn animation moves. A single target is the whole ring.
 // With an icon, the icon stands above the label.
 function addTargets(list) {
@@ -78,23 +84,37 @@ function addTargets(list) {
     const spin = el('g', { class: 'spin' }, segmentsEl);
     const g = el('g', { class: n === 1 ? 'seg ring' : 'seg', id: `seg${++segIds}`, role: 'option', 'aria-selected': 'false', 'aria-label': t.sub ? `${t.label} ${t.sub}` : t.label }, spin);
     el('path', n === 1 ? { 'fill-rule': 'evenodd', d: ringPath() } : { d: segmentPath(mid, step) }, g);
-    const [lx, ly] = pt((R_IN + R_OUT) / 2, mid);
+    const [lx, ly] = pt(n === 3 && i && t.icon ? 104 : (R_IN + R_OUT) / 2, mid);
     if (ICONS[t.icon]) {
       const icon = el('g', { class: 'ticon', transform: `translate(${lx - 11} ${ly - 20}) scale(0.92)` }, g);
       for (const d of ICONS[t.icon]) el('path', { d }, icon);
     }
     const label = el('text', { class: 'label', x: lx, y: ly + (t.icon ? 20 : t.sub ? 0 : 5) }, g);
     label.textContent = t.label;
-    if (t.sub) el('text', { class: 'sub', x: lx, y: ly + 15 }, g).textContent = t.sub;
+    if (t.sub) {
+      const sub = el('text', { class: 'sub', x: lx, y: ly + 15 }, g);
+      sub.textContent = t.sub;
+      const by = towardsMiddle(sub), rad = (mid * Math.PI) / 180;
+      for (const line of [label, sub]) line.style.translate = `${by * Math.cos(rad)}px ${by * Math.sin(rad)}px`;
+    }
     g.style.transitionDelay = `${i * 14}ms, 0ms`;
     return { ...t, node: g, spin, labelEl: label, mid, whole: n === 1 };
   });
 }
 
+const pageNow = () => ({ wheel, page, pages: Math.ceil(all.length / MOST) });
+function showPage(list, at) {
+  all = list;
+  page = at;
+  targets = addTargets(all.slice(page * MOST, (page + 1) * MOST));
+  const { pages } = pageNow();
+  wheelEl.setAttribute('aria-label', `${wheel === 'open' ? 'Tools' : 'Formats'}${pages > 1 ? `, page ${page + 1} of ${pages}` : ''}`);
+}
+
 function buildWheel(data) {
   segmentsEl.replaceChildren();
   leaving = [];
-  targets = addTargets(data.targets);
+  showPage(data.targets, 0);
   hot = -1;
   drawCenter(data.info);
 }
@@ -134,30 +154,10 @@ function hitTest(x, y) {
   return Math.floor((((deg + 90 + step / 2) % 360) + 360) % 360 / step) % targets.length;
 }
 
-const fillPill = () => {
-  document.getElementById('pillKbd').textContent = OTHER[wheel].key;
-  document.getElementById('pillName').textContent = OTHER[wheel].name;
-};
-
-// The key just pressed sinks, its words lift away, and the other wheel's key and name rise in while the pill eases to its new width.
-function turnPill() {
-  for (const a of [...pill.getAnimations(), ...pillIn.getAnimations()]) a.cancel();
-  if (reduced()) { fillPill(); return; }
-  pillKey.classList.add('down');
-  setTimeout(() => pillKey.classList.remove('down'), 140);
-  const before = pill.offsetWidth;
-  pillIn.animate([{ opacity: 0, transform: 'translateY(-9px)' }], { duration: 120, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' }).onfinish = () => {
-    fillPill();
-    pillIn.getAnimations().forEach((a) => a.cancel());
-    pill.animate([{ width: `${before}px` }, { width: `${pill.offsetWidth}px` }], { duration: 320, easing: EASE_OUT });
-    pillIn.animate([{ opacity: 0, transform: 'translateY(9px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: EASE_OUT });
-  };
-}
-
 // The old segments turn away and fade, one after another, as the new ones turn in; the plate and the file in the centre stay put,
 // so it reads as one dial turning. The new segments take drops at once; the turn is only to look at. With reduced motion they cross-fade.
 function turn(out, inn, dir) {
-  const still = reduced();
+  const still = reducedMotion();
   const keep = (t) => { for (const a of t.spin.getAnimations()) { a.commitStyles(); a.cancel(); } };     // a turn pressed during a turn goes on from where it is
   [...leaving, ...out, ...inn].forEach(keep);
   for (const t of leaving) t.spin.remove();
@@ -176,12 +176,10 @@ function turn(out, inn, dir) {
   document.querySelector('#center .doc').animate([{ transform: 'scale(1)' }, { transform: 'scale(0.9) rotate(-6deg)' }, { transform: 'scale(1)' }], { duration: 360, easing: 'cubic-bezier(0.3, 0.7, 0.3, 1.2)' });
 }
 
-// ---- show / hide -------------------------------------------------------------------------
 // The overlay only ever shows the wheel. Progress, results and errors live in the bottom-right toast.
 function showWheel(name) {
   wheel = name;
   stage.dataset.wheel = name;
-  wheelEl.setAttribute('aria-label', name === 'open' ? 'Tools' : 'Formats');
 }
 
 api.onOpen((data) => {
@@ -192,10 +190,9 @@ api.onOpen((data) => {
   stage.classList.remove('open', 'closing', 'busy');
   window.pomeloCard.reset();
   sent = false;
-  for (const a of [...plate.getAnimations(), ...pill.getAnimations(), ...pillIn.getAnimations()]) a.cancel();
+  for (const a of plate.getAnimations()) a.cancel();
   buildWheel(data);
-  pill.hidden = picking || !data.switchable;
-  fillPill();
+  window.pomeloPills.show(pageNow(), data.switchable && !picking);
   requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.add('open')));
   if (picking) wheelEl.focus();
 });
@@ -205,10 +202,21 @@ api.onSwitch((data) => {
   const out = targets;
   setHot(-1);
   showWheel(data.wheel);
-  targets = addTargets(data.targets);
+  showPage(data.targets, 0);
   turn(out, targets, wheel === 'open' ? 1 : -1);
-  turnPill();
+  window.pomeloPills.turnWheel(pageNow());
 });
+
+function nextPage() {
+  const { pages } = pageNow();
+  if (sent || !targets.length || pages < 2) return;
+  const out = targets;
+  setHot(-1);
+  showPage(all, (page + 1) % pages);
+  turn(out, targets, 1);
+  window.pomeloPills.turnPage(pageNow());
+}
+api.onNextPage(nextPage);
 
 api.onUnlock(({ files }) => {
   picking = false;
@@ -232,7 +240,6 @@ function markSent() {
   busyTimer = setTimeout(() => stage.classList.add('busy'), 300);
 }
 
-// ---- drag & drop target -----------------------------------------------------------------
 let loggedOver = false;
 window.addEventListener('dragenter', (e) => { e.preventDefault(); api.log('dragenter'); loggedOver = false; });
 window.addEventListener('dragover', (e) => {
@@ -262,10 +269,12 @@ window.addEventListener('click', (e) => {
   const i = hitTest(e.clientX, e.clientY);
   if (i >= 0) { markSent(); api.pick(targets[i].id); } else api.cancel();
 });
+document.getElementById('tips').addEventListener('click', (e) => { e.stopPropagation(); if (picking) nextPage(); });
 const STEP = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 window.addEventListener('keydown', (e) => {
   if (!picking) return;
   if (e.key === 'Escape') { api.cancel(); return; }
+  if (e.key === 'Control' && !e.repeat) { nextPage(); return; }
   const n = targets.length;
   if (sent || !n) return;
   const step = STEP[e.key];

@@ -3,15 +3,13 @@
 // the minimise and close buttons over it, in colours that follow the theme.
 const path = require('path');
 const { BrowserWindow, nativeTheme, screen, shell } = require('electron');
+const { TITLE_ROW } = require('#shared/core/bounds');
+const { chrome } = require('#shared/electron/windows');
 const log = require('#shared/node/log');
 
 const WIDTH = 880;
 const HEIGHT = 600;
-const TITLEBAR = 44;
-const CHROME = { dark: { color: '#242427', symbolColor: '#f5f5f7' }, light: { color: '#efece8', symbolColor: '#1c1c1e' } };
 let win = null;
-
-const chrome = () => CHROME[nativeTheme.shouldUseDarkColors ? 'dark' : 'light'];
 
 // target: { page, check } opens on a section; check also starts an update check.
 function create(assetPath, target) {
@@ -20,7 +18,7 @@ function create(assetPath, target) {
   win = new BrowserWindow({
     width: Math.min(WIDTH, area.width - 24), height: Math.min(HEIGHT, area.height - 24), useContentSize: true, resizable: false, maximizable: false, minimizable: true, fullscreenable: false,
     title: 'Pomelo', icon: assetPath('icon.png'), autoHideMenuBar: true, show: false, backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1c1e' : '#f6f4f1',
-    titleBarStyle: 'hidden', titleBarOverlay: { ...chrome(), height: TITLEBAR - 1 },       // stops above the bar's 1 px bottom border, so the line runs the full width
+    titleBarStyle: 'hidden', titleBarOverlay: { ...chrome(), height: TITLE_ROW - 1 },       // stops above the bar's 1 px bottom border, so the line runs the full width
     webPreferences: { preload: path.join(__dirname, 'ui', 'preload.js'), contextIsolation: true, sandbox: true },
   });
   const mine = win;

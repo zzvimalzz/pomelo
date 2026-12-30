@@ -5,7 +5,7 @@
 // the markup tools. It takes the view to a comment chosen in the list. What a card asks to write is handed back as operations. A classic
 // script that adds window.workspaceComments.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, icon, iconButton } = window.pomeloUi;
   const MARKUP = new Set(['Highlight', 'Underline', 'StrikeOut', 'Squiggly']);
   const COMMENTED = new Set([...MARKUP, 'Text', 'Ink', 'Square', 'Circle', 'Line', 'Polygon', 'PolyLine', 'Caret', 'Stamp']);
   const OWN_EDITOR = new Set(['Highlight', 'Ink', 'Stamp']);
@@ -153,17 +153,8 @@
       } else {
         card.append(el('p', '', typed));
       }
-      const button = (cls, glyph, title, run) => {
-        const b = el('button', cls);
-        b.type = 'button';
-        b.innerHTML = icon(glyph);
-        b.title = title;
-        b.setAttribute('aria-label', title);
-        b.onclick = run;
-        return b;
-      };
       const row = el('div', 'cbtns');
-      row.append(button('cdel', 'trash', 'Delete', () => settle(true)), editing ? button('cok', 'check', 'Done', () => settle()) : button('cok', 'pen', 'Edit', () => change(n, note)));
+      row.append(iconButton('cdel', 'trash', 'Delete', () => settle(true)), editing ? iconButton('cok', 'check', 'Done', () => settle()) : iconButton('cok', 'pen', 'Edit', () => change(n, note)));
       card.append(row);
       note.mark.after(card);
       note.mark.classList.add('on');

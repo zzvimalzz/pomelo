@@ -47,8 +47,6 @@ static class PomeloInput {
 
   static readonly BlockingCollection<string> output = new BlockingCollection<string>();
 
-  // ---- hooks -------------------------------------------------------------------------------------------------
-
   static volatile bool leftDown;
   static volatile string[] triggerKeys = { "ctrl" };
   static int lastMove;
@@ -108,8 +106,6 @@ static class PomeloInput {
     installed.WaitOne();
     if (!ok) { Console.Error.WriteLine("pomelo-input: could not install the input hooks"); Environment.Exit(1); }
   }
-
-  // ---- which files are being dragged? ------------------------------------------------------------------------
 
   class Down { public IntPtr Root; public bool Desktop; public string Name; }
   static Down down;
@@ -197,8 +193,6 @@ static class PomeloInput {
     }
     return fallback;
   }
-
-  // ---- stdin / stdout ------------------------------------------------------------------------------------------
 
   static bool IsTriggerKey(string name) { return name == "ctrl" || name == "alt" || name == "shift"; }
 

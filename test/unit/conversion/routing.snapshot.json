@@ -1,5 +1,5 @@
 {
-  "generatedFrom": "3002ed4",
+  "generatedFrom": "b26e7a1",
   "note": "plans in the order convertFile tries them; a plan is its steps as engine:from>to",
   "cases": {
     "all": {
@@ -1539,7 +1539,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "rtf",
+          "odt"
         ],
         "docx": [
           "pdf",
@@ -1549,7 +1551,9 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "doc",
+          "odt"
         ],
         "epub": [
           "pdf",
@@ -1721,7 +1725,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "rtf",
+          "doc"
         ],
         "ogg": [
           "mp3",
@@ -1749,7 +1755,9 @@
           "jpg",
           "txt",
           "md",
-          "epub"
+          "epub",
+          "html",
+          "doc"
         ],
         "png": [
           "jpg",
@@ -1788,7 +1796,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "odt",
+          "doc"
         ],
         "srt": [
           "vtt",
@@ -1955,7 +1965,9 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "doc",
+          "odt"
         ],
         "xlsm": [
           "pdf",
@@ -4244,7 +4256,8 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "odt"
         ],
         "epub": [
           "pdf",
@@ -4442,7 +4455,8 @@
           "jpg",
           "txt",
           "md",
-          "epub"
+          "epub",
+          "html"
         ],
         "png": [
           "jpg",
@@ -4635,7 +4649,8 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "odt"
         ],
         "xlsm": [
           "pdf",
@@ -6191,7 +6206,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "rtf",
+          "odt"
         ],
         "docx": [
           "pdf",
@@ -6201,7 +6218,9 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "doc",
+          "odt"
         ],
         "epub": [
           "pdf",
@@ -6373,7 +6392,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "rtf",
+          "doc"
         ],
         "ogg": [
           "mp3",
@@ -6401,7 +6422,9 @@
           "jpg",
           "txt",
           "md",
-          "epub"
+          "epub",
+          "html",
+          "doc"
         ],
         "png": [
           "jpg",
@@ -6440,7 +6463,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "odt",
+          "doc"
         ],
         "srt": [
           "vtt",
@@ -6607,7 +6632,9 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "doc",
+          "odt"
         ],
         "xlsm": [
           "pdf",
@@ -8211,7 +8238,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "rtf",
+          "odt"
         ],
         "docx": [
           "pdf",
@@ -8221,7 +8250,9 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "doc",
+          "odt"
         ],
         "epub": [
           "pdf",
@@ -8393,7 +8424,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "rtf",
+          "doc"
         ],
         "ogg": [
           "mp3",
@@ -8421,7 +8454,8 @@
           "txt",
           "md",
           "epub",
-          "html"
+          "html",
+          "doc"
         ],
         "png": [
           "jpg",
@@ -8460,7 +8494,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "odt",
+          "doc"
         ],
         "srt": [
           "vtt",
@@ -8627,7 +8663,9 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "doc",
+          "odt"
         ],
         "xlsm": [
           "pdf",
@@ -10246,7 +10284,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "rtf",
+          "odt"
         ],
         "docx": [
           "pdf",
@@ -10256,7 +10296,9 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "doc",
+          "odt"
         ],
         "epub": [
           "pdf",
@@ -10428,7 +10470,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "rtf",
+          "doc"
         ],
         "ogg": [
           "mp3",
@@ -10456,7 +10500,9 @@
           "jpg",
           "txt",
           "md",
-          "epub"
+          "epub",
+          "html",
+          "doc"
         ],
         "png": [
           "jpg",
@@ -10495,7 +10541,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "odt",
+          "doc"
         ],
         "srt": [
           "vtt",
@@ -10662,7 +10710,9 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "doc",
+          "odt"
         ],
         "xlsm": [
           "pdf",
@@ -12252,7 +12302,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "rtf",
+          "odt"
         ],
         "docx": [
           "pdf",
@@ -12262,7 +12314,9 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "doc",
+          "odt"
         ],
         "epub": [
           "pdf",
@@ -12432,7 +12486,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "rtf",
+          "doc"
         ],
         "ogg": [
           "mp3",
@@ -12460,7 +12516,9 @@
           "jpg",
           "txt",
           "md",
-          "epub"
+          "epub",
+          "html",
+          "doc"
         ],
         "png": [
           "jpg",
@@ -12498,7 +12556,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "odt",
+          "doc"
         ],
         "srt": [
           "vtt",
@@ -12661,7 +12721,9 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "doc",
+          "odt"
         ],
         "xlsm": [
           "pdf",
@@ -13640,7 +13702,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "rtf",
+          "odt"
         ],
         "docx": [
           "pdf",
@@ -13650,7 +13714,9 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "doc",
+          "odt"
         ],
         "epub": [
           "pdf",
@@ -13747,7 +13813,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "rtf",
+          "doc"
         ],
         "ogg": [],
         "opus": [],
@@ -13759,7 +13827,9 @@
           "jpg",
           "txt",
           "md",
-          "epub"
+          "epub",
+          "html",
+          "doc"
         ],
         "png": [
           "jpg",
@@ -13798,7 +13868,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "odt",
+          "doc"
         ],
         "srt": [
           "vtt",
@@ -13933,7 +14005,9 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "doc",
+          "odt"
         ],
         "xlsm": [
           "pdf",
@@ -15439,7 +15513,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "rtf",
+          "odt"
         ],
         "docx": [
           "pdf",
@@ -15449,7 +15525,9 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "doc",
+          "odt"
         ],
         "epub": [
           "pdf",
@@ -15611,7 +15689,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "rtf",
+          "doc"
         ],
         "ogg": [
           "mp3",
@@ -15639,7 +15719,9 @@
           "jpg",
           "txt",
           "md",
-          "epub"
+          "epub",
+          "html",
+          "doc"
         ],
         "png": [
           "jpg",
@@ -15672,7 +15754,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "odt",
+          "doc"
         ],
         "srt": [
           "vtt",
@@ -15829,7 +15913,9 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "doc",
+          "odt"
         ],
         "xlsm": [
           "pdf",
@@ -17440,7 +17526,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "rtf",
+          "odt"
         ],
         "docx": [
           "pdf",
@@ -17450,7 +17538,9 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "doc",
+          "odt"
         ],
         "epub": [
           "pdf",
@@ -17622,7 +17712,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "rtf",
+          "doc"
         ],
         "ogg": [
           "mp3",
@@ -17650,7 +17742,9 @@
           "jpg",
           "txt",
           "md",
-          "epub"
+          "epub",
+          "html",
+          "doc"
         ],
         "png": [
           "jpg",
@@ -17689,7 +17783,9 @@
           "html",
           "epub",
           "png",
-          "jpg"
+          "jpg",
+          "odt",
+          "doc"
         ],
         "srt": [
           "vtt",
@@ -17856,7 +17952,9 @@
           "epub",
           "png",
           "jpg",
-          "rtf"
+          "rtf",
+          "doc",
+          "odt"
         ],
         "xlsm": [
           "pdf",

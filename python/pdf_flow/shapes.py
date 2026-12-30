@@ -30,9 +30,9 @@ class Img:
 class Rule:
     kind = "rule"
 
-    def __init__(self, bbox, width, color):
+    def __init__(self, bbox, width, color, dash=None):
         self.x0, self.y0, self.x1, self.y1 = bbox
-        self.width, self.color = width, color
+        self.width, self.color, self.dash = width, color, dash
         self.fixed = False
 
     @property
@@ -84,7 +84,7 @@ class Tbl:
             x0, y0, x1, y1 = c["bbox"]
             for side, b in c["borders"].items():
                 if b:
-                    out.add(("h", y0 if side == "top" else y1, x0, x1, *b, None) if side in ("top", "bottom") else ("v", x0 if side == "left" else x1, y0, y1, *b, None))
+                    out.add(("h", y0 if side == "top" else y1, x0, x1, *b[:2], None) if side in ("top", "bottom") else ("v", x0 if side == "left" else x1, y0, y1, *b[:2], None))
         return sorted(out)
 
     def split_listing(self, lines):
@@ -111,7 +111,7 @@ class Tbl:
 
 
 def rule_key(b):
-    return (round(b[0] * 8), b[1]) if b else None
+    return (round(b[0] * 8), *b[1:]) if b else None
 
 
 def traits(c):
@@ -137,7 +137,7 @@ def table_look(t):
     cells = t.cells
     nrow = max(c["r1"] for c in cells)
     count = Counter(rule_key(c["borders"].get(s)) for c in cells for s in SIDES)
-    top = [(k, n) for k, n in count.most_common() if k]
+    top = [(k, n) for k, n in count.most_common() if k and len(k) == 2]
     rule = top[0][0] if top and top[0][1] >= 0.6 * 4 * len(cells) else None
     gaps = [min(i.left for i in lines) - c["bbox"][0] for c in cells for lines in [[i for i in c["items"] if i.kind == "line"]] if lines]
     pad = tw(round(min(14.0, max(0.0, min(gaps))) * 2) / 2) if gaps else 0
@@ -160,36 +160,11 @@ class Fig:
     def __init__(self, bbox, data, ext, floating=False):
         self.x0, self.y0, self.x1, self.y1 = bbox
         self.data, self.ext, self.floating = data, ext, floating
+        self.labels = []
 
     @property
     def bbox(self):
         return (self.x0, self.y0, self.x1, self.y1)
-
-
-def segments_of(drawings):
-    """Horizontal and vertical strokes (lines, thin rectangles, rectangle edges) with their width and colour."""
-    segs = []
-    for d in drawings:
-        color, fill, width = d.get("color"), d.get("fill"), d.get("width") or 1.0
-        for it in d["items"]:
-            op = it[0]
-            if op == "l" and color:
-                p, q = it[1], it[2]
-                if abs(p.y - q.y) <= 0.8:
-                    segs.append(("h", (p.y + q.y) / 2, min(p.x, q.x), max(p.x, q.x), width, rgb_hex(color), d))
-                elif abs(p.x - q.x) <= 0.8:
-                    segs.append(("v", (p.x + q.x) / 2, min(p.y, q.y), max(p.y, q.y), width, rgb_hex(color), d))
-            elif op == "re":
-                r = it[1]
-                if fill and not is_white(fill) and (r.height <= 2.6 or r.width <= 2.6):
-                    if r.width >= r.height:
-                        segs.append(("h", (r.y0 + r.y1) / 2, r.x0, r.x1, max(r.height, 0.5), rgb_hex(fill), d))
-                    else:
-                        segs.append(("v", (r.x0 + r.x1) / 2, r.y0, r.y1, max(r.width, 0.5), rgb_hex(fill), d))
-                elif color and not (fill and not is_white(fill) and False):
-                    for o, pos, a, b in (("h", r.y0, r.x0, r.x1), ("h", r.y1, r.x0, r.x1), ("v", r.x0, r.y0, r.y1), ("v", r.x1, r.y0, r.y1)):
-                        segs.append((o, pos, a, b, width, rgb_hex(color), d))
-    return segs
 
 
 def polygon_area(items):

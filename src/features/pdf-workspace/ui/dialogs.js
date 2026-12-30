@@ -6,11 +6,15 @@
   let card = null;
 
   const well = () => document.querySelector('.well');
-  const frame = () => window.pomeloCard.frame(well());
-  const { loop } = window.pomeloCard;
+  const back = () => document.getElementById('scroller').focus();
+  function frame() {
+    const { box, close } = window.pomeloCard.frame(well());
+    return { box, close: () => { close(); back(); } };
+  }
+  const { heading, loop } = window.pomeloCard;
 
   function build() {
-    const { box, close } = frame();
+    const { box, close } = window.pomeloCard.frame(well());
     const { svg } = window.pomeloWheelShapes;
     const file = svg('svg', { class: 'f', viewBox: '0 0 52 62', 'aria-hidden': 'true' });
     window.pomeloIcons.addDefs(svg, file);
@@ -133,7 +137,6 @@
     card = null;
   }
 
-  const back = () => document.getElementById('scroller').focus();
   const confirmLink = (address) => window.pomeloCard.link(well(), address, { copy: window.workspaceApi.copyLink, back });
   function install(onNote) {
     const stop = window.workspaceApi.onInstallNote(onNote);
@@ -141,34 +144,7 @@
   }
   const engineCard = (heading = 'Editing needs the PDF engine') => window.pomeloCard.engine(well(), heading, { install, back });
 
-  // Asks a question with its answers as buttons, drawn left to right with the last one as the main one. title and detail are text.
-  // Resolves with the value of the button chosen, or null on Esc.
-  function choose(title, detail, buttons) {
-    const { box, close } = frame();
-    const heading = el('h3', '', title);
-    heading.id = 'dialog-title';
-    const head = el('div', 'uhead');
-    head.append(heading);
-    box.append(head);
-    if (detail) box.append(el('p', 'note', detail));
-    const row = el('div', 'row');
-    const made = buttons.map(({ label, primary }) => el('button', primary ? 'btn primary' : 'btn', label));
-    row.append(...made);
-    box.append(row);
-    return new Promise((resolve) => {
-      const done = (answer) => {
-        close();
-        document.getElementById('scroller').focus();
-        resolve(answer);
-      };
-      made.forEach((button, i) => { button.onclick = () => done(buttons[i].value); });
-      box.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') { e.preventDefault(); done(null); }
-        else if (e.key === 'Tab') loop(e, made);
-      });
-      made[made.length - 1].focus();
-    });
-  }
+  const choose = (title, detail, buttons) => window.pomeloCard.choose(frame(), title, detail, buttons);
 
   const SIGNED = {
     changed: 'This document is signed. PDF readers may report it as changed after signing. Continue?',
@@ -189,12 +165,7 @@
   // Resolves with { information, attachments, scripts, thumbnails, comments, hidden_text } as true or false, or null on Cancel or Esc.
   function chooseHidden() {
     const { box, close } = frame();
-    const badge = el('i', 'badge');
-    badge.innerHTML = icon('shield');
-    const title = el('h3', '', 'Remove hidden information');
-    title.id = 'dialog-title';
-    const head = el('div', 'uhead');
-    head.append(badge, title);
+    heading(box, 'Remove hidden information', 'shield');
     const list = el('div', 'opts');
     const boxes = HIDDEN.map(([, label, on]) => {
       const input = el('input');
@@ -209,15 +180,11 @@
     const go = el('button', 'btn primary', 'Remove');
     const row = el('div', 'row');
     row.append(cancel, go);
-    box.append(head, el('p', 'note', 'Removes information kept inside the file. Text and pictures on the pages stay.'), list, row);
+    box.append(el('p', 'note', 'Removes information kept inside the file. Text and pictures on the pages stay.'), list, row);
     const sync = () => { go.disabled = !boxes.some((b) => b.checked); };
     for (const b of boxes) b.addEventListener('change', sync);
     return new Promise((resolve) => {
-      const done = (answer) => {
-        close();
-        document.getElementById('scroller').focus();
-        resolve(answer);
-      };
+      const done = (answer) => { close(); resolve(answer); };
       cancel.onclick = () => done(null);
       go.onclick = () => done(Object.fromEntries(HIDDEN.map(([key], i) => [key, boxes[i].checked])));
       box.addEventListener('keydown', (e) => {
@@ -231,10 +198,7 @@
   // Resolves with the id of the format the user picks from `targets` ({ id, ext, group, label }), or null on Cancel or Esc.
   function chooseFormat(targets) {
     const { box, close } = frame();
-    const heading = el('h3', '', 'Convert to');
-    heading.id = 'dialog-title';
-    const head = el('div', 'uhead');
-    head.append(heading);
+    heading(box, 'Convert to');
     const grid = el('div', 'formats');
     const { svg } = window.pomeloWheelShapes;
     const defs = svg('svg', { class: 'defs', width: 0, height: 0, 'aria-hidden': 'true' });
@@ -250,13 +214,9 @@
     const cancel = el('button', 'btn', 'Cancel');
     const row = el('div', 'row');
     row.append(cancel);
-    box.append(defs, head, grid, row);
+    box.append(defs, grid, row);
     return new Promise((resolve) => {
-      const done = (answer) => {
-        close();
-        document.getElementById('scroller').focus();
-        resolve(answer);
-      };
+      const done = (answer) => { close(); resolve(answer); };
       formats.forEach((b, i) => { b.onclick = () => done(targets[i].id); });
       cancel.onclick = () => done(null);
       box.addEventListener('keydown', (e) => {
@@ -271,12 +231,7 @@
   // if it is one the user chose.
   function chooseColours(current) {
     const { box, close } = frame();
-    const badge = el('i', 'badge');
-    badge.innerHTML = icon('eye');
-    const title = el('h3', '', 'Page colours');
-    title.id = 'dialog-title';
-    const head = el('div', 'uhead');
-    head.append(badge, title);
+    heading(box, 'Page colours', 'eye');
     const picked = { page: current?.page ?? SWATCHES.page[1], text: current?.text ?? SWATCHES.text[1] };
     const grid = el('div', 'kv');
     for (const [name, label] of [['page', 'Page'], ['text', 'Text']]) {
@@ -319,13 +274,9 @@
     const apply = el('button', 'btn primary', 'Apply');
     const row = el('div', 'row');
     row.append(cancel, apply);
-    box.append(head, grid, row);
+    box.append(grid, row);
     return new Promise((resolve) => {
-      const done = (answer) => {
-        close();
-        document.getElementById('scroller').focus();
-        resolve(answer);
-      };
+      const done = (answer) => { close(); resolve(answer); };
       cancel.onclick = () => done(null);
       apply.onclick = () => done({ page: picked.page, text: picked.text });
       box.addEventListener('keydown', (e) => {
@@ -336,5 +287,5 @@
     });
   }
 
-  window.workspaceDialogs = { askPassword, askSource, closePassword, confirmLink, engineCard, choose, askSigned, chooseFormat, chooseHidden, chooseColours, isOpen: window.pomeloCard.isOpen };
+  window.workspaceDialogs = { frame, askPassword, askSource, closePassword, confirmLink, engineCard, choose, askSigned, chooseFormat, chooseHidden, chooseColours, isOpen: window.pomeloCard.isOpen };
 })();

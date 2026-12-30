@@ -411,7 +411,7 @@ def join(body, states, ends, looks, meter, log):
             log("pages %d to %d: tables joined" % (i + 1, after))
         number = links[0].head.first if links else None
         if number not in (None, 1) or renumbered:                             # the numbers of the sections after it go on from those of this one
-            number_pages(run[-1] if links and run[0].sections == 1 else pages[i], i + (number or 1))
+            number_pages(run[-1] if links and run[0].sections == 1 else pages[i], i + (1 if number is None else number))
         renumbered = number not in (None, 1)
         for k, why in apart.items():
             if why and (k == after or not links):

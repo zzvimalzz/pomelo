@@ -96,11 +96,13 @@ async function extractBlocks(file, onProgress) {
     const body = median(sizes);
     const pages = contents.map((items) => pageToBlocks(items, body));
     if (!pages.some((p) => p.length)) {
-      throw new Error('This PDF has no selectable text (it looks scanned). OCR is not supported yet.');
+      throw new Error('This PDF is a scan and needs the OCR component. Install it in Pomelo: Settings, Engines, OCR');
     }
     return { pages, count: doc.numPages };
   } finally { await doc.release(); }
 }
+
+const MAX_PIXELS = 16_000 ** 2;     // sharp opens no larger picture, and the canvas fails at about twice as many
 
 // Draws the pages one at a time and hands each to onPage(image, page number, pages) before the next is drawn, so a long PDF takes no more
 // memory than its largest page. format: 'png' | 'jpg'.
@@ -111,7 +113,8 @@ async function renderPages(file, { format, dpi, onProgress }, onPage) {
       await stopIfCancelled();
       onProgress?.((n - 1) / doc.numPages * 0.95);
       const page = await doc.getPage(n);
-      const viewport = page.getViewport({ scale: dpi / 72 });
+      const { width, height } = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: Math.min(dpi / 72, Math.sqrt(MAX_PIXELS / (width * height))) });
       const drawn = doc.canvasFactory.create(Math.ceil(viewport.width), Math.ceil(viewport.height));
       const { canvas, context } = drawn;
       context.fillStyle = '#ffffff';

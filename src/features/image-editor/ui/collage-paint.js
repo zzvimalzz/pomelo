@@ -247,7 +247,7 @@
       rest(tab);
     };
     tab.motion?.stop();
-    if (atOnce || !from || !tab.texture || !moves(from, to) || matchMedia('(prefers-reduced-motion: reduce)').matches) arrive(to);
+    if (atOnce || !from || !tab.texture || !moves(from, to) || window.pomeloUi.reducedMotion()) arrive(to);
     else tab.motion = run(from, to, arrive);
   }
   function expect(tab, coming) {

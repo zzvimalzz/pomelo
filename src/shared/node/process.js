@@ -43,12 +43,14 @@ function killOnAbort(child, signal) {
 // console progress bars redraw themselves).
 function watchLines(stream, onLine) {
   let rest = '';
+  const pass = (line) => { if (line) { try { onLine(line); } catch { /* a bad progress parser must never fail a conversion */ } } };
   stream.setEncoding('utf8');
   stream.on('data', (chunk) => {
     const parts = (rest + chunk).split(/\r\n|\r|\n/);
     rest = parts.pop();
-    for (const line of parts) if (line) { try { onLine(line); } catch { /* a bad progress parser must never fail a conversion */ } }
+    parts.forEach(pass);
   });
+  stream.on('end', () => pass(rest));
 }
 
 // The last line of a program's output that says something: words, not a progress bar, not a logger's [INFO] chatter,
@@ -102,13 +104,10 @@ function runStatus(cmd, args, { onLine, timeout = 45 * 60 * 1000, env, cwd, inpu
       input.then((text) => child.stdin.end(text));
     }
     const timer = setTimeout(() => killTree(child), timeout);
-    const feed = (d) => {
-      const text = d.toString();
-      out = (out + text).slice(-8000);
-      if (onLine) for (const line of text.split(/\r?\n|\r/)) if (/[A-Za-z]{3}/.test(line) || /\d\s*(%|[KMG]B)/.test(line)) onLine(line.trim());
-    };
-    child.stdout.on('data', feed);
-    child.stderr.on('data', feed);
+    for (const stream of [child.stdout, child.stderr]) {
+      stream.on('data', (d) => { out = (out + d).slice(-8000); });
+      if (onLine) watchLines(stream, (line) => { if (/[A-Za-z]{3}/.test(line) || /\d\s*(%|[KMG]B)/.test(line)) onLine(line.trim()); });
+    }
     child.on('error', (e) => { clearTimeout(timer); resolve({ code: -1, out: e.message }); });
     child.on('close', (code) => { clearTimeout(timer); resolve({ code: code ?? -1, out }); });
   });

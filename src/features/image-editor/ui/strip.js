@@ -9,7 +9,7 @@
   const KEEPS = 0.996, SLOWEST = 0.02;
   // The most CSS pixels of an end that are faded, as in tools.css.
   const FADE = 26;
-  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const { reducedMotion } = window.pomeloUi;
 
   // name: what a screen reader calls the row.
   function create(name) {
@@ -73,7 +73,7 @@
         window.removeEventListener('pointermove', move);
         row.classList.remove('dragging');
         const [[began, x] = [0, 0]] = trail, ms = u.timeStamp - began;
-        if (held && !reduced() && u.type === 'pointerup' && ms > 0 && u.timeStamp - trail.at(-1)[0] < LATELY) run((u.clientX - x) / ms);
+        if (held && !reducedMotion() && u.type === 'pointerup' && ms > 0 && u.timeStamp - trail.at(-1)[0] < LATELY) run((u.clientX - x) / ms);
         else rest();
       };
       window.addEventListener('pointermove', move);

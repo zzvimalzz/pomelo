@@ -13,14 +13,15 @@ KNOWN = {
     "LIBERATIONSERIF": "Liberation Serif", "LIBERATIONSANS": "Liberation Sans", "LIBERATIONMONO": "Liberation Mono",
     "HELVETICA": "Arial", "HELVETICANEUE": "Helvetica Neue", "TIMES": "Times New Roman", "COURIER": "Courier New",
 }
-STYLE_TAIL = re.compile(r"[-,_ ]?(BoldItalic|BoldOblique|Bold|Italic|Oblique|Regular|Roman|Semibold|Medium|BdIt|It|Bd|MT|PS)+$", re.I)
+STYLE_TAIL = re.compile(r"[-,_ ]?(Bold|Ital(?:ic?)?|Obl(?:i(?:q(?:ue?)?)?)?|Regular|Roman|Semibold|Medium|BdIt|It|Bd|MT|PS)+$", re.I)          # MuPDF cuts long names
 
 
 SUBSTITUTES = {"serif": ("Cambria", "Times New Roman", "Georgia"), "sans": ("Calibri", "Arial", "Segoe UI"), "mono": ("Consolas", "Courier New")}
+TWIN = re.compile("(?:helvetica|nimbussan|liberationsans)(?!.*(?:narrow|cond))")          # drawn to the widths of Arial
 SAMPLE = "The quick brown fox jumps over the lazy dog 0123456789"
 KINDS = (
-    ("mono", re.compile(r"mono|courier|consolas|typewriter|code", re.I)),
-    ("sans", re.compile(r"sans|arial|helvet|futura|gothic|calibri|segoe|verdana|tahoma|trebuchet|roboto|lato|montserrat|nunito|univers|frutiger|myriad|avenir|ubuntu", re.I)),
+    ("mono", re.compile(r"mono|nimbusmon|courier|consolas|typewriter|code", re.I)),
+    ("sans", re.compile(r"sans|biolinum|arial|helvet|futura|gothic|calibri|segoe|verdana|tahoma|trebuchet|roboto|lato|montserrat|nunito|univers|frutiger|myriad|avenir|ubuntu", re.I)),
     ("serif", re.compile(r"serif|times|georgia|garamond|palatino|minion|cambria|baskerville|didot|playfair|lora|merriweather|caslon|bodoni|roman", re.I)),
 )
 FONTS_KEY = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts"
@@ -28,12 +29,16 @@ STYLE_WORDS = re.compile(r"\s+(Bold|Italic|Oblique|Regular)\b.*$", re.I)
 _installed = None
 _files = {}
 _heights = {}
-_symbols = {}
 
 
 @cache
 def norm(family):
     return re.sub(r"[^a-z0-9]", "", family.lower())
+
+
+def bare(name):
+    """A font name without the six letters that mark a subset."""
+    return re.sub(r"^[A-Z]{6}\+", "", name)
 
 
 LATIN = re.compile(r"[\x00-\u024f\u1e00-\u1eff\u2000-\u206f\u20a0-\u20cf\u2100-\u214f\ufb00-\ufb06]*")
@@ -50,6 +55,13 @@ MATH_LETTERS = re.compile("[\U0001d400-\U0001d7ff]")
 MATH_SYMBOLS = re.compile(r"CMSY|CMEX|MSAM|MSBM|rsfs|Math", re.I)
 
 
+@cache
+def tex_style(name):
+    """The letters for the style in the name of a font of a paper: "bx" of CMBX10, "ti" of SFTI1000, "zi" of LinLibertineTZI, "bi" of AdvOT77db9845.BI."""
+    m = re.fullmatch(r"(?:[a-z]{6}\+)?(?:(?:(?:cm|ec|sf)(?=\D+\d)|lin(?:libertine|biolinum)t)(b|bx|bi|ti|sl|bxti|bxsl|z|zi|i)\d*|advot\w+\.(b|i|bi)(?:\+\w+)?)", name)
+    return m and (m.group(1) or m.group(2)) or ""
+
+
 def math_font(font, text):
     """True when Word sets the span in Cambria Math: mathematical letters, or the symbols of a mathematics font. Plain letters in an italic mathematics font are not
     (Cambria Math sets ASCII letters upright outside an equation), they are italic text in the serif stand-in."""
@@ -61,9 +73,9 @@ def math_font(font, text):
     return bool(MATH_SYMBOLS.search(name))
 
 
-def kind_of(font, flags):
-    """Serif, sans or mono: from the name when it says, else from the font's own flags, which some producers set wrongly."""
-    return next((k for k, rx in KINDS if rx.search(font)), "mono" if flags & 8 else "serif" if flags & 4 else "sans")
+def kind_of(font, flags, plain=lambda: False):
+    """Serif, sans or mono: from the name when it says, else from the font's flags. MuPDF calls most fonts serif, so `plain` tells whether the letters are drawn without."""
+    return next((k for k, rx in KINDS if rx.search(font)), None) or ("mono" if flags & 8 else "serif" if flags & 4 and not plain() else "sans")
 
 
 def installed():
@@ -150,36 +162,36 @@ def sfnt_tables(f):
     return tables
 
 
+@cache
 def symbol_glyphs(family):
     """{glyph number: (the character a symbol font's own table gives that glyph, its advance per point of size)} of an installed symbol font such as Wingdings, else {}."""
     styles = installed().get(norm(family), ("", {}))[1]
     path = styles.get((False, False))
-    if path not in _symbols:
-        _symbols[path] = {}
-        try:
-            with open(path, "rb") as f:
-                tables = sfnt_tables(f)
+    glyphs = {}
+    try:
+        with open(path, "rb") as f:
+            tables = sfnt_tables(f)
 
-                def at(offset, shape):
-                    f.seek(offset)
-                    return struct.unpack(shape, f.read(struct.calcsize(shape)))
+            def at(offset, shape):
+                f.seek(offset)
+                return struct.unpack(shape, f.read(struct.calcsize(shape)))
 
-                cmap = tables[b"cmap"]
-                records = [at(cmap + 4 + 8 * i, ">HHI") for i in range(min(at(cmap + 2, ">H")[0], 32))]
-                sub = next(cmap + offset for platform, encoding, offset in records if (platform, encoding) == (3, 0))
-                kind, _, _, double = at(sub, ">HHHH")
-                em, metrics = at(tables[b"head"] + 18, ">H")[0], at(tables[b"hhea"] + 34, ">H")[0]
-                for k in range(min(double // 2, 256) if kind == 4 else 0):
-                    ends, starts, deltas, ranges = (sub + 14 + n * double + 2 * k + (2 if n else 0) for n in range(4))
-                    first, last, delta, jump = at(starts, ">H")[0], at(ends, ">H")[0], at(deltas, ">H")[0], at(ranges, ">H")[0]
-                    for code in range(max(first, 0xF000), min(last, 0xF0FF) + 1):
-                        glyph = at(ranges + jump + 2 * (code - first), ">H")[0] if jump else code
-                        if glyph or not jump:
-                            glyph = (glyph + delta) & 0xFFFF
-                            _symbols[path][glyph] = (chr(code), at(tables[b"hmtx"] + 4 * min(glyph, metrics - 1), ">H")[0] / em)
-        except Exception:
-            _symbols[path] = {}
-    return _symbols[path]
+            cmap = tables[b"cmap"]
+            records = [at(cmap + 4 + 8 * i, ">HHI") for i in range(min(at(cmap + 2, ">H")[0], 32))]
+            sub = next(cmap + offset for platform, encoding, offset in records if (platform, encoding) == (3, 0))
+            kind, _, _, double = at(sub, ">HHHH")
+            em, metrics = at(tables[b"head"] + 18, ">H")[0], at(tables[b"hhea"] + 34, ">H")[0]
+            for k in range(min(double // 2, 256) if kind == 4 else 0):
+                ends, starts, deltas, ranges = (sub + 14 + n * double + 2 * k + (2 if n else 0) for n in range(4))
+                first, last, delta, jump = at(starts, ">H")[0], at(ends, ">H")[0], at(deltas, ">H")[0], at(ranges, ">H")[0]
+                for code in range(max(first, 0xF000), min(last, 0xF0FF) + 1):
+                    glyph = at(ranges + jump + 2 * (code - first), ">H")[0] if jump else code
+                    if glyph or not jump:
+                        glyph = (glyph + delta) & 0xFFFF
+                        glyphs[glyph] = (chr(code), at(tables[b"hmtx"] + 4 * min(glyph, metrics - 1), ">H")[0] / em)
+    except Exception:
+        return {}
+    return glyphs
 
 
 def line_height(family, bold, italic):
@@ -202,15 +214,17 @@ def line_height(family, bold, italic):
     return _heights[path]
 
 
-def stand_in(font, flags, bold, italic, measured):
+def stand_in(font, flags, bold, italic, measured, plain):
     """The family Word is told to use for a PDF font: its own when Windows has it, otherwise an installed family that its name contains (AGaramondPro is a Garamond), otherwise the installed serif, sans or mono family closest in width to `measured`, the font as the PDF embeds it, so Word does not pick for itself. A font that cannot be measured (Type 3) keeps its own name."""
     own = word_family(font) or "Arial"
     if installed_name(own):
         return installed_name(own)
+    if TWIN.match(norm(own)):
+        return "Arial"
     named = max((k for k in installed() if len(k) >= 6 and k in norm(own)), key=len, default=None)
     if named:
         return installed()[named][0]
-    pool = {f: installed_font(f, bold, italic) for f in SUBSTITUTES[kind_of(font, flags)]}
+    pool = {f: installed_font(f, bold, italic) for f in SUBSTITUTES[kind_of(font, flags, plain)]}
     pool = {f: m for f, m in pool.items() if m}
     if not measured or not pool:
         return own

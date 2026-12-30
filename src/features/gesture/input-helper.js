@@ -22,8 +22,10 @@ class InputHelper extends EventEmitter {
 
   start() {
     this.stopped = false;
+    this.buf = '';
     this.proc = spawn(EXE, [], { windowsHide: true });
     this.proc.on('error', (e) => { log('input helper could not start:', e.message, '(run npm run build:helper)'); console.warn('[pomelo-input]', e.message); });
+    this.proc.stdin.on('error', () => {});       // a helper that dies while it is written to; `exit` brings it back
     this.proc.stdout.setEncoding('utf8');
     this.proc.stdout.on('data', (d) => this.onData(d));
     this.proc.stderr.on('data', (d) => console.warn('[pomelo-input]', String(d).trim().slice(0, 300)));
@@ -76,6 +78,7 @@ class InputHelper extends EventEmitter {
 
   stop() {
     this.stopped = true;
+    this.ready = false;
     try { this.proc?.stdin.end(); this.proc?.kill(); } catch { /* already gone */ }
   }
 }

@@ -53,7 +53,7 @@ module.exports = async function explorer({ at, start, open: openPictures, ready,
     console.log(`${theme}: the keys`);
     await page(`document.querySelector('.rows').focus()`);
     await press('Down');
-    check('down chooses the next file', await shown('sound.wav') === 'WAV sound · 64 KB');
+    check('down chooses the next file', await shown('sound.wav') === 'WAV sound · 63 KB');
     check('a sound has its wave', await page(`!!document.querySelector('.sound canvas') && document.querySelector('.sound div span').textContent === '0:00 / 0:04'`) && await views() === 'Sound,Hex,Details');
     await shot(`${theme}-explorer-sound`);
     await press('Space');

@@ -1,13 +1,30 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Measuring text in the fonts Word will use, so a line breaks where it did in the PDF."""
 
+import re
+
 import pymupdf
 
-from pdf_fonts import installed, installed_font, installed_name, latin, line_height, math_font, norm, stand_in, word_family
-from pdf_spans import TEXT_FLAGS
+from pdf_fonts import bare, installed, installed_font, installed_name, latin, line_height, math_font, norm, stand_in, symbol_glyphs, word_family
+from pdf_spans import PRIVATE, TEXT_FLAGS
 
-from .common import bare
+from .hyphens import Hyphens
 from .lines import is_bold, is_italic
+
+
+MATH_LETTER = re.compile(r"MI\d*$|math", re.I)          # one stroke at the foot, as in a sans, but part of a serif family
+
+
+def ink(drawn, c, size, up):
+    """How much of a letter there is across a line `up` above its baseline, in parts of its size."""
+    y, scale = c["origin"][1] - up * size, 60 / size
+    pix = drawn.get_pixmap(matrix=pymupdf.Matrix(scale, scale), colorspace=pymupdf.csGRAY, alpha=False, clip=pymupdf.Rect(c["bbox"][0], y - 0.03 * size, c["bbox"][2], y))
+    row = pix.samples[pix.height // 2 * pix.stride:][:pix.width]
+    return sum(abs(v - row[0]) for v in row)
+
+
+def straight(shares):
+    return sum(abs(share - 1) < 0.06 for share in shares) > 0.7 * len(shares)
 
 
 class FontMeter:
@@ -18,11 +35,13 @@ class FontMeter:
         self.cache = {}
         self.xref = {}
         self.families = {}
+        self.stemmed = {}                 # page -> what `stems` found on it
         self.stretches = {}
         self.letters = {}                 # font -> {letter: its width per point of size}
-        self.hyphenated = set()           # the words the text spells with a hyphen, as "three-year"
+        self.hyphens = Hyphens()
         self.hyphenating = False          # the PDF breaks words at the end of its justified lines
         self.headed = False               # the PDF tags its headings
+        self.print_family = None
         self.base = (None, 0)             # the family and size (half points) of the Normal style, which a run does not repeat
 
     def register(self, page):
@@ -51,17 +70,48 @@ class FontMeter:
         """The family Word draws the span in. Text outside the Latin scripts keeps the font's own name."""
         if math_font(s["font"], s["text"]):
             return "Cambria Math"
+        own = word_family(s["font"]) or "Arial"
+        if (symbol_glyphs(own) or own == "ZapfDingbats") and not PRIVATE.search(s["text"]):          # a symbol font's own letters lie elsewhere: its "→" would be a "♥"
+            return "Times New Roman" if own == "Symbol" else "Segoe UI Symbol"
         if not installed() or not latin(s["text"]):
-            own = word_family(s["font"]) or "Arial"
             return installed_name(own) or own
         key = bare(s["font"])
         if key not in self.families:
-            self.families[key] = stand_in(s["font"], s["flags"], is_bold(s), is_italic(s), self.font(s["font"]))
+            self.families[key] = stand_in(s["font"], s["flags"], is_bold(s), is_italic(s), self.font(s["font"]), lambda: self.plain(key))
         return self.families[key]
+
+    def plain(self, key):
+        """Whether the letters of a font stand on stems that are as wide at the foot as above it, so that it has no serifs."""
+        shares = []
+        for pno, page in enumerate(() if MATH_LETTER.search(key) else self.doc):
+            if not any(bare(entry[3]) == key for entry in page.get_fonts()):
+                continue
+            drawn = None
+            for c, size in self.stems(pno, page).get(key, ()):
+                drawn = drawn or page.get_displaylist()
+                foot, stem = (ink(drawn, c, size, up) for up in (0.02, 0.2))
+                if stem:
+                    shares.append(foot / stem)
+                if len(shares) == 5:
+                    return straight(shares)
+        return straight(shares)
+
+    def stems(self, pno, page):
+        """font -> up to 20 of its letters on the page that stand on a stem, with their size"""
+        if pno not in self.stemmed:
+            found = self.stemmed[pno] = {}
+            for block in page.get_text("rawdict", flags=TEXT_FLAGS)["blocks"]:
+                for s in (s for line in block.get("lines", ()) if line["dir"] == (1.0, 0.0) for s in line["spans"] if s["size"] >= 5):
+                    letters = found.setdefault(bare(s["font"]), [])
+                    if len(letters) < 20:
+                        letters += [(c, s["size"]) for c in s["chars"] if c["c"] in "hnmrHI"][:20 - len(letters)]
+        return self.stemmed[pno]
 
     def stretch(self, s):
         """The width, in percent, at which Word sets the stand-in for a font Windows lacks, so that it takes the room that font takes in the PDF and lines and pages break
         where they did: how far the PDF steps from letter to letter, over up to 2000 of the font's letters and figures, against the stand-in's own widths."""
+        if "scale" in s:
+            return s["scale"]
         family, key = self.family(s), bare(s["font"])
         if family == "Cambria Math" or not latin(s["text"]) or norm(family) == norm(word_family(s["font"]) or "Arial"):
             return 100

@@ -17,7 +17,6 @@ function linked(folder, link) {
   return path.posix.join(folder, name);
 }
 
-// ---- read ---------------------------------------------------------------------------------------
 // -> { title, body }: the book's chapters in reading order as one HTML body, images inlined as data: URIs.
 async function read(file) {
   const zip = await require('jszip').loadAsync(require('fs').readFileSync(file));
@@ -30,7 +29,7 @@ async function read(file) {
   const manifest = {};
   for (const m of opf.matchAll(/<item\b[^>]*>/gi)) manifest[attr(m[0], 'id')] = { href: attr(m[0], 'href'), type: attr(m[0], 'media-type') };
   const spine = [...opf.matchAll(/<itemref\b[^>]*>/gi)].map((m) => manifest[attr(m[0], 'idref')]).filter(Boolean);
-  const title = (/<dc:title[^>]*>([\s\S]*?)<\/dc:title>/i.exec(opf)?.[1] || 'Untitled').replace(/<[^>]+>/g, '').trim();
+  const title = unescapeXml((/<dc:title[^>]*>([\s\S]*?)<\/dc:title>/i.exec(opf)?.[1] || 'Untitled').replace(/<[^>]+>/g, '')).trim();
 
   let body = '';
   for (const item of spine) {
@@ -56,10 +55,15 @@ async function read(file) {
   return { title, body };
 }
 
-// ---- write --------------------------------------------------------------------------------------
+const ILLEGAL = /[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;     // XML 1.0 does not allow these, and a reader refuses the whole book
+const legal = (text) => text.replace(ILLEGAL, '').replace(/&#(?:(\d+)|x([\da-f]+));/gi, (written, decimal, hex) => {
+  const code = decimal ? Number(decimal) : parseInt(hex, 16);
+  return code <= 0x10FFFF && !String.fromCodePoint(code).match(ILLEGAL) ? written : '';
+});
+
 // Make an HTML fragment valid XHTML (void elements closed, entities numeric) and pull data: images out into files.
 function tidy(fragment, images) {
-  let html = fragment
+  let html = legal(fragment)
     .replace(/<br\s*>/gi, '<br/>').replace(/<hr\s*>/gi, '<hr/>').replace(/&nbsp;/g, '&#160;')
     .replace(/<!--[\s\S]*?-->/g, '').replace(/<script[\s\S]*?<\/script>/gi, '');
   html = html.replace(/<img\b[^>]*>/gi, (tag) => {
@@ -85,6 +89,7 @@ const CSS = 'body{font-family:serif;line-height:1.5;margin:1em}h1,h2,h3{font-fam
 
 // html: a full document or fragment. Chapters start at each <h1> when there are several.
 async function write(html, { title, author = 'Unknown' }, out) {
+  title = legal(title);
   const images = [];
   const body = tidy(bodyOf(html), images);
   const parts = body.split(/(?=<h1[\s>])/i).filter((p) => p.trim());

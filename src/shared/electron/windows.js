@@ -2,7 +2,7 @@
 // Window setup that Pomelo's windows share.
 const os = require('os');
 const { BrowserWindow, nativeTheme, screen, session } = require('electron');
-const { startBounds, MIN } = require('../core/bounds');
+const { startBounds, MIN, TITLE_ROW } = require('../core/bounds');
 const log = require('../node/log');
 
 const WINDOWS_11 = 22621;
@@ -33,7 +33,6 @@ function createFloatingWindow({ width, height, preload, level }) {
   return win;
 }
 
-const TITLE_ROW = 44;
 const CHROME = { dark: { color: '#242427', symbolColor: '#f5f5f7' }, light: { color: '#efece8', symbolColor: '#1c1c1e' } };
 const chrome = () => CHROME[nativeTheme.shouldUseDarkColors ? 'dark' : 'light'];
 const overlay = (solid) => ({ color: solid ? chrome().color : '#00000000', symbolColor: chrome().symbolColor, height: TITLE_ROW });
@@ -87,4 +86,4 @@ function createAppWindow({ asset, solid = Number(os.release().split('.')[2]) < W
   return win;
 }
 
-module.exports = { createAppWindow, createFloatingWindow, lockNavigation };
+module.exports = { createAppWindow, createFloatingWindow, chrome, lockNavigation };

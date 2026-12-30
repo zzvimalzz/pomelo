@@ -10,8 +10,9 @@ import os
 import pymupdf
 
 from pdf_fonts import word_family
-from pdf_ocr import page_needs_ocr
-from pdf_spans import BAD_XML, RTL, TEXT_FLAGS, has_unmapped_symbols, hexcolor, redact_text
+from pdf_letters import text_blocks
+from pdf_ocr import MAX_PIXELS, page_needs_ocr
+from pdf_spans import BAD_XML, RTL, TEXT_FLAGS, fit_dpi, has_unmapped_symbols, hexcolor, redact_text, web_links
 
 PUA_OK = {chr(c) for c in (0xF0B7, 0xF0A7, 0xF0D8, 0xF076, 0xF0FC, 0xF06E, 0xF0A8, 0xF06F)}   # the bullets Word itself writes in Symbol/Wingdings
 BG_DPI = 200
@@ -34,8 +35,7 @@ def span_ok(line, span):
 def collect(page):
     """Lines of spans, each line cut into segments wherever the gap or the baseline changes."""
     segments = []
-    d = page.get_text("dict", flags=TEXT_FLAGS)
-    for block in d["blocks"]:
+    for block in text_blocks(page, TEXT_FLAGS):
         for line in block.get("lines", []):
             spans = [s for s in line["spans"] if span_ok(line, s)]
             if not spans:
@@ -55,14 +55,6 @@ def collect(page):
                     cur = [s]
             segments.append(cur)
     return segments
-
-
-def links_of(page):
-    out = []
-    for lk in page.get_links():
-        if lk.get("uri"):
-            out.append((pymupdf.Rect(lk["from"]), lk["uri"]))
-    return out
 
 
 def background(work_page, dpi=BG_DPI):
@@ -94,7 +86,7 @@ def export_layout(src, outdir, progress=lambda f: None, original=None):
             inset = r.height * 0.2
             rects.append(pymupdf.Rect(r.x0, r.y0 + inset, r.x1, r.y1 - inset))
         redact_text(wpage, rects)
-        links = links_of(page)
+        links = web_links(page)
         in_picture = read is not None and page_needs_ocr(read[pno]) and bool(page.get_images())
         texts = []
         for seg in segments:
@@ -102,14 +94,14 @@ def export_layout(src, outdir, progress=lambda f: None, original=None):
             for s in seg:
                 link = next((uri for rect, uri in links if (rect & pymupdf.Rect(s["bbox"])).get_area() >= 0.5 * pymupdf.Rect(s["bbox"]).get_area()), None)
                 name = s["font"].lower()
-                runs.append({"text": BAD_XML.sub("", s["text"]), "font": word_family(s["font"]) or "Arial", "size": s["size"],
+                runs.append({"text": BAD_XML.sub("", s["text"]), "font": "Segoe UI Symbol" if s.get("symbol") else word_family(s["font"]) or "Arial", "size": s["size"],
                              "bold": bool(s["flags"] & 16) or "bold" in name or "black" in name, "italic": bool(s["flags"] & 2) or "italic" in name or "oblique" in name,
                              "color": hexcolor(s["color"]), "link": link, "hidden": in_picture and s["alpha"] == 0})
             first, last = seg[0], seg[-1]
             texts.append({"x": first["origin"][0], "baseline": first["origin"][1], "width": last["bbox"][2] - first["origin"][0],
                           "size": max(s["size"] for s in seg), "ascender": first.get("ascender", 0.9) or 0.9, "runs": runs})
         native = max((i["width"] / max(i["bbox"][2] - i["bbox"][0], 1) * 72 for i in page.get_image_info() if i["width"] > 16), default=0)
-        bg = background(wpage, int(min(300, max(BG_DPI, native))))
+        bg = background(wpage, fit_dpi(page.rect.width, page.rect.height, int(min(300, max(BG_DPI, native))), MAX_PIXELS))
         bg_file = None
         if bg:
             bg_file = f"page{pno + 1}.{bg[1]}"

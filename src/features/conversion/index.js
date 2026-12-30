@@ -22,6 +22,8 @@ const { readImage, QUALITY } = images;
 // Every extension Pomelo can read (spellings like .jpeg included), for the right-click menu. Folders are registered on their own.
 const sourceExts = [...Object.keys(TARGET_ORDER).filter((e) => e !== 'folder'), ...Object.keys(ALIASES)];
 
+const notInstalled = (what) => Object.assign(new Error(`${what} is not installed`), { code: 'NO_ENGINE' });
+
 const targetsFor = (files) => targetsForFiles(files, canConvert);
 
 // For the PDF window, which takes files as pages: a format's group, and whether a file of it can be made into a PDF now ('ready'), only
@@ -42,7 +44,7 @@ const checkPassword = (file, password) => lock.verify(file, extOf(file), passwor
 // and rejects with CancelledError.
 function runPdfTool(script, args, { src, onProgress, signal, secrets } = {}) {
   const python = getEngines().pdf;
-  if (!python) return Promise.reject(Object.assign(new Error('The PDF engine is not installed'), { code: 'NO_ENGINE' }));
+  if (!python) return Promise.reject(notInstalled('The PDF engine'));
   return withContext({ signal, outputs: [] }, () => runHelper(python, script, args, { src, onProgress, input: JSON.stringify(secrets || {}) + '\n' }));
 }
 
@@ -51,7 +53,7 @@ function runPdfTool(script, args, { src, onProgress, signal, secrets } = {}) {
 async function writeImage(rgba, out, to, options) {
   if (to !== 'heic') return images.writeImage(rgba, out, to, options);
   const python = getEngines().heic;
-  if (!python) throw Object.assign(new Error('The HEIC engine is not installed'), { code: 'NO_ENGINE' });
+  if (!python) throw notInstalled('The HEIC engine');
   await withTempFile('png', async (png) => {
     await images.writeImage(rgba, png, 'png', { ...options, metadataFrom: undefined });
     await runHelper(python, 'image_to_heic.py', [png, out], { timeout: 300000 });
@@ -64,7 +66,7 @@ const printedJson = (printed) => JSON.parse(printed.slice(printed.indexOf('{'), 
 // when the OCR engine is not installed.
 async function readPicture(jpg) {
   const python = getEngines().ocr;
-  if (!python) throw Object.assign(new Error('The OCR engine is not installed'), { code: 'NO_ENGINE' });
+  if (!python) throw notInstalled('The OCR engine');
   const printed = await runHelper(python, 'read_picture.py', [], { timeout: 300000, input: jpg });
   return printedJson(printed);
 }
@@ -80,7 +82,7 @@ function hiddenCodes(rgba, { width, height, low, timeout, signal }) {
 // installed.
 function findSubject(jpg, { signal } = {}) {
   const { cutout, ocr } = getEngines();
-  if (!cutout) return Promise.reject(Object.assign(new Error('Background removal is not installed'), { code: 'NO_ENGINE' }));
+  if (!cutout) return Promise.reject(notInstalled('Background removal'));
   return withContext({ signal, outputs: [] }, () => withTempFile('bin', async (out) => {
     const found = printedJson(await runHelper(ocr, 'cut_out.py', [cutout, out], { timeout: 300000, input: jpg }));
     return found.width ? { ...found, data: await fs.promises.readFile(out) } : null;

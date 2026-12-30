@@ -134,7 +134,7 @@ Prefer to build it yourself? See [Build from source](#build-from-source).
 
 ## What converts to what
 
-The wheel offers up to 8 targets per file.
+The wheel shows 8 targets at a time. For a file with more, tap **Ctrl** again to turn to the next page.
 
 | Kind | Inputs | Targets |
 | --- | --- | --- |

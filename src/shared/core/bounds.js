@@ -24,4 +24,4 @@ function startBounds(saved, areas, now = Date.now()) {
   return { x: main.x + Math.round((main.width - width) / 2), y: main.y + Math.round((main.height - height) / 2), width, height, maximised: false };
 }
 
-module.exports = { startBounds, MIN };
+module.exports = { startBounds, MIN, TITLE_ROW };

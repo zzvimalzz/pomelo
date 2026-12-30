@@ -16,17 +16,20 @@ function tempPath(ext) {
   return path.join(os.tmpdir(), `pomelo-${RUN_ID.slice(0, 8)}-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`);
 }
 
+// The virus scanner can hold a file that was just written for a moment. One that stays held is left: the work in it is done.
+const discard = (target) => fs.promises.rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
+
 // Runs fn(file) with a fresh temp file path and deletes the file afterwards, whether or not fn created it or threw.
 async function withTempFile(ext, fn) {
   const file = tempPath(ext);
-  try { return await fn(file); } finally { fs.rmSync(file, { force: true }); }
+  try { return await fn(file); } finally { await discard(file); }
 }
 
 // Runs fn(dir) with a fresh empty temp folder and deletes it afterwards.
 async function withTempDir(fn) {
   const dir = tempPath('d');
   fs.mkdirSync(dir);
-  try { return await fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  try { return await fn(dir); } finally { await discard(dir); }
 }
 
 // A folder that stays until the caller removes it, for work that outlives one function call. The tag ends the name so
@@ -57,7 +60,7 @@ function sweepTempDirs(tag, unwanted) {
 function readText(file) {
   const b = fs.readFileSync(file);
   if (b[0] === 0xff && b[1] === 0xfe) return b.slice(2).toString('utf16le');
-  if (b[0] === 0xfe && b[1] === 0xff) return Buffer.from(b.slice(2)).swap16().toString('utf16le');
+  if (b[0] === 0xfe && b[1] === 0xff) return Buffer.from(b.subarray(2, b.length - (b.length % 2))).swap16().toString('utf16le');
   if (b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) return b.slice(3).toString('utf8');
   try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); }
 }
@@ -159,7 +162,9 @@ foreach ($wait in 50, 100, 200, 400, 500, 0) {
   catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }
 }
 exit 3`;
-const FREE_MARGIN = 64 * 1048576;
+
+const FREE_MARGIN = 64 * 1048576;                // what stays free on a drive when Pomelo writes to it
+const freeBytes = async (dir) => { const disk = await fs.promises.statfs(dir); return disk.bavail * disk.bsize; };
 
 // Puts the bytes of src where target is. `expected` is the identity target had when the caller last looked, or null when nothing
 // may be there yet. Resolves { identity } of the new file, or { stop } with why nothing was changed: 'changed' (another program
@@ -175,10 +180,9 @@ async function replaceFile(src, target, expected, { complete = PDF_END, prepare 
   const now = await there();
   if (changed(now)) return { stop: 'changed' };
   if (now) { try { await fs.promises.access(target, fs.constants.W_OK); } catch { return { stop: 'read-only' }; } }
-  const free = await fs.promises.statfs(path.dirname(target));
-  if (free.bavail * free.bsize < (await fs.promises.stat(src)).size + FREE_MARGIN) return { stop: 'no-space' };
+  if (await freeBytes(path.dirname(target)) < (await fs.promises.stat(src)).size + FREE_MARGIN) return { stop: 'no-space' };
 
-  const temp = path.join(path.dirname(target), `.${path.basename(target)}.pomelo-${crypto.randomBytes(4).toString('hex')}.tmp`);
+  const temp = path.join(path.dirname(target), `.pomelo-${crypto.randomBytes(4).toString('hex')}.tmp`);
   let say;
   const swap = now && runStatus(POWERSHELL, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', REPLACE],
     { env: { POMELO_FROM: temp, POMELO_TO: target }, input: new Promise((resolve) => { say = resolve; }) });
@@ -210,4 +214,8 @@ async function replaceFile(src, target, expected, { complete = PDF_END, prepare 
   }
 }
 
-module.exports = { sleep, withTempFile, withTempDir, makeTempDir, sweepTempDirs, sweepLeftDirs, dropOwnDirs, readText, readJson, writeWhole, dirBytes, removeDirReliably, renameReliably, fileIdentity, sameFile, keepDownloadMark, replaceFile };
+// Windows paths are not case-sensitive, so two spellings of one path have the same key.
+const keyOf = (file) => path.resolve(file).toLowerCase();
+const driveOf = (file) => path.parse(path.resolve(file)).root.replace(/\\$/, '');
+
+module.exports = { sleep, driveOf, keyOf, FREE_MARGIN, freeBytes, withTempFile, withTempDir, makeTempDir, sweepTempDirs, sweepLeftDirs, dropOwnDirs, readText, readJson, writeWhole, dirBytes, removeDirReliably, renameReliably, fileIdentity, sameFile, keepDownloadMark, replaceFile };

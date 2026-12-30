@@ -30,10 +30,26 @@ function withBase(html, href) {
 
 const outOfStack = (e) => (e instanceof RangeError && /call stack/.test(e.message) ? new Error(TOO_DEEP) : e);
 
+// html-to-docx keeps a line break only right inside a paragraph, so what is open there is closed before each one and opened again after it. Blanks alone between
+// two tags are lost unless they are written as numbers.
+function linesOf(listing) {
+  const open = ['<span style="font-family:Courier">'];
+  const closed = () => open.map((tag) => `</${/\w+/.exec(tag)[0]}>`).reverse().join('');
+  const lines = listing.replace(/\r?\n((?:<\/\w+>)*)$/, '$1').replace(/<br\b[^>]*>|\r?\n|<\/?\w[^>]*>/gi, (piece) => {
+    if (/^(?:<br|\r?\n)/i.test(piece)) return `${closed()}<br>${open.join('')}`;
+    if (piece[1] !== '/') open.push(piece);
+    else if (open.length > 1) open.pop();
+    return piece;
+  });
+  return `<p>${open[0]}${lines}${closed()}</p>`.replace(/>\s+(?=<)/g, (blanks) => blanks.replace(/\s/g, (blank) => `&#${blank.charCodeAt()};`));
+}
+
 async function htmlToDocx(html) {
   const HTMLtoDOCX = require('html-to-docx');
   html = html.replace(/<!--[\s\S]*?(?:-->|$)|<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, '');     // html-to-docx drops what follows a comment in a list, and prints scripts
   html = html.replace(/<img\b[^>]*[\s"'/]src\s*=(?!["'\s]*data:)[^>]*>/gi, '');     // html-to-docx would download remote images, and shows only embedded ones
+  html = html.replace(/<pre\b[^>]*>(?:\r?\n)?([\s\S]*?)<\/pre\s*>/gi, (_, listing) => linesOf(listing));
+  html = html.replace(/(<ol\b[^>]*\s)(start\s*=)/gi, '$1data-$2');     // the name html-to-docx knows it by
   try {
     return Buffer.from(await HTMLtoDOCX(html, null, { table: { row: { cantSplit: true } }, footer: false, pageNumber: false }));
   } catch (e) { throw outOfStack(e); }
@@ -75,6 +91,7 @@ function htmlToMd(html) {
   const td = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced' });
   td.use(gfm);
   td.remove(['title', 'style', 'script']);
+  td.addRule('noRows', { filter: (node) => node.nodeName === 'TABLE' && !node.rows.length, replacement: (content) => `\n\n${content}\n\n` });     // the plugin fails on such a table
   try {
     return td.turndown(readPage(html)).trim() + '\n';
   } catch (e) { throw outOfStack(e); }

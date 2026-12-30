@@ -4,15 +4,16 @@
 import copy
 import re
 from bisect import bisect_left
+from functools import cache
 
 import pymupdf
 
-from pdf_fonts import MATH_ITALIC, kind_of, math_font
+from pdf_fonts import MATH_ITALIC, kind_of, math_font, tex_style
+from pdf_letters import MATHS, glyph_numbers, mend, off_level, spell_ligatures, split_at_cells, split_levels, spot, table_cell
 from pdf_spans import RTL, TEXT_FLAGS, has_unmapped_symbols
 
 from .bidi import left_to_right, ligatures
-from .common import BULLETS, NUMBER, ZERO_WIDTH, spot, table_cell
-from .letters import MATHS, maths_blanks, mend_letters, name_dingbats, name_signs, off_level, recover_symbols, spell_ligatures, split_at_cells, split_levels, strike_signs, tight_blanks
+from .common import BULLETS, NUMBER
 
 
 class Line:
@@ -28,6 +29,7 @@ class Line:
         self.marker = None            # (kind, token, marker_x0, text_x0)
         self.marker_box = None
         self.bullet = None            # the span of a bullet that is larger than its text or a symbol, in the font Word sets it in
+        self.number = None
         self.block = self.block_x1 = None   # the PDF text block the line came from, and where it ends on the right
         self.seq = 0                  # where the PDF wrote the line among the lines of its page
         self.justified = False
@@ -49,6 +51,15 @@ class Line:
         return (self.x0, self.y0, self.x1, self.y1)
 
     @property
+    def thick(self):
+        return (self.asc - self.desc) * self.size
+
+    def along(self, box):
+        """The length of a box round the line or a piece of it, along the text: the box of turned text is wider than the text by the thickness it covers."""
+        dx, dy = abs(self.dir[0]), abs(self.dir[1])
+        return (box[2] - box[0]) * dx + (box[3] - box[1]) * dy - 2 * self.thick * dx * dy
+
+    @property
     def left(self):
         return self.marker[2] if self.marker else self.x0
 
@@ -60,12 +71,12 @@ class Line:
 
 def is_bold(s):
     n = s["font"].lower()
-    return bool(s["flags"] & 16) or "bold" in n or "black" in n or "heavy" in n or "semibold" in n
+    return bool(s["flags"] & 16) or "bold" in n or "black" in n or "heavy" in n or "semibold" in n or any(x in tex_style(n) for x in ("b", "z"))
 
 
 def is_italic(s):
     n = s["font"].lower()
-    return bool(s["flags"] & 2) or "italic" in n or "oblique" in n or bool(MATH_ITALIC.match(re.sub(r"^[a-z]{6}\+", "", n)))
+    return bool(s["flags"] & 2) or "italic" in n or "oblique" in n or bool(MATH_ITALIC.match(re.sub(r"^[a-z]{6}\+", "", n))) or any(x in tex_style(n) for x in ("i", "sl"))
 
 
 def span_ok(s, hidden_ok=False):
@@ -91,7 +102,7 @@ def repair_tracked(blocks):
         for ln in b["lines"]:
             for s in ln["spans"]:
                 t = s["text"].strip()
-                if s["text"].count(" ") < 2 or t.upper() != t or not TRACKED.search(t) or MATHS.search(t):
+                if s["text"].count(" ") < 2 or t.upper() != t or t.lower() == t or not TRACKED.search(t) or MATHS.search(t):
                     continue
                 kept, last = [], None
                 for ch in s["chars"]:
@@ -170,21 +181,11 @@ def read_lines(page, clip=None, hidden_ok=False, signs=None):
     off = lambda c: c["bbox"][0] < r.x0 or c["bbox"][1] < r.y0 or c["bbox"][2] > r.x1 or c["bbox"][3] > r.y1
     chars = lambda bs, keep: {(round(c["origin"][0], 2), round(c["origin"][1], 2)) for b in bs for ln in b.get("lines", ()) for s in ln["spans"] for c in s["chars"] if keep(c)}
     shown = page.get_text("rawdict", flags=TEXT_FLAGS | pymupdf.TEXT_CLIP, clip=clip)["blocks"]
-    spell_ligatures(page, blocks + shown)
+    glyphs = cache(lambda: glyph_numbers(page))
+    spell_ligatures(page, blocks + shown, glyphs)
     # None when no letter is cut away; the sheet's own edge cuts letters too, and those are left as they are
     seen = None if shown == blocks else chars(shown, lambda c: True) | chars(blocks, off)
-    recover_symbols(page, blocks)
-    name_dingbats(page, blocks)
-    mend_letters(blocks)
-    name_signs(page, blocks)
-    strike_signs(blocks)
-    tight_blanks(blocks)
-    maths_blanks(blocks)
-    for block in blocks:
-        for ln in block.get("lines", ()):
-            for s in ln["spans"]:
-                s["chars"] = [c for c in s["chars"] if c["c"] not in ZERO_WIDTH]
-                s["text"] = "".join(c["c"] for c in s["chars"])
+    mend(page, blocks, glyphs)
     split_at_cells(blocks, tags)
     split_levels(blocks)
     try:
@@ -302,18 +303,32 @@ def mostly_rtl(lines):
     return sum(bool(RTL.match(c)) for c in letters) * 2 > len(letters)
 
 
+def in_blank(spans, piece):
+    """The spans with a piece in place of the blanks it is printed on, as the / between the parts of a date in a form; None when it is printed on letters."""
+    for n, s in enumerate(spans):
+        if s["bbox"][0] <= piece.x0 and piece.x1 <= s["bbox"][2] and s.get("org") and s["text"] == s.get("raw"):
+            under = [i for i in range(len(s["text"])) if letter_x(s, i) < piece.x1 and letter_x(s, i + 1) > piece.x0]
+            if under and not s["text"][under[0]:under[-1] + 1].strip():
+                sides = [cut_span(s, a, b) if a < b else None for a, b in ((0, under[0]), (under[-1] + 1, len(s["text"])))]
+                return spans[:n] + [x for x in [sides[0], *piece.spans, sides[1]] if x] + spans[n + 1:]
+    return None
+
+
 def join_pieces(cur, nxt, tab=False):
     gap = nxt.x0 - cur.x1
-    spans = cur.spans
-    if tab:
+    spans, added = cur.spans, nxt.spans
+    placed = in_blank(spans, nxt) if gap < 0 else None
+    if placed:
+        spans, added = placed, []
+    elif tab:
         spans = [s for s in spans if s["text"].strip()]
         last = dict(spans[-1], text=spans[-1]["text"].rstrip())
         stop = {k: v for k, v in last.items() if k not in ("ul", "st", "hl", "link", "field")}
         spans = spans[:-1] + [last, dict(stop, text="\t", bbox=(cur.x1, cur.y0, nxt.x0, cur.y1))]
     elif gap > 0.12 * cur.size and not cur.text.endswith(" ") and not nxt.text.startswith(" "):
         plain = {k: v for k, v in cur.spans[-1].items() if k != "pic"}
-        spans = spans + [dict(plain, text=" ", bbox=(cur.x1, cur.y0, nxt.x0, cur.y1))]
-    merged = Line(spans + nxt.spans, (min(cur.x0, nxt.x0), min(cur.y0, nxt.y0), max(cur.x1, nxt.x1), max(cur.y1, nxt.y1)), cur.base, max(cur.size, nxt.size))
+        spans = spans + [dict(plain, text=" ", raw=" ", org=[(cur.x1, cur.base)], bbox=(cur.x1, cur.y0, nxt.x0, cur.y1))]
+    merged = Line(spans + added, (min(cur.x0, nxt.x0), min(cur.y0, nxt.y0), max(cur.x1, nxt.x1), max(cur.y1, nxt.y1)), cur.base, max(cur.size, nxt.size))
     merged.block, merged.block_x1 = cur.block, cur.block_x1
     merged.seq = min(cur.seq, nxt.seq)
     merged.tags = cur.tags
@@ -349,13 +364,20 @@ def is_drop_cap(a, b):
     return is_letter(big) and big.size >= 2 * small.size
 
 
-LEADER_PIECE = re.compile(r"\s*(?:[.·…_\-]\s*){4,}\S{1,12}\s*$")
+LEADER_PIECE = re.compile(r"\s*(?:[.·…_\-]\s*){4,}[^\s.·…_\-]\S{0,11}\s*$")
 SECTION = re.compile(r"\d{1,2}(?:\.\d{1,2})*\.?")
 
 
 def heading_number(a, b):
     """A bold section number and the bold title after it in the same size, up to one and a half sizes apart: a heading Word sets with a tab after its number. Years and table figures are not section numbers."""
     return bool(SECTION.fullmatch(a.text.strip())) and a.bold_all and b.bold_all and abs(a.size - b.size) <= 0.5 and 0 <= b.x0 - a.x1 < 1.5 * a.size and bool(re.search(r"[^\W\d_]", b.text))
+
+
+def over_gutter(a, b, lines):
+    """Whether the small gap between two pieces of a row is the one between two columns of text: five or more long lines near them stand on each side of it and none crosses it."""
+    x, reach = (a.x1 + b.x0) / 2, 20 * a.size
+    near = [l for l in lines if abs(l.base - a.base) <= reach and l.x1 - l.x0 >= 10 * l.size]
+    return not any(l.x0 < x < l.x1 for l in near) and all(sum(side) >= 5 for side in ([0 <= x - l.x1 <= 6 * l.size for l in near], [0 <= l.x0 - x <= 6 * l.size for l in near]))
 
 
 def merge_rows(lines, shapes=()):
@@ -375,7 +397,7 @@ def merge_rows(lines, shapes=()):
         runs = [[r[0]]]
         for nxt in r[1:]:
             cur = runs[-1][-1]
-            if (nxt.x0 - max(p.x1 for p in runs[-1]) < 0.8 * min(cur.size, nxt.size) or LEADER_PIECE.match(nxt.text) or heading_number(cur, nxt)) and not is_drop_cap(cur, nxt) and not in_separate_cells(cur, nxt):
+            if (nxt.x0 - max(p.x1 for p in runs[-1]) < 0.8 * min(cur.size, nxt.size) or LEADER_PIECE.match(nxt.text) or heading_number(cur, nxt)) and not is_drop_cap(cur, nxt) and not in_separate_cells(cur, nxt) and (cur.block == nxt.block or not over_gutter(cur, nxt, lines)):
                 runs[-1].append(nxt)
             else:
                 runs.append([nxt])
@@ -466,6 +488,9 @@ def cut_at_cells(line, cells):
             dropped.add(j)
         elif left >= x - 0.5 and j > 0:
             starts.append(j)
+        elif j + 1 < len(flat) and line.spans[flat[j + 1][0]]["text"][flat[j + 1][1]].isspace() and x >= left + 0.5 * line.size:
+            starts.append(j + 2)
+            dropped.add(j + 1)
         elif j + 1 < len(flat) and flat[j + 1][2] - left > line.size and x >= left + 0.7 * line.size:
             starts.append(j + 1)
     if not starts:
@@ -483,6 +508,11 @@ def cut_at_cells(line, cells):
         spans = pieces[g]
         if not any(s["text"].strip() for s in spans):
             continue
+        while g < max(pieces) and not spans[-1]["text"].strip():
+            spans.pop()
+        while not spans[0]["text"].strip():
+            spans.pop(0)
+        spans[0] = cut_span(spans[0], len(spans[0]["text"]) - len(spans[0]["text"].lstrip()), len(spans[0]["text"]))
         piece = copy.copy(line)
         piece.spans, piece.x0, piece.x1 = spans, spans[0]["bbox"][0], spans[-1]["bbox"][2]
         if out:
@@ -523,15 +553,8 @@ def end_figures(items):
     """Rows made only of texts that each have a figure after them (an index with page numbers, a price list set in columns): the text, a tab and the figure are one line,
     with the tab at the figure's right edge, so that a column of figures keeps its edge whatever the text before it is set in. Three such pairs are needed: a table
     has figures after figures or text after text on its rows and is left to the table code."""
-    rows = []
-    for l in sorted([i for i in items if i.kind == "line" and not (i.leader or i.marker)], key=lambda l: (l.base, l.x0)):
-        if rows and abs(rows[-1][0].base - l.base) <= 0.3 * min(rows[-1][0].size, l.size):
-            rows[-1].append(l)
-        else:
-            rows.append([l])
     pairs = []
-    for r in rows:
-        r.sort(key=lambda l: l.x0)
+    for r in base_rows([i for i in items if i.kind == "line" and not (i.leader or i.marker)]):
         figure = [len(l.text.strip()) <= 12 and bool(FIGURE.fullmatch(l.text.strip())) for l in r]
         if len(r) % 2 == 0 and figure[1::2] == [True] * (len(r) // 2) and not any(figure[0::2]) and not any(l.lead_in for l in r) and all(re.search(r"[^\W\d_]", l.text) for l in r[0::2]) and all(
                 b.x0 - a.x1 >= 2.5 * a.size for a, b in zip(r[0::2], r[1::2])):
@@ -552,6 +575,10 @@ def end_figures(items):
     return [joined.get(id(i), i) for i in items if id(i) not in gone]
 
 
+DASHES = {"-", "\u2013", "\u2014", "*"}
+NOTHING = re.compile(r"[-\u2013\u2014]|\(\d+\)")
+
+
 def bullet(token):
     """A bullet is made only of bullet characters, so a flag such as "-sU" is not one. The letter "o" counts only on its own."""
     return all(c in BULLETS for c in token) and (token == "o" or "o" not in token)
@@ -564,17 +591,18 @@ def attach_markers(lines):
     """A bullet or a number the PDF drew as a line of its own joins the text on its row, but not one that ends where the text of its column ends: that is the number of an equation."""
     def marker_only(l):
         t = l.text.strip()
-        return 0 < len(t) <= 3 and (bullet(t) or bool(NUMBER.match(t)))
+        return 0 < len(t) <= 3 and bullet(t) or bool(NUMBER.match(t))
     equation = lambda m: m.text.strip()[0] == "(" and any(abs(o.x1 - m.x1) <= 1 and o.x1 - o.x0 > 10 * m.size for o in lines)
     out = list(lines)
     for m in [l for l in lines if marker_only(l) and not equation(l) or RTL_NUMBER.fullmatch(l.text.strip())]:
         away = lambda o: max(o.x0 - m.x1 if marker_only(m) else 0, m.x0 - o.x1 if mostly_rtl([o]) else 0)
-        mates = [o for o in out if o is not m and not marker_only(o) and abs(o.base - m.base) <= 0.35 * m.size + 1.0 and 0 < away(o) <= 4.5 * m.size and not in_separate_cells(o, m)]
+        mates = [o for o in out if o is not m and not marker_only(o) and abs(o.base - m.base) <= 0.35 * m.size + 1.0 and 0 < away(o) <= 4.5 * m.size and not in_separate_cells(o, m)
+                 and (not NOTHING.fullmatch(m.text.strip()) or away(o) <= 0.5 * m.size or any(c.isalpha() for c in o.text))]
         if not mates:
             continue
         o = min(mates, key=away)
         a, b = (m, o) if m.x0 < o.x0 else (o, m)
-        gap = dict(m.spans[-1], text=" ", bbox=(a.x1, m.y0, b.x0, m.y1))
+        gap = dict(m.spans[-1], text=" ", raw=" ", org=[(a.x1, m.base)], bbox=(a.x1, m.y0, b.x0, m.y1))
         merged = Line(a.spans + [gap] + b.spans, (a.x0, min(m.y0, o.y0), b.x1, max(m.y1, o.y1)), o.base, max(m.size, o.size))
         merged.tags = o.tags
         merged.seq = min(m.seq, o.seq)
@@ -590,7 +618,11 @@ def rtl_item(l):
 
 
 def hangs(line, lines):
-    """False when the line below starts under the marker, not under the text, and is no marker line itself: a number that opens a running paragraph, as in "(1) The Supplier ...", is not a list item."""
+    """False when the line below starts under the marker, not under the text, and is no marker line itself: a number that opens a running paragraph, as in "(1) The Supplier ...", is not a list item,
+    and nor is a dash in the middle of a sentence. A round or square bullet always is one."""
+    token = (line.text.split() or ["-"])[0]
+    if bullet(token) and token not in DASHES:
+        return True
     below = [m for m in lines if m is not line and -2 <= m.y0 - line.y1 <= 0.9 * line.size and m.x0 <= line.x1 and m.x1 >= line.x0 and m.text.strip()]
     if not below:
         return True
@@ -609,7 +641,7 @@ def split_marker(line, body):
     # a bullet can be larger than its text and stand lower, which must not make a heading of the item or raised letters of its text
     beside = [s for s in line.spans if s["text"].strip() not in ("", first)] if bullet(first) else []
     size = max((s["size"] for s in beside), default=line.size)
-    if size >= body * 1.22 or line.bold_all and size > body * 1.05:
+    if not (bullet(first) and first not in DASHES | {"\u00b7"}) and (size >= body * 1.22 or line.bold_all and size > body * 1.05):
         return
     rest = stripped[len(first):]
     if not rest.strip():
@@ -617,7 +649,7 @@ def split_marker(line, body):
     kind = None
     if first == "\u00b7" and math_font(next(s for s in line.spans if s["text"].strip())["font"], first):
         return                                                         # a product that goes on from the row above
-    if len(first) <= 2 and bullet(first):
+    if len(first) <= 2 and bullet(first) and (first not in DASHES or any(c.isalpha() for c in rest)):
         kind = "bullet"
     elif NUMBER.match(first) and rest[:1].isspace() and len(rest.strip()) > 1:
         kind = "number"
@@ -643,6 +675,8 @@ def split_marker(line, body):
             symbol = s["font"].replace(" ", "") == "SegoeUISymbol"
             if kind == "bullet" and (symbol or size < line.size):
                 line.bullet = dict(s, text=first, font="Segoe UI Symbol" if symbol else "Arial")
+            elif kind == "number":
+                line.number = s
             dropped = True
             if keep:
                 text_x0 = s["bbox"][0] + width * (n - len(keep)) / n
