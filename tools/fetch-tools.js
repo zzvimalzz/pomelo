@@ -39,10 +39,10 @@ const TOOLS = [
     sha256: '5f3fbd6803f8e5850aa7c998e3d482b7c3cd6bd2729d642cfa3d7fd85953bd09',
   },
   {
-    name: 'binwalk, zsteg and the stegseek extractor', version: 'forensic-engine-3', source: 'https://github.com/zzvimalzz/pomelo/blob/forensic-engine-3/tools/build-forensic-tools.py',
+    name: 'binwalk, zsteg and the stegseek extractor', version: 'forensic-engine-4', source: 'https://github.com/zzvimalzz/pomelo/blob/forensic-engine-4/tools/build-forensic-tools.py',
     exe: 'forensic', member: 'forensic',
-    url: 'https://github.com/zzvimalzz/pomelo/releases/download/forensic-engine-3/pomelo-forensic-tools.zip',
-    sha256: '995afb8278511c38ec535fccf36f3f2b6c1c6c30baadcad29114af377885ce1d',
+    url: 'https://github.com/zzvimalzz/pomelo/releases/download/forensic-engine-4/pomelo-forensic-tools.zip',
+    sha256: '5d00c293a3f1f329736df7476d76a66f332ecfbdaeab22e8793a0e4b2d8fc1e8',
   },
 ];
 

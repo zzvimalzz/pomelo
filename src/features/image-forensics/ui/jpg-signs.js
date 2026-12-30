@@ -28,9 +28,8 @@ self.importScripts('jpg-rows.js');
   function look(bytes) {
     const counts = new Map(), even = [];
     let used = 0;
-    const found = self.forensicsJpg.follow(bytes, (bits, size) => {
-      const value = bits < 1 << size - 1 ? bits - (1 << size) + 1 : bits;
-      if (value === 1) return false;
+    const found = self.forensicsJpg.follow(bytes, (value, k) => {
+      if (!k || value === 1) return false;
       counts.set(value, (counts.get(value) ?? 0) + 1);
       if (AT.includes(++used)) even.push(evenness(counts));
       return used === AT.at(-1);

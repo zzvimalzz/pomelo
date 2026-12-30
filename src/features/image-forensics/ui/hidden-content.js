@@ -3,16 +3,15 @@
 // own while another is on show. Adds window.forensicsHiddenContent.
 (() => {
   const { el } = window.pomeloUi, { button } = window.forensicsLines;
-  const PATIENCE_MS = 1000;
+  const { AUTOMATIC, JSTEG } = window.forensicsExtraction, PATIENCE_MS = 1000;
 
   // extraction: what extraction.js makes. changed(t): its job began, ended or moved on.
   function create({ extraction, changed }) {
-    let tab = null;
-    const pick = el('div', 'pick'), method = window.pomeloDropdown.create('Method', offer), field = el('input', 'tfield'), go = button('btn primary wide', '', 'Extract', extract), said = el('div', 'said');
+    let tab = null, chosen = AUTOMATIC, offered = [];
+    const pick = el('div', 'pick'), method = window.pomeloDropdown.create('Method', choose), field = el('input', 'tfield'), go = button('btn primary wide', '', 'Extract', extract), said = el('div', 'said');
     const stop = button('btn soft', 'stop', 'Stop', () => tab.job.stop.abort()), row = window.forensicsJobRow.create(stop);
     const section = window.pomeloSection.create('Hidden content', { toggled: (on) => { if (on) field.focus(); else field.value = ''; } });
     section.el.classList.add('hiding');
-    offer('Automatic');
     pick.append(el('span', '', 'Method'), method.el);
     Object.assign(field, { type: 'password', autocomplete: 'off', placeholder: 'Passphrase' });
     field.setAttribute('aria-label', 'Passphrase');
@@ -21,24 +20,33 @@
     said.setAttribute('role', 'status');
     section.inner.append(pick, row.el, field, go, said, el('div', 'fine', 'All processing stays on this device.'));
 
-    function offer(chosen) {
-      method.set(['Automatic', 'Steghide'].map((one) => [one, one]), chosen);
+    function choose(name) {
+      chosen = name;
+      field.hidden = chosen === JSTEG;
+      method.set(offered.map((one) => [one, one]), chosen);
     }
+    function offer(names) {
+      if (names.join() === offered.join()) return;
+      offered = names;
+      choose(names.includes(chosen) ? chosen : AUTOMATIC);
+    }
+
+    const entry = () => (field.hidden ? go : field);
 
     async function extract() {
       if (go.disabled) return;
       const t = tab, input = new TextEncoder().encode(field.value);
       field.value = '';
-      field.focus();
-      t.job = { name: 'Steghide', since: performance.now(), stop: new AbortController(), long: false };
-      paint(t);
+      entry().focus();
+      t.job = { name: '', since: performance.now(), stop: new AbortController(), long: false };
+      const began = (name) => { t.job.name = name; if (t === tab) paint(t); };
       const long = setTimeout(() => {
-        const held = t === tab && document.activeElement === field;
+        const held = t === tab && document.activeElement === entry();
         t.job.long = true;
         changed(t);
         if (held) stop.focus();
       }, PATIENCE_MS);
-      const { first, say, bad } = await extraction.run(t, input, t.job.stop.signal);
+      const { first, say, bad } = await extraction.run(t, chosen, input, t.job.stop.signal, began);
       clearTimeout(long);
       const here = t === tab && section.el.contains(document.activeElement);
       t.job = null;
@@ -46,7 +54,7 @@
       if (first) t.shows = first.id;
       changed(t);
       if (first && t === tab && section.isOpen()) section.toggle.click();
-      else if (!first && here) field.focus();
+      else if (!first && here) entry().focus();
     }
 
     function paint(t) {
@@ -59,9 +67,12 @@
       }
       if (!t) { row.show(null); return; }
       const long = busy && t.job.long;
-      section.el.hidden = !(busy || (t.picture && extraction.fits(t)));
+      const methods = extraction.methods(t);
+      if (methods.length) offer([AUTOMATIC, ...methods]);
+      section.el.hidden = !(busy || (t.picture && methods.length));
       row.show(long ? t.job : null);
-      field.hidden = go.hidden = long;
+      go.hidden = long;
+      field.hidden = long || chosen === JSTEG;
       field.readOnly = method.button.disabled = busy;
       go.disabled = !t.complete || !!t.job;
       said.classList.toggle('old', busy);

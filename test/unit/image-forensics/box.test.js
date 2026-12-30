@@ -38,11 +38,18 @@ const sample = (rows, height = H) => bmp(rows, W, height);
 async function extract() {
   const program = fs.readFileSync(inApp('native', 'bin', 'forensic', 'extract.wasm'));
   const read = (bytes, value, most = MOST) => askWorker([path.join(ui, 'box.js')], [{ program, name: 'picture', bytes, args: ['extract'], input: new TextEncoder().encode(value), most }]);
-  expect('a passphrase with non-Latin letters and spaces at both ends', Buffer.from((await read(protectedBmp, phrase)).output).equals(payload));
+  const file = (lock) => Buffer.concat([Buffer.from(`\0${lock}\0\0`), payload]);
+  expect('a passphrase with non-Latin letters and spaces at both ends', Buffer.from((await read(protectedBmp, phrase)).output).equals(file('rijndael-128')));
   expect('spaces are significant', (await read(protectedBmp, phrase.trim())).failed === true);
-  expect('an empty passphrase', Buffer.from((await read(emptyBmp, '')).output).equals(payload));
+  expect('an empty passphrase', Buffer.from((await read(emptyBmp, '')).output).equals(file('rijndael-128')));
   expect('no other passphrase is tried', (await read(emptyBmp, phrase)).failed === true);
   expect('a truncated BMP gives no file', (await read(protectedBmp.subarray(0, 60), phrase)).failed === true);
+  for (const [width, height] of [[1431655766, 2], [2 ** 31, 2], [48, 2 ** 32 - 48], [0, 48]]) {
+    const vast = Buffer.from(protectedBmp);
+    vast.writeUInt32LE(width, 18);
+    vast.writeUInt32LE(height, 22);
+    expect(`a BMP of ${width} x ${height} that is not there is turned away before it is read`, (await read(vast, phrase)).code === 1);
+  }
   expect('too much output gives no partial file', (await read(protectedBmp, phrase, 3)).failed === true);
 }
 

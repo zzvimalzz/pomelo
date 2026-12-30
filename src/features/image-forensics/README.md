@@ -38,7 +38,18 @@ A window that examines pictures, one tab for each. It says what a file holds bes
 
 **The pixels** are looked through once the details and the contents are read. The values of a still picture have to be those in the file. Without a colour profile the ones that came for the picture are, and `pixels` in `index.js` says so (`exact`). With one they are read a second time. They go to the worker, and nothing else keeps them. **Show** opens **Bit planes** or **Channels** where there is something to see, for a TIFF on its first page, the only one looked at. 12 megapixels take 0.25 s on an i7-10700K.
 
-**Hidden content** asks for a passphrase, for pictures you own or have permission to examine. It is there for a JPG or BMP, which steghide can hide a file in, and nothing in it runs until **Extract** or Enter. Only what was typed is tried, spaces and an empty field included. When it takes over a second, what is running, the time and **Stop** take the place of the field. **Stop** or closing the tab ends it. Showing another tab does not, and the card of the file is there when the user comes back. With its tab still on show, the file opens in the explorer by itself. The files are kept in memory until the tab is closed, 16 MB for one picture (`ui/extraction.js`). steghide gives no name, so its file is called "hidden file". It is the only method, so **Automatic** and **Steghide** under **Method** do the same.
+**Hidden content** asks for a passphrase, for pictures you own or have permission to examine. It is there for a JPG or BMP, and nothing in it runs until **Extract** or Enter. Only what was typed is tried, spaces and an empty field included. When it takes over a second, what is running, the time and **Stop** take the place of the field. **Stop** or closing the tab ends it. Showing another tab does not, and the card of the file is there when the user comes back. With its tab still on show, the file opens in the explorer by itself. The files are kept in memory until the tab is closed, 16 MB for one picture (`ui/extraction.js`).
+
+| Method | For | How |
+|---|---|---|
+| Steghide | JPG, BMP | `extract.wasm` in the box. It gives the name of the file, how it was encrypted and whether it was packed, and a checksum says that the passphrase was right |
+| OutGuess | JPG | `ui/outguess.js`. An empty field stands for the key that OutGuess uses when it is given none |
+| Jsteg | JPG | `ui/jsteg.js`. It needs no passphrase, so choosing it hides the field. It reads the program of 1993 and the later one of the same name (`lukechampine/jsteg`), whose files begin with a mark |
+| F5 | JPG | `ui/f5.js`. It has to shuffle every number of the picture first, which takes most of the time |
+
+**Automatic**, the default under **Method**, takes those that fit the picture one after the other until one gives a file. OutGuess and F5 keep nothing that tells a right passphrase from a wrong one: a wrong one gives nothing in most cases, and noise in a few. So Automatic takes what they give only when it is text or a known kind of file, and **Integrity** in the details says "Not known". The same goes for Jsteg. A file with its mark counts whatever its kind, and without one Automatic leaves what is shorter than 8 bytes, because 8 of 655 ordinary JPGs gave up to 3 bytes that read as text. Choosing the method shows whatever comes out, and what Automatic would have left is **Worth a look** and not **Found**: with Jsteg that is so in a third of ordinary JPGs.
+
+The three readers are our own, written from how the programs work, and run in `ui/jpg-messages.js` with the numbers from `ui/jpg-rows.js`. With a wrong passphrase Automatic takes 3 s for a JPG of 12 megapixels and 8 s for one of 25 on an i7-10700K, and about 155 and 450 MB while it runs: 2 bytes for each number and another 4 for the order of F5. More than 160 million numbers, which is about 1 GB, are not read. The worker is stopped after 30 s and ends with the search.
 
 A passphrase goes to a worker, for steghide as the program's standard input. It stays out of the command line, IPC, logs and files, the field is emptied when the work starts, and its bytes are overwritten after it.
 
@@ -201,7 +212,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/findings.js` | The words. No DOM, so it runs under plain Node in tests |
 | `ui/ribbon.js` | The ribbon, also as the progress of the checks |
 | `ui/layout.js` | The worker that reads the bytes. It answers bit by bit, so the rows and the strings do not hold up the ribbon, and hands the bytes back last |
-| `ui/jpg-rows.js` | How a JPG is built, the numbers in its blocks, and counting its rows. For two workers |
+| `ui/jpg-rows.js` | How a JPG is built, the numbers in its blocks, and counting its rows. For three workers |
 | `ui/inside.js` | Comparing the small picture inside with the one on show |
 | `ui/pixel-checks.js` | The checks that need the pixels, and ending what takes too long |
 | `ui/pixel-findings.js`, `ui/frame-findings.js` | The workers that look through the pixels of a still picture and of an animation |
@@ -218,7 +229,8 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/deep.js`, `ui/deep-analysis.js` | Running the checks of Deep analysis and what each said, without a DOM; and its section |
 | `ui/jpg-signs.js` | The worker that looks for the traces of a message in the numbers of a JPG |
 | `ui/job-row.js` | The row that says what is running and for how long |
-| `ui/extraction.js` | Taking a file out with steghide, and the files that are kept. No DOM |
+| `ui/extraction.js` | Taking a file out with one method after the other, and the files that are kept. No DOM |
+| `ui/jpg-messages.js`, `ui/outguess.js`, `ui/jsteg.js`, `ui/f5.js` | The worker that takes out what OutGuess, Jsteg or F5 hid in the numbers of a JPG, and the three readers |
 | `ui/hidden-content.js` | The Hidden content section: the field, Stop and what it answers |
 | `ui/explorer.js`, `ui/explorer.css` | The card of the explorer, the path into ZIPs in ZIPs, and closing it |
 | `ui/explorer-list.js`, `ui/explorer-strip.js` | The files as a list or tiles with the search, and the strip over them |
@@ -283,7 +295,8 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 - A ZIP that is packed with something else than Deflate, such as Deflate64, BZIP2 or LZMA, is not opened, nor is one in several parts.
 - binwalk does not know a ZIP that is locked with AES. One that comes right after the picture or in an unknown part is found without it. With other bytes before it, it is shown as unknown data and can only be saved.
 - In a ZIP that is locked in the old way, a wrong passphrase looks the same as a file that is damaged.
-- The name and the kind of lock of a file hidden with steghide are not shown.
+- OutGuess, Jsteg and F5 are read from a JPG that is stored in one run, not from a progressive one. What OutGuess wrote with its error correction (`-e`) comes out as noise.
+- Nothing can tell that a picture holds a file of steghide, OutGuess or F5 when the passphrase is not known.
 - The rows of a progressive JPG and of an interlaced PNG are not counted. **Parts of the file** says "Not for this JPG".
 - A damaged JPG can seem to hold more rows than it says, because its pixels are read wrongly after the damage.
 - A first frame of a GIF that is larger than the picture makes no finding, because programs that show it make the picture larger for it.

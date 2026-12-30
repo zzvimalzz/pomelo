@@ -244,7 +244,7 @@ const W = 1600, H = 1066;
   check('the picture itself is never written over', fs.readFileSync(at('harbour.jpg')).equals(whole) && notices.at(-1)?.detail === 'That is the picture itself. Choose another name.', JSON.stringify(notices));
   target = at('taken out.zip');
   await save();
-  check('what is saved is what was hidden, byte for byte', fs.existsSync(target) && fs.readFileSync(target).equals(tail) && (await told()) === 'Saved');
+  check('what is saved is what was hidden, byte for byte', await until('the file', async () => (await told()) === 'Saved') && fs.readFileSync(target).equals(tail));
   await shot('dark-saved');
   check('it carries the mark of a downloaded file', fs.readFileSync(`${target}:Zone.Identifier`, 'utf8') === '[ZoneTransfer]\r\nZoneId=3\r\n');
   check('nothing was opened or unpacked, and the log names no file', fs.readdirSync(root).filter((name) => /taken|hidden|notes/.test(name)).length === 1 && logged.some((line) => /found was saved in \d+ ms: \d+ bytes/.test(line)) && !logged.some((line) => /harbour|taken/.test(line)), logged.join('\n'));

@@ -2,6 +2,7 @@
 // Hidden content in the Forensic window: a passphrase, the file that it takes out of the pixels, and the card of that file.
 const fs = require('fs');
 const { protectedBmp, message, phrase } = require('../support/bmp');
+const jpg = require('../support/jpg-messages');
 const { expect: check } = require('../support/expect');
 const { until, windowOf, hand } = require('../support/editor-window');
 const { page, press, text, isOpen, shown, views, turn, push } = require('../support/forensics-explorer');
@@ -16,6 +17,10 @@ module.exports = async function hiddenContent({ at, start, open, ready, keep, sh
   const legible = async (theme, ...selectors) => { for (const selector of selectors) { const ratio = await readable(selector); check(`${theme}: ${selector} can be read (${ratio.toFixed(1)})`, ratio >= 4.5); } };
 
   fs.writeFileSync(at('parcel.bmp'), protectedBmp);
+  fs.writeFileSync(at('tide.jpg'), jpg.outguess);
+  fs.writeFileSync(at('harbour.jpg'), jpg.f5);
+  fs.writeFileSync(at('buoy.jpg'), jpg.jsteg);
+  fs.writeFileSync(at('gull.jpg'), jpg.jstegShort);
 
   for (const theme of ['light', 'dark']) {
     console.log(`${theme}: a file hidden with steghide`);
@@ -85,7 +90,7 @@ module.exports = async function hiddenContent({ at, start, open, ready, keep, sh
     check('the explorer opens by itself with the file, which has no words and is shown as bytes', await until('the explorer', isOpen) && await shown('hidden file') === 'Data · 4 B' && await views() === 'Hex,Details' && await text('.crumbs') === 'parcel.bmp Steghide' && await text('.bytes') === `0000 ${message.toString('hex').match(/../g).join(' ')} · · · ·`, await text('.bytes'));
     await shot(`${theme}-recovered`);
     await turn('Details');
-    check('its details say how it was found', /Method Steghide Place Spread over the picture Integrity Verified/.test(await text('.about dl')), await text('.about dl'));
+    check('its details say how it was found', /Method Steghide Place Spread over the picture Encryption rijndael-128 Packed No Integrity Verified/.test(await text('.about dl')), await text('.about dl'));
     await push('Close');
     check('its card stays, with the keyboard on it', await title() === 'Hidden file recovered' && await labels() === 'Open,Save as…' && await page(`document.querySelector('.hiding .tog').getAttribute('aria-expanded') === 'false' && document.activeElement.textContent === 'Open'`));
     await page(`document.querySelector('.finding button').focus()`);
@@ -115,6 +120,68 @@ module.exports = async function hiddenContent({ at, start, open, ready, keep, sh
     await page('goOn()');
     await click('.tab');
     check('the first goes on meanwhile, and shows what came out', await until('the card', async () => await title() === 'Hidden file recovered'));
+
+    console.log(`${theme}: files hidden with OutGuess, F5 and Jsteg`);
+    await start(theme, ['tide.jpg'], {}, [900, 600]);
+    await ready();
+    await click('.hiding .tog');
+    const methods = () => page(`document.querySelector('.hiding .dd-btn').textContent + ': ' + [...document.querySelectorAll('.hiding [role=option]')].map((one) => one.textContent).join()`);
+    check('a JPG has more methods', await methods() === 'Automatic: Automatic,Steghide,OutGuess,Jsteg,F5', await methods());
+    await tap('.hiding .dd-btn');
+    await listed('true,true,Automatic');
+    await shot(`${theme}-methods`);
+    await press('Escape');
+    await type(jpg.phrase);
+    await press('Enter');
+    check('Automatic finds the text, and the explorer shows it', await until('the explorer', isOpen) && await shown('hidden file') === `Plain text · ${jpg.message.length} B` && await text('.crumbs') === 'tide.jpg OutGuess', await text('.crumbs'));
+    await turn('Details');
+    check('its details do not say more than is known', /Method OutGuess Place Spread over the picture Integrity Not known/.test(await text('.about dl')), await text('.about dl'));
+    await shot(`${theme}-outguess-details`);
+    await push('Close');
+    check('the checks name the method', await page(`[...document.querySelectorAll('.folds .line')].some((n) => n.textContent === 'OutGuess1 file')`));
+    await open(['harbour.jpg']);
+    await until('the other picture', async () => await text('.tab.on') === 'harbour.jpg');
+    await ready();
+    await click('.hiding .tog');
+    await tap('.hiding .dd-btn');
+    await listed('true,true,Automatic');
+    await press('End');
+    await press('Enter');
+    await type('wrong phrase');
+    await press('Enter');
+    check('F5 by itself: a wrong passphrase', await until('the reply', async () => await said() === 'Could not extract with this passphrase.'), await said());
+    await type(jpg.phrase);
+    await press('Enter');
+    check('and the right one', await until('the explorer', isOpen) && await text('.crumbs') === 'harbour.jpg F5', await text('.crumbs'));
+    await push('Close');
+    await open(['buoy.jpg']);
+    await until('the third picture', async () => await text('.tab.on') === 'buoy.jpg');
+    await ready();
+    await click('.hiding .tog');
+    await tap('.hiding .dd-btn');
+    await listed('true,true,F5');
+    await press('Up');
+    await press('Enter');
+    check('Jsteg asks for no passphrase', await until('the choice', async () => await text('.hiding .dd-btn') === 'Jsteg') && !await page(`document.querySelector('.hiding input').checkVisibility()`));
+    await shot(`${theme}-jsteg`);
+    await tap('.hiding .btn.wide');
+    check('and takes the text out', await until('the explorer', isOpen) && await shown('hidden file') === `Plain text · ${jpg.message.length} B` && await text('.crumbs') === 'buoy.jpg Jsteg', await text('.crumbs'));
+    await push('Close');
+    await open(['gull.jpg']);
+    await until('the fourth picture', async () => await text('.tab.on') === 'gull.jpg');
+    await ready();
+    await click('.hiding .tog');
+    await tap('.hiding .btn.wide');
+    await until('the explorer', isOpen);
+    await push('Close');
+    await until('the end of the explorer', async () => !await isOpen() && await page(`!document.getAnimations().length`));
+    check('two letters that can be chance are only worth a look', await title() === 'Possible hidden file' && await text('.finding.open .lv') === 'Worth a look Jsteg', `${await title()} ${await text('.finding.open')}`);
+    await shot(`${theme}-possible`);
+    await open(['parcel.bmp']);
+    await until('the BMP', async () => await text('.tab.on') === 'parcel.bmp');
+    await ready();
+    check('a BMP offers what fits it', await until('the methods', async () => await methods() === 'Automatic: Automatic,Steghide'), await methods());
+    check('and the field is back', await page(`!document.querySelector('.hiding input').hidden`));
   }
   check('no error in the page', errors().length === 0, errors().join('\n'));
 };
