@@ -175,8 +175,8 @@
   }
 
   function takenOut(file) {
-    const { id, name, kind, bytes, method } = file;
-    return { id, level: 'found', icon: 'box', title: 'Hidden file recovered', method, text: `${cut(shownName(name))}, ${fileSize(bytes.length)}`, opens: [{ label: 'Open', file }], saves: [{ id, label: 'Save as…', what: { kind, bytes, name } }], part: 'picture' };
+    const { id, name, kind, bytes, method, chance } = file;
+    return { id, level: chance ? 'worth' : 'found', icon: 'box', title: chance ? 'Possible hidden file' : 'Hidden file recovered', method, text: `${cut(shownName(name))}, ${fileSize(bytes.length)}`, opens: [{ label: 'Open', file }], saves: [{ id, label: 'Save as…', what: { kind, bytes, name } }], part: 'picture' };
   }
 
   // What is known so far of one picture: { ext, size, details, carried, rows, inside, unseen, files, bits, picture, taken, zips, deep }, each from details on missing until its check is done. The
@@ -203,7 +203,8 @@
     const after = carried?.found?.find((one) => one.kind !== 'comment');
     const special = () => (rows?.rows || carried.rows || carried.columns ? 'Hidden rows' : carried.unknown.length ? `${carried.unknown.length} unknown` : carried.palettes > 1 ? `${carried.palettes} palettes` : carried.before ? shortOf(carried.before.kind) : 'As expected');
     const built = () => (!BUILT.includes(kind) ? blind : kind === 'jpg' && rows.off ? { off: 'Not for this JPG' } : { text: special() });
-    const tried = taken.length ? [{ name: 'Steghide', state: 'ok', result: `${taken.length} file${taken.length > 1 ? 's' : ''}` }] : ran ? [{ name: 'Steghide', state: ran === 'Timed out' ? 'bad' : 'off', result: ran }] : [];
+    const tried = [...Map.groupBy(taken, ({ method }) => method)].map(([name, { length }]) => ({ name, state: 'ok', result: `${length} file${length > 1 ? 's' : ''}` }));
+    if (ran && !tried.some(({ name }) => name === ran.method)) tried.push({ name: ran.method, state: ran.result === 'Timed out' ? 'bad' : 'off', result: ran.result });
     return [
       ...tried,
       line('Bytes of the file', file?.failed ? file : layout, () => ({ text: 'Read' })),

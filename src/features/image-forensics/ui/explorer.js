@@ -191,8 +191,8 @@
       open(t, levelOf(source, found, { name: `ZIP ${place[0].toLowerCase()}${place.slice(1)}`, sign: 'box', method: 'ZIP', place }), from);
     }
 
-    function openFile(t, { name, bytes, method, place }, from) {
-      const one = { path: name || shownName(name), lock: '', size: bytes.length, packed: bytes.length, place: 0, mixed: 1 };
+    function openFile(t, { name, bytes, method, place, facts = {} }, from) {
+      const one = { path: name || shownName(name), lock: '', size: bytes.length, packed: bytes.length, place: 0, mixed: 1, facts };
       open(t, levelOf({ take: async (_n, signal) => (signal?.aborted ? null : { bytes: bytes.slice() }), end: () => {} }, { count: 1, files: [one] }, { name: method, sign: 'fingerprint', method, place }), from);
     }
 

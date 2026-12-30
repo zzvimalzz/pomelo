@@ -23,7 +23,7 @@
   const pictures = window.forensicsPictures.create({ pixels, bytesOf, kindOf, timesOf, say: (text) => views.say(text), took: api.took });
   const side = window.pomeloSidePanel.create($('panel'), { button: $('panelbtn'), shut: () => side.set(false) });
   const byteChecks = window.forensicsBytes.create({ api, bytesOf, foundOf: found, pixels, isOpen });
-  const extraction = window.forensicsExtraction.create({ api, extract: byteChecks.extract, isOpen });
+  const extraction = window.forensicsExtraction.create({ api, extract: byteChecks.extract, bytesOf, isOpen });
   const explorer = window.forensicsExplorer.create({ host: document.querySelector('.window'), api, bytesOf: byteChecks.take, changed: (t) => { if (t === active) panel.paint(t); }, small: () => active.picture?.small });
   const pixelChecks = window.forensicsPixels.create({ pixels, bytesOf, took: api.took }), deep = window.forensicsDeep.create({ api, byteChecks, pixelChecks, kindOf, timesOf });
   const panel = window.forensicsPanel.create({ findings: $('findings'), details: $('details'), strings: $('strings'), turn, reveal, goTo: stopAt, lookAt, save, extraction, deep, explorer, working: () => shine() });
@@ -82,7 +82,7 @@
 
   const manyOf = (t) => (t?.done && t.picture?.full ? timesOf(t)?.length ?? t.picture.pages : 1);
   const hasMovie = (t) => !!t?.done && !!t.picture?.full && !!(t.carried?.video || t.carried?.live?.name) && views.isPlain();
-  const shine = () => { $('sweep').hidden = $('canvas').hidden || (active.done && active.played && !(active.job?.deep && views.isPlain())); };
+  const shine = () => { $('sweep').hidden = $('canvas').hidden || (active.done && active.played && !(active.job && views.isPlain())); };
 
   function paintFrames(smooth) {
     const t = active, many = manyOf(t);

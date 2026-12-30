@@ -86,6 +86,7 @@ const SUITES = [
   { name: 'forensics-unzip', file: 'unit/image-forensics/unzip.test.js', tier: 'unit' },
   { name: 'forensics-pour', file: 'unit/image-forensics/pour.test.js', tier: 'unit' },
   { name: 'forensics-extraction', file: 'unit/image-forensics/extraction.test.js', tier: 'unit' },
+  { name: 'forensics-jpg-messages', file: 'unit/image-forensics/jpg-messages.test.js', tier: 'unit' },
   { name: 'forensics-explorer', file: 'unit/image-forensics/explorer.test.js', tier: 'unit' },
   { name: 'forensics-deep', file: 'unit/image-forensics/deep.test.js', tier: 'unit' },
   { name: 'forensics-box', file: 'unit/image-forensics/box.test.js', tier: 'unit' },

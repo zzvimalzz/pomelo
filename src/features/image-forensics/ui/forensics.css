@@ -179,10 +179,13 @@
 .hiding .said { transition: opacity .15s; }
 .hiding .said.old { opacity: .5; }
 .fine { font-size: 12px; font-weight: 500; line-height: 1.4; color: var(--muted); }
-.job { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 8px 11px 13px; border-radius: 12px; background: var(--off); overflow: hidden; }
+.job { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 8px 9px 13px; border-radius: 12px; background: var(--off); overflow: hidden; isolation: isolate; }
+.job::before, .job::after { content: ''; position: absolute; z-index: -1; inset: 0 auto 0 0; }
+.job::before { width: var(--done); background: var(--accent-soft); transition: width .25s linear; }
+.job::after { width: 38%; background: linear-gradient(to right, transparent, color-mix(in srgb, var(--accent) 24%, transparent) 99%, var(--accent)); animation: across 1.5s var(--in-out) infinite; }
+@keyframes across { from { transform: translateX(-100%); } to { transform: translateX(264%); } }
 .job b { display: block; min-height: 18px; font-size: 13px; font-weight: 700; }
 .job small { font-size: 12px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
-.job .scanline { left: 0; right: 0; bottom: 0; height: 3px; }
 #details .sec { margin: 0 4px; }
 .sechead { height: 42px; }
 .sechead .n { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -237,4 +240,4 @@
 .nope { padding: 26px 0; text-align: center; color: var(--muted); }
 mark { border-radius: 3px; background: color-mix(in srgb, #ffc400 40%, transparent); color: inherit; }
 @media (max-width: 1000px) { #panel { --rail: 292px; } .th canvas { width: 40px; height: 27px; border-radius: 6px; } .th.wide canvas { width: 70px; height: 47px; } #strip { gap: 4px; } #strip[data-of="more"] .th { width: 66px; } #strip.long { width: 304px; } .pill .sep { margin: 0 3px; } }
-@media (prefers-reduced-motion: reduce) { #sweep::after { content: none; } #ring, .line.done > .i, .how, .th canvas, .mid, .quiet, .finding, .more, .grid8 i, .views[data-turn] .box:not([hidden]) { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { #sweep::after, .job::after { content: none; } .job::before { transition: none; } #ring, .line.done > .i, .how, .th canvas, .mid, .quiet, .finding, .more, .grid8 i, .views[data-turn] .box:not([hidden]) { animation: none; transition: none; } }

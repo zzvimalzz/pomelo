@@ -134,7 +134,8 @@
         fact('Method', level.method);
         fact('Place', shownName(level.place));
         if (level.method === 'ZIP') fact('Encryption', file.lock || 'None');
-        fact('Integrity', hashes ? 'Verified' : hashes === null ? 'Damaged' : '…');
+        for (const [label, value] of Object.entries(file.facts ?? {})) fact(label, value);
+        if (!file.facts?.Integrity) fact('Integrity', hashes ? 'Verified' : hashes === null ? 'Damaged' : '…');
         if (hashes !== null) made.append(el('hr'));
         if (hashes !== null) for (const [label, key] of SUMS) fact(label, hashes?.[key] ?? '…', true);
         sight.replaceChildren(made);
