@@ -4,14 +4,13 @@ const fs = require('fs');
 const path = require('path');
 const { EventEmitter } = require('events');
 const log = require('#shared/node/log');
-const { readJson, writeWhole } = require('#shared/node/fs');
+const { keyOf, readJson, writeWhole } = require('#shared/node/fs');
 
 const MOST = 100;
 const MAX_PICTURE = 200 * 1024 * 1024;
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-const key = (file) => path.resolve(file).toLowerCase();
-const isIn = (dir, file) => key(file).startsWith(`${key(dir)}${path.sep}`);
+const isIn = (dir, file) => keyOf(file).startsWith(`${keyOf(dir)}${path.sep}`);
 const isPath = (file) => typeof file === 'string' && path.isAbsolute(file) && path.basename(file) !== '';
 const there = (file) => fs.promises.access(file).then(() => true, () => false);
 
@@ -39,8 +38,8 @@ class Stack extends EventEmitter {
   }
 
   put(kept) {
-    const on = new Set(this.items.map((item) => key(item.path)));
-    const fresh = kept.filter((one) => !on.has(key(one.path)) && on.add(key(one.path)));
+    const on = new Set(this.items.map((item) => keyOf(item.path)));
+    const fresh = kept.filter((one) => !on.has(keyOf(one.path)) && on.add(keyOf(one.path)));
     const fits = fresh.slice(0, MOST - this.items.length);
     for (const one of fresh.slice(fits.length)) this.drop(one);
     this.items.push(...fits.map((one) => this.item(one)));

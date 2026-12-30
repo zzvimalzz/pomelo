@@ -146,6 +146,7 @@ app.whenReady().then(async () => {
     setTimeout(() => app.exit(code), 500);                  // lets the last lines of output reach a pipe before the process ends
     return;
   }
+  const wheelIsNew = !firstRun && settings.isNew('desktopKey');
   settings.set({}); // materialise defaults
   log(`--- started v${app.getVersion()} build ${log.build.slice(0, 12)} on ${new Date().toISOString().slice(0, 10)}`);
   const detectStart = Date.now();
@@ -175,7 +176,7 @@ app.whenReady().then(async () => {
   stack = createStack({
     openWindow: (...window) => wheel.openBeside(...window),
     file: userDataFile('stack.json'), dir: userDataFile('stack'), temp: os.tmpdir(), uniquePath: conversion.uniquePath, icon: asset('icon.png'),
-    getSaved: () => settings.get().stack, save: (patch) => settings.set({ stack: { ...settings.get().stack, ...patch } }), notify: (message) => jobs.addInfo(message), log,
+    getSaved: () => settings.get().stack, getLook: () => settings.get().stackLook, save: (patch) => settings.set({ stack: { ...settings.get().stack, ...patch } }), notify: (message) => jobs.addInfo(message), log,
     glass: { on: (...place) => tools.glassOn(...place), off: (window) => tools.glassOff(window) }, layOnDesktop: (window, on) => tools.layOnDesktop(window, on),
     kindOf: (file) => { const ext = conversion.extOf(file); return { ext, group: conversion.groupOf(ext) }; }, coverOf: converter.coverOf, canEdit: editor.editable,
     open: (file) => { if (editor.editable(file)) showImages([file]); else if (conversion.extOf(file) === 'pdf') showPdf([file]); else shell.openPath(file); },
@@ -227,7 +228,7 @@ app.whenReady().then(async () => {
       justUpdated = false;
       return { engines: conversion.getEngines(), installing: setup.getInstalling(), pending: setup.getPending(), version: app.getVersion(), os: `Windows ${process.getSystemVersion()} ${process.arch}`, update: autoUpdate.available, updated, compressQualities: conversion.shownQualities() };
     },
-    onChange: (patch) => { applySettings(); if ('autoUpdate' in patch) autoUpdate.apply(); },
+    onChange: (patch) => { applySettings(); if ('autoUpdate' in patch) autoUpdate.apply(); if ('stackLook' in patch) stack.draw(); },
     logPath: log.path,
     history: () => updates.readChangelog(path.join(APP_ROOT, 'CHANGELOG.md')),
     describe: (name) => {
@@ -247,6 +248,7 @@ app.whenReady().then(async () => {
 
   applySettings();
   autoUpdate.apply();
+  if (wheelIsNew && settings.get().enabled) jobs.addInfo({ title: 'Press Ctrl or Shift twice', detail: 'The wheel now opens anywhere.' });
   timed('settings applied');
   installShellMenu({ exe: process.execPath, launch: app.isPackaged ? [] : [app.getAppPath()], version: app.getVersion(), exts: conversion.sourceExts, editExts: conversion.sourceExts.filter((ext) => editor.editable(`x.${ext}`)) })
     .then((written) => { if (written) log('right-click menu entries written'); })
