@@ -12,7 +12,7 @@ sealed class Tag : Layer {
   const float Curve = 0.5523f;
   const float RestHalf = 25, RestDepth = 28, OpenDepth = 36, Room = 6, Beside = 12, IconSize = 17, IconsApart = 34, Between = 8, Capital = 9.1f;
   const int Introduced = 2200, Moving = 15, Waiting = 100;
-  static readonly Color Green = Color.FromArgb(76, 208, 138), Pale = Color.FromArgb(196, 255, 255, 255);
+  static readonly Color Pale = Color.FromArgb(196, 255, 255, 255);
 
   readonly Timer timer = new Timer();
   readonly Stopwatch clock = Stopwatch.StartNew();
@@ -23,6 +23,10 @@ sealed class Tag : Layer {
   int windowLeft, pointer;
   bool still;
   long last;
+
+  public Action Moved = () => { };
+
+  public Rectangle Area { get; private set; }
 
   public Tag() { timer.Tick += (s, e) => Step(); }
 
@@ -71,7 +75,10 @@ sealed class Tag : Layer {
     timer.Interval = moving ? Moving : Waiting;
     if (moving || introducing) return;
     timer.Stop();
-    if (!Shown) Reveal(false);
+    if (Shown) return;
+    Reveal(false);
+    Area = Rectangle.Empty;
+    Moved();
   }
 
   float Together { get { return Whole(left.There.At * right.There.At); } }
@@ -82,7 +89,7 @@ sealed class Tag : Layer {
 
   static float Mix(float a, float b, float t) { return a + (b - a) * t; }
 
-  static GraphicsPath Outline(float half, float deep) {
+  public static GraphicsPath Outline(float half, float deep) {
     float fit = Math.Min(1, deep / 22), s = 9 * fit, r = Math.Min(13, deep * 0.55f) * fit;
     var path = new GraphicsPath();
     path.AddBezier(-half - s, -1, -half - s + s * Curve, 0, -half, s - s * Curve, -half, s);
@@ -120,22 +127,27 @@ sealed class Tag : Layer {
       windowLeft = edge.X + start;
       Put(picture, windowLeft, edge.Y);
     }
+    Area = new Rectangle((int)(edge.X + from * scale), edge.Y, (int)((to - from) * scale), (int)(deep * scale));
+    Moved();
   }
 
-  static float Grows(TagPart part) { return part.Open.At * Whole(part.There.At) * (IconSize / 2 + part.Text.Width); }
+  public static float Grows(TagPart part) { return part.Open.At * Whole(part.There.At) * (IconSize / 2 + part.Text.Width); }
 
-  static void Draw(Graphics g, TagPart part, float at, float middle, bool wordsFirst, float clear) {
+  public static void Draw(Graphics g, TagPart part, float at, float middle, bool wordsFirst, float clear) {
     float there = Whole(part.There.At * 2 - 1), seen = Whole(part.Open.At * 4 - 3) * there * clear;
     var whole = g.Save();
     g.TranslateTransform(at, middle);
     g.ScaleTransform(IconSize / 24, IconSize / 24);
     g.TranslateTransform(-12, -12);
-    using (var drawn = new Pen(Color.FromArgb((int)(255 * there), Green), 2) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round }) g.DrawPath(drawn, part.Icon);
+    using (var drawn = new Pen(Color.FromArgb((int)(255 * there), part.Colour), 2) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round }) {
+      g.DrawPath(drawn, part.Icon);
+      if (part.Solid) g.FillPath(drawn.Brush, part.Icon);
+    }
     g.Restore(whole);
     whole = g.Save();
     float beside = IconSize / 2 + Between;
     g.TranslateTransform(at + (wordsFirst ? -beside - part.Text.Width : beside) - part.Text.X, middle - part.Text.Y - Capital / 2);
-    using (var green = new SolidBrush(Color.FromArgb((int)(255 * seen), Green))) g.FillPath(green, part.Word);
+    using (var green = new SolidBrush(Color.FromArgb((int)(255 * seen), part.Colour))) g.FillPath(green, part.Word);
     if (part.More.PointCount > 0) {
       using (var pale = new SolidBrush(Color.FromArgb((int)(Pale.A * seen), Pale))) g.FillPath(pale, part.More);
       float y = part.Text.Y + Capital / 2;

@@ -8,13 +8,10 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 sealed class Focus {
-  const uint EVENT_SYSTEM_FOREGROUND = 3, GW_HWNDNEXT = 2, GW_HWNDPREV = 3;
+  const uint GW_HWNDNEXT = 2, GW_HWNDPREV = 3;
   const int Slow = 700, Quick = 150, Closing = 80, Grace = 300, Resting = 100, Alert = 15, BarMargin = 60;
   static readonly IntPtr HWND_TOP = IntPtr.Zero, HWND_TOPMOST = (IntPtr)(-1);
 
-  delegate void EventProc(IntPtr hook, uint what, IntPtr h, int part, int child, uint thread, uint time);
-  [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint from, uint to, IntPtr module, EventProc proc, uint process, uint thread, uint flags);
-  [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr hook);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point at);
@@ -30,8 +27,7 @@ sealed class Focus {
   readonly Tag tag;
   readonly Timer watch = new Timer { Interval = Resting }, landed = new Timer();
   readonly List<Bar> bars = new List<Bar>();
-  readonly EventProc onFront;       // kept in a field so that the GC cannot collect it
-  IntPtr hook;
+  readonly WindowEvents events;
   IntPtr window;
   Rectangle screens;
   Frost frost, curtain;
@@ -44,7 +40,7 @@ sealed class Focus {
     this.tag = tag;
     this.tell = tell;
     tag.ForFocus.Pressed = () => Off(() => { });
-    onFront = (a, b, h, part, e, f, g) => CameToFront(h);
+    events = new WindowEvents((what, h) => CameToFront(h));
     watch.Tick += (s, e) => Watch();
     landed.Tick += (s, e) => Land();
   }
@@ -71,7 +67,7 @@ sealed class Focus {
     passed = chosen = Environment.TickCount;
     foreach (string name in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
       for (IntPtr bar = IntPtr.Zero; (bar = FindWindowEx(IntPtr.Zero, bar, name, null)) != IntPtr.Zero;) bars.Add(new Bar { Window = bar, Veil = new Veil(plain ? 0 : 3, tint), Clear = true });
-    hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, onFront, 0, 0, 0);
+    events.Listen(WindowEvents.Foreground, WindowEvents.Foreground, 0);
     tag.ForFocus.Announce("Focus", null);
     Watch();
     watch.Start();
@@ -97,8 +93,7 @@ sealed class Focus {
 
   void Stop() {
     watch.Stop();
-    if (hook != IntPtr.Zero) UnhookWinEvent(hook);
-    hook = IntPtr.Zero;
+    events.Stop();
     window = IntPtr.Zero;
   }
 

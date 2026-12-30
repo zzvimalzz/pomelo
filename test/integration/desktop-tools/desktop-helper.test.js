@@ -8,6 +8,7 @@ const { buildCSharp } = require('../../support/csharp');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 const until = require('../../support/until');
+const { Toast } = require('../../../src/features/jobs/toast.window');
 const { inApp } = require('../../../src/shared/node/paths');
 
 app.on('window-all-closed', () => {});
@@ -44,7 +45,15 @@ app.whenReady().then(async () => {
   const isWhole = (w) => w.pid === helper.pid && w.box[0] === whole[0] && w.box[1] === whole[1] && w.box[2] === whole[2] - whole[0] && w.box[3] === whole[3] - whole[1] - 1;
   const isFrost = (w) => !w.top && isWhole(w);
   const middle = (w) => w.box[0] + w.box[2] / 2;
-  const isTag = (w) => w.pid === helper.pid && w.top && w.box[2] < 400 && w.box[3] < 120;
+  const main = screen.dipToScreenRect(null, screen.getPrimaryDisplay().bounds), scale = screen.getPrimaryDisplay().scaleFactor;
+  const isSmall = (w) => w.pid === helper.pid && w.top && w.box[2] < 400 && w.box[3] < 120;
+  const isTag = (w) => isSmall(w) && Math.abs(middle(w) - main.x - main.width / 2) <= 1;
+  const small = () => stack().filter(isSmall);
+  // The pin of a window stands on its upper edge, or hangs from it at the top of the screen, and nothing is between the two.
+  const pinned = (window, inside = false) => {
+    const list = stack(), at = list.findIndex((w) => w.window === window.id), pin = list[at - 1], one = list[at];
+    return at > 0 && isSmall(pin) && Math.abs(middle(pin) - middle(one)) <= 2 && Math.abs((inside ? pin.box[1] : pin.box[1] + pin.box[3]) - Math.max(one.box[1], main.y)) <= 2 * scale;
+  };
   const frostIsBehind = (w) => { const list = stack().filter((x) => x.pid !== helper.pid || isFrost(x)), at = list.findIndex((x) => x.window === w.id); return at >= 0 && isFrost(list[at + 1] ?? { box: [] }); };
 
   console.log('the desktop helper');
@@ -109,8 +118,7 @@ app.whenReady().then(async () => {
   expect('a window that fills the screen is clear down to its last lines, where the taskbar was', await until('no frost over it', async () => await bottom() === colour), `${before} ${await bottom()}`);
   a.win.setFullScreen(false);
   await until('the taskbar is back', async () => await bottom() !== colour);
-  const main = screen.dipToScreenRect(null, screen.getPrimaryDisplay().bounds), scale = screen.getPrimaryDisplay().scaleFactor;
-  const focusTag = () => stack().find((w) => isTag(w) && Math.abs(middle(w) - main.x - main.width / 2) <= 1);
+  const focusTag = () => stack().find(isTag);
   expect('a tag in the middle of the upper edge says that it is on', await until('the tag', focusTag));
   click(focusTag());
   expect('a click on it ends Focus', await until('no frost', () => last('focus').focus === '' && !stack().some((w) => w.pid === helper.pid)));
@@ -121,6 +129,11 @@ app.whenReady().then(async () => {
   await until('the veil over the taskbar', veiled);
   spawnSync(stackExe, [stack().find((w) => wide(w) && w.pid !== helper.pid).window], { windowsHide: true });
   expect('a taskbar that puts itself above its veil is veiled again', await until('the veil over it', veiled));
+  const toast = new Toast({ isFocused: () => true });
+  await toast.update({ mode: 'stack', cards: [{ id: 1, state: 'info', title: 'A notification' }] });
+  const notice = toast.win.getNativeWindowHandle().readBigInt64LE().toString();
+  expect('a notification lies above the veil', await until('the notification', () => { const list = stack(), at = list.findIndex((w) => w.window === notice); return at >= 0 && at < list.findIndex((w) => w.pid === helper.pid && wide(w)); }), JSON.stringify(stack().slice(0, 6)));
+  toast.close();
   tell('focus off');
   expect('off: the frost fades and is gone', await until('no frost', () => last('focus').focus === '' && !stack().some((w) => w.pid === helper.pid)));
 
@@ -129,18 +142,47 @@ app.whenReady().then(async () => {
   expect('the window stays above the others', await until('an answer', () => last('top')?.on === true) && last('top').denied === false && stack().find((w) => w.window === a.id).top);
   tell(`top ${id(a)} off`);
   expect('and no longer', await until('an answer', () => last('top').on === false) && !stack().find((w) => w.window === a.id).top);
-  const small = open('Pomelo test small', 180, 160, 260, 160);
+  await until('no pin', () => !small().length);
+  tell(`top ${id(a)} on`);
+  expect('a pin stands on its upper edge', await until('the pin', () => pinned(a)), JSON.stringify(stack().slice(0, 6)));
+  a.win.setPosition(240, 330);
+  expect('it goes where the window goes', await until('the pin', () => pinned(a)));
+  a.win.minimize();
+  expect('it goes with a window that is minimised', await until('no pin', () => !small().length));
+  a.win.restore();
+  expect('and comes back with it', await until('the pin', () => pinned(a)));
+  a.win.maximize();
+  expect('on a maximised window it hangs from the upper edge of the screen', await until('the pin', () => pinned(a, true)), JSON.stringify(stack().slice(0, 6)));
+  tell('awake on');
+  const apart = () => { const [one, other] = small().sort((p, q) => p.box[0] - q.box[0]); return other && one.box[0] + one.box[2] <= other.box[0] + 24 * scale && focusTag(); };
+  expect('and beside the tag of Awake', await until('both', apart), JSON.stringify(small()));
+  tell('awake off');
+  expect('and back in the middle without it', await until('the pin', () => pinned(a, true) && small().length === 1));
+  a.win.unmaximize();
+  await until('the pin', () => pinned(a));
+  a.win.setFullScreen(true);
+  expect('a window that fills the screen keeps its pin', await until('the pin', () => pinned(a, true)), JSON.stringify(stack().slice(0, 6)));
+  a.win.setFullScreen(false);
+  await until('the pin', () => pinned(a));
+  click(small()[0]);
+  expect('a click on it lets the window go', await until('an answer', () => last('top').on === false) && !stack().find((w) => w.window === a.id).top && await until('no pin', () => !small().length));
+  a.win.setPosition(80, 80);
+  const next = open('Pomelo test small', 180, 160, 260, 160);
   tell(`top ${id(a)} on`);
   await until('an answer', () => last('top').on === true);
-  tell(`top ${id(small)} on`);
-  expect('only one can be: the next one takes it over', await until('an answer', () => last('top').top === id(a) && last('top').on === false) && stack().find((w) => w.window === small.id).top && !stack().find((w) => w.window === a.id).top);
-  small.win.close();
+  tell(`top ${id(next)} on`);
+  expect('only one can be: the next one takes it over', await until('an answer', () => last('top').top === id(a) && last('top').on === false) && stack().find((w) => w.window === next.id).top && !stack().find((w) => w.window === a.id).top);
+  expect('and the pin with it', await until('the pin', () => pinned(next) && small().length === 1), JSON.stringify(stack().slice(0, 6)));
+  next.win.close();
+  expect('which goes with a window that is closed', await until('no pin', () => !small().length));
   tell(`top ${id(a)} on`);
   tell(`focus ${id(a)} light`);
   await until('focus', () => last('focus').focus === id(a));
   expect('the frost of a window that is on top is not on top itself', await until('the frost', () => stack().some(isFrost)));
 
   console.log('awake');
+  tell(`top ${id(a)} off`);
+  await until('no pin', () => last('top').on === false);
   tell('focus off');
   await until('no focus', () => last('focus').focus === '');
   await until('no tag', () => !stack().some(isTag));
@@ -148,7 +190,7 @@ app.whenReady().then(async () => {
   expect('a tag at the upper edge says that it is on', await until('the tag', focusTag));
   expect('without a record of the lid setting it leaves the lid alone', await until('an answer', () => last('lid')?.lid === false));
   tell(`focus ${id(a)} dark`);
-  const tags = () => stack().filter(isTag), atRest = (least, most) => tags().length === 1 && focusTag() && tags()[0].box[2] >= least * scale && tags()[0].box[2] <= most * scale;
+  const tags = () => stack().filter(isTag), atRest = (least, most) => { const [tag, more] = tags(); return tag && !more && tag.box[2] >= least * scale && tag.box[2] <= most * scale; };
   expect('with Focus there is still one tag, which holds both icons', await until('both at rest', () => atRest(100, 116)), JSON.stringify(tags()));
   click(focusTag(), 0.35);
   expect('a click on the left one ends Focus and not Awake', await until('no focus', () => last('focus').focus === '') && !last('awake') && await until('one icon', () => atRest(66, 82)));
@@ -274,6 +316,8 @@ app.whenReady().then(async () => {
   blue.destroy();
 
   console.log('its end');
+  tell(`top ${id(a)} on`);
+  await until('the pin', () => pinned(a));
   expect('it ends when Pomelo closes its stdin', await end());
   const left = stack();
   expect('and leaves no frost and no window on top', !left.some((w) => w.pid === helper.pid) && !left.find((w) => w.window === a.id).top);

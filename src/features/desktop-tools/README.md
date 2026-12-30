@@ -1,6 +1,6 @@
 # Desktop tools
 
-Focus, On top, Snip, Colour and Awake: what the wheel does when it is opened without a file. **Focus** keeps the window in use sharp and frosts everything behind it. **On top** keeps a window above the others. **Snip** puts a piece of the screen on the stack. **Colour** copies the code of a colour on the screen. **Awake** keeps the screen on and the PC running, also with the lid of a laptop closed, and shows a tag while it does. For Pomelo's own windows it also draws the glass, says what is playing and lays one on the desktop.
+Focus, On top, Snip, Colour and Awake: what the wheel does when it is opened without a file. **Focus** keeps the window in use sharp and frosts everything behind it. **On top** keeps a window above the others and puts a pin on it. **Snip** puts a piece of the screen on the stack. **Colour** copies the code of a colour on the screen. **Awake** keeps the screen on and the PC running, also with the lid of a laptop closed, and shows a tag while it does. For Pomelo's own windows it also draws the glass, says what is playing and lays one on the desktop.
 
 ## How it works
 
@@ -30,6 +30,13 @@ Closing a lid ends every request to stay awake, so on a laptop the helper change
 
 **On top** sets Windows' own always-on-top mark. One window has it at a time: choosing another takes it off the first, which is then an ordinary window again.
 
+**The pin** (`native/pin.cs`) shows which window that is. It is a tag like the one of Focus and Awake, but it belongs to the window: it stands in the middle of its upper edge, goes where the window goes and lies right above it, so a window that covers the one covers the other. It says **On top** for 2.2 s, draws in to its icon and opens again under the pointer. A click lets the window go. It is pink and its icon is filled, so it is a little easier to find than the green ones.
+
+- When another window takes over, the pin comes loose, flies there and grows out of the new edge.
+- Near the top of the screen there is no room above the window, so the pin hangs from the edge instead. That is also where it is on a maximised window and on one that fills the screen. When the tag of Focus and Awake is there too, the pin moves beside it.
+- A window that is minimised or on another desktop has no pin until it is back. Windows gives the new place of a window that is maximised or restored before it shows the way there, so the pin waits 220 ms for it.
+- With Windows' animations off it is there at once and does not fly.
+
 **Snip** (`snip.js`) opens Windows' own snipping (`ms-screenclip:`), which puts a PNG on the clipboard. The input helper says how often the clipboard has changed and whether the snipping is in front, and `takeSnip` asks it ten times a second. The first picture after a change is the snip. It waits as long as the snipping is on the screen and 2 s longer, so a picture that is copied after a cancelled snip is not taken for one. The snip stays on the clipboard too.
 
 **Colour** (`native/loupe.cs`) lays a still picture of all screens over them, so nothing moves under the pointer and no window can lie between it and the colour. Beside the pointer a loupe shows 11 by 11 pixels, twelve times as large, with a ring in the colour of the middle one and its code. A click, Enter or Space takes it, the arrow keys go one pixel on, and a right click, Esc or a change of the screens ends it. The window never takes the focus, so the program below keeps it; the keys are registered with Windows while the loupe is there. Each frame is drawn in memory first and shown in one step.
@@ -42,7 +49,7 @@ It has a thin, fixed tint, light or dark, so a page that puts text on it needs a
 
 **What is playing** (`native/media.cs`) is every program that Windows' own media keys could control, each a `Player` (`native/player.cs`) with a number: title, artist, cover, position and which keys the program takes. Windows tells the helper of every change, so it never asks. A program that only makes sound tells Windows nothing. `native/sounds.cs` finds it in the volume mixer, and it counts after 3 s of sound, so that a notification is not taken for a player. The mixer also gives the volume of the program and how loud it is, 20 times a second and only for the player that `media loud` names. When that one has been silent for a second and a half and another is not, it is the other's loudness that is told. No sound is recorded.
 
-**The player at rest** (`native/bud.cs`) is the bud at the edge of the screen, drawn here so that the window of the player can be closed. It moves with the loudness, which is then not sent any more, and says what the pointer does to it. It and the tag of Focus and Awake are both a `Layer` (`native/layer.cs`), a small window that never takes the focus.
+**The player at rest** (`native/bud.cs`) is the bud at the edge of the screen, drawn here so that the window of the player can be closed. It moves with the loudness, which is then not sent any more, and says what the pointer does to it. It, the pin and the tag of Focus and Awake are each a `Layer` (`native/layer.cs`), a small window that never takes the focus.
 
 **The desktop.** `layOnDesktop` puts one of Pomelo's own windows under all others and makes the window of the desktop its owner. Without that owner Windows + D would hide it. The helper is needed for a moment only, because the owner stays when it ends.
 
@@ -64,6 +71,8 @@ A program that runs as administrator refuses **On top**; the helper says `denied
 | `native/media.cs`, `native/player.cs`, `native/sounds.cs` | Everything that plays, one player with its song and keys, the programs that make sound and their volume |
 | `native/awake.cs` | Awake: the lid, and when its part of the tag is there |
 | `native/tag.cs`, `native/tag-part.cs` | The black tag, and what one tool shows in it |
+| `native/pin.cs` | The pin on the window that is on top |
+| `native/window-events.cs` | What Windows reports of the windows of other programs, for Focus, the pin and glass |
 | `native/lid.cs` | The lid and sleep settings of Windows, and the file with the user's own |
 | `native/app-windows.cs` | Which windows belong to an app, and what it is called. The input helper uses it too |
 
@@ -80,7 +89,7 @@ It reads one command a line and ignores what it does not know. It ends when its 
 | `focus off` | `{"focus":""}`, also when Focus ends by itself or the window is not there |
 | `glass <window> <left> <top> <right> <bottom> <radius> <light\|dark> [left\|right]` | `{"glass":"<window>","on":true}` once it is drawn, `"on":false` when there is none or the window was hidden. The first four numbers are its distance from the sides of the window. With `left` or `right` it grows out of that side |
 | `glass <window> off` | |
-| `media <on\|off>` | After `on`, and with every change: `{"media":[{"id","app","exe","only":false,"volume","muted","playing","title","artist","at","length","previous","next","seek","shuffle","repeat"}]}`, one for each player, with `"only":true` and without the song for a program that only makes sound. `{"cover":{"id","picture":"<base64>"}}` with a new cover, empty when there is none or it is over 1 MB. `{"full":[[x,y]]}` with the middle of each screen that a program fills, in physical pixels. `shuffle` is `true` or `false`, `repeat` is `none`, `list` or `track`, and both are `null` for a program that has none |
+| `media <on\|off>` | After `on`, and with every change: `{"media":[{"id","app","exe","only":false,"volume","muted","playing","title","artist","at","length","previous","next","seek","shuffle","repeat"}]}`, one for each player, with `"only":true` and without the song for a program that only makes sound. `{"cover":{"id","picture":"<base64>"}}` with a new cover, empty when there is none, or it is over 1 MB or 4096 pixels wide or high. `{"full":[[x,y]]}` with the middle of each screen that a program fills, in physical pixels. `shuffle` is `true` or `false`, `repeat` is `none`, `list` or `track`, and both are `null` for a program that has none |
 | `media <play\|previous\|next\|shuffle\|repeat> <id>`, `media seek <id> <seconds>`, `media volume <id> <0 to 100>`, `media mute <id> <0\|1>` | |
 | `media loud <id>` | `{"loud":{"id","level":<0 to 1>}}`, up to 20 times a second, until `media loud 0`. `id` is another player while the one asked for is silent |
 | `media tag on <x> <y> <depth> <half> <corner> <shoulder> <left\|right\|top\|bottom> <playing\|paused> <light\|dark> <colour>…` | `{"tag":"drawn"}` once the bud is there, then `over`, `click`, and for a pull `pull`, `move` and `drop`. The point is in physical pixels, the sizes are at 100 %, a colour is `rrggbb` |
@@ -88,7 +97,7 @@ It reads one command a line and ignores what it does not know. It ends when its 
 | `loupe` | `{"loupe":"open"}` once it is there, then `{"loupe":"#2f7fd6"}`, or `{"loupe":""}` when nothing was chosen |
 | `awake <on\|off>` | `{"lid":<true\|false>}` after `on`: whether the lid can be closed. `{"awake":false}` when the tag is clicked |
 | `desktop <window> <on\|off>` | `{"desktop":"<window>"}` once it lies there or is picked up |
-| `top <window> <on\|off>` | `{"top":"<window>","on":true,"denied":false}`, and with `"on":false` when a window that was kept on top is closed or another takes its place |
+| `top <window> <on\|off>` | `{"top":"<window>","on":true,"denied":false}`, and with `"on":false` when a window that was kept on top is closed, another takes its place or its pin is clicked |
 
 The helper has no network code. The debug log gets `focus on in` with the time from the click to the frost, and `loupe shown in`, never the name of a program, a window or a song, nor a colour.
 
@@ -109,6 +118,7 @@ A lid that is really closed, a second screen, screens with different scaling and
 - With another power plan chosen while Awake is on, the lid does what that plan says.
 - After Explorer has crashed, Windows + D hides the window that was laid on the desktop until it is laid there again.
 - A window that is on top stays sharp in Focus.
+- A game that draws the screen by itself shows no pin.
 - Snip takes what Windows' snipping puts on the clipboard. With **Automatically copy changes** switched off in the Snipping Tool, or for a video, nothing lands on the stack.
 - Windows shows its own notification after a snip, which can cover the stack in its first place for a few seconds.
 - A program that makes sound and tells Windows nothing about it has a name and a volume, but no title and no keys.

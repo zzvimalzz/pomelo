@@ -28,6 +28,8 @@ abstract class Layer : NativeWindow {
 
   protected void Reveal(bool on) { SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | (on ? SWP_SHOWWINDOW : SWP_HIDEWINDOW)); }
 
+  protected void PutUnder(IntPtr above) { SetWindowPos(Handle, above == IntPtr.Zero ? (IntPtr)(-1) : above, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE); }
+
   protected void Put(Bitmap picture, int x, int y) {
     IntPtr dc = CreateCompatibleDC(IntPtr.Zero), bits = picture.GetHbitmap(Color.FromArgb(0)), before = SelectObject(dc, bits);
     var at = new Pair { X = x, Y = y };

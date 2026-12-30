@@ -30,6 +30,7 @@ static class PomeloDesktop {
   static Focus focus;
   static readonly Dictionary<string, Glass> glasses = new Dictionary<string, Glass>();
   static Awake awake;
+  static Pin pin;
   static Media media;
   static Loupe loupe;
   static string kept, laying, full = "";
@@ -47,7 +48,7 @@ static class PomeloDesktop {
     IntPtr h = AppWindows.Find(id);
     bool open = h != IntPtr.Zero, done = open && SetTop(h, true);
     string before = kept;
-    if (done) kept = id;
+    if (done) { kept = id; pin.On(h); }
     SayTop(id, done, open && !done);
     if (done && before != null && before != id) LetGo(before);
   }
@@ -55,7 +56,7 @@ static class PomeloDesktop {
   static void LetGo(string id) {
     IntPtr h = AppWindows.Find(id);
     bool stuck = h != IntPtr.Zero && !SetTop(h, false);
-    if (!stuck && kept == id) kept = null;
+    if (!stuck && kept == id) { kept = null; pin.Off(); }
     SayTop(id, stuck, stuck);
   }
 
@@ -167,6 +168,7 @@ static class PomeloDesktop {
       SystemEvents.SessionEnded += (s, e) => lid.Restore();
     }
     awake = new Awake(focus, tag, lid, runs => Say("{\"lid\":" + (runs ? "true" : "false") + "}"), () => Say("{\"awake\":false}"));
+    pin = new Pin(tag, () => LetGo(kept));
     media = new Media(Say);
     loupe = new Loupe(what => Say("{\"loupe\":\"" + what + "\"}"));
     // Without this, WinForms opens an error window when a program that plays ends while it is being asked.
