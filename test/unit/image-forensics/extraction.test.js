@@ -23,7 +23,7 @@ function pictureWith(hidden, { answer, bytes = null, facts = '\0rijndael-128\000
     api: { identify, took: (...what) => took.push(what) }, isOpen: () => !t.closed, bytesOf: async () => bytes && Uint8Array.from(bytes),
     extract: async (_t, words) => { const output = hidden[Buffer.from(words).toString()]; return answer ?? { output: output && Uint8Array.from(Buffer.concat([Buffer.from(facts), output])) }; },
   });
-  const run = (words, { method = 'Automatic', signal = never, typed = new TextEncoder().encode(words), seen } = {}) => extraction.run(t, method, typed, signal, (name) => began.push(name), seen);
+  const run = (words, { method = 'Automatic', signal = never, typed = new TextEncoder().encode(words), seen = () => {} } = {}) => extraction.run(t, method, typed, signal, (name) => began.push(name), seen);
   return { t, extraction, began, took, run, cards: () => list(t).map(({ title, text, method }) => `${title}: ${text} (${method})`).join(' | '), checked: () => checks(t).filter(({ name }) => /Steghide|OutGuess|Jsteg|F5/.test(name)).map(({ name, state, result }) => `${name} ${state} ${result}`).join(' | ') };
 }
 
@@ -73,14 +73,14 @@ function pictureWith(hidden, { answer, bytes = null, facts = '\0rijndael-128\000
     p = pictureWith({ pier: Buffer.from('meet at nine') });
     const { promise, resolve } = Promise.withResolvers();
     let over = false;
-    const look = p.run(words, { method: 'Steghide', seen: promise }).then((found) => { over = true; return found; });
+    const look = p.run(words, { method: 'Steghide', seen: () => promise }).then((found) => { over = true; return found; });
     await sleep(100);
     expect(`${what} is not told before its end`, !over && p.cards() === '' && p.checked() === '');
     resolve();
     expect('and then it is', end(await look));
   }
   p = pictureWith({ pier: Buffer.from('meet at nine') });
-  const halt = new AbortController(), shown = p.run('pier', { signal: halt.signal, seen: new Promise(() => {}) });
+  const halt = new AbortController(), shown = p.run('pier', { signal: halt.signal, seen: () => new Promise(() => {}) });
   await sleep(100);
   halt.abort();
   expect('one that is stopped meanwhile keeps nothing', (await shown).say === 'Cancelled.' && !p.t.taken && p.checked() === 'Steghide off Cancelled', p.checked());

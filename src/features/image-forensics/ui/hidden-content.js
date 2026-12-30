@@ -35,19 +35,18 @@
 
     async function extract() {
       if (go.disabled) return;
-      const t = tab, input = new TextEncoder().encode(field.value);
+      const t = tab, least = reducedMotion() ? 0 : window.forensicsRibbon.LEAST_MS, look = new Promise((resolve) => setTimeout(resolve, least)), input = new TextEncoder().encode(field.value);
       field.value = '';
       entry().focus();
-      t.job = { name: '', since: performance.now(), stop: new AbortController(), long: false };
-      const began = (name) => { t.job.name = name; if (t === tab) paint(t); };
+      t.job = { steps: chosen === AUTOMATIC ? extraction.methods(t) : [chosen], at: 0, least, since: performance.now(), stop: new AbortController(), long: false };
+      const moved = (now) => { Object.assign(t.job, now); if (t === tab) paint(t); };
       const long = setTimeout(() => {
         const held = t === tab && document.activeElement === entry();
         t.job.long = true;
         changed(t);
         if (held) stop.focus();
-      }, reducedMotion() ? PATIENCE_MS : 0);
-      const seen = new Promise((resolve) => setTimeout(resolve, reducedMotion() ? 0 : window.forensicsRibbon.LEAST_MS));
-      const { first, say, bad } = await extraction.run(t, chosen, input, t.job.stop.signal, began, seen);
+      }, least ? 0 : PATIENCE_MS);
+      const { first, say, bad } = await extraction.run(t, chosen, input, t.job.stop.signal, (method) => moved({ at: t.job.steps.indexOf(method) }), () => { moved({ done: true }); return look; });
       clearTimeout(long);
       const here = t === tab && section.el.contains(document.activeElement);
       t.job = null;

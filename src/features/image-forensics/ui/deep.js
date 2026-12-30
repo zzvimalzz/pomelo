@@ -40,8 +40,9 @@
       const stop = new AbortController(), stopped = new Promise((resolve) => stop.signal.addEventListener('abort', () => resolve({ cancelled: true })));
       const done = [];
       t.deep ??= {};
-      for (const { id, name, run: look } of checksOf(t).filter((one) => ids.includes(one.id))) {
-        t.job = { deep: true, id, name, stop, since: performance.now() };
+      const checks = checksOf(t).filter((one) => ids.includes(one.id)), steps = checks.map(({ name }) => name);
+      for (const [at, { id, run: look }] of checks.entries()) {
+        t.job = { deep: true, id, steps, at, stop, since: performance.now() };
         changed();
         const said = await Promise.race([look(t, stop.signal).catch(() => ({ failed: true })), stopped]);
         done.push(said);

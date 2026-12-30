@@ -55,7 +55,7 @@
       return sure && chance ? { say: NOTHING } : { found: () => keep(t, file, hashes.sha256, kind, method, chance) };
     }
 
-    // chosen: AUTOMATIC or one of methods(t). began(method): called as each begins. seen: resolves when the answer may be told.
+    // chosen: AUTOMATIC or one of methods(t). began(method): called as each begins. seen(): called when the last has ended, resolves when the answer may be told.
     async function run(t, chosen, input, signal, began, seen) {
       const stopped = new Promise((resolve) => signal.addEventListener('abort', () => resolve({}))), automatic = chosen === AUTOMATIC, said = [];
       let numbers = null;
@@ -70,7 +70,7 @@
       }
       numbers?.end();
       input.fill(0);
-      await Promise.race([seen, stopped]);
+      await Promise.race([seen(), stopped]);
       const { method, found } = said.at(-1);
       if (signal.aborted || !isOpen(t)) {
         t.ran = { method, result: 'Cancelled' };
