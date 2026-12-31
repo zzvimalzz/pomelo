@@ -2,7 +2,7 @@
 // The page of the player in the hand: the record drips out of the edge, follows the pointer, and let go it flies to an edge and goes in.
 const api = window.carry, bud = window.pomeloBud, sound = window.pomeloSound, waves = window.pomeloWaves, neck = window.pomeloNeck, record = window.pomeloRecord(document.getElementById('ball'));
 const FOLLOWS = 22, NEARS = 70, SIZES = 90, HELD = 0.72, OVER = 0.5, PULL = 210, BRAKE = 25, INSIDE = 16, REACH = 120, LANDS_MS = 700, OPENS_MS = 200, HALF = 76;
-const DISK = 54, STICKS = 60, JOLT = 0.16, SEED = 0.3, HIDDEN = 12, SEEN = 40, FLAT = { depth: 0, half: 36, corner: 0, shoulder: 14 }, MELTS = 62;
+const DISK = 54, STICKS = 60, JOLT = 0.16, SEED = 0.3, HIDDEN = 12, SEEN = 40, FLAT = { depth: 0, half: 36, corner: 0, shoulder: 14 }, MELTS = 62, TAG = { deep: 28, foot: 32 };
 const { style } = document.getElementById('ball'), slice = document.getElementById('slice');
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -58,7 +58,7 @@ function draw(ms) {
   edge = { side: dock.side, x: ease(edge.x, dock.x, ms, FOLLOWS), y: ease(edge.y, dock.y, ms, FOLLOWS) };
   bud.move(edge);
   const [along, deep] = place(), tied = neck.tied;
-  if (phase !== 'landed') neck.step(ms, [along, deep], DISK * size, bud.now[0], still.matches);
+  if (phase !== 'landed') neck.step(ms, [along, deep], DISK * size, dock.inTag ? TAG.deep : bud.now[0], still.matches, dock.inTag ? TAG.foot : undefined);
   if (tied && !neck.tied) brokeAt = performance.now();
   grips = ease(grips, neck.tied && phase === 'held' ? STICKS : 0, ms, 40);
   if (!neck.tied) rest = null;
@@ -66,7 +66,7 @@ function draw(ms) {
     const melted = clamp((deep - HIDDEN) / MELTS);
     bud.from(Object.fromEntries(Object.entries(rest).map(([part, size_]) => [part, size_ + (FLAT[part] - size_) * melted])));
   }
-  bud.toward(neck.tied && phase === 'held' ? FLAT : { depth: near * 38, half: 20 + near * 34, corner: 30, shoulder: 10 + near * 18 });
+  bud.toward(dock.inTag || neck.tied && phase === 'held' ? FLAT : { depth: near * 38, half: 20 + near * 34, corner: 30, shoulder: 10 + near * 18 });
   if (phase !== 'landed') style.opacity = clamp((deep - HIDDEN) / (SEEN - HIDDEN)).toFixed(2);
   slice.style.opacity = rest ? clamp(1 - deep / SEEN).toFixed(2) : 0;
   if (rest) bud.show(...waves.slices(record.colours.black, playing));
@@ -95,13 +95,13 @@ api.onTake(async ({ from, cover, plays, shape }) => {
   to ??= { ...at, near: 0 };
   if (shape) {
     const [depth, half, corner, shoulder] = shape;
-    rest = { depth, half, corner, shoulder };
+    rest = from.inTag ? null : { depth, half, corner, shoulder };
     size = SEED;
     near = 1;
-    bud.from(rest);
+    bud.from(rest ?? FLAT);
     neck.start();
     grips = STICKS;
-    edge = dock = { side: from.side, x: from.x, y: from.y };
+    edge = dock = { side: from.side, inTag: from.inTag, x: from.x, y: from.y };
     if (plays) sound.hold(true);
   }
   await record.show(cover);

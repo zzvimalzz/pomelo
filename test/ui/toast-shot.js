@@ -33,6 +33,7 @@ app.whenReady().then(async () => {
 
   const shot = async (name) => fs.writeFileSync(path.join(out, name), await sharp((await toast.win.webContents.capturePage()).toPNG()).flatten({ background: '#6b7280' }).toBuffer());
   const dom = () => toast.win.webContents.executeJavaScript(`({ cards: [...document.querySelectorAll('.card')].map((c) => ({ title: c.querySelector('.title').textContent, ring: c.classList.contains('working') && +getComputedStyle(c.querySelector('.ring')).opacity === 1, classes: c.className, x: c.getBoundingClientRect().x, y: c.getBoundingClientRect().y, right: c.getBoundingClientRect().right, bottom: c.getBoundingClientRect().bottom, height: c.offsetHeight, width: c.offsetWidth })), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth })`);
+  const titled = (title) => until(title, () => toast.win?.webContents.executeJavaScript(`document.querySelector('.card .title')?.textContent.startsWith(${JSON.stringify(title)})`));
   const wa = screen.getPrimaryDisplay().workArea;
   let shaped = null;
   const { shape } = toast;
@@ -108,8 +109,9 @@ app.whenReady().then(async () => {
   await sleep(300);
   jobs.addInfo({ title: "Shortcuts can't be converted", detail: 'Drag the file the shortcut points to instead.' });
   jobs.addConversion('C:/v/broken.docx', 'pdf', 'PDF');
-  await sleep(700);
-  pending[pending.length - 1].reject(new Error('LibreOffice produced no output'));
+  await until('it to begin', () => pending.at(-1).to === 'pdf');
+  pending.at(-1).reject(new Error('LibreOffice produced no output'));
+  await titled('Conversion failed');
   await sleep(700);
   d = await dom();
   check('info + error stacked, error newest on top', d.cards.length === 2 && /Conversion failed/.test(d.cards[0].title), d.cards.map((c) => c.title).join(' | '));
@@ -121,7 +123,7 @@ app.whenReady().then(async () => {
     for (const c of [...jobs.view().cards]) jobs.remove(c.id);
     await sleep(400);
     jobs.addConversion('C:/v/holiday.mov', 'mp4', 'MP4');
-    await sleep(500);
+    await titled('Converting');
     pending.at(-1).resolve('C:/Users/me/Converted files for the quarterly report/holiday.mp4');
     await until('where it went', () => toast.win.webContents.executeJavaScript(`document.querySelector('.card .detail').textContent.startsWith('Saved')`));
     await sleep(700);
@@ -146,9 +148,10 @@ app.whenReady().then(async () => {
       for (const c of [...jobs.view().cards]) jobs.remove(c.id);
       await sleep(400);
       jobs.addConversion(source, 'compress', 'Compress');
-      await sleep(600);
+      await titled('Compressing…');
       check(`${theme}: a running compress card says Compressing…`, (await detail()).title === 'Compressing…', (await detail()).title);
       pending.at(-1).resolve(result);
+      await titled('photo.pomelo.jpg');
       await sleep(700);
       let card = await detail();
       check(`${theme}: the finished card says how much smaller, and none of it is cut off`, card.title === 'photo.pomelo.jpg' && card.words === '74% smaller · Saved next to the original · click to show' && card.fits, JSON.stringify(card));
@@ -157,8 +160,9 @@ app.whenReady().then(async () => {
       for (const c of [...jobs.view().cards]) jobs.remove(c.id);
       await sleep(400);
       jobs.addConversion(source, 'compress', 'Compress');
-      await sleep(600);
+      await titled('Compressing…');
       pending.at(-1).resolve(null);
+      await titled('Already small');
       await sleep(700);
       card = await detail();
       check(`${theme}: a file that came out no smaller is an info card, Already small`, card.title === 'Already small' && card.words === 'Pomelo could not save at least 5%' && /info/.test(card.classes) && !/clickable/.test(card.classes) && card.fits, JSON.stringify(card));
@@ -167,8 +171,9 @@ app.whenReady().then(async () => {
       for (const c of [...jobs.view().cards]) jobs.remove(c.id);
       await sleep(400);
       jobs.addConversion(source, 'compress', 'Compress');
-      await sleep(600);
+      await titled('Compressing…');
       pending.at(-1).reject(Object.assign(new Error('This PDF is signed'), { plainCopy: 'signed' }));
+      await titled('photo.jpg is signed');
       await sleep(700);
       card = await detail();
       check(`${theme}: a signed file is a question on a card that can be clicked`, card.title === 'photo.jpg is signed' && card.words === "The compressed copy won't be signed · click to compress anyway" && /info/.test(card.classes) && /clickable/.test(card.classes) && card.fits, JSON.stringify(card));

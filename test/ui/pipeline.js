@@ -178,8 +178,7 @@ app.whenReady().then(async () => {
   events.length = 0;
   selection = { files: [file], explorer: true };
   overlay.win.webContents.forcefullyCrashRenderer();
-  await sleep(1000);
-  check('the window knows its page is gone', overlay.gone === true);
+  check('the window knows its page is gone', await until('the crash', () => overlay.gone === true));
   send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'ctrl'); await shown('convert');
   check('the page is loaded again and the wheel opens', overlay.gone === false && overlay.win.isVisible() && (await showing()).startsWith('convert '), await showing());
   send('mu'); await folded();

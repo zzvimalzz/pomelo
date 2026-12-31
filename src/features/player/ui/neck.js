@@ -21,15 +21,15 @@ window.pomeloNeck = (() => {
     get tied() { return tied; },
     start() { tied = true; bond = 1; },
     let() { tied = false; bond = tail = cone = 0; node.setAttribute('d', ''); },
-    step(ms, [u, v], r, deep, still) {
-      const gap = v - r, fades = (value, over) => (still ? 0 : value * Math.exp(-ms / over));
+    step(ms, [u, v], r, deep, still, wide = FOOT) {
+      const gap = Math.hypot(u, v) - r, fades = (value, over) => (still ? 0 : value * Math.exp(-ms / over));
       tail = fades(tail, DROPS);
       cone = fades(cone, DROPS);
       if (tied && gap > BREAKS) { tied = false; bond = 0; if (!still) { tail = gap * 0.42; cone = gap * 0.5; } }
       if (!tied && gap - deep < JOINS && Math.abs(u) < r) tied = true;
       if (tied) bond = still ? 1 : bond + (1 - bond) * (1 - Math.exp(-ms / BONDS));
       const pulled = clamp(gap / BREAKS, 0, 1), open = tied ? (1.45 - 0.95 * pulled ** 0.7) * bond : 0.05 + 0.45 * clamp(tail / 24, 0, 1);
-      if (tied) foot = (FOOT - 18 * pulled) * bond;
+      if (tied) foot = (wide - 18 * pulled) * bond;
       let path = '';
       if (tied && open > 0.02) {
         const { on, leaves, round } = drawn([u, v], r, open, Math.max(2, v - r * Math.cos(open)), 0.45 + 0.6 * pulled ** 2), flare = foot * 0.3 * (1 - 1.5 * pulled);

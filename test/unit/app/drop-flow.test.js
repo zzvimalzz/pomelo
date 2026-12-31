@@ -131,10 +131,12 @@ expect('a drop the wheel would not have offered it for does nothing', take().len
 
 console.log('a wheel that cannot open');
 {
-  const broken = createDropFlow({ conversion, log: () => {}, ...pictures, getWheel: () => ({ openWheel: async () => { throw new Error('no window'); } }), getJobs: () => ({ addInfo: () => {} }), openPdfs: () => {}, keysSupported: () => true });
+  let stacked = false;
+  const broken = createDropFlow({ conversion, log: () => {}, ...pictures, getWheel: () => ({ openWheel: async () => { throw new Error('no window'); } }), getJobs: () => ({ addInfo: () => {} }), openPdfs: () => {}, keysSupported: () => true, fromStack: () => stacked });
   const told = async (run) => { try { await run(); return ''; } catch (e) { return e.message; } };
   expect('whoever asked for the formats is told', await told(() => broken.onOpen(['C:\\a.pdf'])) === 'no window');
   expect('and for the tools', await told(() => broken.onOpen(['C:\\a.pdf'], false, 'open')) === 'no window');
+  stacked = true;
   await broken.onOpen(['C:\\a.docx'], false, 'open');
   expect('and whoever turned to a wheel that was not up yet', await told(() => broken.onSwitch('convert')) === 'no window');
 }

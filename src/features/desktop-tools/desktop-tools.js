@@ -102,13 +102,17 @@ class DesktopTools extends EventEmitter {
     // Windows ends an ordinary child with its parent, before it could let go of the windows it keeps on top.
     const helper = new LineProcess(this.exe, { detached: true, args: [this.lidRecord] });
     this.helper = helper;
-    helper.on('ready', () => { for (const line of this.waiting.splice(0)) helper.send(line); if (this.helper === helper) this.rest(); });
+    helper.on('ready', () => {
+      if (this.helper !== helper) return;
+      for (const line of this.waiting.splice(0)) helper.send(line);
+      this.rest();
+    });
     helper.on('message', (message) => { if (this.helper === helper) this.take(message); });
     helper.on('gone', () => {
       if (this.helper !== helper) return;
       log('desktop helper ended by itself');
       this.helper = null;
-      this.waiting = [];
+      this.waiting = this.awake ? ['awake on'] : [];
       this.laying = null;
       this.endPick(null);
       this.onTop.clear();
@@ -136,7 +140,7 @@ class DesktopTools extends EventEmitter {
       this.emit('glass', { window: glass, on });
       if (!on) this.glass.delete(glass);
     }
-    if (this.music) for (const about of ['media', 'cover', 'loud', 'tag', 'full']) if (about in message) this.emit(about, message[about]);
+    if (this.music) for (const about of ['media', 'cover', 'loud', 'tag', 'slot', 'full']) if (about in message) this.emit(about, message[about]);
     this.rest();
   }
 
@@ -145,6 +149,7 @@ class DesktopTools extends EventEmitter {
   stop() {
     this.helper?.stop();
     this.helper = null;
+    this.waiting = [];
   }
 }
 

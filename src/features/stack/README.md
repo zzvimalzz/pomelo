@@ -8,9 +8,9 @@ A pile of files that floats above every window, or lies on the desktop once it i
 
 **The list** (`stack.js`) keeps paths, not files. It holds up to 100, takes each path once and writes them to `stack.json` at every change. `check()` marks the files that are gone, when the pile is shown and when the card opens. Chromium puts what is dropped from a browser, a mail or a ZIP file in the temp folder and deletes it when Pomelo ends, so files from there are copied into the stack's own folder. A picture that has no file at all is drawn again as PNG by the page and saved there too (`Picture <date>.png`), and so is a snip that the wheel puts on the stack (`Snip <date>.png`). Only these copies and pictures, marked `own`, are ever deleted, when they are taken off. `isInside` tells the app that a file lies in that folder, so that what is converted from it goes to Downloads.
 
-**The pile** (`stack.window.js`) is a small window that never takes focus. A click opens it into the card, which does, so that Ctrl + V and Esc reach it. The card always opens round the pile and folds back to it; when it was moved, the pile goes along. It also folds when another window gets the focus (`rest()`), unless that is the large view or files are being dragged out. **Clear** empties the stack and closes it. All its windows are at the level `screen-saver`: at `floating`, Electron puts a window behind the taskbar, and a full-screen program takes the taskbar and that window behind all others.
+**The pile** (`stack.window.js`) is a small window that never takes focus. The first time it stands in the lower right corner, with room for one notification under it. A click opens it into the card, which does, so that Ctrl + V and Esc reach it. The card always opens round the pile and folds back to it; when it was moved, the pile goes along. It also folds when another window gets the focus (`rest()`), unless that is the large view or files are being dragged out. **Clear** empties the stack and closes it. All its windows are at the level `screen-saver`: at `floating`, Electron puts a window behind the taskbar, and a full-screen program takes the taskbar and that window behind all others.
 
-**Two looks.** As `caption`, the number of files stands under the pile. As `photo`, the top file is an instant photo, with the number on the white edge below the picture. An empty stack says **Drop files** in the same place. Which one is in the setting, and `ui/stack.css` holds both.
+**Two looks.** As `caption`, the number of files stands under the pile. As `photo`, the top file is an instant photo, with the number on the white edge below the picture. An empty stack says **Drop files** in the same place. **Stack** in **Settings > Customise** chooses it, and `ui/stack.css` holds both.
 
 **Pinned.** **Pin to desktop**, in the card and on the pile while the pointer is over it, lays the pile under all other windows, on the desktop, at its place (`settle`, with `layOnDesktop` of the desktop helper). It opens in front of them (`rise`) and lies down again when it folds. A file that lands lifts the pile for 2.5 s (`lift`), so that one sees where it went. While it is pinned, **Stack** on the wheel opens it instead of hiding it, because it may be covered. The same buttons take the pin off, and so does emptying the stack.
 
@@ -40,7 +40,7 @@ A pile of files that floats above every window, or lies on the desktop once it i
 
 - `%APPDATA%\Pomelo\stack.json`: `{ "items": [{ "path", "own" }] }`, oldest first. `own` marks a file the stack made itself.
 - `%APPDATA%\Pomelo\stack\`: the stack's own files.
-- The setting `stack`: `{ shown, x, y, pinned, look }`. `x` and `y` are missing until the pile has been moved, `pinned` until it has been pinned. `look` is `caption` or `photo`, and `caption` when it is missing.
+- The setting `stack`: `{ shown, x, y, pinned }`. `x` and `y` are missing until the pile has been moved, `pinned` until it has been pinned. The setting `stackLook` is `caption` or `photo`.
 
 The debug log gets `stack shown in`, `stack opened in`, `look shown in` and the time each cover of a PDF took, never the name of a file.
 

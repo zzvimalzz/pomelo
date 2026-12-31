@@ -12,6 +12,8 @@ What is playing in any program, at the edge of the screen. A small black bud gro
 
 **The resting tag** (`resting-tag.js`). A visible window costs about 20 MB and some processor time all day. So once the bud has rested for 5 s, the page hands its size and colours over (`sleep`), the helper draws the same bud and moves it with the sound (`native/bud.cs`), and the window is closed. The pointer over that bud, a new song, a pause or another player opens the window again, in about 65 ms. Windows fades in every window that opens, so the page first draws its bud in the shape of the resting one, and the helper takes its own away 0.2 s later (`arrive`, `drawn`). Only then does the bud change or a new song come out. A click or a pull that came first is done then.
 
+**In the black tag.** Dropped within 300 px of the middle of the upper edge, the player becomes a part of the black tag that Focus, Awake and the pin share (`inTag` in `dock.js`, `native/tag.cs`). It is always the last part, and the tag is there for it alone when the other tools are off. The page draws no bud there and hands over at once, so the helper draws the player at rest, open and folded. A new song shows its title and artist in the tag, as Awake shows its words, and no window opens for it. The open player hangs below the tag. When a record is near, the tag opens an empty place for it (`await`), and the fruit comes in as the record goes in behind the tag (`join`). The part moves as other tools come and go, so the helper says where it is (`setSlot`).
+
 **One window for all of them.** Its size never changes, because resizing a transparent window shows for a frame. It is as large as the open player with its shadow, and ends at the edge from which the player hangs (`windowAt`, `originOf` in `dock.js`). `setShape` limits what is drawn and what can be clicked to the part in use. While something shrinks, the shape is the old and the new part together. The window never takes the focus.
 
 **The bud** (`ui/bud.js`) is one path whose size runs after its goal on a spring. Frames are drawn only until the spring is still. Its five segments move with the sound. Paused, it draws in a little and keeps a whole, pale fruit.
@@ -24,24 +26,25 @@ What is playing in any program, at the edge of the screen. A small black bud gro
 
 **The line** (`ui/line.js`) glides to the place of the song and follows a pull closely. Over it stands the time under the pointer, and pulling it makes waves. For 2 s after winding it does not believe an old place, which many programs still report.
 
-**A program that fills its screen** makes the bud there smaller, and new songs are not announced. The taskbar is gone then, so a player at that edge goes down to the edge of the screen (`withoutBar`). On another screen nothing changes.
+**A program that fills its screen** makes the bud there smaller, and new songs are not announced. The taskbar is gone then, so a player at that edge goes down to the edge of the screen (`withoutBar`). In the black tag the player keeps its size. On another screen nothing changes.
 
 **Opening.** The window asks the helper for the glass first, which grows from the side of the record, and opens when it is drawn. The page lays a dark, slightly transparent card over it, so white text can be read over anything. The card and everything on it are uncovered together by one clip path, from the record outwards, so nothing on it moves. Without glass (transparency off, or an older Windows) the card is opaque.
 
 **Colours** come from the cover (`ui/colour.js`): its three liveliest ones, or neighbours of the liveliest when it has fewer, in a circle of 24 steps. Each step is made light enough to have 3:1 on the black bud and on the card over white.
 
-**Pulling.** The page reports the press, each movement and the release. A small window that is moved along is never quite in step with the screen, so in the hand the record is drawn in a window over the whole screen that takes no clicks (`carry.window.js`, `ui/carry.js`), and the player's own shows nothing. Windows fades in every window that opens, for about 0.2 s, so this one opens empty when the pointer comes over the bud or the record (`near`), and closes 1 s after it has left without a pull. The record follows the pointer and leans with its speed. Pulled from the bud, it grows out of it at the size and in the place the bud had, and stays tied to the edge by a neck of ink (`ui/neck.js`) that gets thin, breaks at 88 px and leaves a drop on each end. Near an edge the frame bulges out to meet it, and the two join again. Let go, it flies there with the speed it had and goes in, and the bud springs out at the new place. On its way to another screen the window goes along, after an empty frame. `PutAway` (`src/shared/electron/put-away/`) shows the red cross that switches it off. The pictures in the page are not draggable: Chromium would start a drag of its own and end the pull.
+**Pulling.** The page reports the press, each movement and the release. A small window that is moved along is never quite in step with the screen, so in the hand the record is drawn in a window over the whole screen, less its last line, that takes no clicks (`carry.window.js`, `ui/carry.js`), and the player's own shows nothing. Windows fades in every window that opens, for about 0.2 s, so this one opens empty when the pointer comes over the bud or the record (`near`), and closes 1 s after it has left without a pull. The record follows the pointer and leans with its speed. Pulled from the bud, it grows out of it at the size and in the place the bud had, and stays tied to the edge by a neck of ink (`ui/neck.js`) that gets thin, breaks at 88 px and leaves a drop on each end. Near an edge the frame bulges out to meet it, and the two join again. Let go, it flies there with the speed it had and goes in, and the bud springs out at the new place. On its way to another screen the window goes along, after an empty frame. `PutAway` (`src/shared/electron/put-away/`) shows the red cross that switches it off. The pictures in the page are not draggable: Chromium would start a drag of its own and end the pull.
 
 ## Files
 
 | File | Role |
 |---|---|
-| `index.js` | `createPlayer`, which returns `toggle`, `isOn`, `lost` and what the app passes on from the helper: `setMedia`, `setCover`, `setLoud`, `setFull`, `setGlass`, `onTag`, and `pressedAt` for a mouse press |
+| `index.js` | `createPlayer`, which returns `toggle`, `isOn`, `lost` and what the app passes on from the helper: `setMedia`, `setCover`, `setLoud`, `setFull`, `setGlass`, `onTag`, `setSlot`, and `pressedAt` for a mouse press |
 | `now-playing.js` | What is shown of what Windows says |
 | `dock.js` | Where the player is on the screens, and the sizes of its parts. `ui/player.css` uses the same ones |
 | `player.window.js` | The window and its modes, the pull |
 | `carry.window.js` | The window of the player in the hand |
-| `resting-tag.js` | The bud that the helper draws while the window is closed |
+| `covers.window.js` | The picture of each player: the cover, else the icon of its program |
+| `resting-tag.js` | What the helper draws: the bud while the window is closed, and the part in the black tag |
 | `player.ipc.js` | The messages of the two pages, answered to their own windows only |
 | `ui/` | `player.*` and `carry.*` (the two pages), `bud.js` (the shape at the edge), `song.js` (the pill of a new song), `neck.js` (the ink between the edge and the record in the hand), `record.js` (the record that turns), `line.js` (the line of the song), `surfaces.js` (what is drawn once), `sound.js` (how loud it is and was), `waves.js` (the ring, the star and the line), `colour.js` (the colours of a cover) |
 

@@ -31,6 +31,7 @@ body { --ink: #fff; }
 [data-side="left"] :is(.shade, .pane) { left: calc(var(--x) + 96px); }
 .shade { transition: opacity .12s; }
 .shade canvas { position: absolute; inset: -44px; width: 480px; height: 220px; will-change: opacity; }
+.tagged #glow { mask-image: linear-gradient(transparent 32px, #000 58px); }
 .pane, .deck { clip-path: inset(18% 0 18% 100% round 34px); transition: clip-path .32s cubic-bezier(.5, 0, .2, 1), opacity .08s .26s; }
 [data-side="left"] .pane { clip-path: inset(18% 100% 18% 0 round 34px); }
 [data-side="left"] .deck { clip-path: inset(18% calc(100% + 40px) 18% -40px round 34px); }

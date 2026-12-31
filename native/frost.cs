@@ -9,6 +9,7 @@ using System.Threading;
 using System.Windows.Forms;
 using Windows.UI.Composition;
 using Windows.UI.Composition.Desktop;
+using Windows.UI.ViewManagement;
 
 sealed class Frost : NativeWindow {
   const int WS_POPUP = unchecked((int)0x80000000), WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOREDIRECTIONBITMAP = 0x200000, WS_EX_NOACTIVATE = 0x8000000;
@@ -35,6 +36,9 @@ sealed class Frost : NativeWindow {
   readonly Action pressed;
   Vector2 size;
   CompositionRoundedRectangleGeometry corners;
+
+  // Windows 10 draws this blur black. Version 14 is the first of Windows 11.
+  public static bool CanBlur() { return Windows.Foundation.Metadata.ApiInformation.IsApiContractPresent("Windows.Foundation.UniversalApiContract", 14) && new UISettings().AdvancedEffectsEnabled; }
 
   public Frost(int steps, Color tint, Action pressed) {
     this.pressed = pressed;

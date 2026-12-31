@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Drag a file. Tap Ctrl or Shift. Drop it.</b><br>
-  Convert files, mark up PDFs and edit photos on Windows, entirely on your PC.
+  Convert files, mark up PDFs, edit photos and tidy your desktop on Windows, entirely on your PC.
 </p>
 
 <p align="center">
@@ -39,17 +39,38 @@
 | Tap | The wheel offers |
 | --- | --- |
 | **Ctrl** | Formats to convert to. The copy is saved next to the original, or in the folder you choose under **Save conversions to** in Settings. The original is never changed |
-| **Shift** | Tools: **Open** for a PDF, **Edit** for a picture, **Collage** for two to nine pictures, **Forensic** for a picture when it is switched on in **Settings > Customise** (it shows what a file holds besides its picture), and **Compress** for pictures, PDFs, Word, Excel, PowerPoint, OpenDocument and EPUB files, audio and video, which makes them smaller in their own format. Compress saves `name.pomelo.ext` next to the original and says how much smaller it is, or that it was already small |
+| **Shift** | Tools: **Open** for a PDF, **Edit** for a picture, **Collage** for two to nine pictures, **Forensic** for a picture when it is switched on in **Settings > Customise** (it shows what a file holds besides its picture), **Compress** for pictures, PDFs, Word, Excel, PowerPoint, OpenDocument and EPUB files, audio and video, which makes them smaller in their own format, and **Stack**, which keeps files at hand until you drag them out. Compress saves `name.pomelo.ext` next to the original and says how much smaller it is, or that it was already small |
 
 <p align="center">
   <img src="assets/screenshots/wheel.png" alt="The conversion wheel for a PDF" width="250">
   &nbsp;
-  <img src="assets/screenshots/wheel-open.png" alt="Shift on a PDF shows the Open wheel" width="250">
+  <img src="assets/screenshots/wheel-open.png" alt="Shift on a PDF shows Open, Compress and Stack" width="250">
   &nbsp;
-  <img src="assets/screenshots/wheel-edit.png" alt="Shift on a picture shows the Edit wheel" width="250">
+  <img src="assets/screenshots/wheel-edit.png" alt="Shift on a picture shows Edit, Compress and Stack" width="250">
 </p>
 
 Or right-click a file: **Convert with Pomelo**, **Open in Pomelo** or **Edit in Pomelo** (on Windows 11, under **Show more options**). **Esc** closes the wheel.
+
+## Without a file
+
+Press **Ctrl** or **Shift** twice, anywhere, and the wheel opens with tools for your desktop. Choose another key, or none, in **Settings > Customise**.
+
+- **Focus** keeps the window you use sharp and frosts everything behind it.
+- **On top** keeps a window above the others and puts a pin on it. Click the pin to let it go.
+- **Snip** takes a picture of a part of the screen and puts it on the stack.
+- **Colour** copies the code of a colour anywhere on the screen.
+- **Stack** holds files, pictures and snips above every window until you drag them out.
+- **Music** puts what is playing at the edge of the screen, with its cover, its keys and its volume.
+- **Awake** keeps the screen on and the PC running, on a laptop also with the lid closed.
+
+<p align="center">
+  <img src="assets/screenshots/wheel-desktop.png" alt="The wheel without a file, with seven tools for the desktop" width="250">
+  &nbsp;
+  <img src="assets/screenshots/stack.png" alt="The stack, opened, with six files" width="320">
+</p>
+<p align="center">
+  <img src="assets/screenshots/player.png" alt="The player with the cover, the keys and the line of a song" width="430">
+</p>
 
 ## The PDF window
 

@@ -4,14 +4,14 @@ const api = window.player, bud = window.pomeloBud, sound = window.pomeloSound, w
 const surfaces = window.pomeloSurfaces, song = window.pomeloSong, { icon } = window.pomeloUi;
 const $ = (id) => document.getElementById(id);
 const DRAG_PX = 4, VOLUME_MS = 1200, VOLUME_STEP = 0.05, TURN_MS = 260, BALL = 76, BOX = 488, SMALL = 15;
-const FRAME_MS = 28, REST_MS = 80, SLEEPS_MS = 5000, MEETS_MS = 330, SWALLOWED_MS = 540, GATHERS_MS = 110, OPENS_MS = 200, SPIN = 0.9;
+const FRAME_MS = 28, REST_MS = 80, SLEEPS_MS = 5000, SOON_MS = 150, MEETS_MS = 330, SWALLOWED_MS = 540, GATHERS_MS = 110, OPENS_MS = 200, SPIN = 0.9;
 const NONE = { depth: 0, half: 34, corner: 24, shoulder: 16 }, MEETS = { depth: 38, half: 54, corner: 30, shoulder: 28 }, GATHERS = { depth: 13, half: 25, corner: 13, shoulder: 9 };
 const SVG = 'http://www.w3.org/2000/svg';
 const { body } = document;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 let view = { mode: 'rest', side: 'right', box: { x: 0, y: 0 }, origin: { x: 0, y: 0 }, now: { kind: 'nothing', players: [] } };
-let over = false, passing = 0, listening = false, turnedAt = 0, drawing = 0, drawnAt = 0, ticking = 0, detours = [], detour = null, looked = [], sleeping = 0, seen = '';
+let over = false, passing = 0, listening = false, turnedAt = 0, drawing = 0, drawnAt = 0, ticking = 0, detours = [], detour = null, looked = [], sleeping = 0, seen = '', covered = false;
 
 const clamp = (v, low, high) => Math.max(low, Math.min(v, high));
 const byVolume = () => view.now.kind === 'sound' || !!passing;
@@ -27,7 +27,10 @@ for (let k = 0; k < 8; k++) document.querySelector('.fruit g').appendChild(docum
 function size() {
   if (detour) return detour;
   if (view.mode === 'song') return song.size;
-  if (view.mode !== 'rest') return NONE;
+  return view.mode !== 'rest' || view.inTag ? NONE : atRest();
+}
+
+function atRest() {
   if (over) return { depth: 36, half: 34, corner: 28, shoulder: 18 };
   if (view.quiet) return { depth: 19, half: 21, corner: 17, shoulder: 11 };
   return view.now.playing ? { depth: 28, half: 30, corner: 24, shoulder: 16 } : { depth: 24, half: 27, corner: 21, shoulder: 14 };
@@ -42,15 +45,15 @@ function goBy(first, ...then) {
 }
 
 function drowse() {
-  const now = [view.mode, over, view.now.id, view.now.playing, view.quiet].join();
+  const now = [view.mode, over, view.now.id, view.now.playing, view.quiet, view.late && covered].join();
   if (now === seen) return;
   seen = now;
   clearTimeout(sleeping);
-  if (view.mode === 'rest' && !over) sleeping = setTimeout(sleep, SLEEPS_MS);
+  if (view.mode === 'rest' && !over) sleeping = setTimeout(sleep, view.late && covered ? SOON_MS : SLEEPS_MS);
 }
 
 function sleep() {
-  const { depth, half, corner, shoulder } = size(), { black } = record.colours;
+  const { depth, half, corner, shoulder } = atRest(), { black } = record.colours;
   api.sleep([depth, half, corner, shoulder], Array.from({ length: 12 }, (_, k) => black[k * black.length / 12].map((v) => v.toString(16).padStart(2, '0')).join('')));
 }
 
@@ -127,6 +130,7 @@ function draw() {
   const { mode, side, box, origin, now } = view, x = origin.x + box.x, y = origin.y + box.y;
   Object.assign(body.dataset, { mode, side, kind: now.kind });
   body.classList.toggle('paused', !now.playing);
+  body.classList.toggle('tagged', !!view.inTag);
   body.classList.toggle('endless', !now.length);
   body.classList.toggle('silent', now.volume === null || now.volume === undefined);
   for (const [name, value] of Object.entries({ x, y, ox: origin.x, oy: origin.y })) body.style.setProperty(`--${name}`, `${value}px`);
@@ -175,11 +179,11 @@ api.onView((next) => {
     clearTimeout(clearing);
     clearing = setTimeout(clear, 900);
     if (view.mode === 'open') line.start();
-    if (mode === 'open' && view.mode === 'rest') goBy(NONE, [MEETS, MEETS_MS], [null, SWALLOWED_MS]);
+    if (mode === 'open' && view.mode === 'rest' && !view.inTag) goBy(NONE, [MEETS, MEETS_MS], [null, SWALLOWED_MS]);
     if (mode === 'rest' && view.mode === 'song') goBy(GATHERS, [null, GATHERS_MS]);
   }
   bud.move({ side: view.side, ...view.origin });
-  if (mode === 'held' && view.mode === 'rest') bud.from(MEETS, 180);
+  if (mode === 'held' && view.mode === 'rest' && !view.inTag) bud.from(MEETS, 180);
   if (view.mode === 'held') bud.from(NONE);
   line.show(view.now);
   clearInterval(ticking);
@@ -209,7 +213,10 @@ function turn(before, { id, players }) {
 api.onCover(async (cover) => {
   document.querySelector('.tile img').src = cover.src;
   song.show(cover.src);
+  covered = false;
   await record.show(cover);
+  covered = true;
+  drowse();
   move();
 });
 

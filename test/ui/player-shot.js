@@ -263,7 +263,7 @@ app.whenReady().then(async () => {
   };
   const letGo = () => mouseTo('mouseUp', pointer);
   const middle = { x: area.x + area.width / 2, y: area.y + area.height / 2 };
-  const PLACES = { left: { x: area.x + 90, y: middle.y }, top: { x: middle.x, y: area.y + 90 }, bottom: { x: middle.x + 300, y: area.y + area.height - 90 }, right: { x: area.x + area.width - 90, y: middle.y } };
+  const PLACES = { left: { x: area.x + 90, y: middle.y }, top: { x: area.x + 180, y: area.y + 90 }, bottom: { x: middle.x + 300, y: area.y + area.height - 90 }, right: { x: area.x + area.width - 90, y: middle.y } };
   for (const [side, place] of Object.entries(PLACES)) {
     await pullTo('#ball', place.x, place.y);
     const bulge = await is('the bulge', `(({ width, height }) => Math.min(width, height) > 10)($('#bud').getBoundingClientRect())`, 'carry'), near = await at('#bud', 'carry');
@@ -283,7 +283,30 @@ app.whenReady().then(async () => {
     expect('a click on the song opens it', await mode('open'));
     await shot(`open-${side}`);
   }
+  await pullTo('#ball', middle.x + 100, area.y + 60);
+  expect('near the middle of the upper edge the black tag opens a place for it, and nothing bulges', await until('the place', () => last()?.startsWith('tag room ')) && await is('no bulge', `document.getElementById('bud').getAttribute('d') === ''`, 'carry'), last());
+  mouseTo('mouseMove', { x: middle.x + 100, y: middle.y }, { held: true });
+  expect('which closes when it is taken away', await until('it closes', () => last() === 'tag off'));
+  mouseTo('mouseMove', { x: middle.x + 100, y: area.y + 60 }, { held: true });
+  await until('the place', () => last()?.startsWith('tag room '));
+  letGo();
+  expect('let go there it is a part of that tag', await until('it is asked for', () => /^tag on \d+ \d+ 28 30 24 16 tag playing /.test(last())) && settings.player.side === 'top' && settings.player.x === middle.x, last());
+  expect('and the page draws no bud', await mode('rest') && await is('no bud', `$('#bud').getAttribute('d') === ''`));
+  player.onTag('drawn');
+  await until('no window', () => !windowWith('player'));
+  player.setMedia([{ ...SONG, title: 'In the tag 🎵' }]);
+  const words = () => told.filter((what) => what.startsWith('tag says ')).at(-1)?.split(' ');
+  expect('a new song is told to the helper', await until('the words', () => words()?.[3] === 'show') && Buffer.from(words()[2], 'base64').toString() === 'In the tag\nHana Mori', String(words()));
+  expect('and opens no window', !windowWith('player') && player.isOn());
+  player.onTag('click');
+  expect('a click opens the player below the tag', await mode('open') && (await at('.pane')).top >= 38 && !told.slice(told.indexOf(words().join(' '))).includes('tag off'));
+  await shot('open-in-tag');
+  player.onTag('click');
+  expect('and another one folds it', await mode('rest'));
+  player.onTag('click');
+  await mode('open');
   await pullTo('#ball', middle.x, middle.y);
+  expect('taken out, its part goes', await until('it goes', () => last() === 'tag off'), last());
   expect('far from every edge there is only the ball', await is('no bulge', `document.getElementById('bud').getAttribute('d') === ''`, 'carry'));
   await shot('held', 'light', 'carry');
   const cross = { x: area.x + area.width / 2, y: area.y + area.height - 60 };
@@ -293,6 +316,7 @@ app.whenReady().then(async () => {
   expect('let go over the cross, Music is off', await until('it goes', () => !windowWith('player') && !windowWith('put-away')) && !player.isOn() && settings.player.shown === false && music.at(-1) === false);
 
   console.log('left alone');
+  Object.assign(settings.player, { side: 'right', x: area.x + area.width, y: middle.y });
   player.toggle();
   player.setMedia([SONG]);
   player.setCover({ id: 1, picture: covers.orange });

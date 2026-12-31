@@ -52,11 +52,11 @@ app.whenReady().then(async () => {
   const sheet = path.join(dir, 'budget.xlsx');
   fs.writeFileSync(sheet, Buffer.from('PK\x03\x04\0\0\0\0', 'latin1'));
 
-  const settings = { stack: { shown: false } }, notes = [], opened = [], glass = [], laid = [];
+  const settings = { stack: { shown: false }, stackLook: 'caption' }, notes = [], opened = [], glass = [], laid = [];
   const make = () => createStack({
     openWindow: (page, options, onMade) => { const win = createFloatingWindow(options); onMade(win); win.loadFile(page); },
     file: path.join(dir, 'kept', 'stack.json'), dir: path.join(dir, 'kept', 'stack'), temp: path.join(os.tmpdir(), 'pomelo-nothing-is-here'), uniquePath, icon: path.join(__dirname, '..', '..', 'assets', 'icon.png'),
-    getSaved: () => settings.stack, save: (patch) => { settings.stack = { ...settings.stack, ...patch }; }, notify: (note) => notes.push(note), log: console.log,
+    getSaved: () => settings.stack, getLook: () => settings.stackLook, save: (patch) => { settings.stack = { ...settings.stack, ...patch }; }, notify: (note) => notes.push(note), log: console.log,
     glass: { on: (...place) => glass.push(place.join(' ')), off: (window) => glass.push(`${window} off`) }, layOnDesktop: (window, on) => laid.push(on),
     kindOf: (file) => ({ ext: extOf(file), group: groupOf(extOf(file)) }), coverOf, canEdit: (file) => ['jpg', 'png'].includes(extOf(file)), open: (file) => opened.push(file),
   });
@@ -76,7 +76,7 @@ app.whenReady().then(async () => {
   const pictures = `$$('.sheet, .picture').every((one) => !one.querySelector('span')) && $$('.sheet img, .picture img').every((img) => img.naturalWidth > 0)`;
   const looks = async (each) => {
     for (const look of ['caption', 'photo']) {
-      settings.stack.look = look;
+      settings.stackLook = look;
       stack.toggle();
       stack.toggle();
       await is(`the ${look}`, `$('#pile').classList.contains('${look}') && ${pictures}`);
