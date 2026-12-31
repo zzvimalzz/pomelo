@@ -26,6 +26,7 @@ What the wheel, toast, settings, downloader, PDF, image editor and Forensic page
 | `wheel-look.css` | How segments, the plate and the centre disc look, with the wheel's light and dark colours |
 | `wheel-glyphs.js` | `window.pomeloGlyphs`: the small white picture of every format Pomelo reads |
 | `wheel-icons.js`, `wheel-icons.css` | `window.pomeloIcons.draw(el, parent, info, cx, cy)` draws the file or folder icon of a format (put `picon` on the parent group); `addDefs` adds the gradient it needs |
+| `tool-icons.js` | `window.pomeloToolIcons`: the line icon of every tool on the wheel, as the paths it is drawn with |
 
 This folder holds only what two or more pages use.
 

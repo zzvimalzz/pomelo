@@ -36,7 +36,7 @@ The debug log has a line for the release of a drag or a wheel (`mouse up, state=
 | `input-helper.js` | Client of the native helper |
 | `trigger.js` | The gesture state machine |
 | `wheel.window.js`, `wheel.ipc.js` | The wheel window and its messages |
-| `ui/` | `wheel.html`, `wheel.css`, `wheel.js`, `centre.js` (the file or program in the centre and the name under it), `tool-icons.js` (the icons of the tools), `pills.js` (the pills above and below the wheel), `unlock.js` and `unlock.css` (the password card), `preload.js`. The segment geometry, the segment look and the file icons are in `src/ui-shared`, because the Help page's animation draws the same wheel |
+| `ui/` | `wheel.html`, `wheel.css`, `wheel.js`, `centre.js` (the file or program in the centre and the name under it), `pills.js` (the pills above and below the wheel), `unlock.js` and `unlock.css` (the password card), `preload.js`. The segment geometry, the segment look, the file icons and the icons of the tools are in `src/ui-shared`, because Settings draws the same wheel |
 
 ## Contracts
 
