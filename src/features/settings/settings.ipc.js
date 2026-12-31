@@ -2,19 +2,19 @@
 // The Settings page's messages to the main process. The preload (ui/preload.js) sends the same channel names.
 const { clipboard, shell, dialog, BrowserWindow } = require('electron');
 const { fromWindow } = require('#shared/electron/ipc');
-const { pageMaySet } = require('./table');
+const { DEFAULTS, pageMaySet } = require('./table');
 
 const WEBSITE = 'https://pomelo.swymble.com';
 const SAMPLES = ['Report.docx', 'Budget.xlsx', 'Photo.png'];       // the files the animation on the Help page converts, one after the other
 
-// store: the settings store. getState(): the rest of what the page shows ({ engines, installing, pending, version, os, update, updated }),
-// which belongs to other parts of the app. onChange(patch): settings were changed from the page. logPath(): the debug log.
+// store: the settings store. getState(): the rest of what the page shows ({ engines, installing, pending, version, os, update, updated,
+// compressQualities, tools: { file, desktop } }), which belongs to other parts of the app. onChange(patch): settings were changed from the page. logPath(): the debug log.
 // describe(name): what the app knows of a sample file, as { ext, group, targets: [{ ext, label, sub, group }] } (the formats it can become).
 // history(): the releases for the release history, as { version, date, sections: [{ name, items: [{ title, text }] }] }.
 // allowed(sender): the message came from the Settings window.
 function registerSettingsIpc({ store, getState, onChange, logPath, describe, history, allowed }) {
   const ipcMain = fromWindow(allowed);
-  ipcMain.handle('settings:get', () => ({ settings: store.get(), ...getState() }));
+  ipcMain.handle('settings:get', () => ({ settings: store.get(), defaults: DEFAULTS, ...getState() }));
   ipcMain.handle('settings:set', (_e, patch) => {
     const safe = Object.fromEntries(Object.entries(patch && typeof patch === 'object' ? patch : {}).filter(([key, value]) => pageMaySet(key, value)));
     store.set(safe);

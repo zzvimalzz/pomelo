@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The Settings page: a sidebar of sections, a search box, and the state each section shows. A section is one entry in SECTIONS
-// (its sidebar item, title and a render function), so a new section needs no other change.
+// (its sidebar item, title and a render function, or the pages of its drawer), so a new section needs no other change.
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const { icon } = window.pomeloUi;
+const customise = window.pomeloCustomise;
 const api = window.settingsApi;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -24,6 +25,10 @@ let pending = null;           // where to go, when the main process asks before 
 let update = { state: 'idle' };
 const COPY = `${icon('copy')}Copy`;
 let current = 'general';
+let nav;
+let drawerOpen = false;
+let lastPage = customise.PAGES[0].id;
+const drawerPages = new Map();
 const failures = {};          // engine key -> why the last install failed
 
 const row = (title, desc, control, { cls = '', tip = '', id = '', extra = '' } = {}) =>
@@ -42,25 +47,6 @@ const general = () =>
 
 const appearance = () => group([`<div class="themes" role="radiogroup" aria-label="Appearance">${['system', 'light', 'dark'].map((t) =>
   `<button class="tc" role="radio" aria-checked="false" data-action="theme" data-v="${t}"><div class="thumb t-${t}"></div>${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>`]);
-
-// The five settings of Compress, smallest file first. The values behind them are in src/features/conversion/catalog/compress-levels.js.
-const LEVELS = ['Smallest file', 'Smaller file', 'Balanced', 'Better quality', 'Best quality'];
-
-const BALANCED = 3;
-
-const slider = (key, title, formats, kind) =>
-  `<div class="level" title="${formats}"><div class="level-head"><b>${title}</b><span class="level-value"><span class="rec" id="${key}Rec">Recommended</span><output id="${key}Name"></output></span></div>` +
-    `<span id="${key}Formats" hidden>${formats}</span>` +
-    `<div class="track" data-kind="${kind}"><input type="range" class="slider" data-level="${key}" min="1" max="5" step="1" aria-label="${title}" aria-describedby="${key}Formats">` +
-    `<span class="ticks" aria-hidden="true">${'<i></i>'.repeat(LEVELS.length)}</span><span class="bubble" aria-hidden="true"></span></div>` +
-    `<div class="ends" aria-hidden="true"><span>${LEVELS[0]}</span><span>${LEVELS[4]}</span></div></div>`;
-
-const customize = () => group([row('Open the wheel', '', '<span id="desktopKey"></span>'), row('Stack', '', '<span id="stackLook"></span>')], 'Desktop') + group([row('Forensic', '', toggle('forensics', 'Forensic'), { tip: 'See what the file of a picture holds besides the picture' })], 'Tools on the wheel') + group([
-  slider('compressImageLevel', 'Images', 'JPG, WEBP, AVIF, HEIC and GIF', 'images'),
-  slider('compressPdfLevel', 'Documents', 'PDF, Word, Excel, PowerPoint, OpenDocument and EPUB', 'pdf'),
-  slider('compressAudioLevel', 'Audio', 'MP3, M4A, AAC, OGG, OPUS and FLAC', 'audio'),
-  slider('compressVideoLevel', 'Video', 'MP4, MOV, M4V, MKV and WEBM', 'video'),
-], 'Compress');
 
 const progressOf = (e) => ({ note: state.installing.note, ...state.installing.progress?.[e.key] });
 const busyText = (fraction) => (fraction === undefined ? 'Installing…' : `${Math.floor(fraction * 100)}%`);
@@ -169,7 +155,7 @@ const about = () =>
 const SECTIONS = [
   { id: 'general', label: 'General', icon: 'sliders', group: 'Settings', title: 'General', render: general },
   { id: 'appearance', label: 'Appearance', icon: 'palette', group: 'Settings', title: 'Appearance', render: appearance },
-  { id: 'customize', label: 'Customise', icon: 'wand', group: 'Settings', title: 'Customise', render: customize },
+  { id: 'customize', label: 'Customise', icon: 'wand', group: 'Settings', pages: customise.PAGES },
   { id: 'engines', label: 'Engines', icon: 'cpu', group: 'Settings', title: 'Engines', render: engines },
   { id: 'updates', label: 'Updates', icon: 'refresh', group: 'Settings', title: 'Updates', render: () => `<div id="updateControls">${updates()}</div><div id="history"></div>` },
   { id: 'help', label: 'How Pomelo works', icon: 'help', group: 'Help', title: 'How Pomelo works', render: () => window.pomeloHelp.page() },
@@ -178,18 +164,11 @@ const SECTIONS = [
 ];
 
 function build() {
-  let last = '';
-  $('#nav').innerHTML = SECTIONS.map((s) => {
-    const heading = s.group !== last ? `<div class="navgroup">${s.group}</div>` : '';
-    last = s.group;
-    return `${heading}<button class="nav" data-action="nav" data-v="${s.id}" title="${s.label}">${icon(s.icon)}<span>${s.label}</span></button>`;
-  }).join('');
-  $('#content').innerHTML = SECTIONS.map((s) =>
-    `<section class="page" id="page-${s.id}" hidden><header class="page-head"><h1>${s.title}</h1></header><div class="page-body">${s.render()}</div></section>`).join('') +
+  nav = window.pomeloNav.create($('#nav'), SECTIONS);
+  $('#content').innerHTML = SECTIONS.map((s) => (s.pages ? s.pages.map((p) => `<section class="page cards" id="page-${p.id}" hidden></section>`).join('') :
+    `<section class="page" id="page-${s.id}" hidden><header class="page-head"><h1>${s.title}</h1></header><div class="page-body">${s.render()}</div></section>`)).join('') +
     '<p class="empty" id="empty" hidden></p>';
   $('#outputNote').closest('.row').append(output.el);
-  $('#desktopKey').replaceWith(desktopKey.el);
-  $('#stackLook').replaceWith(stackLook.el);
   sync();
   applySearch();
 }
@@ -231,26 +210,42 @@ function renderHistory(releases) {
   const head = (r) => `<span class="ver">${esc(r.version)}</span>${r.version === state.version ? '<span class="chip">Installed</span>' : ''}<span class="when">${esc(when(r.date))}</span>`;
   const release = (r, i) => {
     const long = r.sections.reduce((n, s) => n + s.items.length, 0) > PREVIEW + 2;
-    const sheet = long ? `<dialog class="sheet" aria-label="Changes in ${esc(r.version)}"><header>${head(r)}</header><div class="sheet-scroll slimbar" tabindex="0">${notes(r)}</div>` +
+    const sheet = long ? `<dialog class="release-all" aria-label="Changes in ${esc(r.version)}"><header>${head(r)}</header><div class="release-scroll slimbar" tabindex="0">${notes(r)}</div>` +
       '<footer><button class="btn primary" type="button" data-close autofocus>Close</button></footer></dialog>' : '';
     return `<details class="fold release" name="release"${i === 0 ? ' open' : ''}><summary>${head(r)}<i class="chev" aria-hidden="true"></i></summary>` +
       `<div class="notes">${notes(r, long ? PREVIEW : Infinity)}${long ? '<button class="more" type="button">Read more…</button>' : ''}</div>${sheet}</details>`;
   };
   $('#history').innerHTML = `<section class="group"><h2>Release history</h2><div class="stack">${releases.map(release).join('')}</div></section>`;
   $('#history').onclick = (e) => {
-    const sheet = e.target.closest('.release')?.querySelector('.sheet');
+    const sheet = e.target.closest('.release')?.querySelector('.release-all');
     if (e.target.closest('.more')) sheet.showModal();
     else if (e.target === sheet || e.target.closest('[data-close]')) sheet.close();
   };
   applySearch();
 }
 
+const query = () => $('#q').value.trim();
+
+function drawerPage(page) {
+  if (!drawerPages.has(page.id)) drawerPages.set(page.id, customise.create($(`#page-${page.id}`), page, { get: () => state, save, go }));
+  return drawerPages.get(page.id);
+}
+
 function go(id) {
-  if (!SECTIONS.some((s) => s.id === id)) return;
-  current = id;
+  const page = customise.PAGES.find((p) => p.id === (id === 'customize' ? lastPage : id));
+  if (!page && !SECTIONS.some((s) => s.id === id)) return;
+  if (page && page.id === current && !query()) { drawerPage(page).back(); return; }
+  current = page?.id ?? id;
+  if (page) { lastPage = current; drawerOpen = true; }
   $('#q').value = '';
   applySearch();
+  if (page) drawerPage(page).enter();
   $('#content').scrollTop = 0;
+}
+
+function pullDrawer() {
+  drawerOpen = !!query() || !drawerOpen;
+  if (drawerOpen && (query() || !drawerPages.has(current))) go('customize'); else nav.show(current, drawerOpen);
 }
 
 // Brings everything that shows a setting in step with the stored settings, without rebuilding a page (so focus stays where it is).
@@ -268,38 +263,16 @@ function sync() {
   paintInstall();
   paintUpdate();
   renderOutput(settings.outputDir);
-  desktopKey.set(DESKTOP_KEYS, settings.desktopKey);
-  stackLook.set(STACK_LOOKS, settings.stackLook);
-  $$('.slider').forEach((slider) => paintLevel(slider, settings[slider.dataset.level]));
-}
-
-function paintLevel(slider, n) {
-  const track = slider.parentElement;
-  slider.value = n;
-  track.style.setProperty('--p', (n - 1) / 4);
-  slider.setAttribute('aria-valuetext', LEVELS[n - 1]);
-  $(`#${slider.dataset.level}Name`).textContent = LEVELS[n - 1];
-  $(`#${slider.dataset.level}Rec`).hidden = n !== BALANCED;
-  $('.bubble', track).textContent = state.compressQualities[track.dataset.kind]?.[n - 1] ?? '';
-  $$('.ticks i', track).forEach((tick, i) => { tick.classList.toggle('past', i < n - 1); tick.classList.toggle('at', i === n - 1); });
-  placeBubble(track);
-}
-
-// The bubble is centred over the handle, moved in only as far as keeps an 8 px gap to the edge of the page, which is 24 px beyond the track.
-// Its width is known only while its page is showing, so it is placed again when the pointer or the keyboard arrives.
-function placeBubble(track) {
-  const bubble = $('.bubble', track);
-  const half = bubble.offsetWidth / 2;
-  const x = Math.min(Math.max(track.offsetWidth * track.style.getPropertyValue('--p'), half - 24), track.offsetWidth - half + 24);
-  bubble.style.setProperty('--x', `${x}px`);
+  for (const page of drawerPages.values()) page.paint();
 }
 
 function applySearch() {
-  const q = $('#q').value.trim().toLowerCase();
+  const q = query().toLowerCase();
+  if (q) for (const page of customise.PAGES) drawerPage(page).make();
   for (const c of $$('#content .group, #content .panel')) {
     const rows = $$('.row, .level, .faq, .release', c);
     if (!rows.length) { c.hidden = !!q && !c.textContent.toLowerCase().includes(q); continue; }
-    const heading = !!q && !!$(':scope > h2', c)?.textContent.toLowerCase().includes(q);
+    const heading = !!q && !!($(':scope > h2', c)?.textContent ?? c.closest('.pane')?.dataset.words)?.toLowerCase().includes(q);
     let any = false;
     for (const r of rows) {
       const match = !q || heading || r.textContent.toLowerCase().includes(q);
@@ -314,20 +287,16 @@ function applySearch() {
     p.hidden = q ? !$$('.group, .panel', p).some((c) => !c.hidden) : p.id !== `page-${current}`;
     if (!p.hidden) shown++;
   }
+  for (const page of drawerPages.values()) page.find(!!q);
   $('#empty').hidden = !q || shown > 0;
-  $('#empty').textContent = `Nothing matches “${$('#q').value.trim()}”.`;
-  for (const n of $$('.nav')) { if (n.dataset.v === current) n.setAttribute('aria-current', 'page'); else n.removeAttribute('aria-current'); }
+  $('#empty').textContent = `Nothing matches “${query()}”.`;
+  nav.show(current, drawerOpen || (!!q && customise.PAGES.some(({ id }) => !$(`#page-${id}`).hidden)));
 }
 
 const folderName = (dir) => dir.split(/[\\/]/).filter(Boolean).pop() || dir;
 const output = window.pomeloDropdown.create('Save conversions to', pickOutput);
 output.button.id = 'output';
 output.menu.id = 'outputMenu';
-
-const DESKTOP_KEYS = [['both', 'Ctrl or Shift twice'], ['ctrl', 'Ctrl twice'], ['shift', 'Shift twice'], ['off', 'Off']];
-const desktopKey = window.pomeloDropdown.create('Open the wheel', (value) => save({ desktopKey: value }));
-const STACK_LOOKS = [['caption', 'Caption'], ['photo', 'Instant photo']];
-const stackLook = window.pomeloDropdown.create('Stack', (value) => save({ stackLook: value }));
 
 // Default, the folder in use when there is one, and Choose folder. Picking a new folder replaces the old one, so there are never more than three.
 function renderOutput(dir) {
@@ -414,6 +383,7 @@ function copyDiagnostics() {
 
 const ACTIONS = {
   nav: (_, v) => go(v),
+  drawer: pullDrawer,
   theme: (_, v) => save({ theme: v }),
   install: (_, v) => install(v),
   update: updateClick,
@@ -433,10 +403,7 @@ document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-action]');
   if (t) ACTIONS[t.dataset.action]?.(t, t.dataset.v);
 });
-for (const type of ['pointerover', 'focusin']) document.addEventListener(type, (e) => { const track = e.target.closest?.('.track'); if (track) placeBubble(track); });
-document.addEventListener('input', (e) => { if (e.target.dataset?.level) paintLevel(e.target, +e.target.value); });
 document.addEventListener('change', async (e) => {
-  if (e.target.dataset?.level) { save({ [e.target.dataset.level]: +e.target.value }); return; }
   const key = e.target.dataset?.bind;
   if (!key) return;
   await save({ [key]: e.target.checked });
@@ -449,8 +416,12 @@ document.addEventListener('keydown', (e) => {
   } else if (e.key === 'f' && e.ctrlKey) {
     $('#q').focus();
     $('#q').select();
+  } else if (e.key === 'ArrowLeft' && e.altKey) {
+    e.preventDefault();
+    drawerPages.get(current)?.back();
   }
 });
+document.addEventListener('mouseup', (e) => { if (e.button === 3) drawerPages.get(current)?.back(); });
 $('#q').addEventListener('input', applySearch);
 
 api.onUpdateProgress((p) => { if (update.state === 'downloading') { update = { ...update, progress: p }; renderUpdates(); } });
@@ -471,8 +442,8 @@ api.get().then(async (s) => {
   if (s.update) update = s.update;
   else if (s.updated) update = { state: 'uptodate', current: s.version, note: 'Pomelo has just been updated' };      // started again by an update
   build();
-  const query = new URLSearchParams(location.search);
-  openTarget(pending || { page: query.get('page') || 'general', check: query.get('check') === 'true' });
+  const asked = new URLSearchParams(location.search);
+  openTarget(pending || { page: asked.get('page') || 'general', check: asked.get('check') === 'true' });
   window.pomeloHelp.start();
   api.history().then(renderHistory);
 });

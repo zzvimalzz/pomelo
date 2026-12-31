@@ -1,0 +1,112 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The pages of Customise: the grid they share, the cards, and the parts with their pictures. */
+@property --roll { syntax: '<number>'; inherits: true; initial-value: 0; }
+
+.page.cards { margin-bottom: 0; animation: none; }
+.cards .page-head { display: flex; align-items: center; justify-content: space-between; height: 30px; margin-bottom: 16px; }
+.title { display: flex; align-items: center; }
+.title h1, .up { font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: -.015em; }
+.up { padding: 0; border: 0; border-radius: 6px; background: none; color: color-mix(in srgb, var(--txt) 66%, transparent); cursor: pointer; transition: color .15s; }
+.up:hover { color: var(--txt); }
+.title .chev { width: 7px; height: 7px; margin: 2px 14px 0 9px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); rotate: -45deg; }
+.reset { height: 30px; padding: 0 12px; transition: opacity .2s, scale .26s var(--out), background .15s; }
+.reset.away { visibility: hidden; opacity: 0; scale: .94; transition: opacity .2s, scale .2s, visibility 0s .2s; }
+
+.home { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.door { display: grid; grid-template-rows: 1fr 44px; height: 212px; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: var(--card); box-shadow: 0 0 0 1px var(--line); text-align: left; cursor: pointer;
+  transform: perspective(900px) rotateX(calc(var(--py, 0) * -2.5deg)) rotateY(calc(var(--px, 0) * 3deg)); transition: transform .5s var(--out), box-shadow .24s, scale .24s var(--out); }
+.door:first-child:nth-last-child(odd) { grid-row: span 2; height: auto; }
+.door.awake { box-shadow: 0 0 0 1px color-mix(in srgb, var(--txt) 15%, transparent), 0 14px 30px rgba(40, 20, 10, .15); transition-duration: .16s, .24s, .24s; }
+.door:active { scale: .98; }
+.door > b { display: flex; align-items: center; justify-content: space-between; padding: 0 19px 0 16px; font-size: 14px; }
+.door .chev { width: 7px; height: 7px; border-right: 2px solid var(--accent-2); border-bottom: 2px solid var(--accent-2); rotate: -45deg; translate: -8px 0; opacity: 0; transition: opacity .2s, translate .3s var(--out); }
+.door.awake .chev { translate: 0 0; opacity: 1; }
+.arrive .door { animation: door-in .46s var(--out) backwards; }
+.arrive .door:nth-child(2) { animation-delay: 50ms; }
+@keyframes door-in { from { opacity: 0; translate: 0 18px; scale: .97; } }
+
+.pane { display: grid; gap: 16px; }
+.pane, .home:not(.arrive) { animation: fade .3s; }
+.pane .group { margin: 0; }
+.pane .row { min-height: 52px; }
+.preview { height: 200px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.scene, .preview { display: grid; place-items: center; overflow: hidden; pointer-events: none; }
+
+/* While the whole page is part of a transition, Chromium gives no click to what is on it. */
+:root { view-transition-name: none; }
+::view-transition { pointer-events: none; }
+::view-transition-group(*) { animation-duration: .42s; animation-timing-function: var(--ease); }
+::view-transition-old(*), ::view-transition-new(*) { animation-duration: .3s; }
+
+.toolrow { --size: min(38px, calc((216px - (var(--n) - 1) * 9px) / var(--n))); display: flex; gap: 9px; }
+.toolrow i { position: relative; display: grid; place-items: center; width: var(--size); height: var(--size); border-radius: 11px; background: var(--off); transform-origin: 50% 100%; font-style: normal; transition: translate .16s ease-out, scale .16s ease-out, background .16s, color .16s; }
+.toolrow svg { width: 52%; height: 52%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.toolrow span { position: absolute; top: calc(100% + 5px); left: 50%; translate: -50% 0; font-size: 8.5px; line-height: 12px; font-weight: 700; white-space: nowrap; color: var(--txt); opacity: 0; transition: opacity .16s; }
+.toolrow .hot { background: var(--hot); color: #fff; }
+.toolrow .hot span { opacity: 1; }
+.preview .toolrow { --size: 56px; gap: 28px; margin-bottom: 20px; }
+.preview .toolrow i { border-radius: 16px; }
+.preview .toolrow span { top: calc(100% + 7px); font-size: 12px; line-height: 16px; font-weight: 600; opacity: 1; }
+
+.mini { --plate: color-mix(in srgb, var(--txt) 9%, transparent); --center: var(--card); --seg: #fff; width: 148px; height: 148px; overflow: visible; }
+.preview .mini { width: 176px; height: 176px; }
+.mini .seg { transition: translate .22s var(--spring); }
+.mini .seg.hot { translate: var(--out-x) var(--out-y); }
+.mini .label { font-size: 14px; }
+
+.pane .pile, .scene .pile { --menu: var(--raise); --field-line: var(--line); display: block; scale: .84; translate: 0 6px; }
+.preview .pile { scale: 1; }
+.pile :is(.sheets, .grip) { cursor: inherit; }
+.pile .sheet > svg { display: block; min-height: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .awake .sheet:nth-child(1) { rotate: -17deg; translate: calc(-30px + var(--px) * 7px) 5px; }
+  .awake .sheet:nth-child(2) { rotate: 16deg; translate: calc(30px + var(--px) * 7px) 5px; }
+  .awake .sheet:nth-child(3) { rotate: calc(var(--px) * 4deg); translate: calc(var(--px) * 12px) calc(-5px + var(--py) * 5px); }
+}
+
+.bars { display: grid; gap: 22px; width: 196px; }
+.bars i { position: relative; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) calc(var(--roll) * 100%), color-mix(in srgb, var(--txt) 26%, transparent) 0); transition: --roll .5s var(--out); }
+.bars img { position: absolute; left: calc(var(--roll) * 100%); top: 2px; width: 20px; height: 20px; translate: -50% -50%; rotate: calc(var(--roll) * 560deg); border-radius: 50%; background: var(--card); box-shadow: 0 0 0 2px var(--card); }
+.awake .bars i { transition-duration: .2s; }
+.bars i:nth-child(2) { transition-delay: 35ms; }
+.bars i:nth-child(3) { transition-delay: 70ms; }
+.bars i:nth-child(4) { transition-delay: 105ms; }
+
+.pane .level:first-child { padding-top: 0; }
+.level { padding: 14px 0 12px; }
+.level + .level { border-top: 1px solid var(--line); }
+.level-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.level-value { display: flex; align-items: baseline; gap: 8px; }
+.level-head output { font-size: 12.5px; font-weight: 600; }
+.rec { font-size: 11.5px; font-weight: 600; color: color-mix(in srgb, var(--ok) 70%, var(--txt)); }
+.track { position: relative; margin: 38px 0 10px; }
+.track::before { content: ''; position: absolute; left: 0; right: 0; top: 8px; height: 6px; border-radius: 99px; background: linear-gradient(90deg, var(--accent) calc(100% * var(--p, .5)), color-mix(in srgb, var(--txt) 26%, transparent) calc(100% * var(--p, .5))); }
+.ticks { position: absolute; z-index: 2; inset: 0 -1.5px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+.ticks i { width: 3px; height: 14px; border-radius: 2px; background: var(--muted); transition: opacity .12s; }
+.ticks i.past { background: var(--accent); }
+.ticks i.at { opacity: 0; }
+.bubble:empty { display: none; }
+.bubble { position: absolute; z-index: 3; bottom: calc(100% + 6px); left: var(--x, 50%); white-space: nowrap; transform: translate(-50%, 4px); padding: 3px 8px; border-radius: 8px; background: var(--txt); color: var(--bg); font-size: 11.5px; font-weight: 650; font-variant-numeric: tabular-nums; opacity: 0; pointer-events: none; transition: opacity .12s, transform .12s var(--ease); }
+.track:hover .bubble, .track:active .bubble, .track:has(.slider:focus-visible) .bubble { opacity: 1; transform: translate(-50%, 0); }
+.slider { position: relative; z-index: 1; display: block; width: calc(100% + 24px); height: 22px; margin: 0 0 0 -12px; padding: 0; background: none; cursor: pointer; appearance: none; -webkit-appearance: none; }
+.slider::-webkit-slider-runnable-track { height: 6px; background: none; }
+/* 180deg over the four steps turns the fruit one of its eight segments per stop. */
+.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%; background: #fff url(logo.png) center / 100% no-repeat; box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px color-mix(in srgb, var(--accent) 24%, transparent), 0 3px 8px rgba(0, 0, 0, .25); rotate: calc(var(--p, .5) * 180deg); transition: rotate .4s cubic-bezier(.3, 1.6, .5, 1), scale .15s; }
+/* A solid pink ring reads muddy on the dark page, so there the fruit gets a soft light instead. */
+@media (prefers-color-scheme: dark) { .slider::-webkit-slider-thumb { box-shadow: 0 0 10px 4px color-mix(in srgb, var(--accent) 45%, transparent); } }
+.slider:hover::-webkit-slider-thumb, .slider:active::-webkit-slider-thumb { scale: 1.15; }
+.slider:focus-visible { outline: none; }
+.slider:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 4px; }
+.ends { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: color-mix(in srgb, var(--txt) 72%, transparent); }
+@media (prefers-reduced-motion: reduce) { .slider::-webkit-slider-thumb { transition: none; } }
+
+@media (prefers-color-scheme: dark) {
+  .door.awake { box-shadow: 0 0 0 1px rgba(255, 255, 255, .22), 0 14px 30px rgba(0, 0, 0, .4); }
+  .door .chev { border-color: color-mix(in srgb, var(--accent) 60%, #fff); }
+  .mini { --plate: rgba(0, 0, 0, .26); --seg: #46464c; --center: #333338; }
+}
+@media (max-width: 879px) {
+  .home { grid-template-columns: 1fr; }
+  .door:first-child { grid-row: auto; height: 212px; }
+  .preview .toolrow { --size: 44px; gap: 16px; }
+}

@@ -51,7 +51,7 @@
     faq('What can I do with a picture?', '<p>Drag it, tap <kbd>Shift</kbd> and drop it on <b>Edit</b>. You can crop it, change its light and colours, draw and write on it, cover what is private, copy its text and remove its background.</p>' +
       '<p class="note">Drag two to nine pictures at once to put them together as a <b>Collage</b>.</p>'),
     faq('What does the wheel do without a file?', '<p>Press <kbd>Ctrl</kbd> or <kbd>Shift</kbd> twice, anywhere. The wheel opens with tools for your desktop.</p>' +
-      `<dl class="tools">${DESKTOP_TOOLS.map(([name, does]) => `<dt>${name}</dt><dd>${does}</dd>`).join('')}</dl><button class="btn" data-action="nav" data-v="customize">Open Customise</button>`),
+      `<dl class="tools">${DESKTOP_TOOLS.map(([name, does]) => `<dt>${name}</dt><dd>${does}</dd>`).join('')}</dl><button class="btn" data-action="nav" data-v="desktop">Open Customise</button>`),
   ];
 
   const TOUR = `<section class="tour tour-card" id="tour" aria-label="Animation: a file is dragged, Ctrl is tapped, and the file is dropped on a format">
