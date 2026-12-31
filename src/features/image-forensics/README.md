@@ -97,7 +97,7 @@ What the programs print is filtered in `ui/byte-checks.js`. Of binwalk's answers
 | Sound | A player. A WAV or MP3 shows its wave, however long it is |
 | Anything else | Its bytes. A program is marked **Never run** |
 
-Every file but a ZIP also has **Hex**, which is the whole file,
+Every file but a ZIP also has **Hex**, the whole file in lines of 16 bytes, and **Details**: its kind, exact size and folder, the ZIP it is in and how it is encrypted there, whether its checksum is right, and its MD5, SHA-1 and SHA-256.
 
 **A web page** (`ui/sealed-page.js`) is parsed without running, and only the elements and attributes on a list are copied into a sealed frame. The frame has no `allow-scripts`, and a rule of its own that allows nothing but styles and pictures that are in the page itself. An address in a link is dropped, so a click leads nowhere. What gets past the copying is stopped by the frame, and what gets past the frame by the window's session, which is offline. Chromium writes "Applying inline style violates" to the console for each style that is parsed. The styles are applied afterwards.
 
@@ -249,9 +249,9 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 | `ui/views.js` | The tools, the strip and the words of the views |
 | `ui/more.js`, `ui/more-planes.js` | Which views More has and what they read from the file, and drawing them and the difference |
 | `ui/compare.js`, `ui/beside.js` | The list of the pictures to compare with and how much of each differs, and those pictures beside the one on show |
-| `ui/frames.js`, `frame-reader.js` | The panel with the frames and pages, with playing them, and the worker that decodes a frame |
+| `ui/frames.js`, `ui/frame-reader.js` | The panel with the frames and pages, with playing them, and the worker that decodes a frame |
 | `ui/movie.js` | The bar that plays the video of a photo |
-| `ui/worker.js` | Keeps a worker that answers questions about one picture: `frame-reader.js`, `planes.js`, `png-rows.js`, `pixel-findings.js` and `frame-findings.js` |
+| `ui/worker.js` | Keeps a worker that answers questions about one picture or ZIP. The workers for layout and for the sandboxed programs are started in `ui/byte-checks.js` |
 | `ui/planes.js`, `ui/spectrum.js` | The worker that draws a view from the exact pixels |
 
 ## Contracts
@@ -266,8 +266,8 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 
 ## Testing
 
-- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes,forensics-more,forensics-pixel-findings,forensics-frame-findings,forensics-unzip,forensics-pour,forensics-explorer,forensics-extraction,forensics-deep,forensics-box` takes about 45 s. `forensics-scan` needs `native/bin/exiftool`, `forensics-box` `native/bin/forensic`.
-- `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about six minutes. `npx electron test/ui/forensics-deep-shot.js` does the same for Deep analysis, with a reader of its own in place of the engine, in about a minute.
+- `node test/run.js --only=forensics-scan,forensics-strings,forensics-findings,forensics-planes,forensics-more,forensics-pixel-findings,forensics-frame-findings,forensics-unzip,forensics-pour,forensics-explorer,forensics-extraction,forensics-jpg-messages,forensics-deep,forensics-box` takes about 45 s. `forensics-scan` needs `native/bin/exiftool`, `forensics-box` `native/bin/forensic`.
+- `npx electron test/ui/forensics-shot.js` drives the real window through every state in both themes and saves screenshots in `test/shots/`. It takes about seven minutes. `npx electron test/ui/forensics-deep-shot.js` does the same for Deep analysis, with a reader of its own in place of the engine, in about a minute.
 - `node test/integration/python/read-picture.test.js` looks for hidden codes with the real reader, and needs the PDF engine.
 
 ## Known limits

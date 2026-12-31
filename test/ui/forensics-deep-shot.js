@@ -9,6 +9,7 @@ const { expect: check } = require('../support/expect');
 const finish = require('../support/finish');
 const { dir } = require('../support/tmp');
 const { closeAll, windowOf, until, hand } = require('../support/editor-window');
+const { contrast } = require('../support/contrast');
 const { page, press, text, push } = require('../support/forensics-explorer');
 const { openForensics, ready, shot, readable } = require('../support/forensics-window');
 
@@ -39,7 +40,7 @@ const FOUND = { kind: 'qr', text: 'javascript:document.title="hit"\n<b>under the
     reader = (_data, { signal }) => { one.asked = true; signal.addEventListener('abort', () => { one.stopped = true; reject(new Error('stopped')); }); return promise; };
     return one;
   }
-  const { click } = hand(windowOf), SIGN = '.deeper .sign';
+  const { click, colourAt } = hand(windowOf), SIGN = '.deeper .sign';
   const name = () => page(`document.querySelector('${SIGN}').getAttribute('aria-label') + (document.querySelector('${SIGN}').disabled ? ' (off)' : '')`);
   const isOpen = () => page(`document.querySelector('.deeper .tog').getAttribute('aria-expanded') === 'true'`);
   const seen = (selector) => page(`!!document.querySelector(${JSON.stringify(selector)})?.checkVisibility()`), said = () => text('.deeper .said'), ended = () => until('the end', async () => (await name()) !== 'Stop');
@@ -66,6 +67,9 @@ const FOUND = { kind: 'qr', text: 'javascript:document.title="hit"\n<b>under the
     await only();
     check('with no box ticked there is nothing to start', (await name()) === 'Start deep analysis (off)');
     await shot(`${theme}-deep-none`);
+    const [left, middle] = await page(`(() => { const r = document.querySelector('.picks input').getBoundingClientRect(); return [r.left, r.top + r.height / 2]; })()`);
+    const empty = await colourAt([left + 7, middle]), around = await colourAt([left - 3, middle]);
+    check('an empty box is as light or dark as what is round it', contrast(empty, around) < 2, `${empty} on ${around}`);
     await only('Hidden codes');
     await click('.deeper .tog');
     await still();

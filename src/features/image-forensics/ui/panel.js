@@ -107,7 +107,7 @@
       const width = picture?.width ?? stored('Image Width'), height = picture?.height ?? stored('Image Height');
       return [
         ['Kind', found?.kind && `${nameOf(found.kind)} image`], ['Size', fileSize(size)], ['Dimensions', width && height && `${Number(width).toLocaleString('en')} × ${Number(height).toLocaleString('en')}`],
-        ['Frames', moving && times.length.toLocaleString('en')], ['Shown for', moving && (least === most ? seconds(least) : `${seconds(middle)}, ${least / 1000} to ${seconds(most)}`)], ['Pages', !moving && picture?.pages > 1 && picture.pages.toLocaleString('en')],
+        ['Frames', moving && times.length.toLocaleString('en')], ['Shown for', moving && (least === most ? seconds(least) : `${seconds(middle)}, ${parseFloat(seconds(least))} to ${seconds(most)}`)], ['Pages', !moving && picture?.pages > 1 && picture.pages.toLocaleString('en')],
         ...(file?.hashes ? [['MD5', file.hashes.md5, 'mono'], ['SHA-1', file.hashes.sha1, 'mono'], ['SHA-256', file.hashes.sha256, 'mono']] : []),
       ];
     }
