@@ -21,6 +21,7 @@ const COLLAGE = { id: 'collage', label: 'Collage', icon: 'collage' };
 const FORENSIC = { id: 'forensic', label: 'Forensic', icon: 'fingerprint' };
 const COMPRESS = { id: 'compress', label: 'Compress', icon: 'shrink' };
 const STACK = { id: 'stack', label: 'Stack', icon: 'stack' };
+const FILE_TOOLS = [OPEN, EDIT, COLLAGE, FORENSIC, COMPRESS, STACK];
 const OPEN_VIEW = { wheel: 'open', switchable: true };
 
 // conversion: the conversion feature's public API. getWheel() / getJobs(): the wheel window and the job list, which are created
@@ -189,4 +190,4 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
   return flow;
 }
 
-module.exports = { createDropFlow };
+module.exports = { createDropFlow, FILE_TOOLS };

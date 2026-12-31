@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Where the pile and the open card are on the screens. The sizes are those of ui/stack.css.
+// Where the pile and the open card are on the screens. The sizes are those of ui/stack.css and ui-shared/stack-look.css.
 const PILE = { width: 160, height: 172 };
 const MARGIN = 32;
 const RIM = 7;

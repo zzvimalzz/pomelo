@@ -27,4 +27,6 @@
 .seg .label { font-size: 16px; font-weight: 700; letter-spacing: 0.2px; }
 .seg .sub { font-size: 10.5px; font-weight: 500; fill: var(--sub); }
 .seg.hot text, .seg.hot .sub { fill: #fff; }
+.seg .ticon * { fill: none; stroke: var(--txt); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; transition: stroke 0.12s; }
+.seg.hot .ticon * { stroke: #fff; }
 .disc { fill: var(--center); }

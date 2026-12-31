@@ -6,6 +6,16 @@ const { keepRecentColour } = require('#shared/core/colours');
 const { middleEllipsis } = require('#shared/core/text');
 const { DesktopTools, takeSnip } = require('../features/desktop-tools');
 
+const DESKTOP_TOOLS = [
+  { id: 'focus', label: 'Focus', icon: 'focus' },
+  { id: 'top', label: 'On top', icon: 'top' },
+  { id: 'snip', label: 'Snip', icon: 'snip' },
+  { id: 'colour', label: 'Colour', icon: 'colour' },
+  { id: 'stack', label: 'Stack', icon: 'stack' },
+  { id: 'music', label: 'Music', icon: 'music' },
+  { id: 'awake', label: 'Awake', icon: 'awake' },
+];
+
 function createKeepAwake() {
   let id = null;
   return (on) => {
@@ -54,15 +64,10 @@ function createDesktopWheel({ getWheel, getStack, getPlayer, holdKeys, lookAtCli
     awake: () => tools.setAwake(!tools.awake),
   };
 
-  const targets = () => [
-    { id: 'focus', label: 'Focus', icon: 'focus', on: tools.focused, disabled: !front.window },
-    { id: 'top', label: 'On top', icon: 'top', on: !!front.top, disabled: !front.window },
-    { id: 'snip', label: 'Snip', icon: 'snip', on: false, disabled: false },
-    { id: 'colour', label: 'Colour', icon: 'colour', on: false, disabled: false },
-    { id: 'stack', label: 'Stack', icon: 'stack', on: getStack().isShown(), disabled: false },
-    { id: 'music', label: 'Music', icon: 'music', on: getPlayer().isOn(), disabled: false },
-    { id: 'awake', label: 'Awake', icon: 'awake', on: tools.awake, disabled: false },
-  ];
+  function targets() {
+    const on = { focus: tools.focused, top: front.top, stack: getStack().isShown(), music: getPlayer().isOn(), awake: tools.awake };
+    return DESKTOP_TOOLS.map((tool) => ({ ...tool, on: !!on[tool.id], disabled: ['focus', 'top'].includes(tool.id) && !front.window }));
+  }
 
   function onPick(id) {
     if (targets().some((t) => t.id === id && !t.disabled)) RUN[id]();
@@ -92,4 +97,4 @@ function createDesktopWheel({ getWheel, getStack, getPlayer, holdKeys, lookAtCli
   return { tools, onOpen };
 }
 
-module.exports = { createDesktopWheel };
+module.exports = { createDesktopWheel, DESKTOP_TOOLS };
