@@ -72,7 +72,7 @@ const W = 1600, H = 1066;
   const numbers = (...all) => { const out = Buffer.alloc(all.length * 4); all.forEach((value, i) => out.writeUInt32BE(value, i * 4)); return out; };
   const rowsOf = (colour) => zlib.deflateSync(Buffer.concat(Array(FH).fill(Buffer.concat([Buffer.from([0]), Buffer.concat(Array(FW).fill(Buffer.from(colour)))]))));
   fs.writeFileSync(at('five.png'), Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), part('IHDR', numbers(FW, FH), Buffer.from([8, 2, 0, 0, 0])), part('acTL', numbers(5, 0)), part('IDAT', rowsOf([200, 0, 0])),
-    ...SHADES.flatMap((shade, i) => [part('fcTL', numbers(i * 2, FW, FH, 0, 0), Buffer.from([0, 1, 0, 10, 0, 0])), part('fdAT', numbers(i * 2 + 1), rowsOf([shade, shade, shade]))]), part('IEND')]));
+    ...SHADES.flatMap((shade, i) => [part('fcTL', numbers(i * 2, FW, FH, 0, 0), Buffer.from([0, 1, 0, i === 2 ? 30 : 10, 0, 0])), part('fdAT', numbers(i * 2 + 1), rowsOf([shade, shade, shade]))]), part('IEND')]));
   // Forty frames that get brighter, a hundred and fifty that do, and five of which the third has a square that is one step brighter than the rest.
   const SW = 96, SH = 64, LONG = 150;
   for (const [name, many, by] of [['many.gif', 40, 5], ['long.gif', LONG, 1]]) await sharp(Buffer.concat(Array.from({ length: many }, (_, i) => Buffer.alloc(SW * SH * 3, 20 + i * by))), { raw: { width: SW, height: SH * many, channels: 3, pageHeight: SH } }).gif({ delay: 50 }).toFile(at(name));
@@ -730,6 +730,8 @@ const W = 1600, H = 1066;
   await press('.');
   await sleep(900);
   check('and its exact values', (await place2()) === '2 / 5' && (await middleOf()) === greyOf(SHADES[1]) && (await text('#tools .on')) === 'Channels', `${await place2()} ${await middleOf()}`);
+  await js(win, `document.querySelector('#seg [data-view="details"]').click()`);
+  check('a time that does not come out even is rounded', (await lines('#details'))['Shown for'] === '0.1 s, 0.033 to 0.1 s', (await lines('#details'))['Shown for']);
   await start('light', ['five.webp']);
   await ready();
   const apart = await js(win, `(async () => {
