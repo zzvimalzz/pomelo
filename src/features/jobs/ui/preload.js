@@ -7,5 +7,6 @@ contextBridge.exposeInMainWorld('toast', {
   remove: (id) => ipcRenderer.send('toast:remove', id),
   cancel: (id) => ipcRenderer.send('toast:cancel', id),
   click: (id) => ipcRenderer.send('toast:click', id),
+  size: (width, height) => ipcRenderer.send('toast:size', width, height),
   ready: () => ipcRenderer.send('toast:ready'),
 });

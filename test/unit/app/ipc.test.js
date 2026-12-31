@@ -13,6 +13,7 @@ const picks = [];
 const cards = [];
 const fromWheel = [];
 const revealed = [];
+const sized = [];
 const fromSettings = (sender) => sender === 'the settings page';
 const registered = { handle: new Set(), on: new Set(), once: new Set() };
 const handlers = {};
@@ -35,7 +36,7 @@ const quiet = { log: noop, sendToSettings: noop };
 
 console.log('registering the IPC modules');
 require(path.join(features, 'gesture', 'wheel.ipc')).registerWheelIpc({ onLog: (msg) => fromWheel.push(msg), onReady: () => fromWheel.push('ready'), onDrop: (paths, targetId) => drops.push([paths, targetId]), onPick: (targetId) => picks.push(targetId), onCancel: () => fromWheel.push('cancel'), onUnlock: (request) => { unlockRequests.push(request); return { state: 'ok' }; }, onCard: (rect) => cards.push(rect), isWheel: (sender) => sender === 'the wheel page' });
-require(path.join(features, 'jobs', 'toast.ipc')).registerToastIpc({ onReady: noop, onReveal: (id) => revealed.push(id), onRemove: noop, onCancel: noop, onClick: noop, allowed: (sender) => sender === 'the toast page' });
+require(path.join(features, 'jobs', 'toast.ipc')).registerToastIpc({ onReady: noop, onReveal: (id) => revealed.push(id), onRemove: noop, onCancel: noop, onClick: noop, onSize: (...size) => sized.push(size.join()), allowed: (sender) => sender === 'the toast page' });
 const stored = [];
 require(path.join(features, 'settings', 'settings.ipc')).registerSettingsIpc({ store: { get: () => ({}), set: (patch) => stored.push(patch) }, getState: noop, onChange: noop, logPath: noop, describe: noop, history: noop, allowed: fromSettings });
 const served = [];
@@ -69,6 +70,17 @@ const examine = (name) => (...args) => { examined.push([name, ...args]); };
 require(path.join(features, 'image-forensics', 'forensics.ipc')).registerForensicsIpc({
   ...Object.fromEntries(['state', 'file', 'details', 'carried', 'pixels', 'piece', 'done', 'save', 'close', 'openDropped', 'openDialog', 'copy', 'timings', 'took'].map((name) => [name, examine(name)])), isForensics: (sender) => sender === 'the forensic page',
 });
+const stacked = [];
+const did = (name) => (...args) => { stacked.push([name, ...args]); };
+const windowOf = (page, names) => ({ win: { webContents: page }, ...Object.fromEntries(names.map((name) => [name, did(name)])) });
+const { registerStackIpc, registerLookIpc } = require(path.join(features, 'stack', 'stack.ipc'));
+registerStackIpc({ stack: { remove: did('remove') }, pile: windowOf('the stack page', ['onReady', 'open', 'fold', 'pin', 'empty', 'hold', 'move', 'letGo', 'press', 'drag', 'picture']), look: did('look'), add: did('add'), addPicture: did('addPicture') });
+const { registerPlayerIpc, registerCarryIpc } = require(path.join(features, 'player', 'player.ipc'));
+const played = [];
+const playerDid = (name) => (...args) => { played.push([name, ...args].join(' ')); };
+registerPlayerIpc({ ...Object.fromEntries(['onReady', 'open', 'fold', 'hold', 'move', 'letGo', 'drawn', 'sleep', 'ask', 'listen'].map((name) => [name, playerDid(name)])), playing: { pick: playerDid('pick') }, carry: { near: playerDid('near') }, win: { webContents: 'the player page' } });
+registerCarryIpc({ ...Object.fromEntries(['begun', 'onShown', 'left', 'landed'].map((name) => [name, playerDid(name)])), win: { webContents: 'the page in the hand' } });
+registerLookIpc(windowOf('the look page', ['onReady', 'step', 'act', 'leave', 'picture', 'text', 'read']));
 require(path.join(features, 'engine-setup', 'engine-setup.ipc')).registerEngineSetupIpc({ installer: {}, getEngines: noop, allowed: fromSettings, ...quiet });
 require(path.join(features, 'updates', 'updates.ipc')).registerUpdatesIpc({ current: '0.0.0', autoCheck: {}, onChecked: noop, isPackaged: false, execPath: '', downloader: {}, stopForUpdate: noop, exit: noop, allowed: fromSettings, ...quiet });
 require(path.join(features, 'uninstall', 'uninstall.ipc')).registerUninstallIpc({ installer: {}, getWindow: noop, setLoginItem: noop, isPackaged: false, execPath: '', quit: noop, allowed: fromSettings, log: noop });
@@ -137,6 +149,37 @@ expect('another page cannot ask the Forensic window for anything', forensicCalls
 for (const [channel, ...args] of forensicCalls) handlers[`forensics:${channel}`]({ sender: 'the forensic page' }, ...args);
 expect('its own page can', JSON.stringify(examined.map((c) => c[0])) === '["state","file","details","carried","pixels","piece","done","save","close","openDropped","openDialog","copy","timings","took"]' && examined[5].length === 5 && examined[4][2] === false, JSON.stringify(examined));
 
+// Only the stack's own page may add, take off or drag files, and only the large view steps through them.
+const ask = (page, calls) => calls.map(([channel, ...args]) => refused(() => handlers[channel]({ sender: page }, ...args)));
+const stackCalls = [['stack:ready'], ['stack:add', ['C:/a.png']], ['stack:add-picture', new Uint8Array(4)], ['stack:open'], ['stack:fold'], ['stack:pin'], ['stack:hold'], ['stack:move'], ['stack:let-go'], ['stack:clear'], ['stack:remove', 1], ['stack:press', 2], ['stack:look', 3], ['stack:drag', [1, '2', 3]], ['stack:picture', 4]];
+const lookCalls = [['look:ready'], ['look:step', 1], ['look:act'], ['look:close'], ['look:picture', 1], ['look:text', 1], ['look:read', 1, 0, 9]];
+for (const page of ['another page', 'the look page']) ask(page, stackCalls);
+for (const page of ['another page', 'the stack page']) ask(page, lookCalls);
+expect('another page cannot touch the stack or the large view, and neither can do the other\'s work', stacked.length === 0, JSON.stringify(stacked));
+ask('the stack page', stackCalls);
+ask('the look page', lookCalls);
+expect('their own pages can, and only numbers name a file', stacked.length === stackCalls.length + lookCalls.length && JSON.stringify(stacked[13]) === '["drag",[1,3]]', JSON.stringify(stacked));
+stacked.length = 0;
+ask('the stack page', [['stack:add', 'C:/a.png'], ['stack:remove', 'C:/a.png'], ['stack:remove', -1], ['stack:press', {}], ['stack:look', 1.5], ['stack:drag', 'all'], ['stack:picture', '1']]);
+ask('the look page', [['look:step', 5], ['look:step', 'C:/a.png'], ['look:picture', 'C:/a.png'], ['look:text', 'C:/a.png'], ['look:read', 'C:/a.png', 0, 9]]);
+expect('anything else is dropped', stacked.length === 0, JSON.stringify(stacked));
+
+const twelve = Array(12).fill('ff9a3c');
+const playerCalls = [['player:ready'], ['player:open'], ['player:fold'], ['player:near', true], ['player:near'], ['player:hold', [36.2, 34, 28, 18]], ['player:move'], ['player:let-go'], ['player:drawn'], ['player:sleep', [28, 30, 24, 16], twelve], ['player:listen', true], ['player:pick', 2], ['player:mute', true], ['player:press', 'next'], ['player:press', 'shuffle'], ['player:press', 'repeat'], ['player:seek', 61.4], ['player:volume', 0.255]];
+const carryCalls = [['carry:ready'], ['carry:shown'], ['carry:left'], ['carry:landed']];
+ask('another page', [...playerCalls, ...carryCalls]);
+ask('the player page', carryCalls);
+ask('the page in the hand', playerCalls);
+expect('another page cannot touch the player', played.length === 0, played.join());
+ask('the player page', playerCalls);
+expect('its own can', played.join() === `onReady,open,fold,near true,near false,hold 36.2,34,28,18,move,letGo,drawn,sleep 28,30,24,16 ${twelve},listen true,pick 2,ask mute 1,ask next,ask shuffle,ask repeat,ask seek 61,ask volume 26`, played.join());
+played.length = 0;
+ask('the page in the hand', carryCalls);
+expect('nor the page in the hand more than its own part', played.join() === 'begun,onShown,left,landed', played.join());
+played.length = 0;
+ask('the player page', [['player:press', 'off'], ['player:press', 'volume 5'], ['player:press'], ['player:seek', -1], ['player:seek', '5'], ['player:seek', Infinity], ['player:volume', 2], ['player:volume', null], ['player:volume', '1'], ['player:volume', NaN], ['player:sleep'], ['player:hold'], ['player:hold', [36, 34, 28, '18']], ['player:hold', [36, 34, 28, 300]], ['player:hold', [36, NaN, 28, 18]], ['player:sleep', [28, 30, 24], twelve], ['player:sleep', [28, 30, 24, '16 off'], twelve], ['player:sleep', [28, 30, 24, 16], ['a b', ...twelve.slice(1)]], ['player:sleep', [28, 30, 24, 16], [...twelve, 'ffffff']]]);
+expect('no other key, place, volume or tag gets through', played.length === 0, played.join());
+
 // Only the wheel page may send a password, and only in the one shape the card uses.
 const unlockBad = [['another page', { token: 't', password: 'p', all: false }], ['the wheel page', null], ['the wheel page', { token: 1, password: 'p', all: false }], ['the wheel page', { token: 't', password: 5, all: false }], ['the wheel page', { token: 't', password: 'p', all: 'yes' }]];
 expect('the password channel refuses another page and anything but a token, a string and a flag', unlockBad.every(([sender, request]) => refused(() => handlers['wheel:unlock']({ sender }, request))) && unlockRequests.length === 0);
@@ -164,14 +207,15 @@ expect('another page is refused the settings, an engine install, the uninstaller
   .every((c) => refused(() => handlers[c]({ sender: 'another page' }, { theme: 'dark', forensics: true }))) && stored.length === before);
 handlers['toast:reveal']({ sender: 'another page' }, 'job1');
 handlers['toast:reveal']({ sender: 'the toast page' }, 'job2');
+for (const size of [[180, 56], [0, 56], ['180', 56], [180], [180, 5600], [NaN, 56], [18.5, 56]]) handlers['toast:size']({ sender: 'the toast page' }, ...size);
+expect('and says how much room its cards take, in whole pixels', sized.join() === '180,56', sized.join());
 expect('the toast reveals a card by its id, and only when the toast page asks', JSON.stringify(revealed) === '["job2"]', JSON.stringify(revealed));
 expect('only the wheel page can say where the card is, as four numbers or as none, and nothing else is passed on', JSON.stringify(cards) === JSON.stringify([box, null]), JSON.stringify(cards));
 
 // What each preload sends to the main process, with ipcRenderer invoke or send
 const asked = new Set();
 const listened = new Set();
-for (const dir of fs.readdirSync(features)) {
-  const preload = path.join(features, dir, 'ui', 'preload.js');
+for (const preload of fs.readdirSync(features).flatMap((dir) => ['preload.js', 'carry-preload.js'].map((name) => path.join(features, dir, 'ui', name)))) {
   if (!fs.existsSync(preload)) continue;
   const src = fs.readFileSync(preload, 'utf8');
   for (const m of src.matchAll(/ipcRenderer\.(?:invoke|send)\(\s*'([^']+)'/g)) asked.add(m[1]);

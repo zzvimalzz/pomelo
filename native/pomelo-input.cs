@@ -3,12 +3,19 @@
 //
 // It installs a Windows mouse hook and keyboard hook, but reports only:
 //   - the left mouse button (down, up) and the mouse position while that button is held, and
-//   - the trigger keys (ctrl, alt or shift; ctrl until told otherwise) and Esc, and only while the left button is held.
+//   - the trigger keys (ctrl, alt or shift; ctrl until told otherwise) and Esc, and only while the left button is held,
+//   - that Ctrl or Shift was tapped twice, with the window that is in front, when Pomelo asked for it with "tap", and
+//   - the arrow keys, Home, End, Enter, Space and Esc while the wheel this opened is up ("grab wheel"). Those are held back from the
+//     other programs until the wheel closes, for 10 seconds at most. Any other key ends that at once and is only reported as "Other", and
+//   - how often the clipboard has changed and whether Windows' snipping is in front, when asked with "clip". Never what is on it.
 // Nothing else is reported, stored or logged. Pomelo does not log keystrokes.
 //
-// stdout, one line per event:  {"ready":true,"keys":true}   md <x> <y>   mm <x> <y>   mu   kd <key>
+// stdout, one line per event:  {"ready":true,"keys":true}   md <x> <y>   mm <x> <y>   mu   kd <key>   held <key>
 //                              {"id":1,"files":["C:\\a.docx"],"why":"...","explorer":true}
-// stdin, one line per command: key <ctrl|alt|shift>   keys <name> <name>...   down <x> <y>   files <id>
+//                              {"id":2,"clip":41,"snipping":true}
+//                              {"wheel":{"window":"1234.56","exe":"C:\\...","app":"Notepad","top":false}}
+// stdin, one line per command: key <ctrl|alt|shift>   keys <name> <name>...   down <x> <y>   files <id>   clip <id>
+//                              tap <both|ctrl|shift|off>   grab <wheel|off>
 // x and y are physical screen pixels (this process is per-monitor DPI aware).
 //
 // "down" is sent at mouse-down: which Explorer window or desktop icon is under the cursor?
@@ -29,7 +36,7 @@ using System.Windows.Automation;
 
 static class PomeloInput {
   const int WH_KEYBOARD_LL = 13, WH_MOUSE_LL = 14;
-  const int WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202;
+  const int WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_RBUTTONDOWN = 0x204, WM_MBUTTONDOWN = 0x207, WM_MOUSEWHEEL = 0x20A, WM_XBUTTONDOWN = 0x20B, WM_MOUSEHWHEEL = 0x20E;
   const int WM_KEYDOWN = 0x100, WM_SYSKEYDOWN = 0x104;
 
   delegate IntPtr HookProc(int n, IntPtr w, IntPtr l);
@@ -42,13 +49,16 @@ static class PomeloInput {
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder sb, int max);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
   [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
+  [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
 
   static readonly BlockingCollection<string> output = new BlockingCollection<string>();
 
   static volatile bool leftDown;
   static volatile string[] triggerKeys = { "ctrl" };
+  static readonly DoubleTap tap = new DoubleTap();
+  static readonly KeyGrab grab = new KeyGrab();
   static int lastMove;
   static readonly bool[] keyDown = new bool[256];
   static readonly HookProc mouseProc = OnMouse, keyProc = OnKey;   // kept in fields so the GC cannot collect them
@@ -56,6 +66,7 @@ static class PomeloInput {
   static IntPtr OnMouse(int n, IntPtr w, IntPtr l) {
     if (n >= 0) {
       int m = (int)w;
+      if (m == WM_LBUTTONDOWN || m == WM_RBUTTONDOWN || m == WM_MBUTTONDOWN || m == WM_XBUTTONDOWN || m == WM_MOUSEWHEEL || m == WM_MOUSEHWHEEL) tap.Break();
       if (m == WM_LBUTTONDOWN) { leftDown = true; output.Add("md " + Marshal.ReadInt32(l, 0) + " " + Marshal.ReadInt32(l, 4)); }
       else if (m == WM_LBUTTONUP) { leftDown = false; output.Add("mu"); }
       else if (m == WM_MOUSEMOVE && leftDown) {
@@ -80,8 +91,17 @@ static class PomeloInput {
     if (n >= 0) {
       int vk = Marshal.ReadInt32(l, 0), m = (int)w;
       string name = KeyName(vk);
+      bool press = m == WM_KEYDOWN || m == WM_SYSKEYDOWN;
+      int now = Marshal.ReadInt32(l, 12);
+      if (!(press && keyDown[vk]) && tap.EndsSecondTap(name, press, now) && !ButtonDown()) ThreadPool.QueueUserWorkItem(_ => ReportWheel());
+      if (name == null || name == "esc") {
+        string report;
+        bool ours = grab.HoldsBack(vk, press, ModifierDown(), now, out report);
+        if (report != null) output.Add("held " + report);
+        if (ours) return (IntPtr)1;
+      }
       if (name != null) {
-        if (m == WM_KEYDOWN || m == WM_SYSKEYDOWN) {
+        if (press) {
           bool first = !keyDown[vk];            // ignore auto-repeat
           keyDown[vk] = true;
           if (first && leftDown && (name == "esc" || Array.IndexOf(triggerKeys, name) >= 0)) output.Add("kd " + name);
@@ -89,6 +109,18 @@ static class PomeloInput {
       }
     }
     return CallNextHookEx(IntPtr.Zero, n, w, l);
+  }
+
+  static bool ButtonDown() { return Array.Exists(new[] { 1, 2, 4, 5, 6 }, button => GetAsyncKeyState(button) < 0); }
+
+  static bool ModifierDown() { for (int vk = 0xA0; vk <= 0xA5; vk++) if (keyDown[vk]) return true; return false; }
+
+  // Not in the hook itself: Windows drops a hook that takes long, and reading a program's name can.
+  static void ReportWheel() {
+    if (AppWindows.FillsScreen()) return;
+    IntPtr h = AppWindows.Front();
+    string exe = h == IntPtr.Zero ? "" : AppWindows.ExeOf(h);
+    output.Add("{\"wheel\":{\"window\":" + Json(AppWindows.Id(h)) + ",\"exe\":" + Json(exe) + ",\"app\":" + Json(h == IntPtr.Zero ? "" : AppWindows.NameOf(h, exe)) + ",\"top\":" + (h != IntPtr.Zero && AppWindows.OnTop(h) ? "true" : "false") + "}}");
   }
 
   static void StartHooks() {
@@ -112,8 +144,6 @@ static class PomeloInput {
   static string why = "";
   static dynamic shell;
 
-  static string ClassOf(IntPtr h) { var sb = new StringBuilder(256); GetClassName(h, sb, 256); return sb.ToString(); }
-
   // Name of the file or folder row under the point, "" if UI Automation cannot tell, null if there is no item there.
   static string ItemNameAt(int x, int y) {
     try {
@@ -129,7 +159,7 @@ static class PomeloInput {
 
   // The desktop's icon list answers for its icons as children, not for a point on them.
   static bool DesktopIconAt(IntPtr list, int x, int y) {
-    if (ClassOf(list) != "SysListView32") return false;
+    if (AppWindows.ClassOf(list) != "SysListView32") return false;
     try {
       var items = AutomationElement.FromHandle(list).FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem));
       foreach (AutomationElement item in items) if (item.Current.BoundingRectangle.Contains(x, y)) return true;
@@ -142,8 +172,8 @@ static class PomeloInput {
     IntPtr under = WindowFromPoint(new POINT { X = x, Y = y });
     IntPtr root = under == IntPtr.Zero ? IntPtr.Zero : GetAncestor(under, 2);     // GA_ROOT
     if (root == IntPtr.Zero) { why = "no window"; return; }
-    string cls = ClassOf(root);
-    bool desktop = cls == "Progman" || cls == "WorkerW";
+    string cls = AppWindows.ClassOf(root);
+    bool desktop = AppWindows.IsDesktop(root);
     if (cls != "CabinetWClass" && !desktop) { why = "not Explorer or desktop (window class " + cls + ")"; return; }
     string name = desktop ? (DesktopIconAt(under, x, y) ? "" : null) : ItemNameAt(x, y);
     if (name == null) { why = desktop ? "no icon under cursor on the desktop" : "no file or folder under cursor in " + cls + " (empty space, or a side-pane/tree item)"; return; }
@@ -242,12 +272,15 @@ static class PomeloInput {
       int a, b;
       if (p[0] == "key" && p.Length >= 2 && IsTriggerKey(p[1])) triggerKeys = new[] { p[1] };
       else if (p[0] == "keys") SetKeys(p);
+      else if (p[0] == "tap" && p.Length == 2 && Array.IndexOf(new[] { "both", "ctrl", "shift", "off" }, p[1]) >= 0) tap.Keys = p[1];
+      else if (p[0] == "grab" && p.Length == 2) { if (p[1] == "wheel") grab.Start(Environment.TickCount); else grab.Stop(); }
       else if (p[0] == "down" && p.Length >= 3 && int.TryParse(p[1], out a) && int.TryParse(p[2], out b)) { try { SetDown(a, b); } catch { down = null; } }
       else if (p[0] == "files" && p.Length >= 2 && int.TryParse(p[1], out a)) {
         string[] files;
         try { files = DragFiles(); } catch { files = new string[0]; }
         Reply(a, files);
       }
+      else if (p[0] == "clip" && p.Length == 2 && int.TryParse(p[1], out a)) output.Add("{\"id\":" + a + ",\"clip\":" + GetClipboardSequenceNumber() + ",\"snipping\":" + (AppWindows.IsSnipping() ? "true" : "false") + "}");
     }
   }
 }

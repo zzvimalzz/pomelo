@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The record, the ink of the edge and the page they lie on, for the player and for the player in the hand. */
+body { position: relative; margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: transparent; user-select: none; }
+.ink { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.bud { fill: #0e0e11; }
+@media (prefers-color-scheme: dark) {
+  .bud { stroke: rgba(255, 255, 255, .16); }
+  .carry .bud { stroke: inherit; }
+  .outline { stroke: rgba(255, 255, 255, .24); }
+}
+
+.ball { position: absolute; left: 0; top: 0; width: 152px; height: 152px; border-radius: 50%; }
+.drop { position: absolute; inset: 0; }
+.drop canvas { position: absolute; inset: -12px; width: 176px; height: 176px; pointer-events: none; }
+.drop .label { inset: 44px; width: 64px; height: 64px; will-change: rotate; }

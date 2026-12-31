@@ -89,10 +89,17 @@ async function countPages(file) {
   return (await PDFDocument.load(await fs.promises.readFile(file), { ignoreEncryption: true, updateMetadata: false })).getPageCount();
 }
 
+const COVER_LIMIT = 100 * 1024 * 1024;
+
+async function coverOf(file, longest) {
+  if ((await fs.promises.stat(file)).size > COVER_LIMIT) throw new Error('too large for a cover');
+  return require('./lib/pdfjs').drawCover(file, longest);
+}
+
 const workerFile = require.resolve('./worker');
 
 // What the jobs feature needs to time and queue a conversion (it does not import this feature): the format of a file, and the groups of
 // extensions that start slowly (LibreOffice), are pictures or are videos.
 const timingFormats = { extOf, kinds: { office: new Set(Object.values(OFFICE).flat()), picture: new Set(extsInGroup('image')), video: new Set(VIDEO_SOURCES) } };
 
-module.exports = { workerFile, htmlToPdf, countPages, uniquePath, runPdfTool, readPicture, findSubject, readImage, writeImage, QUALITY, detectEngines, getEngines, targetsFor, canConvert, asPdf, pdfSourceExts, convertFile, probeLocked, checkPassword, plansFor, explainNoTargets, extOf, groupOf, labelOf, timingFormats, sourceExts, shownQualities };
+module.exports = { workerFile, htmlToPdf, countPages, coverOf, uniquePath, runPdfTool, readPicture, findSubject, readImage, writeImage, QUALITY, detectEngines, getEngines, targetsFor, canConvert, asPdf, pdfSourceExts, convertFile, probeLocked, checkPassword, plansFor, explainNoTargets, extOf, groupOf, labelOf, timingFormats, sourceExts, shownQualities };

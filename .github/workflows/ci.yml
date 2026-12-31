@@ -88,6 +88,7 @@ jobs:
         with:
           python-version: '3.12'
       - uses: ./.github/actions/setup
+      - run: npm run build:helper
       # The same code and the same packs as the Install button and Setup's engine step.
       - run: npx electron . --install-engines=pdf,cutout,soffice,pandoc
       # Every engine is installed, so a skipped check fails the job.

@@ -10,11 +10,7 @@
 
   // Dark ink or white, whichever reads better on the colour of a mark (the point where black and white are equally far from it).
   function inkOn(colour) {
-    const [r, g, b] = colour.match(/\d+/g).map((v) => {
-      const c = Number(v) / 255;
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#1c1c1e' : '#fff';
+    return window.pomeloColour.luminance(colour.match(/\d+/g).slice(0, 3).map(Number)) > 0.179 ? '#1c1c1e' : '#fff';
   }
 
   async function readPage(pdf, n) {

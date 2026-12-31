@@ -2,6 +2,7 @@
 // Pomelo's entry point (package.json "main"): starts the features and connects them. Features never import each other; what one
 // needs from another is handed in here.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { app, clipboard, nativeTheme, shell, utilityProcess } = require('electron');
 const log = require('#shared/node/log');
@@ -24,8 +25,11 @@ const { registerUninstallIpc } = require('../features/uninstall');
 const { createWorkspace } = require('../features/pdf-workspace');
 const { createEditor } = require('../features/image-editor');
 const { createForensics } = require('../features/image-forensics');
+const { createStack } = require('../features/stack');
+const { createPlayer } = require('../features/player');
 const { createTray } = require('./tray');
 const { createDropFlow } = require('./drop-flow');
+const { createDesktopWheel } = require('./desktop-wheel');
 const { createConverter } = require('./converter');
 const { createOutputDir, folderName } = require('./output-dir');
 const { installShellMenu, removeShellMenu, convertPathsFromArgv, openPathsFromArgv, editPathsFromArgv, createBatcher } = require('./shell-menu');
@@ -91,7 +95,7 @@ const forensics = createForensics({
 });
 const examine = (paths) => forensics.open(paths).catch((e) => log('forensic window failed:', e.message));
 const installer = engineSetup.createInstaller({ redetect: () => conversion.detectEngines() });
-let tray, wheel, jobs, trigger, helper, setup;
+let tray, wheel, jobs, trigger, helper, setup, stack, player;
 
 const openSettings = (target) => openSettingsWindow(asset, target);
 const sendToSettings = (channel, payload) => getSettingsWindow()?.webContents.send(channel, payload);
@@ -101,6 +105,7 @@ const fromUpdates = (sender) => fromSettings(sender) || sender === downloader.wi
 const outputDir = createOutputDir({
   getDir: () => settings.get().outputDir,
   notify: (dir) => jobs?.addInfo({ title: "Can't save to the chosen folder", detail: `${folderName(dir)} is not available, so files are saved next to the original instead.` }),
+  instead: (src) => (stack.isInside(src) ? app.getPath('downloads') : undefined),
 });
 
 // Looks for a newer version when the user has switched "Check automatically" on, and only says so: the toast opens Settings,
@@ -116,7 +121,8 @@ const autoUpdate = new updates.AutoUpdate({
     updateTray();
   },
 });
-const updateTray = () => tray?.setTooltip(autoUpdate.available ? `Pomelo: version ${autoUpdate.available.latest} is available` : 'Pomelo');
+const desktopWheel = createDesktopWheel({ getWheel: () => wheel, getStack: () => stack, getPlayer: () => player, holdKeys: (on) => helper.holdKeys(on), lookAtClipboard: () => helper.clipboard(), getSettings: () => settings.get(), setSettings: (patch) => settings.set(patch), fruit: asset('icon.png'), notify: (message) => jobs?.addInfo(message), onChange: () => { updateTray(); tray?.refreshMenu(); }, log });
+const updateTray = () => tray?.setTooltip(desktopWheel.tools.awake ? 'Pomelo: keeping this PC awake' : autoUpdate.available ? `Pomelo: version ${autoUpdate.available.latest} is available` : 'Pomelo');
 
 // Login starts are silent (tray only). Running from source, Windows must be told which app folder to open.
 const setLoginItem = (openAtLogin) => app.setLoginItemSettings({ openAtLogin, args: [...(app.isPackaged ? [] : [app.getAppPath()]), '--hidden'] });
@@ -124,6 +130,7 @@ const setLoginItem = (openAtLogin) => app.setLoginItemSettings({ openAtLogin, ar
 function applySettings() {
   const s = settings.get();
   trigger.setEnabled(s.enabled);
+  helper.setTap(s.enabled ? s.desktopKey : 'off');
   nativeTheme.themeSource = ['light', 'dark'].includes(s.theme) ? s.theme : 'system';
   setLoginItem(s.openAtLogin);
   tray?.refreshMenu();
@@ -139,6 +146,7 @@ app.whenReady().then(async () => {
     setTimeout(() => app.exit(code), 500);                  // lets the last lines of output reach a pipe before the process ends
     return;
   }
+  const wheelIsNew = !firstRun && settings.isNew('desktopKey');
   settings.set({}); // materialise defaults
   log(`--- started v${app.getVersion()} build ${log.build.slice(0, 12)} on ${new Date().toISOString().slice(0, 10)}`);
   const detectStart = Date.now();
@@ -150,7 +158,7 @@ app.whenReady().then(async () => {
   helper.start();
   timed('input helper');
 
-  flow = createDropFlow({ conversion: { ...conversion, probeLocked: converter.probeLocked, checkPassword: converter.checkPassword }, getWheel: () => wheel, getJobs: () => jobs, openPdfs: showPdf, openImages: showImages, canEdit: editor.editable, openCollage: editor.openCollage, canCollage: editor.canCollage, examine, canExamine: (file) => settings.get().forensics === true && forensics.examines(file), keysSupported: () => helper.keysSupported, log });
+  flow = createDropFlow({ conversion: { ...conversion, probeLocked: converter.probeLocked, checkPassword: converter.checkPassword }, getWheel: () => wheel, getJobs: () => jobs, openPdfs: showPdf, openImages: showImages, canEdit: editor.editable, openCollage: editor.openCollage, canCollage: editor.canCollage, examine, canExamine: (file) => settings.get().forensics === true && forensics.examines(file), putOnStack: (paths) => stack.add(paths), fromStack: () => stack.carried().length > 0, keysSupported: () => helper.keysSupported, log });
   wheel = new WheelWindow({ onDrop: flow.onDrop, onUnlock: flow.onUnlock, onUnlockEnd: flow.onUnlockEnd, onExpire: flow.onExpire, icon: asset('icon.png') });
   wheel.create();
   const LEVEL_KEY = { image: 'compressImageLevel', audio: 'compressAudioLevel', video: 'compressVideoLevel' };
@@ -158,14 +166,42 @@ app.whenReady().then(async () => {
   jobs = new Jobs({
     formats: conversion.timingFormats,
     timings: new Timings(userDataFile('timings.json')),
-    convert: (src, to, opts) => converter.convertFile(src, to, { ...opts, outDir: outputDir(), level: compressLevel(src) }).catch((e) => { log('convert failed:', path.extname(src), e.message); throw e; }),
+    convert: (src, to, opts) => converter.convertFile(src, to, { ...opts, outDir: outputDir(src), level: compressLevel(src) }).catch((e) => { log('convert failed:', path.extname(src), e.message); throw e; }),
   });
-  const toast = new Toast({ onRemove: (id) => jobs.remove(id), onCancel: (id) => jobs.cancel(id), onClick: (id) => jobs.activate(id) });
+  const toast = new Toast({ onRemove: (id) => jobs.remove(id), onCancel: (id) => jobs.cancel(id), onClick: (id) => jobs.activate(id), isFocused: () => desktopWheel.tools.focused });
   jobs.on('change', (view) => toast.update(view));
   timed('wheel window');
 
-  trigger = new Trigger(helper);
+  const { tools } = desktopWheel;
+  stack = createStack({
+    openWindow: (...window) => wheel.openBeside(...window),
+    file: userDataFile('stack.json'), dir: userDataFile('stack'), temp: os.tmpdir(), uniquePath: conversion.uniquePath, icon: asset('icon.png'),
+    getSaved: () => settings.get().stack, getLook: () => settings.get().stackLook, save: (patch) => settings.set({ stack: { ...settings.get().stack, ...patch } }), notify: (message) => jobs.addInfo(message), log,
+    glass: { on: (...place) => tools.glassOn(...place), off: (window) => tools.glassOff(window) }, layOnDesktop: (window, on) => tools.layOnDesktop(window, on),
+    kindOf: (file) => { const ext = conversion.extOf(file); return { ext, group: conversion.groupOf(ext) }; }, coverOf: converter.coverOf, canEdit: editor.editable,
+    open: (file) => { if (editor.editable(file)) showImages([file]); else if (conversion.extOf(file) === 'pdf') showPdf([file]); else shell.openPath(file); },
+  });
+  timed('stack');
+  player = createPlayer({
+    openWindow: (...window) => wheel.openBeside(...window), fruit: asset('icon.png'), isFocused: () => tools.focused,
+    getSaved: () => settings.get().player, save: (patch) => settings.set({ player: { ...settings.get().player, ...patch } }),
+    glass: { on: (...place) => tools.glassOn(...place), off: (window) => tools.glassOff(window) }, media: { on: (on) => tools.setMusic(on), tell: (...what) => tools.tellMusic(...what) },
+  });
+  tools.on('glass', (glass) => { stack.setGlass(glass); player.setGlass(glass); });
+  tools.on('media', (players) => player.setMedia(players));
+  tools.on('cover', (cover) => player.setCover(cover));
+  tools.on('loud', (loud) => player.setLoud(loud));
+  tools.on('tag', (what) => player.onTag(what));
+  tools.on('slot', (point) => player.setSlot(point));
+  tools.on('full', (filled) => player.setFull(filled));
+  tools.on('music-lost', () => player.lost());
+  timed('player');
+
+  trigger = new Trigger(helper, () => stack.carried());
   trigger.on('open', (files, { wheel: kind }) => openWheel(files, false, kind).catch(wheelFailed));
+  trigger.on('desktop', (window) => desktopWheel.onOpen(window).catch(wheelFailed));
+  trigger.on('key', (key) => wheel.pressKey(key));
+  trigger.on('press', (point) => { wheel.pressAt(point); player.pressedAt(point); });
   trigger.on('switch', (kind) => flow.onSwitch(kind).catch(wheelFailed));
   trigger.on('page', flow.onPage);
   trigger.on('unsupported', () => jobs.addInfo({ title: 'Nothing to convert here', detail: 'Drag a file or folder from Explorer or the desktop.' }));
@@ -174,7 +210,7 @@ app.whenReady().then(async () => {
   trigger.start();
 
   tray = createTray({
-    icon: asset('tray.png'), getSettings: () => settings.get(), onOpen: openSettings, onOpenPdf: () => workspace.openDialog().catch((e) => log('PDF window failed:', e.message)),
+    icon: asset('tray.png'), getSettings: () => settings.get(), isFocused: () => desktopWheel.tools.focused, onFocusOff: () => desktopWheel.tools.focusOff(), onOpen: openSettings, onOpenPdf: () => workspace.openDialog().catch((e) => log('PDF window failed:', e.message)),
     onEditPicture: () => editor.openDialog().catch((e) => log('image window failed:', e.message)), onQuit: () => app.quit(),
     onChange: (patch) => { settings.set(patch); applySettings(); sendToSettings('settings:changed', settings.get()); },
   });
@@ -193,7 +229,7 @@ app.whenReady().then(async () => {
       justUpdated = false;
       return { engines: conversion.getEngines(), installing: setup.getInstalling(), pending: setup.getPending(), version: app.getVersion(), os: `Windows ${process.getSystemVersion()} ${process.arch}`, update: autoUpdate.available, updated, compressQualities: conversion.shownQualities() };
     },
-    onChange: (patch) => { applySettings(); if ('autoUpdate' in patch) autoUpdate.apply(); },
+    onChange: (patch) => { applySettings(); if ('autoUpdate' in patch) autoUpdate.apply(); if ('stackLook' in patch) stack.draw(); },
     logPath: log.path,
     history: () => updates.readChangelog(path.join(APP_ROOT, 'CHANGELOG.md')),
     describe: (name) => {
@@ -206,13 +242,14 @@ app.whenReady().then(async () => {
     current: app.getVersion(), autoCheck: autoUpdate, onChecked: updateTray, isPackaged: app.isPackaged, execPath: process.execPath,
     sendToSettings, downloader, unsaved: () => editor.unsaved() || workspace.unsaved(),
     busy: () => jobs.active().length > 0 || !!setup.getInstalling() || anyRunning() || converter.busy() || editor.busy() || workspace.busy(),
-    closeEditors: async () => (await Promise.all([editor.closeIfSaved(), workspace.closeIfSaved()])).every(Boolean), stopForUpdate: () => stopAll(helper, converter), exit: (code) => app.exit(code), allowed: fromUpdates, log,
+    closeEditors: async () => (await Promise.all([editor.closeIfSaved(), workspace.closeIfSaved()])).every(Boolean), stopForUpdate: () => stopAll(helper, converter, desktopWheel.tools), exit: (code) => app.exit(code), allowed: fromUpdates, log,
   });
 
   timed('IPC');
 
   applySettings();
   autoUpdate.apply();
+  if (wheelIsNew && settings.get().enabled) jobs.addInfo({ title: 'Press Ctrl or Shift twice', detail: 'The wheel now opens anywhere.' });
   timed('settings applied');
   installShellMenu({ exe: process.execPath, launch: app.isPackaged ? [] : [app.getAppPath()], version: app.getVersion(), exts: conversion.sourceExts, editExts: conversion.sourceExts.filter((ext) => editor.editable(`x.${ext}`)) })
     .then((written) => { if (written) log('right-click menu entries written'); })
@@ -241,4 +278,4 @@ app.whenReady().then(async () => {
   }
 });
 
-app.on('will-quit', () => { stopAll(helper, converter); workspace.closeAll(); workspace.dropSessions(); editor.closeAll(); forensics.closeAll(); });
+app.on('will-quit', () => { stopAll(helper, converter, desktopWheel.tools); workspace.closeAll(); workspace.dropSessions(); editor.closeAll(); forensics.closeAll(); });

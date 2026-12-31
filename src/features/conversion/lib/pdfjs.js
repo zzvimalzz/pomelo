@@ -104,6 +104,27 @@ async function extractBlocks(file, onProgress) {
 
 const MAX_PIXELS = 16_000 ** 2;     // sharp opens no larger picture, and the canvas fails at about twice as many
 
+async function drawPage(doc, page, scale, format) {
+  const viewport = page.getViewport({ scale });
+  const drawn = doc.canvasFactory.create(Math.ceil(viewport.width), Math.ceil(viewport.height));
+  const { canvas, context } = drawn;
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  await page.render({ canvasContext: context, viewport, canvas }).promise;
+  page.cleanup();
+  const image = format === 'jpg' ? canvas.toBuffer('image/jpeg', 92) : canvas.toBuffer('image/png');
+  doc.canvasFactory.destroy(drawn);
+  return image;
+}
+
+async function drawCover(file, longest) {
+  const doc = await openPdf(file);
+  try {
+    const page = await doc.getPage(1), { width, height } = page.getViewport({ scale: 1 });
+    return await drawPage(doc, page, longest / Math.max(width, height), 'jpg');
+  } finally { await doc.release(); }
+}
+
 // Draws the pages one at a time and hands each to onPage(image, page number, pages) before the next is drawn, so a long PDF takes no more
 // memory than its largest page. format: 'png' | 'jpg'.
 async function renderPages(file, { format, dpi, onProgress }, onPage) {
@@ -114,18 +135,10 @@ async function renderPages(file, { format, dpi, onProgress }, onPage) {
       onProgress?.((n - 1) / doc.numPages * 0.95);
       const page = await doc.getPage(n);
       const { width, height } = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({ scale: Math.min(dpi / 72, Math.sqrt(MAX_PIXELS / (width * height))) });
-      const drawn = doc.canvasFactory.create(Math.ceil(viewport.width), Math.ceil(viewport.height));
-      const { canvas, context } = drawn;
-      context.fillStyle = '#ffffff';
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      await page.render({ canvasContext: context, viewport, canvas }).promise;
-      page.cleanup();
-      const image = format === 'jpg' ? canvas.toBuffer('image/jpeg', 92) : canvas.toBuffer('image/png');
-      doc.canvasFactory.destroy(drawn);
+      const image = await drawPage(doc, page, Math.min(dpi / 72, Math.sqrt(MAX_PIXELS / (width * height))), format);
       await onPage(image, n, doc.numPages);
     }
   } finally { await doc.release(); }
 }
 
-module.exports = { openPdf, extractBlocks, renderPages };
+module.exports = { openPdf, extractBlocks, renderPages, drawCover };

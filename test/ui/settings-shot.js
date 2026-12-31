@@ -20,8 +20,8 @@ const out = path.join(__dirname, '..', 'shots');
 
 const LONG = 'C:\\Users\\someone-with-a-very-long-name\\OneDrive - Contoso Corporation\\Desktop\\Pomelo\\vendor\\pyenv\\Scripts\\python.exe';
 const scenarios = {
-  'all-ready': { settings: { enabled: true, openAtLogin: false, compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: LONG, pandoc: LONG, pdf: LONG, ocr: LONG, heic: LONG, cutout: LONG, ffmpeg: LONG } },
-  'none-installed': { settings: { enabled: false, openAtLogin: true, compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: null, pandoc: null, pdf: null, ocr: null, heic: null, cutout: null, ffmpeg: null } },
+  'all-ready': { settings: { enabled: true, openAtLogin: false, desktopKey: 'both', stackLook: 'caption', compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: LONG, pandoc: LONG, pdf: LONG, ocr: LONG, heic: LONG, cutout: LONG, ffmpeg: LONG } },
+  'none-installed': { settings: { enabled: false, openAtLogin: true, desktopKey: 'off', stackLook: 'photo', compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: null, pandoc: null, pdf: null, ocr: null, heic: null, cutout: null, ffmpeg: null } },
 };
 scenarios['old-pack'] = { ...scenarios['all-ready'], pending: ['pdf', 'ocr', 'heic'] };
 const SECTIONS = ['general', 'appearance', 'customize', 'engines', 'updates', 'help', 'diagnostics', 'about'];
@@ -173,7 +173,7 @@ app.whenReady().then(async () => {
   console.log('Save conversions to: a dropdown of at most three choices');
   {
     const win = await fresh('all-ready', 'light');
-    const choices = () => js(win, `({ options: [...document.querySelectorAll('#outputMenu [role="option"]')].map((o) => o.textContent), value: document.getElementById('outputText').textContent,
+    const choices = () => js(win, `({ options: [...document.querySelectorAll('#outputMenu [role="option"]')].map((o) => o.textContent), value: document.querySelector('#output span').textContent,
       selected: document.querySelectorAll('#outputMenu [aria-selected="true"]').length, note: document.getElementById('outputNote').hidden ? '' : document.getElementById('outputNote').textContent })`);
     const pick = async (value) => {
       await js(win, `document.getElementById('output').click()`);
@@ -184,7 +184,7 @@ app.whenReady().then(async () => {
     };
     const key = async (keyCode) => { win.webContents.sendInputEvent({ type: 'keyDown', keyCode }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode }); await sleep(60); };
     const menu = () => js(win, `(() => { const m = document.getElementById('outputMenu'); const r = m.getBoundingClientRect();
-      return { open: !m.hidden, expanded: document.getElementById('output').getAttribute('aria-expanded'), focused: document.activeElement.dataset?.v || document.activeElement.id, inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }; })()`);
+      return { open: m.matches(':popover-open'), expanded: document.getElementById('output').getAttribute('aria-expanded'), focused: document.activeElement.dataset?.v || document.activeElement.id, inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }; })()`);
     const answer = (filePaths) => { dialog.showOpenDialog = async () => (filePaths ? { canceled: false, filePaths } : { canceled: true, filePaths: [] }); };
     let c = await choices();
     check('nothing chosen: Default and Choose folder', c.options.join() === 'Default,Choose folder…' && c.value === 'Default' && c.note === '', JSON.stringify(c));
@@ -261,9 +261,31 @@ app.whenReady().then(async () => {
     const key = async (keyCode) => { win.webContents.sendInputEvent({ type: 'keyDown', keyCode }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode }); await sleep(250); };
     const page = await js(win, `({ title: document.querySelector('.page:not([hidden]) h1').textContent, groups: [...document.querySelectorAll('.page:not([hidden]) h2')].map((n) => n.textContent).join(), rows: [...document.querySelectorAll('.page:not([hidden]) .row b')].map((n) => n.textContent).join(),
       sliders: document.querySelectorAll('.slider').length, labels: [...document.querySelectorAll('.level-head b')].map((b) => b.textContent).join(), ends: [...document.querySelectorAll('.ends')].map((e) => e.textContent).join('|'),
-      sentences: document.querySelectorAll('.page:not([hidden]) small, .page:not([hidden]) p, .page:not([hidden]) button').length, nav: document.querySelector('.nav[data-v="customize"] svg path')?.getAttribute('d') })`);
-    check('the page is the Forensic switch and four sliders, Images, Documents, Audio and Video, with only their end names under them and no other text or buttons', page.title === 'Customise' && page.groups === 'Tools on the wheel,Compress' && page.rows === 'Forensic' && page.sliders === 4 && page.labels === 'Images,Documents,Audio,Video' && page.ends === Array(4).fill('Smallest fileBest quality').join('|') && page.sentences === 0, JSON.stringify(page));
+      sentences: document.querySelectorAll('.page:not([hidden]) small, .page:not([hidden]) p, .page:not([hidden]) button:not(.dd-btn)').length, nav: document.querySelector('.nav[data-v="customize"] svg path')?.getAttribute('d') })`);
+    check('the page is the key of the wheel, the look of the stack, the Forensic switch and four sliders, Images, Documents, Audio and Video, with only their end names under them and no other text or buttons', page.title === 'Customise' && page.groups === 'Desktop,Tools on the wheel,Compress' && page.rows === 'Open the wheel,Stack,Forensic' && page.sliders === 4 && page.labels === 'Images,Documents,Audio,Video' && page.ends === Array(4).fill('Smallest fileBest quality').join('|') && page.sentences === 0, JSON.stringify(page));
     check('its sidebar icon is the wand, not the sliders General uses', page.nav?.startsWith('m21.64 3.64') && !(await js(win, `document.querySelector('.nav[data-v="general"] svg').innerHTML`)).includes('m21.64 3.64'), String(page.nav));
+    const list = (label) => `[...document.querySelectorAll('#page-customize .row')].find((r) => r.querySelector('b').textContent === '${label}')`;
+    const keys = `[...${list('Open the wheel')}.querySelectorAll('.dd-menu [role="option"]')]`, looks = `[...${list('Stack')}.querySelectorAll('.dd-menu [role="option"]')]`;
+    const chosen = (label = 'Open the wheel') => js(win, `${list(label)}.querySelector('.dd-btn').textContent`);
+    const choices = await js(win, `${keys}.map((o) => o.textContent).join()`);
+    const atFirst = await chosen();
+    await js(win, `document.querySelector('#page-customize .dd-btn').click()`);
+    await sleep(250);
+    await shot(win, 'settings-customize-keys-dark.png');
+    await js(win, `${keys}.find((o) => o.textContent === 'Shift twice').click()`);
+    await sleep(150);
+    check('Open the wheel offers Ctrl or Shift, one of them, or neither, and stores the choice', choices === 'Ctrl or Shift twice,Ctrl twice,Shift twice,Off' && atFirst === 'Ctrl or Shift twice' && current.settings.desktopKey === 'shift' && await chosen() === 'Shift twice', JSON.stringify([choices, atFirst, current.settings.desktopKey]));
+    const refused = await js(win, `settingsApi.set({ desktopKey: 'alt' }).then((s) => s.desktopKey)`);
+    check('another key from the page is refused', refused === 'shift', refused);
+    const looksAtFirst = [await js(win, `${looks}.map((o) => o.textContent).join()`), await chosen('Stack')].join();
+    await js(win, `${list('Stack')}.querySelector('.dd-btn').click()`);
+    await sleep(250);
+    await shot(win, 'settings-customize-stack-dark.png');
+    await js(win, `${looks}[1].click()`);
+    await sleep(150);
+    check('Stack offers its two looks and stores the choice', looksAtFirst === 'Caption,Instant photo,Caption' && current.settings.stackLook === 'photo' && await chosen('Stack') === 'Instant photo', JSON.stringify([looksAtFirst, current.settings.stackLook]));
+    const plain = await js(win, `settingsApi.set({ stackLook: 'tilted' }).then((s) => s.stackLook)`);
+    check('another look from the page is refused', plain === 'photo', plain);
     const forensic = `document.querySelector('.switch[data-bind="forensics"]')`;
     const wasOff = await js(win, `!${forensic}.checked`);
     await js(win, `${forensic}.click()`);
@@ -786,7 +808,7 @@ app.whenReady().then(async () => {
     q: [...document.querySelectorAll('.faq > summary .qa')].every((b) => b.textContent === 'Q'), a: [...document.querySelectorAll('.faq .reply .qa')].every((b) => b.textContent === 'A'),
     weight: getComputedStyle(document.querySelector('.faq .qt')).fontWeight, answerWeight: getComputedStyle(document.querySelector('.faq .reply .text > ol li span')).fontWeight,
     tint: getComputedStyle(document.querySelector('.faq .reply')).backgroundColor !== getComputedStyle(document.querySelector('.faq summary')).backgroundColor })`);
-  check('eight questions, the first one open, each with a Q on the question and an A on the answer', faq.count === 8 && faq.open === 1 && faq.firstOpen && faq.q && faq.a, JSON.stringify(faq));
+  check('nine questions, the first one open, each with a Q on the question and an A on the answer', faq.count === 9 && faq.open === 1 && faq.firstOpen && faq.q && faq.a, JSON.stringify(faq));
   check('the question is bold and the answer is plain text on its own tinted panel', Number(faq.weight) >= 600 && Number(faq.answerWeight) < 600 && faq.tint, JSON.stringify(faq));
   await js(win, `document.getElementById('content').scrollTop = 420`);
   await sleep(200);
@@ -821,6 +843,15 @@ app.whenReady().then(async () => {
   await js(win, `document.querySelector('.faq[open]').scrollIntoView({ block: 'center' })`);
   await sleep(200);
   await shot(win, 'settings-help-picture.png');
+  await openQuestion(8);
+  await js(win, `document.querySelector('.faq[open]').scrollIntoView({ block: 'center' })`);
+  await sleep(200);
+  await shot(win, 'settings-help-desktop.png');
+  check('without a file: the seven tools of the wheel', (await js(win, `[...document.querySelectorAll('.faq[open] dt')].map((b) => b.textContent).join()`)) === 'Focus,On top,Snip,Colour,Stack,Music,Awake');
+  await js(win, `document.querySelector('.faq[open] [data-action="nav"]').click()`);
+  await sleep(300);
+  check('and its button goes to Customise', (await visiblePage(win)) === 'customize');
+  await open(win, 'help');
   await js(win, `document.querySelector('[data-action="website"]').click()`);
   await sleep(300);
   check('the website button opens the Pomelo website, and nothing else', opened.join() === 'https://pomelo.swymble.com', opened.join());
@@ -851,7 +882,7 @@ app.whenReady().then(async () => {
       await open(narrow, 'help');
       await sleep(1200);
       const wide = [];
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < 9; i++) {
         await js(narrow, `(() => { const d = document.querySelectorAll('.faq')[${i}]; if (!d.open) d.querySelector('summary').click(); })()`);
         await sleep(350);
         if (await js(narrow, `document.getElementById('content').scrollWidth > document.getElementById('content').clientWidth`)) wide.push(i + 1);
