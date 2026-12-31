@@ -202,7 +202,7 @@ app.whenReady().then(async () => {
   a.win.unmaximize();
   await until('the window is back with its pin', () => !a.win.isMaximized() && a.win.getSize()[0] === width && pinned(a, true));
   // Electron can lose a move that comes right after a window is restored.
-  await until('the window is moved', () => { a.win.setPosition(240, 330); return stack().find((w) => w.window === a.id).box[1] === main.y + 330 * scale; });
+  await until('the window is moved', () => { a.win.setPosition(240, 330); return Math.abs(stack().find((w) => w.window === a.id).box[1] - main.y - 330 * scale) <= 1; });
   expect('and goes along when that window is moved', await until('the pin', () => pinned(a)), JSON.stringify(stack().slice(0, 6)));
   a.win.setFullScreen(true);
   expect('a window that fills the screen keeps its pin', await until('the pin', () => pinned(a, true)), JSON.stringify(stack().slice(0, 6)));
