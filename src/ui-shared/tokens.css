@@ -7,7 +7,7 @@
   --bg: #f6f4f1; --chrome: #efece8; --side: #ece9e4; --card: #ffffff; --raise: #ffffff;
   --muted: rgba(28, 28, 30, .56); --off: rgba(0, 0, 0, .06); --hover: rgba(0, 0, 0, .045);
   --ok-bg: rgba(30, 158, 90, .12); --lift: 0 1px 2px rgba(40, 25, 15, .06);
-  --ease: cubic-bezier(.2, .8, .2, 1);
+  --ease: cubic-bezier(.2, .8, .2, 1); --out: cubic-bezier(.22, 1, .36, 1); --in-out: cubic-bezier(.65, 0, .35, 1); --spring: cubic-bezier(.2, .9, .25, 1.12);
 }
 @media (prefers-color-scheme: dark) {
   :root {
