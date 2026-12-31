@@ -30,7 +30,7 @@ A pile of files that floats above every window, or lies on the desktop once it i
 |---|---|
 | `index.js` | `createStack`, which returns `add`, `addPicture`, `toggle`, `isShown`, `isInside`, `carried` and `setGlass` |
 | `stack.js` | The list |
-| `places.js` | Where the windows are on the screens, and their sizes. `ui/stack.css` uses the same ones |
+| `places.js` | Where the windows are on the screens, and their sizes. `ui/stack.css` and `ui-shared/stack-look.css` use the same ones |
 | `stack.window.js` | The pile and the card, pictures, dragging out |
 | `look.window.js`, `look-file.js` | The large view, and what it reads of a file |
 | `stack.ipc.js` | The messages of the two pages, each answered to its own window only. A page names a file by its number |
