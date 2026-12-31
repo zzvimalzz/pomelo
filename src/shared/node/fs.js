@@ -94,12 +94,12 @@ function dirBytes(dir) {
   return total;
 }
 
-// Windows can hold a folder for a moment after it is emptied (the virus scanner, the search indexer), so remove it, check
-// that it is really gone, and try again for a few seconds if not. Resolves whether it is gone.
-// Not rmSync: a folder the size of LibreOffice's froze the app for most of a second on a fast disk.
 const sweepLeftDirs = (tag) => sweepTempDirs(tag, (pid, age) => !isRunning(pid) || age > 24 * 3600 * 1000);
 const dropOwnDirs = (tag) => sweepTempDirs(tag, (pid) => pid === process.pid);
 
+// Windows can hold a folder for a moment after it is emptied (the virus scanner, the search indexer), so remove it, check
+// that it is really gone, and try again for a few seconds if not. Resolves whether it is gone.
+// Not rmSync: a folder the size of LibreOffice's froze the app for most of a second on a fast disk.
 async function removeDirReliably(dir) {
   for (let attempt = 0; attempt < 14; attempt++) {
     try { await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* try again below */ }
