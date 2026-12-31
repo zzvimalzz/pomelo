@@ -5,7 +5,7 @@ const { app, clipboard, nativeImage, nativeTheme, powerSaveBlocker, shell } = re
 const { keepRecentColour } = require('#shared/core/colours');
 const { middleEllipsis } = require('#shared/core/text');
 const { DesktopTools, takeSnip } = require('../features/desktop-tools');
-const { plain } = require('./wheels');
+const { arrange, plain } = require('./wheels');
 
 const DESKTOP_TOOLS = [
   { id: 'focus', label: 'Focus', icon: 'focus', needsWindow: true, isOn: ({ tools }) => tools.focused,
@@ -56,7 +56,7 @@ function createDesktopWheel({ getWheel, getStack, getPlayer, holdKeys, lookAtCli
     notify({ title: colour.toUpperCase(), detail: 'Copied', colour });
   }
 
-  const targets = () => DESKTOP_TOOLS.map((tool) => ({ ...plain(tool), on: !!tool.isOn?.(desk), disabled: !!tool.needsWindow && !desk.front.window }));
+  const targets = () => arrange(DESKTOP_TOOLS, getSettings().wheels.desktop).on.map((tool) => ({ ...plain(tool), on: !!tool.isOn?.(desk), disabled: !!tool.needsWindow && !desk.front.window }));
 
   function onPick(id) {
     if (targets().some((t) => t.id === id && !t.disabled)) DESKTOP_TOOLS.find((tool) => tool.id === id).run(desk);

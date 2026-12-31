@@ -2,16 +2,15 @@
 // Two parts of Customise: the tools on the wheel of a file, and the wheel that opens without a file.
 (() => {
   const { el, reducedMotion } = window.pomeloUi;
-  const { PARTS, group, row, choice, preview } = window.pomeloCustomise;
-  const { CX, CY, R_OUT, R_IN, MOST, svg, pt, segmentPath } = window.pomeloWheelShapes;
+  const { PARTS } = window.pomeloCustomise;
+  const { drawIcon } = window.pomeloCarry;
+  const { svg, MOST } = window.pomeloWheelShapes;
+  const ring = window.pomeloRing;
   const KEYS = [['both', 'Ctrl or Shift twice'], ['ctrl', 'Ctrl twice'], ['shift', 'Shift twice'], ['off', 'Off']];
+  const ANYWHERE_AROUND = [58, Infinity];
 
-  function drawIcon(name, parent) {
-    for (const d of window.pomeloToolIcons[name]) svg('path', { d }, parent);
-  }
-
-  function toolRow({ tools, settings }) {
-    const shown = tools.file.filter(({ id }) => id !== 'forensic' || settings.forensics), line = el('span', 'toolrow');
+  function toolRow({ wheels }) {
+    const line = el('span', 'toolrow'), shown = wheels.tools.on;
     line.style.setProperty('--n', shown.length);
     line.append(...shown.map(({ label, icon }) => {
       const tool = el('i');
@@ -24,7 +23,7 @@
 
   function swell(scene, at) {
     const line = scene.firstElementChild, tools = [...line.children];
-    const size = tools[0].offsetWidth, step = tools[1].offsetLeft - tools[0].offsetLeft;
+    const size = tools[0].offsetWidth, step = tools[1] ? tools[1].offsetLeft - tools[0].offsetLeft : size;
     const x = at && (at.keys ? size / 2 : at.x * scene.offsetWidth - (scene.offsetWidth - line.offsetWidth) / 2);
     const near = at ? Math.min(Math.max(Math.floor(x / step), 0), tools.length - 1) : -1;
     const grow = tools.map((_, i) => (at && !reducedMotion() ? 1 + 0.42 * Math.exp(-(((i * step + size / 2 - x) / (step * 1.15)) ** 2)) : 1));
@@ -39,56 +38,30 @@
     });
   }
 
-  function ring({ tools }) {
-    const picture = svg('svg', { class: 'mini', viewBox: '30 30 340 340' }), shown = tools.desktop.slice(0, MOST), step = 360 / shown.length;
-    svg('circle', { class: 'plate', cx: CX, cy: CY, r: 170 }, picture);
-    shown.forEach(({ label, icon }, i) => {
-      const mid = -90 + i * step, [x, y] = pt((R_OUT + R_IN) / 2, mid), [outX, outY] = pt(8, mid);
-      const seg = svg('g', { class: 'seg' }, picture);
-      seg.style.setProperty('--out-x', `${outX - CX}px`);
-      seg.style.setProperty('--out-y', `${outY - CY}px`);
-      svg('path', { d: segmentPath(mid, step) }, seg);
-      drawIcon(icon, svg('g', { class: 'ticon', transform: `translate(${x - 11} ${y - 20}) scale(.92)` }, seg));
-      svg('text', { class: 'label', x, y: y + 20 }, seg).textContent = label;
-    });
-    svg('circle', { class: 'disc', cx: CX, cy: CY, r: R_IN - 8 }, picture);
-    svg('image', { href: 'logo.png', x: CX - 26, y: CY - 26, width: 52, height: 52 }, picture);
-    return picture;
-  }
-
   function light(scene, at) {
-    const segments = [...scene.querySelectorAll('.seg')], box = scene.firstElementChild.getBoundingClientRect();
-    let hot = at?.keys ? 0 : -1;
-    if (at && !at.keys) {
-      const dx = at.left - box.left - box.width / 2, dy = at.top - box.top - box.height / 2;
-      const turn = (Math.atan2(dy, dx) * 180 / Math.PI + 450) % 360;
-      if (Math.hypot(dx, dy) > box.width * 0.17) hot = Math.round(turn / (360 / segments.length)) % segments.length;
-    }
+    const segments = [...scene.querySelectorAll('.seg')];
+    const hot = at?.keys ? 0 : at ? ring.segmentAt(scene.firstElementChild, { x: at.left, y: at.top }, segments.length, ANYWHERE_AROUND) : -1;
     segments.forEach((segment, i) => segment.classList.toggle('hot', i === hot));
   }
 
-  PARTS.tools = {
-    small: toolRow,
-    react: swell,
-    fill(pane, { get, save }) {
-      const box = preview(), forensic = el('input', 'switch'), line = row('Forensic', forensic);
-      forensic.type = 'checkbox';
-      forensic.setAttribute('aria-label', 'Forensic');
-      forensic.onchange = () => save({ forensics: forensic.checked });
-      line.title = 'See what the file of a picture holds besides the picture';
-      pane.append(box, group(line));
-      return { hero: () => box.firstElementChild, paint() { box.replaceChildren(toolRow(get())); forensic.checked = get().settings.forensics; } };
-    },
-  };
+  function editor(pane, title, key, { get, save }, ...above) {
+    const box = el('section', 'group arrange'), aside = el('div', 'aside');
+    const dial = ring.create(title, (wheel) => save({ wheels: { ...get().settings.wheels, [key]: wheel } }));
+    aside.append(...above, dial.tray);
+    box.append(dial.wheel, aside, dial.said);
+    pane.append(box);
+    return { hero: () => dial.wheel, paint: () => dial.show(get().wheels[key]) };
+  }
+
+  PARTS.tools = { small: toolRow, react: swell, fill: (pane, ctx) => editor(pane, 'Tools', 'tools', ctx) };
 
   PARTS.wheel = {
-    small: ring,
+    small: ({ wheels }) => ring.small(wheels.desktop.on.slice(0, MOST)),
     react: light,
     fill(pane, ctx) {
-      const box = preview(), key = choice('Open the wheel', 'desktopKey', KEYS, ctx);
-      box.append(ring(ctx.get()));
-      pane.append(box, group(key.el));
-      return { hero: () => box.firstElementChild, paint: key.paint };
+      const list = window.pomeloDropdown.create('Open the wheel', (value) => ctx.save({ desktopKey: value }));
+      const { hero, paint } = editor(pane, 'Wheel', 'desktop', ctx, list.el);
+      return { hero, paint() { list.set(KEYS, ctx.get().settings.desktopKey); paint(); } };
     },
   };
 })();

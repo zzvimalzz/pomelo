@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('settingsApi', {
   get: () => ipcRenderer.invoke('settings:get'),
+  wheels: () => ipcRenderer.invoke('settings:wheels'),
   set: (patch) => ipcRenderer.invoke('settings:set', patch),
   chooseOutput: () => ipcRenderer.invoke('settings:choose-output'),
   samples: () => ipcRenderer.invoke('settings:samples'),

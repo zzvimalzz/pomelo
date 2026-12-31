@@ -1,10 +1,10 @@
 # Forensic
 
-A window that examines pictures, one tab for each. It says what a file holds besides its picture, whether its name fits what it is, and what its details give away. It never changes a picture, never starts what it finds, sends nothing over the network and keeps nothing after the window closes. It writes a file only when the user chooses **Save as…**. It is off until the user switches on **Forensic** in **Settings > Customise**. Then Shift on a picture shows it between Edit and Compress.
+A window that examines pictures, one tab for each. It says what a file holds besides its picture, whether its name fits what it is, and what its details give away. It never changes a picture, never starts what it finds, sends nothing over the network and keeps nothing after the window closes. It writes a file only when the user chooses **Save as…**. It is not on the wheel until the user drags **Forensic** onto it in **Settings > Customise**. Then Shift on a picture shows it between Edit and Compress.
 
 ## How it works
 
-1. `src/app/drop-flow.js` offers the tool when the setting `forensics` is on and `examines(file)` holds for every dragged file. A drop calls `open(paths)`. A drop after the setting was switched off does nothing. An open window stays until it is closed.
+1. `src/app/drop-flow.js` offers the tool when the user has put it on the wheel (it is `optional` in `FILE_TOOLS`, so it starts among the hidden ones) and `examines(file)` holds for every dragged file. A drop calls `open(paths)`. An open window stays when the tool is hidden again.
 2. `open(paths)` in `index.js` is served one call at a time. It looks only at the size of each file, gives it a random 32-byte token and shows the window at once. At most ten pictures are open, with those that are only compared. The page is told the name, the format and the size, never the path.
 3. A tab is examined when it is first shown (`examine` in `ui/forensics.js`). The checks run side by side, and each fills in its part of the panel when it is done. **Checks** is open from the start: a check has a turning ring until its answer is there, then a tick, a dash when it is not for this kind of file, or a red cross when it failed or took too long. The answers come one after the other over the three seconds that the ribbon moves at least, but at once with `prefers-reduced-motion`. A file over 100 MB (`MAX_FILE`) is not read at all.
 
@@ -256,7 +256,7 @@ A finding that turns up in ordinary pictures teaches people to ignore findings, 
 
 ## Contracts
 
-- Settings: `forensics` (a boolean, off by default) and `forensicsView.window` (where the window was last).
+- Settings: `forensicsView.window` (where the window was last).
 - A tab is dragged to another place in the row (`src/ui-shared/reorder.js`).
 - Keys: `1` to `8` choose the view, `L` the lens, the left and right arrows the bit or the view under More. In Compare the up and down arrows choose the other picture, or all, and `Delete` takes it out. `0` fits the picture, `+` and `-` zoom, `Space` plays the frames or the video, `,` and `.` go to the frame before and the next, `Ctrl+O` opens, `Ctrl+W` closes the tab.
 - The debug log gets times, sizes and counts. It never gets a file name or text from a file.

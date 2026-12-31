@@ -24,9 +24,9 @@ const conversion = {
   canConvert: (ext, to) => to === 'compress' && ['jpg', 'png', 'gif', 'pdf'].includes(ext),
 };
 let keys = true;
-let forensics = false;
+let wheels = {};
 let ownDrag = false;                                                             // the files being dragged come from the stack
-const pictures = { canEdit: (file) => editable(extOf(file)), openImages: record('openImages'), canCollage: (files) => isCollage(files.length) && files.every((file) => editable(extOf(file))), openCollage: record('openCollage'), canExamine: (file) => forensics && ['jpg', 'png', 'gif'].includes(extOf(file)), examine: record('examine'), putOnStack: record('putOnStack'), fromStack: () => ownDrag };
+const pictures = { canEdit: (file) => editable(extOf(file)), openImages: record('openImages'), canCollage: (files) => isCollage(files.length) && files.every((file) => editable(extOf(file))), openCollage: record('openCollage'), getSettings: () => ({ wheels }), canExamine: (file) => ['jpg', 'png', 'gif'].includes(extOf(file)), examine: record('examine'), putOnStack: record('putOnStack'), fromStack: () => ownDrag };
 const flow = createDropFlow({
   conversion, log: () => {}, ...pictures,
   getWheel: () => ({ openWheel: record('openWheel'), switchWheel: record('switchWheel'), nextPage: record('nextPage') }),
@@ -209,16 +209,18 @@ await flow.onDrop(['C:\\b.docx'], 'edit');
 expect('files that are not pictures open nothing', json(take()) === '[]');
 const FORENSIC = [{ id: 'forensic', label: 'Forensic', icon: 'fingerprint' }];
 const tools = (...files) => { flow.onOpen(files, false, 'open'); return json(take()[0]?.[2]); };
-expect('Forensic is not on the wheel while it is switched off', tools('C:\\a.jpg') === json([...EDIT, ...COMPRESS, ...STACK]));
-forensics = true;
-expect('switched on it stands between Edit and Compress', tools('C:\\a.jpg', 'C:\\b.png') === json([...EDIT, ...COLLAGE, ...FORENSIC, ...COMPRESS, ...STACK]));
+expect('Forensic is not on the wheel until it is put there', tools('C:\\a.jpg') === json([...EDIT, ...COMPRESS, ...STACK]));
+wheels = { tools: { on: ['open', 'edit', 'collage', 'forensic', 'compress', 'stack'], off: [] } };
+expect('put between Collage and Compress it stands there on the next wheel', tools('C:\\a.jpg', 'C:\\b.png') === json([...EDIT, ...COLLAGE, ...FORENSIC, ...COMPRESS, ...STACK]));
 expect('and is offered only when every file is a picture it takes', !tools('C:\\a.jpg', 'C:\\b.pdf').includes('forensic') && !tools('C:\\a.pdf').includes('forensic'));
 expect('an animation that Edit does not take can still be examined', tools('C:\\a.gif') === json([...FORENSIC, ...COMPRESS, ...STACK]));
 await flow.onDrop(['C:\\a.jpg', 'C:\\b.docx', 'C:\\c.png'], 'forensic');
 expect('pictures dropped on it are examined, and nothing is converted', json(take()) === json([['examine', ['C:\\a.jpg', 'C:\\c.png']]]));
-forensics = false;
-await flow.onDrop(['C:\\a.jpg'], 'forensic');
-expect('a drop after it was switched off does nothing', json(take()) === '[]');
+wheels = { tools: { on: ['stack', 'compress'], off: ['forensic', 'edit'] } };
+expect('the tools stand as the user put them, without the hidden ones, and one that is new comes last', tools('C:\\a.jpg', 'C:\\b.png') === json([...STACK, ...COMPRESS, ...COLLAGE]));
+wheels = { tools: { on: ['open', 'edit', 'collage', 'compress'], off: ['stack', 'forensic'] } };
+expect('files that fit only a hidden tool still get it, and never an empty wheel', tools('C:\\a.exe') === json(STACK));
+wheels = {};
 await flow.onDrop(['C:\\a.jpg', 'C:\\b.docx', 'C:\\Photos'], 'stack');
 expect('files and folders dropped on Stack are put on it, and nothing is converted', json(take()) === json([['putOnStack', ['C:\\a.jpg', 'C:\\b.docx', 'C:\\Photos']]]));
 const compressing = (...files) => json(files.map((f) => ['addConversion', f, 'compress', 'Compress']));

@@ -30,7 +30,7 @@ const { createPlayer } = require('../features/player');
 const { createTray } = require('./tray');
 const { createDropFlow, FILE_TOOLS } = require('./drop-flow');
 const { createDesktopWheel, DESKTOP_TOOLS } = require('./desktop-wheel');
-const { plain } = require('./wheels');
+const { wheelsForPage } = require('./wheels');
 const { createConverter } = require('./converter');
 const { createOutputDir, folderName } = require('./output-dir');
 const { installShellMenu, removeShellMenu, convertPathsFromArgv, openPathsFromArgv, editPathsFromArgv, createBatcher } = require('./shell-menu');
@@ -159,7 +159,7 @@ app.whenReady().then(async () => {
   helper.start();
   timed('input helper');
 
-  flow = createDropFlow({ conversion: { ...conversion, probeLocked: converter.probeLocked, checkPassword: converter.checkPassword }, getWheel: () => wheel, getJobs: () => jobs, openPdfs: showPdf, openImages: showImages, canEdit: editor.editable, openCollage: editor.openCollage, canCollage: editor.canCollage, examine, canExamine: (file) => settings.get().forensics === true && forensics.examines(file), putOnStack: (paths) => stack.add(paths), fromStack: () => stack.carried().length > 0, keysSupported: () => helper.keysSupported, log });
+  flow = createDropFlow({ conversion: { ...conversion, probeLocked: converter.probeLocked, checkPassword: converter.checkPassword }, getWheel: () => wheel, getJobs: () => jobs, openPdfs: showPdf, openImages: showImages, canEdit: editor.editable, openCollage: editor.openCollage, canCollage: editor.canCollage, examine, canExamine: forensics.examines, putOnStack: (paths) => stack.add(paths), fromStack: () => stack.carried().length > 0, getSettings: settings.get, keysSupported: () => helper.keysSupported, log });
   wheel = new WheelWindow({ onDrop: flow.onDrop, onUnlock: flow.onUnlock, onUnlockEnd: flow.onUnlockEnd, onExpire: flow.onExpire, icon: asset('icon.png') });
   wheel.create();
   const LEVEL_KEY = { image: 'compressImageLevel', audio: 'compressAudioLevel', video: 'compressVideoLevel' };
@@ -229,9 +229,10 @@ app.whenReady().then(async () => {
     getState: () => {
       const updated = justUpdated;
       justUpdated = false;
-      return { engines: conversion.getEngines(), installing: setup.getInstalling(), pending: setup.getPending(), version: app.getVersion(), os: `Windows ${process.getSystemVersion()} ${process.arch}`, update: autoUpdate.available, updated, compressQualities: conversion.shownQualities(), tools: { file: FILE_TOOLS.map(plain), desktop: DESKTOP_TOOLS.map(plain) } };
+      return { engines: conversion.getEngines(), installing: setup.getInstalling(), pending: setup.getPending(), version: app.getVersion(), os: `Windows ${process.getSystemVersion()} ${process.arch}`, update: autoUpdate.available, updated, compressQualities: conversion.shownQualities() };
     },
     onChange: (patch) => { applySettings(); if ('autoUpdate' in patch) autoUpdate.apply(); if ('stackLook' in patch) stack.draw(); },
+    getWheels: () => wheelsForPage({ tools: FILE_TOOLS, desktop: DESKTOP_TOOLS }, settings.get().wheels),
     logPath: log.path,
     history: () => updates.readChangelog(path.join(APP_ROOT, 'CHANGELOG.md')),
     describe: (name) => {

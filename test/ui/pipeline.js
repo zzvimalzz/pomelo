@@ -38,7 +38,7 @@ app.whenReady().then(async () => {
   const compressed = [];
   const stacked = [];
   let ownDrag = false;
-  const flow = createDropFlow({ conversion: convert, getWheel: () => overlay, getJobs: () => ({ addInfo: () => {}, addConversion: (...args) => compressed.push(args.join()) }), openPdfs: (paths) => opened.push(...paths), openImages: (paths) => edited.push(...paths), canEdit: (file) => editable(convert.extOf(file)), openCollage: () => {}, canCollage: () => false, examine: () => {}, canExamine: () => false, putOnStack: (paths) => stacked.push(...paths), fromStack: () => ownDrag, keysSupported: () => true, log: () => {} });
+  const flow = createDropFlow({ conversion: convert, getWheel: () => overlay, getSettings: () => ({ wheels: {} }), getJobs: () => ({ addInfo: () => {}, addConversion: (...args) => compressed.push(args.join()) }), openPdfs: (paths) => opened.push(...paths), openImages: (paths) => edited.push(...paths), canEdit: (file) => editable(convert.extOf(file)), openCollage: () => {}, canCollage: () => false, examine: () => {}, canExamine: () => false, putOnStack: (paths) => stacked.push(...paths), fromStack: () => ownDrag, keysSupported: () => true, log: () => {} });
   const trigger = new Trigger(helper);
   const events = [];
   const wheels = [];
