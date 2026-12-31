@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The settings file: its defaults, what is kept when someone edits it by hand, and the two Compress levels.
+// The settings file: its defaults, what is kept when someone edits it by hand, and what the Settings page may set.
 //   node test/unit/settings/store.test.js
 const fs = require('fs');
 const path = require('path');
 const { createStore } = require('../../../src/features/settings/store');
+const { TABLE, pageMaySet } = require('../../../src/features/settings/table');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 const { dir: tmpDir } = require('../../support/tmp');
@@ -35,6 +36,28 @@ for (const bad of [0, 6, 2.5, '4', null, 'high']) {
 fs.writeFileSync(file, JSON.stringify({ advanced: true, theme: 'dark' }));
 createStore(file).set({ enabled: false });
 expect('a setting that no longer exists leaves the file with the next change', !('advanced' in JSON.parse(fs.readFileSync(file, 'utf8'))) && createStore(file).get().theme === 'dark');
+
+const VIEW = { window: { x: 1, y: 2 } };
+const SETTINGS = {
+  enabled: [true, false, 'yes', 1], outputDir: ['', 'C:\\Out', 5, null], openAtLogin: [true, false, 0, null], theme: ['system', 'dark', 'blue', true],
+  desktopKey: ['both', 'off', 'alt', 1], stackLook: ['caption', 'photo', 'tilted', {}], stack: [{ shown: false }, { shown: true, x: 4 }, null, 'on'], player: [{ shown: false }, { shown: true }, [], true],
+  autoUpdate: [false, true, 'true', 1], compressImageLevel: [3, 1, 0, 2.5], compressPdfLevel: [3, 5, 6, '4'], compressAudioLevel: [3, 2, -1, null], compressVideoLevel: [3, 4, 'high', []],
+  lastUpdateCheck: [0, 1767225600000, 'today', null], updateNotified: ['', '0.2.0', 2, null], pdfView: [{ window: null, dock: 'bottom' }, VIEW, null, 'left'], pdfRecent: [[], ['C:\\a.pdf'], 'C:\\a.pdf', {}],
+  imageView: [{ window: null, sections: ['light', 'colour'], panel: true }, VIEW, [], 3], forensics: [false, true, 'on', 1], forensicsView: [{ window: null }, VIEW, null, false], recentColours: [[], ['#e84d6f'], '#e84d6f', null],
+};
+const readBack = (content) => { fs.writeFileSync(file, JSON.stringify(content)); return createStore(file).get(); };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+expect('every setting is checked here', same(Object.keys(SETTINGS).sort(), Object.keys(TABLE).sort()));
+for (const [key, [preset, good, ...bad]] of Object.entries(SETTINGS)) {
+  const wrong = bad.filter((value) => !same(readBack({ [key]: value })[key], preset));
+  expect(`${key}: its default, a value of its own is kept, and any other becomes the default`, same(readBack({})[key], preset) && same(readBack({ [key]: good })[key], good) && !wrong.length, JSON.stringify([readBack({})[key], wrong]));
+}
+const old = readBack({ forgotten: 7, theme: 'dark', compressPdfLevel: 9 });
+expect('a file with a key Pomelo does not know keeps it, and one wrong value costs no other', old.forgotten === 7 && old.theme === 'dark' && old.compressPdfLevel === 3);
+expect('the page may set what it shows, to a value that is allowed', pageMaySet('theme', 'dark') && pageMaySet('compressVideoLevel', 5) && pageMaySet('stackLook', 'photo') && !pageMaySet('theme', 'blue') && !pageMaySet('compressVideoLevel', '5'));
+expect('it may only clear the folder, and never sets what other windows and the update checker keep', pageMaySet('outputDir', '') && !pageMaySet('outputDir', 'C:\\Windows') && !['pdfView', 'pdfRecent', 'imageView', 'forensicsView', 'stack', 'player', 'lastUpdateCheck', 'updateNotified', 'recentColours'].some((key) => pageMaySet(key, SETTINGS[key][1])));
+expect('a name that every object has is not a setting', !['__proto__', 'constructor', 'toString', 'hasOwnProperty'].some((key) => pageMaySet(key, true)));
+fs.rmSync(file);
 
 // Runs fn while reading the settings fails, as it does when another program holds the file.
 function whileHeld(fn) {
