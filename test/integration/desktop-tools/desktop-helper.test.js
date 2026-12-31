@@ -201,13 +201,13 @@ app.whenReady().then(async () => {
   expect('without Awake it is a pin of its own again', await until('the pin', () => pinned(a, true) && small().length === 1));
   a.win.unmaximize();
   await until('the window is back with its pin', () => !a.win.isMaximized() && a.win.getSize()[0] === width && pinned(a, true));
-  console.log('  before the move', JSON.stringify([a.win.getBounds(), stack().slice(0, 5)]));
-  a.win.setPosition(240, 330);
-  expect('and goes along when that window is moved', await until('the pin', () => pinned(a)), JSON.stringify([a.win.getBounds(), a.win.isMaximized(), a.id, stack().slice(0, 8)]));
+  // Electron can lose a move that comes right after a window is restored.
+  await until('the window is moved', () => { a.win.setPosition(240, 330); return stack().find((w) => w.window === a.id).box[1] === main.y + 330 * scale; });
+  expect('and goes along when that window is moved', await until('the pin', () => pinned(a)), JSON.stringify(stack().slice(0, 6)));
   a.win.setFullScreen(true);
   expect('a window that fills the screen keeps its pin', await until('the pin', () => pinned(a, true)), JSON.stringify(stack().slice(0, 6)));
   a.win.setFullScreen(false);
-  expect('also when it fills the screen no more', await until('the pin', () => pinned(a)), JSON.stringify([a.win.getBounds(), a.win.isMaximized(), a.id, stack().slice(0, 8)]));
+  expect('also when it fills the screen no more', await until('the pin', () => pinned(a)), JSON.stringify(stack().slice(0, 6)));
   click(small()[0]);
   expect('a click on it lets the window go', await until('an answer', () => last('top').on === false) && !stack().find((w) => w.window === a.id).top && await until('no pin', () => !small().length));
   a.win.setPosition(80, 80);
