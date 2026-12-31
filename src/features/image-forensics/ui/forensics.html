@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; worker-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; media-src blob:; font-src 'self'; worker-src 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pomelo</title>
   <link rel="stylesheet" href="../../../ui-shared/tokens.css">
@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="../../../ui-shared/controls.css">
   <link rel="stylesheet" href="../../../ui-shared/window.css">
   <link rel="stylesheet" href="forensics.css">
+  <link rel="stylesheet" href="explorer.css">
 </head>
 <body>
   <div class="window">
@@ -20,10 +21,19 @@
       <div class="titletools"><button class="ib" id="panelbtn" type="button" aria-pressed="false" hidden></button></div>
     </header>
     <div class="body">
+      <aside class="panel" id="frames"><div class="inner" hidden>
+        <div class="sidehead"><button class="ib" id="play" type="button"></button><label id="count"><input id="number" type="text" inputmode="numeric" autocomplete="off" spellcheck="false"><span id="many"></span><small id="time"></small></label></div>
+        <div class="scrolly" id="film" role="slider" aria-orientation="vertical" tabindex="0" aria-valuemin="1"><div id="roll"></div></div>
+      </div></aside>
+      <aside class="panel" id="others"><div class="inner" hidden>
+        <div class="sidehead"><h3>Compare with</h3></div>
+        <div class="scrolly" id="pile" role="radiogroup" aria-label="Compare with"></div>
+      </div></aside>
       <main class="well" id="well">
-        <div id="under" hidden></div><canvas id="canvas" hidden></canvas><div id="ring" hidden></div><div id="sweep" hidden></div>
+        <div class="half" id="stage"><div class="under" id="under" hidden></div><canvas id="canvas" hidden></canvas><video id="video" hidden></video><div id="ring" hidden></div><div id="sweep" hidden></div><div class="whose" id="whose" hidden></div></div>
+        <div id="empty" hidden></div>
         <div class="mid" id="mid" hidden></div>
-        <div class="optbar" id="frames" hidden><button class="ib" id="play" type="button"></button><canvas id="slider" role="slider" tabindex="0" aria-valuemin="1"></canvas><span id="count"><b></b><small></small></span></div>
+        <div class="optbar" id="movie" hidden><button class="ib" id="run" type="button"></button><input class="range" id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="Video"><span id="played"></span></div>
         <div class="optbar" id="strip" role="radiogroup" hidden></div>
         <div class="how" id="how" role="note" hidden></div>
         <div class="pill" id="pill" hidden><div class="tools" id="tools" role="radiogroup" aria-label="View"></div><span class="sep"></span><button class="ib" id="lens" type="button" title="Lens (L)" aria-label="Lens (L)" aria-pressed="false"></button><span class="sep"></span><button class="ib" id="zoomout" type="button"></button><button class="zv" id="zoomval" type="button"></button><button class="ib" id="zoomin" type="button"></button></div>
@@ -31,7 +41,6 @@
       <aside class="panel" id="panel"><div class="inner" hidden>
         <div class="sidehead">
           <div class="seg3" id="seg" role="radiogroup" aria-label="Panel"><button type="button" role="radio" aria-checked="true" data-view="findings">Findings</button><button type="button" role="radio" aria-checked="false" data-view="details">Details</button><button type="button" role="radio" aria-checked="false" data-view="strings">Strings</button></div>
-          <div class="scanline" id="busy" hidden></div>
         </div>
         <div class="views" id="views"><div class="box" id="findings"></div><div class="box" id="details" hidden></div><div class="box" id="strings" hidden></div></div>
       </div></aside>
@@ -43,16 +52,51 @@
   <script src="../../../ui-shared/tabs.js"></script>
   <script src="../../../ui-shared/side-panel.js"></script>
   <script src="../../../ui-shared/section.js"></script>
+  <script src="../../../ui-shared/dropdown.js"></script>
   <script src="../../../ui-shared/histogram.js"></script>
+  <script src="../../../ui-shared/card.js"></script>
+  <script src="../../../ui-shared/number-field.js"></script>
+  <script src="../../../ui-shared/pdf.js"></script>
   <script src="strings.js"></script>
   <script src="findings.js"></script>
   <script src="inside.js"></script>
   <script src="whole.js"></script>
   <script src="worker.js"></script>
+  <script src="png-parts.js"></script>
+  <script src="first-rows.js"></script>
+  <script src="fetch.js"></script>
+  <script src="byte-checks.js"></script>
+  <script src="pixel-checks.js"></script>
   <script src="frames.js"></script>
+  <script src="movie.js"></script>
+  <script src="placing.js"></script>
   <script src="picture.js"></script>
+  <script src="pictures.js"></script>
+  <script src="more.js"></script>
+  <script src="beside.js"></script>
+  <script src="compare.js"></script>
   <script src="views.js"></script>
   <script src="lines.js"></script>
+  <script src="describe.js"></script>
+  <script src="extraction.js"></script>
+  <script src="deep.js"></script>
+  <script src="job-row.js"></script>
+  <script src="hidden-content.js"></script>
+  <script src="deep-analysis.js"></script>
+  <script src="finding-card.js"></script>
+  <script src="opened-zip.js"></script>
+  <script src="contents.js"></script>
+  <script src="roll.js"></script>
+  <script src="sealed-page.js"></script>
+  <script src="ribbon.js"></script>
+  <script src="sound-wave.js"></script>
+  <script src="sound.js"></script>
+  <script src="previews.js"></script>
+  <script src="explorer-strip.js"></script>
+  <script src="explorer-list.js"></script>
+  <script src="explorer-save.js"></script>
+  <script src="explorer-file.js"></script>
+  <script src="explorer.js"></script>
   <script src="string-list.js"></script>
   <script src="panel.js"></script>
   <script src="forensics.js"></script>

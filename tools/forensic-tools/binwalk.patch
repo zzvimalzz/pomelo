@@ -1,0 +1,192 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -14,21 +14,14 @@
+ base64 = "0.22.1"
+ chrono = "0.4.38"
+ walkdir = "2.5.0"
+-entropy = "0.4.2"
+-colored = "2.1.0"
+-termsize = "0.1"
+ crc32-v2 = "0.0.4"
+ crc32c = "0.6.8"
+-plotters = "0.3.6"
+ xz2 = "0.1.7"
+ bzip2 = "0.4.4"
+-threadpool = "1.8.1"
+ serde_json = "1.0"
+-env_logger = "0.11.5"
+ flate2 = "1.0.34"
+ aho-corasick = "1.1.3"
+ serde = { version = "1.0", features = ["derive"]}
+-clap = { version = "4.5.16", features = ["derive"] }
+ xxhash-rust = { version = "0.8.12", features = ["xxh32"] }
+ 
+ [dependencies.uuid]
+@@ -39,3 +32,13 @@
+     "macro-diagnostics", # Enable better diagnostics for compile-time UUIDs
+ ]
+ 
++
++[profile.release]
++opt-level = 3
++lto = true
++codegen-units = 1
++panic = "abort"
++strip = true
++
++[patch.crates-io]
++lzma-sys = { path = "../lzma-sys" }
+--- a/src/binwalk.rs
++++ b/src/binwalk.rs
+@@ -747,6 +747,11 @@
+             }
+         }
+     }
++    #[cfg(not(any(unix, windows)))]
++    {
++        let _ = (target_path, symlink_path);
++        Err(std::io::ErrorKind::Unsupported.into())
++    }
+     #[cfg(windows)]
+     {
+         match windows::fs::symlink_file(target_path, symlink_path) {
+--- a/src/extractors/common.rs
++++ b/src/extractors/common.rs
+@@ -554,7 +554,7 @@
+                         }
+                     }
+                 }
+-                #[cfg(windows)]
++                #[cfg(not(unix))]
+                 {
+                     return true;
+                 }
+@@ -672,6 +672,11 @@
+                 }
+             }
+         }
++        #[cfg(not(any(unix, windows)))]
++        {
++            let _ = (safe_symlink_path, safe_target_path);
++            false
++        }
+         #[cfg(windows)]
+         {
+             // let sym = match safe_target_path.is_dir() {
+--- a/src/signatures/lzma.rs
++++ b/src/signatures/lzma.rs
+@@ -73,7 +73,7 @@
+                     lzma_header.properties,
+                     lzma_header.dictionary_size,
+                     result.size,
+-                    lzma_header.decompressed_size as i64
++                    if lzma_header.decompressed_size == usize::MAX { -1 } else { lzma_header.decompressed_size as i64 }
+                 );
+                 return Ok(result);
+             }
+--- a/src/structures/common.rs
++++ b/src/structures/common.rs
+@@ -5,8 +5,6 @@
+  * Returning usize types makes the calling code much cleaner, but that means that u64 fields won't fit into the return value on 32-bit systems.
+  * Thus, only 64-bit systems are supported. This requirement is enforced here.
+  */
+-#[cfg(not(target_pointer_width = "64"))]
+-compile_error!("compilation is only allowed for 64-bit targets");
+ 
+ /// Error return value of structure parsers
+ #[derive(Debug, Clone)]
+@@ -106,11 +104,9 @@
+                 }
+             } else if csize == std::mem::size_of::<u64>() {
+                 if endianness == "big" {
+-                    value = u64::from_be_bytes(raw_data[offset..offset + csize].try_into().unwrap())
+-                        as usize;
++                    value = fit(u64::from_be_bytes(raw_data[offset..offset + csize].try_into().unwrap()))?;
+                 } else {
+-                    value = u64::from_le_bytes(raw_data[offset..offset + csize].try_into().unwrap())
+-                        as usize;
++                    value = fit(u64::from_le_bytes(raw_data[offset..offset + csize].try_into().unwrap()))?;
+                 }
+             } else {
+                 panic!(
+@@ -169,3 +165,7 @@
+ 
+     size_lookup_table[ctype]
+ }
++
++fn fit(v: u64) -> Result<usize, StructureError> {
++    Ok(if v > u32::MAX as u64 { 0x7fff_ffff } else { v as usize })
++}
+--- a/src/structures/linux.rs
++++ b/src/structures/linux.rs
+@@ -14,7 +14,7 @@
+ ) -> Result<LinuxARM64BootHeader, StructureError> {
+     const PE: &[u8] = b"PE";
+     const FLAGS_RESERVED_MASK: usize =
+-        0b11111111_11111111_11111111_11111111_11111111_11111111_11111111_11110000;
++        !0b1111;
+     const FLAGS_ENDIAN_MASK: usize = 1;
+     const BIG_ENDIAN: usize = 1;
+ 
+--- a/src/structures/lzfse.rs
++++ b/src/structures/lzfse.rs
+@@ -109,8 +109,10 @@
+     let block_structure = vec![
+         ("magic", "u32"),
+         ("uncompressed_size", "u32"),
+-        ("packed_field_1", "u64"),
+-        ("packed_field_2", "u64"),
++        ("f1_low", "u32"),
++        ("f1_high", "u32"),
++        ("f2_low", "u32"),
++        ("f2_high", "u32"),
+         ("header_size", "u32"),
+         ("state_fields", "u32"),
+         // Variable length header field follows
+@@ -118,9 +120,9 @@
+ 
+     if let Ok(block_header) = parse(lzfse_data, &block_structure, "little") {
+         let n_lmd_payload_bytes =
+-            (block_header["packed_field_2"] >> LMD_PAYLOAD_SHIFT) & PAYLOAD_MASK;
++            ((((block_header["f2_high"] as u64) << 32 | block_header["f2_low"] as u64) >> LMD_PAYLOAD_SHIFT) as usize) & PAYLOAD_MASK;
+         let n_literal_payload_bytes =
+-            (block_header["packed_field_1"] >> N_PAYLOAD_SHIFT) & PAYLOAD_MASK;
++            ((((block_header["f1_high"] as u64) << 32 | block_header["f1_low"] as u64) >> N_PAYLOAD_SHIFT) as usize) & PAYLOAD_MASK;
+ 
+         return Ok(LZFSEBlock {
+             eof: false,
+--- a/src/structures/lzma.rs
++++ b/src/structures/lzma.rs
+@@ -11,16 +11,16 @@
+ /// Parse an LZMA header
+ pub fn parse_lzma_header(lzma_data: &[u8]) -> Result<LZMAHeader, StructureError> {
+     // Streamed data has a reported size of -1
+-    const LZMA_STREAM_SIZE: usize = 0xFFFFFFFFFFFFFFFF;
++    const LZMA_STREAM_SIZE: usize = usize::MAX;
+ 
+     // Some sane min and max values on the reported decompressed data size
+     const MIN_SUPPORTED_DECOMPRESSED_SIZE: usize = 256;
+-    const MAX_SUPPORTED_DECOMPRESSED_SIZE: usize = 0xFFFFFFFF;
+ 
+     let lzma_structure = vec![
+         ("properties", "u8"),
+         ("dictionary_size", "u32"),
+-        ("decompressed_size", "u64"),
++        ("decompressed_size", "u32"),
++        ("size_high", "u32"),
+         ("null_byte", "u8"),
+     ];
+ 
+@@ -33,9 +33,9 @@
+         // Make sure the expected NULL byte is NULL
+         if lzma_header["null_byte"] == 0 {
+             // Sanity check the reported decompressed size
+-            if lzma_header["decompressed_size"] >= MIN_SUPPORTED_DECOMPRESSED_SIZE
+-                && (lzma_header["decompressed_size"] == LZMA_STREAM_SIZE
+-                    || lzma_header["decompressed_size"] <= MAX_SUPPORTED_DECOMPRESSED_SIZE)
++            if (lzma_header["size_high"] != 0 || lzma_header["decompressed_size"] >= MIN_SUPPORTED_DECOMPRESSED_SIZE)
++                && (lzma_header["size_high"] == 0
++                    || (lzma_header["size_high"] == u32::MAX as usize && lzma_header["decompressed_size"] == LZMA_STREAM_SIZE))
+             {
+                 lzma_hdr_info.properties = lzma_header["properties"];
+                 lzma_hdr_info.dictionary_size = lzma_header["dictionary_size"];

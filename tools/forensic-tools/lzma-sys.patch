@@ -1,0 +1,47 @@
+--- a/build.rs
++++ b/build.rs
+@@ -2,7 +2,7 @@
+ use std::fs;
+ use std::path::PathBuf;
+ 
+-const SKIP_FILENAMES: &[&str] = &["crc32_small", "crc64_small"];
++const SKIP_FILENAMES: &[&str] = &["stream_encoder_mt", "outqueue", "hardware_cputhreads", "crc32_small", "crc64_small"];
+ 
+ fn main() {
+     let target = env::var("TARGET").unwrap();
+@@ -65,7 +65,7 @@
+         .include(env::current_dir().unwrap());
+ 
+     if !target.ends_with("msvc") {
+-        build.flag("-std=c99").flag("-pthread");
++        build.flag("-std=c99");
+     }
+ 
+     if let Ok(s) = env::var("CARGO_CFG_TARGET_ENDIAN") {
+@@ -98,7 +98,7 @@
+                 if SKIP_FILENAMES.contains(&file_stem) {
+                     return None;
+                 }
+-                if file_stem.ends_with("tablegen") {
++                if file_stem.ends_with("tablegen") || file_stem.ends_with("_mt") {
+                     return None;
+                 }
+             }
+--- a/config.h
++++ b/config.h
+@@ -36,10 +36,14 @@
+     #define MYTHREAD_VISTA 1
+ #else
+     #define _POSIX_C_SOURCE 199506L
+-    #define MYTHREAD_POSIX 1
++    
+ #endif
+ 
+ #if defined(__sun)
+     #define HAVE_CLOCK_GETTIME 1
+     #define HAVE_DECL_CLOCK_MONOTONIC 1
+ #endif
++
++#include <signal.h>
++typedef unsigned long sigset_t;
++#define sigprocmask(a, b, c) 0

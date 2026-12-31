@@ -1,36 +1,31 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Drives the real Forensic window: every state, the findings with the ribbon, the details and the strings with their search, saving what was
-// found, what a file leaves out of its picture, the frames and pages, the small picture inside, what is in the pixels, the views with their strip
-// and the lens, zoom, tabs and the keys, in light and dark. Saves screenshots.   npx electron test/ui/forensics-shot.js
-const { app, ipcMain, nativeTheme } = require('electron');
+// found, what a file leaves out of its picture, the frames and pages, the video of a photo, the small picture inside, what is in the pixels, the views
+// with their strip and the lens, zoom, tabs and the keys, in light and dark. Saves screenshots.   npx electron test/ui/forensics-shot.js
+const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const JSZip = require('jszip');
 const sharp = require('sharp');
-const { createForensics } = require('../../src/features/image-forensics');
-const { createEditor } = require('../../src/features/image-editor');
-const { readImage, extOf } = require('../../src/features/conversion');
 const { write } = require('../../src/features/image-editor/metadata');
 const { inApp } = require('../../src/shared/node/paths');
 const { runCapture } = require('../../src/shared/node/process');
 const { expect: check } = require('../support/expect');
 const finish = require('../support/finish');
-const { contrast, SEEN } = require('../support/contrast');
 const { dir } = require('../support/tmp');
 const { pagedTiff } = require('../support/paged-tiff');
 const { closeAll, windowOf, js, until, sleep, hand } = require('../support/editor-window');
+const { saved } = require('../support/forensics-explorer');
+const { openForensics, ready, shot, readable } = require('../support/forensics-window');
 
 app.on('window-all-closed', () => {});
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
-const out = path.join(__dirname, '..', 'shots');
 const root = dir('forensics-shot');
-const asset = (n) => inApp('assets', n);
 const W = 1600, H = 1066;
-const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'done', 'save', 'close', 'drop', 'open', 'copy', 'timings', 'took'].map((c) => `forensics:${c}`);
 
 (async () => {
   await app.whenReady();
-  fs.mkdirSync(out, { recursive: true });
   const at = (name) => path.join(root, name);
   const scene = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs><linearGradient id="s" x2="0" y2="1"><stop stop-color="#f7b267"/><stop offset="1" stop-color="#5b7db1"/></linearGradient><filter id="n"><feTurbulence baseFrequency=".8" numOctaves="3"/><feColorMatrix values="0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .3 0"/></filter></defs><rect width="100%" height="100%" fill="url(#s)"/><circle cx="1150" cy="320" r="130" fill="#fff3d6"/><path d="M0 760 420 430 760 720 1050 520 1600 820V1066H0z" fill="#2f4858"/><rect width="100%" height="100%" filter="url(#n)"/></svg>`);
   const jpg = await sharp(scene).jpeg({ quality: 88 }).toBuffer();
@@ -77,7 +72,21 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   const numbers = (...all) => { const out = Buffer.alloc(all.length * 4); all.forEach((value, i) => out.writeUInt32BE(value, i * 4)); return out; };
   const rowsOf = (colour) => zlib.deflateSync(Buffer.concat(Array(FH).fill(Buffer.concat([Buffer.from([0]), Buffer.concat(Array(FW).fill(Buffer.from(colour)))]))));
   fs.writeFileSync(at('five.png'), Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), part('IHDR', numbers(FW, FH), Buffer.from([8, 2, 0, 0, 0])), part('acTL', numbers(5, 0)), part('IDAT', rowsOf([200, 0, 0])),
-    ...SHADES.flatMap((shade, i) => [part('fcTL', numbers(i * 2, FW, FH, 0, 0), Buffer.from([0, 1, 0, 10, 0, 0])), part('fdAT', numbers(i * 2 + 1), rowsOf([shade, shade, shade]))]), part('IEND')]));
+    ...SHADES.flatMap((shade, i) => [part('fcTL', numbers(i * 2, FW, FH, 0, 0), Buffer.from([0, 1, 0, i === 2 ? 30 : 10, 0, 0])), part('fdAT', numbers(i * 2 + 1), rowsOf([shade, shade, shade]))]), part('IEND')]));
+  // Forty frames that get brighter, a hundred and fifty that do, and five of which the third has a square that is one step brighter than the rest.
+  const SW = 96, SH = 64, LONG = 150;
+  for (const [name, many, by] of [['many.gif', 40, 5], ['long.gif', LONG, 1]]) await sharp(Buffer.concat(Array.from({ length: many }, (_, i) => Buffer.alloc(SW * SH * 3, 20 + i * by))), { raw: { width: SW, height: SH * many, channels: 3, pageHeight: SH } }).gif({ delay: 50 }).toFile(at(name));
+  const dim = Buffer.concat(Array.from({ length: 5 }, (_, frame) => Buffer.from(Uint8Array.from({ length: SW * SH * 3 }, (_, i) => { const x = Math.floor(i / 3) % SW, y = Math.floor(i / 3 / SW); return frame === 2 && x >= 30 && x < 60 && y >= 20 && y < 40 ? 200 : x === frame && !y ? 40 : 120; }))));
+  const faint = await sharp(dim, { raw: { width: SW, height: SH * 5, channels: 3, pageHeight: SH } }).gif({ delay: 100, dither: 0 }).toBuffer();
+  // sharp makes one colour of two that are a step apart, so the brighter one is changed in the lists of colours. It also makes one frame of two that
+  // are the same, so each has a dot of its own.
+  for (let i = faint.indexOf(Buffer.alloc(3, 200)); i >= 0; i = faint.indexOf(Buffer.alloc(3, 200))) faint.fill(121, i, i + 3);
+  fs.writeFileSync(at('faint.gif'), faint);
+  // A photo with a red video of 1.5 seconds behind it, as a phone saves them, and one whose video holds nothing.
+  await runCapture(inApp('native', 'bin', 'ffmpeg.exe'), ['-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=160x120:r=20:d=1.5', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', at('red.mp4')]);
+  const [photo, clip] = [await sharp({ create: { width: 640, height: 480, channels: 3, background: '#2040c0' } }).jpeg().toBuffer(), fs.readFileSync(at('red.mp4'))];
+  fs.writeFileSync(at('moving.jpg'), Buffer.concat([photo, clip]));
+  fs.writeFileSync(at('still.jpg'), Buffer.concat([photo, clip.subarray(0, clip.readUInt32BE(0)), Buffer.from('\0\0\0\x10moov12345678', 'latin1')]));
   fs.writeFileSync(at('pages.tif'), pagedTiff([{ width: FW, height: FH, data: flat(50) }, { width: 300, height: 400, data: Buffer.alloc(360000, 180) }]));
   // A photo of the whole scene inside a picture of the sun in it.
   await sharp(scene).extract({ left: 850, top: 60, width: 600, height: 400 }).jpeg().toFile(at('cropped.jpg'));
@@ -98,25 +107,18 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await sharp(Buffer.from(Uint8Array.from({ length: PW * PH * 4 }, (_, i) => { const x = (i >> 2) % PW, y = Math.floor((i >> 2) / PW); if (x >= 700 && y >= 300) return [200, 90, 30, 255][i % 4]; return i % 4 === 3 ? 0 : i % 4 === 2 && x >= 100 && x < 400 && y >= 100 && y < 300 ? 230 : 40; })), { raw: { width: PW, height: PH, channels: 4 } }).png().toFile(at('under.png'));
   // A wave that repeats every 8 pixels across and every 16 down.
   await sharp(Buffer.from(Uint8Array.from({ length: PW * PH * 3 }, (_, i) => { const at = Math.floor(i / 3); return Math.round(120 + 50 * Math.cos(2 * Math.PI * (at % PW / 8 + Math.floor(at / PW) / 16)) + noise() / 32); })), raw).png().toFile(at('wave.png'));
+  const held = await new JSZip().file('note.txt', 'meet at the old pier').generateAsync({ type: 'nodebuffer' }), words = 'meet at the old pier at nine', spoken = Buffer.from(fine);
+  [...Buffer.from(`${words}\0`)].flatMap((byte) => Array.from({ length: 8 }, (_, i) => byte >> 7 - i & 1)).forEach((bit, i) => { spoken[i] = spoken[i] & 254 | bit; });
+  fs.writeFileSync(at('whisper.png'), Buffer.concat([await sharp(spoken, raw).png().toBuffer(), Buffer.from('some data'), held]));
   fs.writeFileSync(at('large.tif'), '');
   fs.truncateSync(at('large.tif'), 101 * 1048576);
 
-  const stored = { forensicsView: { window: null } }, notices = [], logged = [];
+  const notices = [], logged = [];
   let forensics, win, errors, copied, choose = [], target = null, offered;
-  const editor = createEditor({ asset, getSettings: () => stored, setSettings: () => {}, notify: () => {}, log: () => {}, readImage, extOf });
-  const start = async (theme, files, more = {}, size = [1240, 820]) => {
-    nativeTheme.themeSource = theme;
-    if (win && !win.isDestroyed()) await closeAll(forensics);
-    for (const channel of channels) ipcMain.removeHandler(channel);
-    [notices.length, logged.length, copied, errors] = [0, 0, [], []];
-    forensics = createForensics({ asset, getSettings: () => stored, setSettings: () => {}, notify: (m) => notices.push(m), log: (...parts) => logged.push(parts.join(' ')), readImage, extOf, readDetails: editor.readDetails, findHidden: editor.findHidden, copyText: (text) => copied.push(text), solid: true, choosePictures: async () => choose, chooseTarget: async (file) => { offered = file; return target; }, ...more });
-    forensics.registerIpc();
-    await forensics.open(files.map(at));
-    win = windowOf();
-    win.webContents.on('console-message', (e) => { if (e.level === 'error') errors.push(e.message); });
-    win.setSize(...size);
+  const start = async (theme, files, more = {}, size) => {
+    [notices.length, logged.length, copied] = [0, 0, []];
+    ({ forensics, win, errors } = await openForensics(theme, files.map(at), { notify: (m) => notices.push(m), log: (...parts) => logged.push(parts.join(' ')), copyText: (text) => copied.push(text), choosePictures: async () => choose, chooseTarget: async (file) => { offered = file; return target; }, ...more }, size));
   };
-  const ready = () => until('the checks', () => js(win, `document.getElementById('busy').hidden && (!!document.querySelector('#findings .folds:not([hidden])') || !document.getElementById('mid').hidden)`)).then(() => sleep(500));
   const { press, click, mouse } = hand(() => win);
   const text = (selector) => js(win, `document.querySelector(${JSON.stringify(selector)})?.innerText ?? null`);
   const seen = (selector) => js(win, `!!document.querySelector(${JSON.stringify(selector)})?.checkVisibility()`);
@@ -125,8 +127,6 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   const lines = (box) => js(win, `Object.fromEntries([...document.querySelectorAll('${box} .line')].map((n) => [n.children[n.classList.contains('done') ? 1 : 0].textContent, n.children[n.classList.contains('done') ? 2 : 1].textContent]))`);
   const strings = () => js(win, `[...document.querySelectorAll('#strings .str')].filter((n) => n.checkVisibility()).map((n) => [...n.querySelectorAll('b')].map((b) => b.textContent).join(' = '))`);
   const chip = (name) => js(win, `[...document.querySelectorAll('.chip')].find((n) => n.textContent === '${name}').click()`).then(() => sleep(250));
-  const shot = async (name) => fs.writeFileSync(path.join(out, `forensics-${name}.png`), (await win.webContents.capturePage()).toPNG());
-  const readable = async (selector) => { const { text: words, back } = await js(win, `(() => { ${SEEN} return ink(document.querySelector(${JSON.stringify(selector)})); })()`); return contrast(words, back); };
 
   for (const theme of ['light', 'dark']) {
     console.log(`${theme}: a picture with something in it`);
@@ -137,7 +137,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     const found = await cards();
     check('the findings, the plainest first', found === 'Found: ZIP file after the picture | Worth a look: Saved again after it was taken | Note: Says where it was taken', found);
     check('the ribbon names the three parts of the file', (await text('.ribbon div')).replace(/\s+/g, ' ') === 'Details Picture ZIP', await text('.ribbon div'));
-    check('the light over the picture and the progress are gone', !(await seen('#sweep')) && !(await seen('#busy')));
+    check('the light over the picture and the progress are gone', !(await seen('#sweep')) && (await js(win, `document.querySelector('.ribbon').ariaBusy`)) === 'false');
     await shot(`${theme}-findings`);
     await tap('.finding button');
     await sleep(350);
@@ -146,7 +146,9 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     check('a key pressed after a click, as for a screenshot, draws no focus ring', (await js(win, `document.querySelectorAll('button:focus-visible').length`)) === 0);
     await shot(`${theme}-open`);
     await press('Tab');
-    check('Tab goes on to what can be done with it', (await js(win, 'document.activeElement.textContent')) === 'Save as…');
+    const first = await js(win, 'document.activeElement.textContent');
+    await press('Tab');
+    check('Tab goes on to what can be done with it', `${first}, ${await js(win, 'document.activeElement.textContent')}` === 'Open, Save as…');
     await press('Tab');
     check('the ring of a card reached with the keys goes round all of it', await js(win, `(() => { const card = document.activeElement.closest('.finding'); return !!card && getComputedStyle(card).outlineStyle === 'solid' && getComputedStyle(document.activeElement).outlineStyle === 'none'; })()`));
     for (const level of ['found', 'worth', 'note']) {
@@ -230,7 +232,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
 
   console.log('saving what was found');
   const save = () => js(win, `[...document.querySelectorAll('.finding.found .btn')].find((n) => n.textContent === 'Save as…')?.click()`).then(() => sleep(300));
-  const told = () => text('.finding.found .btn');
+  const told = () => text('.finding.found .btn.soft');
   await js(win, `document.querySelector('#seg [data-view="findings"]').click()`);
   await sleep(350);
   await save();
@@ -242,7 +244,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   check('the picture itself is never written over', fs.readFileSync(at('harbour.jpg')).equals(whole) && notices.at(-1)?.detail === 'That is the picture itself. Choose another name.', JSON.stringify(notices));
   target = at('taken out.zip');
   await save();
-  check('what is saved is what was hidden, byte for byte', fs.existsSync(target) && fs.readFileSync(target).equals(tail) && (await told()) === 'Saved');
+  check('what is saved is what was hidden, byte for byte', await until('the file', async () => (await told()) === 'Saved') && fs.readFileSync(target).equals(tail));
   await shot('dark-saved');
   check('it carries the mark of a downloaded file', fs.readFileSync(`${target}:Zone.Identifier`, 'utf8') === '[ZoneTransfer]\r\nZoneId=3\r\n');
   check('nothing was opened or unpacked, and the log names no file', fs.readdirSync(root).filter((name) => /taken|hidden|notes/.test(name)).length === 1 && logged.some((line) => /found was saved in \d+ ms: \d+ bytes/.test(line)) && !logged.some((line) => /harbour|taken/.test(line)), logged.join('\n'));
@@ -287,11 +289,10 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   console.log('the other states');
   await start('light', ['plain.jpg']);
   await ready();
-  check('nothing found is said plainly', (await text('.quiet')) === 'Nothing found' && (await cards()) === '');
-  await click('.folds .tog');
-  await sleep(350);
+  check('nothing found is said plainly', (await text('.quiet')) === 'Nothing found by the first checks' && (await cards()) === '');
   const all = await lines('.folds');
   check('the checks say what each one said', all['After the picture'] === 'Nothing' && all['Parts of the file'] === 'As expected' && all['Small picture inside'] === 'None' && all['Kind of file'] === 'Matches', JSON.stringify(all));
+  check('and each of them can be seen', await js(win, `[...document.querySelectorAll('.folds .line')].every((n) => n.checkVisibility({ opacityProperty: true }))`) && (await readable('.folds .line.off span')) >= 4.5);
   await shot('light-nothing');
   const opened = logged.find((line) => line.startsWith('forensic window:'));
   check('the log says how long the window and each check took, and names no file', /page \d+ ms.*checked \d+ ms/.test(opened ?? '') && logged.some((line) => /layout of the file drawn in \d+ ms/.test(line)) && !logged.some((line) => /plain/.test(line)), logged.join('\n'));
@@ -487,7 +488,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   console.log('a frame that reaches past the picture');
   await start('light', ['low.gif']);
   await ready();
-  const place2 = () => text('#count b'), under = () => js(win, `(() => { const { width, height } = document.getElementById('under').getBoundingClientRect(); return Math.round(height / width * 1000); })()`);
+  const place2 = () => js(win, `document.getElementById('number').value + ' ' + document.getElementById('many').textContent`), under = () => js(win, `(() => { const { width, height } = document.getElementById('under').getBoundingClientRect(); return Math.round(height / width * 1000); })()`);
   check('it is found by its number, and the picture stands on its first frame', (await text('.finding .ds')) === 'Frame 2, 100 hidden rows' && (await place2()) === '1 / 2', `${await text('.finding .ds')} ${await place2()}`);
   await tap('.finding button');
   await act('Show');
@@ -503,7 +504,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
 
   await start('light', ['low.gif'], { readImage: async () => { throw new Error('no picture'); } });
   await ready();
-  check('one in a picture that cannot be shown is found as well', (await text('.finding .ds')) === 'Frame 2, 100 hidden rows' && (await seen('#mid')) && !(await seen('#canvas')) && !(await seen('#frames')), await text('.finding .ds'));
+  check('one in a picture that cannot be shown is found as well', (await text('.finding .ds')) === 'Frame 2, 100 hidden rows' && (await seen('#mid')) && !(await seen('#canvas')) && !(await seen('#film')), await text('.finding .ds'));
   await act('Show');
   await press('2');
   await press('.');
@@ -514,23 +515,26 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   check('Hide brings the message back', (await text('#mid')) === "This picture can't be shown" && !(await seen('#canvas')) && !(await seen('#pill')));
   check('no error in the page', errors.length === 0, errors.join('\n'));
 
+  // The small pictures that are there: the grey in the middle of each once it is drawn, whether it is the one on show, and where it is.
+  const film = () => js(win, `[...document.querySelectorAll('#roll canvas')].map((c) => { const [grey, , , solid] = c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data, r = c.getBoundingClientRect(); return { grey: solid ? grey : null, on: c.parentElement.classList.contains('on'), at: [r.left + r.width / 2, r.top + r.height / 2] }; })`);
   const middleOf = () => drawn(240, 160, FW), greyOf = (shade) => [shade, shade, shade].join(), stands = async (frame) => (await place2()) === `${frame} / 5` && (await middleOf()) === greyOf(SHADES[frame - 1]);
   for (const theme of ['light', 'dark']) {
     console.log(`${theme}: an animated picture`);
     await start(theme, ['five.gif']);
     await ready();
-    check('it stands on its first frame and does not play', (await stands(1)) && (await text('#count small')) === '0.1 s' && (await js(win, `document.getElementById('play').title`)) === 'Play (Space)', `${await place2()} ${await middleOf()}`);
+    check('it stands on its first frame and does not play', (await stands(1)) && (await text('#time')) === '0.1 s' && (await js(win, `document.getElementById('play').title`)) === 'Play (Space)', `${await place2()} ${await middleOf()}`);
     await sleep(400);
     check('and goes on standing there', await stands(1));
     check('a frame that is over at once is found', (await cards()) === 'Worth a look: A frame too short to see' && (await text('.finding .ds')) === 'Frame 3, 0.02 s', await cards());
     await tap('.finding button');
     await act('Show');
-    check('Show goes to it', (await stands(3)) && (await text('#count small')) === '0.02 s', `${await place2()} ${await middleOf()}`);
+    check('Show goes to it', (await stands(3)) && (await text('#time')) === '0.02 s', `${await place2()} ${await middleOf()}`);
     await shot(`${theme}-frames`);
-    const [barTop, bar] = await js(win, `(() => { const c = document.getElementById('slider'), g = c.getContext('2d'), k = c.width / 5, at = (i, y) => [...g.getImageData(k * (i + .5) | 0, c.height * y | 0, 1, 1).data], css = getComputedStyle(document.getElementById('frames')).backgroundColor; return [at(0, .05)[3] + ' ' + at(4, .05)[3], [at(0, .9), at(2, .97), css]]; })()`);
-    const seenOn = (await js(win, `(() => { ${SEEN} return ink(document.querySelector('#count b')); })()`)).back, ratios = bar.slice(0, 2).map((colour) => contrast(colour.slice(0, 3), seenOn));
-    check(`a bar is as high as its frame is on show for long, and can be told from what it stands on (${ratios.map((one) => one.toFixed(1)).join(', ')})`, barTop === '0 255' && ratios.every((ratio) => ratio >= 3), `${barTop} ${JSON.stringify(bar)}`);
-    for (const one of ['b', 'small']) check(`the ${one === 'b' ? 'number' : 'time'} can be read`, (await readable(`#count ${one}`)) >= 4.5);
+    await until('the small pictures', async () => (await film()).every(({ grey }) => grey));
+    const cells = await film();
+    check('the film has a small picture of each frame', cells.map(({ grey }) => grey).join() === SHADES.join() && cells.map(({ on }) => Number(on)).join('') === '00100', JSON.stringify(cells));
+    check('with nothing to scroll when all of them fit', await js(win, `(() => { const f = document.getElementById('film'); return f.scrollHeight === f.clientHeight; })()`));
+    for (const [what, selector] of Object.entries({ number: '#number', 'number of frames': '#many', time: '#time', 'number under a small picture': '.shot:not(.on)', 'number under the one on show': '.shot.on' })) check(`the ${what} can be read`, (await readable(selector)) >= 4.5, String(await readable(selector)));
     await press('.');
     await sleep(200);
     check('the full stop goes on', await stands(4));
@@ -541,20 +545,17 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     for (let n = 0; n < 2; n++) await press(',');
     await sleep(200);
     check('and round', await stands(5));
-    const [barLeft, barY, barWide] = await js(win, `(() => { const r = document.getElementById('slider').getBoundingClientRect(); return [r.left, r.top + r.height / 2, r.width]; })()`), over = (frame) => [barLeft + barWide * (frame - .5) / 5, barY];
+    const over = (frame) => cells[frame - 1].at;
     mouse('mouseMove', over(2));
     mouse('mouseDown', over(2));
+    mouse('mouseUp', over(2));
     await sleep(200);
-    const pressed = await stands(2);
-    for (const frame of [3, 4]) { mouse('mouseMove', over(frame), true); await sleep(60); }
-    mouse('mouseUp', over(4));
-    await sleep(200);
-    check('a click on the bar goes to a frame, and a drag through them', pressed && (await stands(4)), await place2());
+    check('a click on a small picture goes to it', await stands(2), await place2());
     await press('F13');
     check('a key pressed after it draws no focus ring', (await js(win, `document.querySelectorAll(':focus-visible').length`)) === 0);
-    mouse('mouseMove', over(1));
-    await sleep(150);
-    check('the pointer over it does nothing after that', await stands(4));
+    await press('.');
+    await press('.');
+    await sleep(200);
 
     await press('3');
     await js(win, `document.querySelectorAll('#strip .th')[0].click()`);
@@ -565,8 +566,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     await js(win, `document.querySelectorAll('#strip .th')[7].click()`);
     await sleep(900);
     check('a view shows the frame on show', (await bits()) === planesOf(SHADES[3]), await bits());
-    const room = await js(win, `['frames', 'strip', 'pill'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; })`);
-    check('the bar has its place between the tools and the strip', room[1][1] < room[0][0] && room[0][1] < room[2][0], JSON.stringify(room));
+    check('the frames are beside the picture and take nothing of its height', await js(win, `(() => { const [side, well, strip, pill] = ['frames', 'well', 'strip', 'pill'].map((id) => document.getElementById(id).getBoundingClientRect()); return side.width === 136 && side.right <= well.left && pill.top - strip.bottom < 12; })()`));
     await shot(`${theme}-frames-bits`);
     await press(',');
     await press(',');
@@ -575,7 +575,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     await press('1');
     await sleep(900);
 
-    await js(win, `{ const place = document.querySelector('#count b'); window.passed = []; new MutationObserver(() => window.passed.push(parseInt(place.textContent, 10))).observe(place, { childList: true }); }`);
+    await js(win, `{ const film = document.getElementById('film'); window.passed = []; new MutationObserver(() => window.passed.push(film.ariaValueNow | 0)).observe(film, { attributeFilter: ['aria-valuenow'] }); }`);
     await press('Space');
     await sleep(1600);
     const passed = await js(win, 'window.passed');
@@ -595,7 +595,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     await press('Space');
     await forensics.open([at('small.png')]);
     await ready();
-    check('a picture with one frame has no bar', !(await seen('#frames')));
+    check('a picture with one frame has no panel for them', !(await seen('#film')));
     await js(win, `document.querySelector('.tab').click()`);
     await sleep(300);
     const back = await place2();
@@ -607,23 +607,120 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   win.setSize(900, 600);
   await press('3');
   await sleep(900);
-  check('the smallest window holds the bar and the strip', await js(win, `(() => { const w = document.getElementById('well').getBoundingClientRect(), u = document.getElementById('under').getBoundingClientRect(), s = document.getElementById('strip').getBoundingClientRect(); return u.height > 150 && u.bottom <= s.top && ['pill', 'strip', 'frames'].every((id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.left >= w.left && r.right <= w.right; }); })()`));
+  check('the smallest window holds the frames and the strip', await js(win, `(() => { const w = document.getElementById('well').getBoundingClientRect(), u = document.getElementById('under').getBoundingClientRect(), s = document.getElementById('strip').getBoundingClientRect(); return u.height > 200 && u.bottom <= s.top && ['pill', 'strip'].every((id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.left >= w.left && r.right <= w.right; }); })()`));
   await shot('dark-frames-small-window');
   await press('1');
-  await js(win, `document.getElementById('slider').focus()`);
+  await js(win, `document.getElementById('film').focus()`);
   await press('Home');
   await sleep(300);
   const home = await stands(1);
-  await press('Right');
+  await press('Down');
   await sleep(200);
-  const right = await stands(2);
+  const down = await stands(2);
   await press('End');
   await sleep(200);
-  check('the bar has its keys when it has the focus', home && right && (await stands(5)) && (await js(win, `(() => { const s = document.getElementById('slider'); return [s.getAttribute('aria-label'), s.getAttribute('aria-valuenow'), s.getAttribute('aria-valuemax'), s.getAttribute('aria-valuetext')].join(); })()`)) === 'Frame,5,5,Frame 5 of 5, 0.4 s');
+  check('the film has its keys when it has the focus', home && down && (await stands(5)) && (await js(win, `(() => { const s = document.getElementById('film'); return [s.getAttribute('aria-label'), s.getAttribute('aria-valuenow'), s.getAttribute('aria-valuemax'), s.getAttribute('aria-valuetext')].join(); })()`)) === 'Frame,5,5,Frame 5 of 5, 0.4 s');
   await js(win, `document.getElementById('play').focus()`);
   await press('Space');
   await sleep(300);
   check('Space on the button plays once, not twice', (await js(win, `document.getElementById('play').title`)) === 'Pause (Space)');
+  check('the focus ring round it is whole', await js(win, `(() => { const play = document.getElementById('play'), { outlineOffset, outlineWidth } = getComputedStyle(play), out = parseFloat(outlineOffset) + parseFloat(outlineWidth), { left, top } = play.getBoundingClientRect(), panel = document.getElementById('frames').getBoundingClientRect(); return play.matches(':focus-visible') && top - out >= panel.top && left - out >= panel.left; })()`));
+
+  for (const theme of ['light', 'dark']) {
+    console.log(`${theme}: a film with more frames than fit`);
+    await start(theme, ['many.gif']);
+    await ready();
+    const view = () => js(win, `(() => { const f = document.getElementById('film'), b = f.getBoundingClientRect(), all = [...f.querySelectorAll('canvas')], inside = all.filter((c) => { const r = c.getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; }), at = (c) => parseInt(c.parentElement.title.slice(6), 10); return { top: Math.round(f.scrollTop), made: all.length, first: at(inside[0]), last: at(inside.at(-1)), on: inside.some((c) => c.parentElement.classList.contains('on')), middle: [b.left + b.width / 2, b.top + b.height / 2] }; })()`);
+    const begin = await view();
+    check('it starts at the first', begin.first === 1 && begin.on, JSON.stringify(begin));
+    check('and makes the small picture of every frame', await until('all small pictures', async () => (await film()).filter(({ grey }) => grey !== null).length === 40));
+    await shot(`${theme}-film`);
+    const [x, y] = begin.middle;
+    mouse('mouseMove', [x, y + 100]);
+    mouse('mouseDown', [x, y + 100]);
+    for (const by of [60, 0, -60, -100]) { mouse('mouseMove', [x, y + by], true); await sleep(40); }
+    mouse('mouseUp', [x, y - 100]);
+    await sleep(200);
+    const pulled = await view();
+    check('a drag scrolls it, and goes to no frame', Math.abs(pulled.top - 200) < 3 && (await place2()) === '1 / 40', JSON.stringify(pulled));
+    win.webContents.sendInputEvent({ type: 'mouseWheel', x: Math.round(x), y: Math.round(y), deltaX: 0, deltaY: -120 });
+    await sleep(400);
+    check('so does the wheel, which leaves the zoom alone', (await view()).top > pulled.top + 50 && (await zoom()) === 'Fit', JSON.stringify(await view()));
+    await press(',');
+    await sleep(900);
+    const end = await view();
+    check('a frame that is not in view is brought there', (await place2()) === '40 / 40' && end.on && end.last === 40, JSON.stringify(end));
+    for (const [typed, key, there] of [['25', 'Enter', '25 / 40'], ['7', 'Escape', '25 / 40'], ['999', 'Enter', '40 / 40'], ['no', 'Enter', '40 / 40']]) {
+      await tap('#number');
+      const chosen = await js(win, `(() => { const n = document.getElementById('number'); return document.activeElement === n && n.value.slice(n.selectionStart, n.selectionEnd) === n.value; })()`);
+      await js(win, `document.getElementById('number').value = '${typed}'`);
+      await press(key);
+      await sleep(900);
+      check(`${typed} and ${key} in the place of the number: ${there}`, chosen && (await place2()) === there && (await view()).on, `${await place2()} ${JSON.stringify(await view())}`);
+    }
+    await press('Space');
+    await sleep(2600);
+    const run = await view();
+    await press('Space');
+    check('and stays there while it plays', run.on && parseInt(await place2(), 10) > begin.last, `${JSON.stringify(run)} ${await place2()}`);
+    check('no error in the page', errors.length === 0, errors.join('\n'));
+  }
+  console.log('a long film');
+  await start('light', ['long.gif']);
+  await ready();
+  const near = (await film()).length;
+  check('makes only the small pictures near the first', near < 60, String(near));
+  await js(win, `document.getElementById('film').scrollTop = document.getElementById('film').scrollHeight`);
+  check('and those of its end when it is scrolled there', await until('the last small pictures', async () => Math.abs((await film()).at(-1).grey - LONG - 19) < 8), JSON.stringify((await film()).at(-1)));
+  check('no error in the page', errors.length === 0, errors.join('\n'));
+
+  check('the log says how long the small frames took', logged.some((line) => /small frames drawn in \d+ ms: \d+/.test(line)), logged.join('\n'));
+
+  console.log('something faint in one frame');
+  await start('light', ['faint.gif']);
+  await ready();
+  check('it is found', (await cards()) === 'Worth a look: A pattern too faint to see' && (await text('.finding .ds')) === 'Frame 3, Red, bit 0', `${await cards()} ${await text('.finding .ds')}`);
+  await tap('.finding button');
+  await act('Show');
+  await sleep(700);
+  check('Show goes to that frame, where it can be seen', (await place2()) === '3 / 5' && (await text('#tools .on')) === 'Bit planes' && (await drawn(45, 30, SW)) === WHITE && (await drawn(10, 10, SW)) === BLACK, `${await place2()} ${await drawn(45, 30, SW)} ${await drawn(10, 10, SW)}`);
+
+  for (const theme of ['light', 'dark']) {
+    console.log(`${theme}: a photo with a video`);
+    await start(theme, ['moving.jpg']);
+    await ready();
+    const movie = () => js(win, `(() => { const v = document.getElementById('video'), r = v.getBoundingClientRect(), u = document.getElementById('under').getBoundingClientRect(); return { on: !v.hidden, wide: v.videoWidth, at: v.currentTime, over: Math.abs(r.left - u.left) < 1 && Math.abs(r.width - u.width) < 1 && Math.abs(r.height - u.height) < 1, tip: document.getElementById('run').title, time: document.getElementById('played').textContent }; })()`);
+    check('it can be played, and is a photo until then', (await cards()) === 'Note: Video after the picture' && (await seen('#movie')) && !(await seen('#film')) && !(await movie()).on && (await movie()).tip === 'Play (Space)', JSON.stringify(await movie()));
+    check('the time can be read', (await readable('#played')) >= 4.5);
+    await shot(`${theme}-movie-photo`);
+    await press('Space');
+    await until('the video', async () => (await movie()).at > .2);
+    const playing = await movie();
+    check('Space plays it, in the place of the photo', playing.on && playing.over && playing.wide === 160 && playing.tip === 'Pause (Space)' && / \/ 1\.5 s$/.test(playing.time), JSON.stringify(playing));
+    await shot(`${theme}-movie`);
+    await until('the end', async () => !(await movie()).on);
+    check('at its end the photo is back', (await movie()).at === 0 && (await movie()).tip === 'Play (Space)', JSON.stringify(await movie()));
+    await js(win, `{ const seek = document.getElementById('seek'); seek.value = '.5'; seek.dispatchEvent(new Event('input')); }`);
+    await until('the middle', async () => Math.abs((await movie()).at - .75) < .06);
+    check('the bar goes to a place in it, and it stands there', (await movie()).on && (await movie()).tip === 'Play (Space)', JSON.stringify(await movie()));
+    await press('2');
+    await sleep(500);
+    check('a view is that of the photo, without the bar of the video', !(await movie()).on && !(await seen('#movie')) && (await text('#tools .on')) === 'Channels');
+    await press('1');
+    await sleep(500);
+    check('which is back with the photo', await seen('#movie'));
+    await press('Space');
+    await until('the video', async () => (await movie()).at > .1);
+    await forensics.open([at('small.png')]);
+    await ready();
+    check('it ends with another tab', !(await seen('#movie')) && !(await movie()).on && (await js(win, `document.getElementById('video').getAttribute('src')`)) === null);
+    check('no error in the page', errors.length === 0, errors.join('\n'));
+  }
+  check('the log says how long opening it took', logged.some((line) => /video opened in \d+ ms: \d+/.test(line)), logged.join('\n'));
+  await start('light', ['still.jpg']);
+  await ready();
+  await press('Space');
+  check('a video that Chromium cannot play says so', await until('the words', async () => (await text('#how')) === "This video can't be played here") && !(await seen('#video')), await text('#how'));
 
   console.log('frames of other files');
   await start('light', ['five.png']);
@@ -633,6 +730,8 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await press('.');
   await sleep(900);
   check('and its exact values', (await place2()) === '2 / 5' && (await middleOf()) === greyOf(SHADES[1]) && (await text('#tools .on')) === 'Channels', `${await place2()} ${await middleOf()}`);
+  await js(win, `document.querySelector('#seg [data-view="details"]').click()`);
+  check('a time that does not come out even is rounded', (await lines('#details'))['Shown for'] === '0.1 s, 0.033 to 0.1 s', (await lines('#details'))['Shown for']);
   await start('light', ['five.webp']);
   await ready();
   const apart = await js(win, `(async () => {
@@ -659,10 +758,12 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await press('.');
   await sleep(300);
   check('the others can still be shown', await stands(2));
-  await start('light', ['five.gif']);
+  await start('light', ['five.gif', 'small.png']);
+  await js(win, `document.querySelectorAll('.tab')[0].click()`);
   await ready();
+  await js(win, `document.querySelectorAll('.tab')[1].click()`);
   fs.appendFileSync(at('five.gif'), 'more');
-  await press('.');
+  await js(win, `document.querySelectorAll('.tab')[0].click()`);
   await until('the notice', () => notices.length > 0);
   await sleep(300);
   check('a file that changed since then is refused, and a notice says why', notices[0]?.detail === 'The picture has changed. Open it again.' && (await stands(1)), JSON.stringify(notices));
@@ -675,7 +776,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
     await start(theme, ['pages.tif']);
     await ready();
     const dimensions = async () => (await lines('#details')).Dimensions;
-    check('it stands on its first page, with nothing to play', (await place2()) === '1 / 2' && !(await seen('#play')) && (await text('#count small')) === '' && (await middleOf()) === greyOf(50) && (await dimensions()) === '480 × 320', `${await place2()} ${await middleOf()} ${await dimensions()}`);
+    check('it stands on its first page, with nothing to play', (await place2()) === '1 / 2' && !(await seen('#play')) && (await text('#time')) === '' && (await middleOf()) === greyOf(50) && (await dimensions()) === '480 × 320', `${await place2()} ${await middleOf()} ${await dimensions()}`);
     await press('3');
     await js(win, `document.querySelectorAll('#strip .th')[7].click()`);
     await sleep(900);
@@ -694,12 +795,12 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   const tools = () => js(win, `[...document.querySelectorAll('.tool')].filter((n) => n.checkVisibility()).map((n) => n.title).join()`);
   // How bright a part of the picture is drawn, on average.
   const glow = ({ left, top, width, height }) => js(win, `(() => { const d = devicePixelRatio, u = document.getElementById('under').getBoundingClientRect(), c = document.getElementById('canvas').getBoundingClientRect(), k = u.width / ${PW} * d; const { data } = document.getElementById('canvas').getContext('2d').getImageData((u.left - c.left) * d + ${left} * k, (u.top - c.top) * d + ${top} * k, ${width} * k, ${height} * k); return data.reduce((sum, v, i) => sum + (i % 4 === 3 ? 0 : v), 0) / data.length * 4 / 3; })()`);
-  const corner = { left: 40, top: 40, width: 240, height: 240 }, ALL = 'Picture (1),Channels (2),Bit planes (3),Error levels (4),Noise (5),Spectrum (6)', drew = (what) => until(what, () => logged.some((line) => line.includes(`${what} drawn in`))).then(() => sleep(900));
+  const corner = { left: 40, top: 40, width: 240, height: 240 }, ALL = 'Picture (1),Channels (2),Bit planes (3),Error levels (4),Noise (5),Spectrum (6),Compare (7),More (8)', drew = (what) => until(what, () => logged.some((line) => line.includes(`${what} drawn in`))).then(() => sleep(900));
   for (const theme of ['light', 'dark']) {
     console.log(`${theme}: error levels, noise and the spectrum`);
     await start(theme, ['pasted.jpg']);
     await ready();
-    check('a JPG has all six ways to look at it', (await tools()) === ALL, await tools());
+    check('a JPG has every way to look at it', (await tools()) === ALL, await tools());
     await press('4');
     await drew('error levels');
     const [part, rest] = [await glow(put), await glow(corner)];
@@ -812,6 +913,57 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   check('it is saved byte for byte, and its name says what it is', offered === at('cropped (inside).jpg') && fs.readFileSync(target).equals(fs.readFileSync(at('inside.jpg'))), offered);
   target = null;
 
+  for (const theme of ['light', 'dark']) {
+    console.log(`${theme}: files and words inside`);
+    await start(theme, ['whisper.png']);
+    await ready();
+    const found = await cards();
+    check('both are found', found === 'Found: ZIP file inside the file | Found: Text in the lowest bits | Worth a look: Unknown data after the picture', found);
+    check('with the words', /“meet at the old pier at nine”/.test(await text('.finding:nth-child(2)')), await text('.finding:nth-child(2)'));
+    await js(win, `document.querySelectorAll('.finding button')[0].click()`);
+    await sleep(350);
+    await shot(`${theme}-inside-file`);
+    await js(win, `document.querySelectorAll('.finding')[1].querySelector('button').click()`);
+    await sleep(350);
+    await shot(`${theme}-lowest-bits`);
+  }
+  const keep = async (card, name) => { target = at(name); await js(win, `[...document.querySelectorAll('.finding')[${card}].querySelectorAll('.btn')].find((n) => n.textContent === 'Save as…').click()`); await saved(target); return fs.readFileSync(target); };
+  check('the file is saved byte for byte', (await keep(0, 'held.zip')).equals(held) && offered === at('whisper (inside).zip'), offered);
+  check('and so are the words', (await keep(1, 'words.txt')).toString() === words && offered === at('whisper (hidden).txt'), offered);
+  target = null;
+  check('the log says how long both looks took, and no word of what was found', ['files inside looked for', 'lowest bits looked through'].every((what) => logged.some((line) => new RegExp(`${what} in \\d+ ms`).test(line))) && !logged.some((line) => /whisper|pier|note/.test(line)), logged.join('\n'));
+  check('no error in the page', errors.length === 0, errors.join('\n'));
+  const shared = { at, start, open: (files) => forensics.open(files.map(at)), ready, keep, shot, readable, logged, notices, copied: () => copied, errors: () => errors, forensics: () => forensics, offered: () => offered, saveTo: (file) => { target = file; } };
+  console.log('while it is examined');
+  await start('light', ['plain.jpg']);
+  win.webContents.debugger.attach();
+  await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+  await forensics.open([at('harbour.jpg')]);
+  await until('the picture', () => js(win, `document.querySelector('.tab.on').textContent.includes('harbour') && !document.getElementById('canvas').hidden`));
+  const seenAt = Date.now(), pink = () => js(win, `(() => { const c = document.querySelector('.ribbon canvas'), d = c.getContext('2d').getImageData(0, c.height / 2, c.width, 1).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i] > 180 && d[i + 1] < 110) n++; return n / c.width; })()`);
+  check('the checks are open from the start', await js(win, `document.querySelector('.folds .sec:last-child').classList.contains('open') && document.querySelector('.folds .sec:last-child .line').checkVisibility()`));
+  const early = await pink();
+  check('its wave fills up', await until('more of it', async () => await pink() > early + .2));
+  check('the light is over the picture meanwhile', await seen('#sweep') && await js(win, `document.querySelector('.ribbon').ariaBusy`) === 'true');
+  const kinds = () => js(win, `['wait', 'ok', 'off', 'bad'].map((kind) => document.querySelectorAll('.folds .line.' + kind).length)`);
+  check('a check that waits turns a ring, and its answer comes in its turn', await until('some of them', async () => { const [wait, ok] = await kinds(); return wait > 2 && ok > 1; }) && await js(win, `getComputedStyle(document.querySelector('.line.wait .spin')).animationName`) === 'rot', JSON.stringify(await kinds()));
+  await js(win, `document.querySelector('.line.ok').kept = true`);
+  await shot('light-examining');
+  await ready();
+  check(`that is to be seen for three seconds, however soon it is done (${Date.now() - seenAt} ms)`, Date.now() - seenAt > 2500 && !(await seen('#sweep')));
+  check('then none waits, and an answer that was there was left alone', (await kinds())[0] === 0 && await js(win, `document.querySelector('.line.ok').kept === true`), JSON.stringify(await kinds()));
+  for (const part of ['hidden-content', 'explorer', 'explorer-files', 'explorer-large', 'more']) await require(`./forensics-${part}`)(shared);
+  console.log('a program that never ends');
+  await start('light', ['plain.jpg']);
+  await ready();
+  await js(win, `(() => { const Plain = Worker, later = setTimeout; window.Worker = class extends Plain { constructor(script) { super(script); this.stuck = script === 'box.js'; } postMessage(...what) { if (!this.stuck) super.postMessage(...what); } }; window.setTimeout = (run, ms) => later(run, ms >= 20000 && ms <= 30000 ? 200 : ms); })()`);
+  await forensics.open([at('small.png')]);
+  await until('the first checks', async () => (await text('#name')) === 'small.png' && seen('#canvas'));
+  await ready();
+  const ended = await lines('.folds');
+  check('it is ended, and the other checks are not affected', ended['Files inside'] === 'Took too long' && ended['Lowest bits'] === 'Took too long' && ended['Kind of file'] === 'Matches', JSON.stringify(ended));
+  check('nothing claims that all was looked at', (await text('.quiet')) === 'Not everything was checked', await text('.quiet'));
+
   console.log('tabs');
   await start('light', ['plain.jpg']);
   await ready();
@@ -835,7 +987,7 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await shot('light-large');
   await press('W', ['control']);
   await ready();
-  check('Ctrl+W closes the tab and shows its neighbour', (await text('.tab.on')) === 'small.png' && (await js(win, `document.getElementById('under').classList.contains('clear')`)));
+  check('Ctrl+W closes the tab and shows its neighbour', (await text('.tab.on')) === 'small.png' && (await js(win, `document.getElementById('under').classList.contains('glass')`)));
   await shot('light-small');
   for (let i = 0; i < 3; i++) await press('W', ['control']);
   await sleep(400);
@@ -852,11 +1004,12 @@ const channels = ['state', 'file', 'details', 'carried', 'pixels', 'piece', 'don
   await start('dark', ['plain.jpg'], { findHidden: async () => { throw Object.assign(new Error('late'), { code: 'SLOW' }); } }, [900, 600]);
   await ready();
   const late = await lines('.folds');
-  check('Checks opens by itself and names it, and the others are not affected', (await js(win, `document.querySelector('.folds .sec').classList.contains('open')`)) && late['After the picture'] === 'Took too long' && late['Kind of file'] === 'Matches', JSON.stringify(late));
+  check('Checks opens by itself and names it, and the others are not affected', (await js(win, `document.querySelector('.folds .sec:last-child').classList.contains('open')`)) && late['After the picture'] === 'Took too long' && late['Kind of file'] === 'Matches', JSON.stringify(late));
   check('and it does not claim that nothing was found', (await text('.quiet')) === 'Not everything was checked', await text('.quiet'));
   check('the smallest window holds it all', await js(win, `document.documentElement.scrollWidth <= innerWidth && document.getElementById('panel').getBoundingClientRect().right <= innerWidth`));
   await shot('dark-stopped');
   check('its words can be read', (await readable('.line.bad span')) >= 4.5);
+  check('it has a cross, in red', await js(win, `(() => { const mark = document.querySelector('.line.bad .i'), [r, g, b] = getComputedStyle(mark).color.match(/[\\d.]+/g).map(Number); const cross = document.createElement('div'); cross.innerHTML = pomeloUi.icon('close'); return mark.outerHTML === cross.innerHTML && r > g * 1.3 && r > b * 1.3; })()`));
 
   await closeAll(forensics);
   await forensics.open([at('gone.jpg')]);

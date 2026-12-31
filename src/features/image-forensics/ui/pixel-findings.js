@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A worker that looks through the exact pixels of a picture for what cannot be seen: a pattern in the lowest bits, and colour under what is
-// fully clear. First it gets { pixels, width, height, palette }, then { id }, which it answers with { id, answer: { low, clear } }. low: the
+// fully clear. First it gets { pixels, width, height, palette }, then { id }, which it answers with { id, answer: { low, clear, last } }. low: the
 // { channel, bit } with a pattern, or null, and for a palette, whose neighbouring numbers mean nothing, always null. clear: the { channel } in
-// which such a colour is seen most, or null.
+// which such a colour is seen most, or null. last: the { type, size } of a file that the last row says is hidden in the bits, or null.
 (() => {
   // Bit 0 of each of the four channels of a pixel.
   const ONES = 0x01010101;
@@ -96,10 +96,22 @@
     return left > HIDDEN ? { channel: apart.indexOf(Math.max(...apart)) } : null;
   }
 
+  // Steganography PNG ends the last row with 17, 107, how many bits it used, the size of the file, its type and the length of that type.
+  function lastRow(pixels, width) {
+    const row = new Uint8Array(pixels).subarray(-width * 4);
+    for (const channels of [3, 4, 1]) {
+      const all = row.filter((_value, i) => i % 4 < channels), length = all.at(-1), from = all.length - length - 8;
+      if (from < 0 || all[from] !== 17 || all[from + 1] !== 107 || all[from + 2] < 1 || all[from + 2] > 8) continue;
+      const type = String.fromCharCode(...all.subarray(from + 7, -1)), size = new DataView(all.buffer).getUint32(from + 3);
+      if (/^[\w.+-]+\/[\w.+-]+/.test(type) && size) return { type, size };
+    }
+    return null;
+  }
+
   let picture;
   self.onmessage = ({ data }) => {
     if (data.pixels) { picture = data; return; }
     const { pixels, width, height, palette } = picture, all = new Uint32Array(pixels);
-    self.postMessage({ id: data.id, answer: { low: palette ? null : lowBits(all, width, height), clear: clearColour(all, width, height) } });
+    self.postMessage({ id: data.id, answer: { low: palette ? null : lowBits(all, width, height), clear: clearColour(all, width, height), last: palette ? null : lastRow(pixels, width) } });
   };
 })();

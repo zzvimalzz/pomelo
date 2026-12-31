@@ -6,12 +6,12 @@
   function open(file, load, failed) {
     const worker = new Worker(file), waiting = new Map();
     let asked = 0, ended = false, ready;
-    // Resolves the answer, or null once the worker has ended.
-    const ask = (what) => new Promise((give) => {
+    // Resolves the answer, or null once the worker has ended. transfer: what the worker takes over instead of a copy.
+    const ask = (what, transfer = []) => new Promise((give) => {
       const id = ++asked;
       if (ended) { give(null); return; }
       waiting.set(id, give);
-      ready.then(() => worker.postMessage({ ...what, id }));
+      ready.then(() => worker.postMessage({ ...what, id }, transfer));
     });
     function end() {
       ended = true;

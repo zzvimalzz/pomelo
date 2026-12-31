@@ -17,7 +17,7 @@ function joined(data, from, end) {
   return out.subarray(0, size);
 }
 
-// Each frame as { left, top, width, height }, each extension as { label, bytes }, and last { end }: where the picture ends. A GIF that has
+// Each frame as { left, top, width, height }, each extension as { at, label, bytes }, and last { end }: where the picture ends. A GIF that has
 // something else between its blocks, or more of them than any real one, gives no end.
 function* gifBlocks(data) {
   for (let at = 13 + colours(data.readUInt8(10)), count = 0; count < MAX_BLOCKS; count++) {
@@ -29,7 +29,7 @@ function* gifBlocks(data) {
       at = skip(data, at + 11 + colours(data.readUInt8(at + 9)));
     } else if (mark === 0x21) {
       const end = skip(data, at + 2);
-      yield { label: data[at + 1], bytes: joined(data, at + 2, end) };
+      yield { at, label: data[at + 1], bytes: joined(data, at + 2, end) };
       at = end;
     } else return;
   }

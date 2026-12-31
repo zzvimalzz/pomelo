@@ -2,10 +2,10 @@
 // A worker that reads the bytes of a file for the page: where its picture begins, the ribbon that draws the whole file, and the quantization
 // tables of a JPG. Then it counts the rows of a JPG (jpg-rows.js) and picks out the text (strings.js). It gets { bytes, end, kind }, with the end
 // of the picture or null, and gives each answer as { name, found }: layout is { bars, tables }, rows what count gives, or
-// { off: true } when nothing was counted, strings { list, kinds, words, more }. The file is hostile input.
-self.importScripts('strings.js', 'jpg-rows.js');
+// { off: true } when nothing was counted, strings { list, kinds, words, more }, and last bytes, the file handed back. The file is hostile input.
+self.importScripts('strings.js', 'jpg-rows.js', 'mixed.js');
 (() => {
-  const { at16, walk, count: countRows } = self.forensicsJpg;
+  const { at16, walk, count: countRows } = self.forensicsJpg, mixed = self.forensicsMixed;
   const BARS = 96;
   // A part that is a sliver of the file still has to be seen.
   const FEWEST = 6;
@@ -32,16 +32,6 @@ self.importScripts('strings.js', 'jpg-rows.js');
     bmp: (b) => (b.length > 14 ? little32(b, 10) : 0),
   };
   STARTS.avif = STARTS.heic;
-
-  // How mixed the bytes are, from 0 for one value over and over to 1 for all of them as often.
-  function mixed(b, from, to) {
-    const counts = new Uint32Array(256), size = to - from;
-    if (size < 2) return 0;
-    for (let i = from; i < to; i++) counts[b[i]]++;
-    let bits = 0;
-    for (const count of counts) if (count) bits -= (count / size) * Math.log2(count / size);
-    return bits / Math.log2(Math.min(256, size));
-  }
 
   function ribbon(b, from, end) {
     const parts = [['details', 0, from], ['picture', from, end], ['extra', end, b.length]].filter(([, a, z]) => z > a);
@@ -87,5 +77,6 @@ self.importScripts('strings.js', 'jpg-rows.js');
     answer('layout', { bars: ribbon(b, Math.min(STARTS[kind]?.(b) || 0, stop), stop), tables: kind === 'jpg' ? tablesOf(b) : [] });
     answer('rows', (kind === 'jpg' && countRows(b)) || { off: true });
     answer('strings', self.forensicsStrings.find(b));
+    self.postMessage({ name: 'bytes', found: b }, [b.buffer]);
   };
 })();

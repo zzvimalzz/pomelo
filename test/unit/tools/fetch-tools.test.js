@@ -14,7 +14,7 @@ const BIN = path.join(__dirname, '..', '..', '..', 'native', 'bin');
 
 (async () => {
   console.log('the pinned list');
-  expect('FFmpeg, 7-Zip, oxipng and ExifTool are listed', TOOLS.map((t) => t.exe).join() === 'ffmpeg.exe,7za.exe,oxipng.exe,exiftool', TOOLS.map((t) => t.exe).join());
+  expect('FFmpeg, 7-Zip, oxipng, ExifTool and the forensic tools are listed', TOOLS.map((t) => t.exe).join() === 'ffmpeg.exe,7za.exe,oxipng.exe,exiftool,forensic', TOOLS.map((t) => t.exe).join());
   for (const t of TOOLS) {
     expect(`${t.name}: the SHA-256 is 64 hex characters`, /^[0-9a-f]{64}$/.test(t.sha256), t.sha256);
     const release = [t.version, `v${t.version}`, `${t.exe}-${t.version}`].some((tag) => t.url.includes(`/download/${tag}/`));

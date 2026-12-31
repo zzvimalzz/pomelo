@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// shared/core/text.js: the name shortening the wheel and the toast rely on, capitalising and HTML escaping.
-const { middleEllipsis, capitalize, escapeHtml } = require('../../../src/shared/core/text');
+// shared/core/text.js: the name shortening the wheel and the toast rely on, capitalising, HTML escaping and file names.
+const { middleEllipsis, capitalize, escapeHtml, badName } = require('../../../src/shared/core/text');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 
@@ -14,5 +14,9 @@ console.log('capitalising and escaping');
 expect('capitalize makes the first letter a capital', capitalize('ctrl') === 'Ctrl' && capitalize('Shift') === 'Shift');
 expect('escapeHtml escapes & < > and "', escapeHtml('<a href="x">Tom & Jerry</a>') === '&lt;a href=&quot;x&quot;&gt;Tom &amp; Jerry&lt;/a&gt;');
 expect('and accepts what is not a string', escapeHtml(42) === '42');
+
+console.log('names of files');
+expect('an ordinary name will do, in any alphabet', ['note.txt', '.gitignore', '李 abc.pdf', 'console.log', 'a'.repeat(200)].every((name) => !badName(name)));
+expect('one that Windows refuses or takes for a device will not', ['', 'a/b', 'a\\b', 'C:x', 'a?', 'a\nb', 'a.', 'a ', 'con', 'NUL.txt', 'com1', 'a'.repeat(201)].every((name) => badName(name)));
 
 finish();

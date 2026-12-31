@@ -8,9 +8,9 @@ const os = require('os');
 const path = require('path');
 const { pipeline } = require('stream/promises');
 const { oneAtATime } = require('#shared/core/queue');
-const { FREE_MARGIN, freeBytes, keyOf, driveOf, fileIdentity, sameFile, replaceFile, makeTempDir, sweepTempDirs, removeDirReliably, withTempFile } = require('#shared/node/fs');
+const { badName } = require('#shared/core/text');
+const { FREE_MARGIN, freeBytes, keyOf, driveOf, fileIdentity, sameFile, replaceFile, makeTempDir, sweepLeftDirs, dropOwnDirs, removeDirReliably, withTempFile } = require('#shared/node/fs');
 const { took } = require('#shared/node/log');
-const { isRunning } = require('#shared/node/process');
 const { passwordBuffer } = require('#shared/node/secrets');
 const { check, arrange, OPS } = require('./ops');
 const { createRevisions } = require('./revisions');
@@ -22,12 +22,10 @@ const MIN_BUDGET = 2 * 1024 ** 3;
 const MAX_TRACKED_PAGES = 50000;
 const MAX_SOURCES = 100;
 const CHANGED = { stop: 'changed' };
-const DEVICE_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 const IN_USE = new Set(['EBUSY', 'EPERM', 'EACCES']);
 // What the signatures of a file may have to say that a person must agree to (python/pdf_ops/signatures.py).
 const RULES = ['changed', 'forbidden', 'rewrite'];
 
-const badName = (name) => !name || name.length > 200 || /[\\/:*?"<>|]/.test(name) || [...name].some((c) => c < ' ') || /[. ]$/.test(name) || DEVICE_NAME.test(name);
 // The numbers of the pages that were not in the file when it was opened.
 const addedPages = (rev) => (rev.layout?.pages ?? []).flatMap(([from], i) => (from ? [] : [i + 1]));
 const info = (doc) => ({ token: doc.token, name: doc.name, size: doc.revisions.current().size, dirty: doc.revisions.dirty(), canUndo: doc.revisions.canUndo(), canRedo: doc.revisions.canRedo(), added: addedPages(doc.revisions.current()), ...(doc.revisions.current().rewrote && { rewrote: true }) });
@@ -468,7 +466,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
 }
 
 // Windows gives the number of a process that ended to a new one, so an old folder goes too.
-const sweepSessions = () => sweepTempDirs(SESSION_TAG, (pid, age) => !isRunning(pid) || age > 24 * 3600 * 1000);
-const dropSessions = () => sweepTempDirs(SESSION_TAG, (pid) => pid === process.pid);
+const sweepSessions = () => sweepLeftDirs(SESSION_TAG);
+const dropSessions = () => dropOwnDirs(SESSION_TAG);
 
 module.exports = { createDocuments, sweepSessions, dropSessions, MAX_SPAN, NO_ENGINE_SAVE_LIMIT };

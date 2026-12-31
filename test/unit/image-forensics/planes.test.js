@@ -14,7 +14,7 @@ const { dir } = require('../../support/tmp');
 const { pagedTiff } = require('../../support/paged-tiff');
 
 const root = dir('forensics-planes');
-const [spectrumCode, planesCode] = ['spectrum.js', 'planes.js'].map((name) => fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'features', 'image-forensics', 'ui', name), 'utf8'));
+const codeOf = (name) => fs.readFileSync(path.join(__dirname, '..', '..', '..', 'src', 'features', 'image-forensics', 'ui', name), 'utf8');
 
 function part(name, data) {
   const body = Buffer.concat([Buffer.from(name), data]), size = Buffer.alloc(4), sum = Buffer.alloc(4);
@@ -43,8 +43,8 @@ const exact = (file) => readImage(file, { maxEdge: 16384, exact: true });
 function open(pixels, width, height, factor, bitmapOf = async (image) => image) {
   let answer;
   class ImageData { constructor(...args) { const [w, h] = args.slice(-2); Object.assign(this, { data: args.length === 3 ? args[0] : new Uint8ClampedArray(w * h * 4), width: w, height: h }); } }
-  const self = { postMessage: (data) => { answer = data; }, importScripts: () => vm.runInContext(spectrumCode, context) }, context = vm.createContext({ self, ImageData, createImageBitmap: bitmapOf });
-  vm.runInContext(planesCode, context);
+  const self = { postMessage: (data) => { answer = data; }, importScripts: (...names) => { for (const name of names) vm.runInContext(codeOf(name), context); } }, context = vm.createContext({ self, ImageData, createImageBitmap: bitmapOf });
+  vm.runInContext(codeOf('planes.js'), context);
   self.onmessage({ data: { pixels: Uint8Array.from(pixels).buffer, width, height, factor } });
   return async (what) => {
     await self.onmessage({ data: { id: 1, ...what } });

@@ -5,7 +5,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { sleep, driveOf, keyOf, freeBytes, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, readJson, writeWhole, dirBytes, removeDirReliably, fileIdentity, keepDownloadMark, replaceFile } = require('../../../src/shared/node/fs');
+const { sleep, driveOf, keyOf, freeBytes, withTempFile, withTempDir, makeTempDir, sweepTempDirs, sweepLeftDirs, dropOwnDirs, readText, readJson, writeWhole, dirBytes, removeDirReliably, fileIdentity, keepDownloadMark, replaceFile } = require('../../../src/shared/node/fs');
 const { runCapture, runStatus, lastMeaningfulLine, parsePercent, anyRunning, killAll } = require('../../../src/shared/node/process');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
@@ -71,6 +71,12 @@ const rejection = async (p) => { try { await p; return null; } catch (e) { retur
     expect('until they are named too', !fs.existsSync(young));
     sweepTempDirs(`${tag}x`, () => true);
     expect('and the other tag is swept on its own call', !fs.existsSync(other));
+    const mine = makeTempDir(tag), crashed = makeTempDir(tag).replace(`-${process.pid}-`, '-4194303-');
+    fs.mkdirSync(crashed);
+    sweepLeftDirs(tag);
+    expect('sweepLeftDirs takes what a process left that is gone, and not what this one has', !fs.existsSync(crashed) && fs.existsSync(mine));
+    dropOwnDirs(tag);
+    expect('and dropOwnDirs takes that too', !fs.existsSync(mine));
   }
 
   console.log('reading text');

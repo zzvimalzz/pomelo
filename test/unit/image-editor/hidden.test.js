@@ -17,7 +17,7 @@ function zip(names, flag = 0) {
   const u16 = (...v) => Buffer.from(Uint16Array.from(v).buffer), u32 = (...v) => Buffer.from(Uint32Array.from(v).buffer), parts = [], list = [];
   let at = 0;
   for (const name of names) {
-    const body = Buffer.from('words'), head = Buffer.concat([u16(20, flag, 0, 0, 0), u32(zlib.crc32(body), body.length, body.length), u16(Buffer.byteLength(name), 0)]);
+    const body = Buffer.from(/[/\\]$/.test(name) ? '' : 'words'), head = Buffer.concat([u16(20, flag, 0, 0, 0), u32(zlib.crc32(body), body.length, body.length), u16(Buffer.byteLength(name), 0)]);
     const file = Buffer.concat([Buffer.from('PK\x03\x04'), head, Buffer.from(name), body]);
     list.push(Buffer.concat([Buffer.from('PK\x01\x02'), u16(20), head, u16(0, 0, 0), u32(0, at), Buffer.from(name)]));
     parts.push(file);
@@ -47,6 +47,8 @@ const noise = (width, height) => sharp(Buffer.from(Uint8Array.from({ length: wid
   const after = async (extra) => (await look('c.jpg', Buffer.concat([plain.jpg, extra])))[0];
   const locked = await after(zip(Array.from({ length: 8 }, (_, i) => `${i}.txt`), 1));
   expect('a ZIP with a password says so, and of many names five are told', locked.locked && locked.names.length === 5 && locked.more === 3);
+  const nested = await after(zip(['folder/', 'folder\\old\\', 'folder/note.txt']));
+  expect('a folder in it is not counted as a file, and the first file has its own size', nested.names.join() === 'folder/note.txt' && nested.first === 5, JSON.stringify(nested));
   expect('a second picture', (await after(plain.jpg)).kind === 'jpg' && (await after(plain.png)).kind === 'png');
   expect('plain words, without control characters', (await after(Buffer.from('meet me\nat noon'))).text === 'meet me at noon');
   expect('bytes that are nothing known', JSON.stringify(await after(Buffer.from([1, 200, 3, 255]))) === '{"kind":"data","size":4}');
@@ -73,6 +75,10 @@ const noise = (width, height) => sharp(Buffer.from(Uint8Array.from({ length: wid
   const segment = (marker, body) => { const head = Buffer.from([0xff, marker, 0, 0]); head.writeUInt16BE(body.length + 2, 2); return Buffer.concat([plain.jpg.subarray(0, 2), head, body, plain.jpg.subarray(2)]); };
   expect('a comment in a JPG', JSON.stringify(await look('d.jpg', segment(0xfe, Buffer.from('the key is blue')))) === '[{"kind":"comment","text":"the key is blue"}]');
   expect('but not the name of the program that saved it', (await look('d.jpg', segment(0xfe, Buffer.from('CREATOR: gd-jpeg v1.0 (using IJG JPEG v80), quality = 90\n')))).length === 0);
+  const said = async (body) => (await look('said.jpg', segment(0xfe, body)))[0];
+  const drawn = secret(400);
+  expect('a comment that is no text is data, with where it is and its size', JSON.stringify(await said(drawn)) === '{"kind":"comment","at":6,"size":400}', JSON.stringify(await said(drawn)));
+  expect('one with accents or in another script stays text, as does one from an old program', (await said(Buffer.from('Fiancée à Nîmes, 東京\0\0'))).text === 'Fiancée à Nîmes, 東京' && (await said(Buffer.from('Fiancée à Nîmes', 'latin1'))).text === 'Fiancée à Nîmes');
   const chunk = (type, body) => { const all = Buffer.concat([Buffer.from(type), body]), size = Buffer.alloc(4), crc = Buffer.alloc(4); size.writeUInt32BE(body.length); crc.writeUInt32BE(zlib.crc32(all)); return Buffer.concat([size, all, crc]); };
   const notedPng = Buffer.concat([plain.png.subarray(0, 33), chunk('tEXt', Buffer.from('Comment\0look closer')), plain.png.subarray(33)]);
   expect('a comment in a PNG', (await look('e.png', notedPng))[0]?.text === 'look closer');
@@ -120,6 +126,8 @@ const noise = (width, height) => sharp(Buffer.from(Uint8Array.from({ length: wid
   }
   const spoken = Buffer.concat([frames.subarray(0, -1), Buffer.from('\x21\xfe\x05look \x06closer\0;', 'latin1')]);
   expect('a comment in a GIF, in all its pieces', (await examine(put('spoken.gif', spoken), 'gif')).found[0]?.text === 'look closer');
+  const mute = Buffer.concat([frames.subarray(0, -1), Buffer.from('\x21\xfe\x04\x01\xc8\x03\xff\x02\x00\x07\0;', 'latin1')]), [bytes] = (await examine(put('mute.gif', mute), 'gif')).found;
+  expect('and one that is no text is data there too', JSON.stringify(bytes) === JSON.stringify({ kind: 'comment', at: frames.length - 1, size: 6 }), JSON.stringify(bytes));
   const circle = Buffer.alloc(200);
   circle.write('II*\0', 'latin1'); circle.writeUInt32LE(8, 4); circle.writeUInt16LE(1, 8); circle.writeUInt16LE(330, 10); circle.writeUInt16LE(4, 12); circle.writeUInt32LE(1, 14); circle.writeUInt32LE(8, 18); circle.writeUInt32LE(8, 22);
   expect('a TIFF that points at itself comes to an end', (await examine(put('circle.tiff', circle), 'tiff')).end === 26);

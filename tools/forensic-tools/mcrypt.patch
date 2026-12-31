@@ -1,0 +1,19 @@
+--- a/lib/mcrypt_modules.c
++++ b/lib/mcrypt_modules.c
+@@ -494 +494 @@
+-	int (*_end_mcrypt) (void *);
++	void (*_end_mcrypt) (void *);
+@@ -507 +507,2 @@
+-	return _end_mcrypt(buf);
++	_end_mcrypt(buf);
++	return 0;
+--- a/modules/modes/ecb.c
++++ b/modules/modes/ecb.c
+@@ -47 +47 @@
+-int _end_mcrypt (void* buf) {return 0;}
++void _end_mcrypt (void* buf) {}
+--- a/modules/modes/stream.c
++++ b/modules/modes/stream.c
+@@ -43 +43 @@
+-int _end_mcrypt(void* ign) {return 0;}
++void _end_mcrypt(void* ign) {}

@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { SYSTEM32 } = require('./paths');
-const { runStatus } = require('./process');
+const { isRunning, runStatus } = require('./process');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -93,6 +93,9 @@ function dirBytes(dir) {
   } catch { /* still being written */ }
   return total;
 }
+
+const sweepLeftDirs = (tag) => sweepTempDirs(tag, (pid, age) => !isRunning(pid) || age > 24 * 3600 * 1000);
+const dropOwnDirs = (tag) => sweepTempDirs(tag, (pid) => pid === process.pid);
 
 // Windows can hold a folder for a moment after it is emptied (the virus scanner, the search indexer), so remove it, check
 // that it is really gone, and try again for a few seconds if not. Resolves whether it is gone.
@@ -216,4 +219,4 @@ async function replaceFile(src, target, expected, { complete = PDF_END, prepare 
 const keyOf = (file) => path.resolve(file).toLowerCase();
 const driveOf = (file) => path.parse(path.resolve(file)).root.replace(/\\$/, '');
 
-module.exports = { sleep, driveOf, keyOf, FREE_MARGIN, freeBytes, withTempFile, withTempDir, makeTempDir, sweepTempDirs, readText, decodeText, readJson, writeWhole, dirBytes, removeDirReliably, renameReliably, fileIdentity, sameFile, keepDownloadMark, replaceFile };
+module.exports = { sleep, driveOf, keyOf, FREE_MARGIN, freeBytes, withTempFile, withTempDir, makeTempDir, sweepTempDirs, sweepLeftDirs, dropOwnDirs, readText, decodeText, readJson, writeWhole, dirBytes, removeDirReliably, renameReliably, fileIdentity, sameFile, keepDownloadMark, replaceFile };
