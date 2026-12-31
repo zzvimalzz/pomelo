@@ -30,6 +30,7 @@ const { createPlayer } = require('../features/player');
 const { createTray } = require('./tray');
 const { createDropFlow, FILE_TOOLS } = require('./drop-flow');
 const { createDesktopWheel, DESKTOP_TOOLS } = require('./desktop-wheel');
+const { plain } = require('./wheels');
 const { createConverter } = require('./converter');
 const { createOutputDir, folderName } = require('./output-dir');
 const { installShellMenu, removeShellMenu, convertPathsFromArgv, openPathsFromArgv, editPathsFromArgv, createBatcher } = require('./shell-menu');
@@ -228,7 +229,7 @@ app.whenReady().then(async () => {
     getState: () => {
       const updated = justUpdated;
       justUpdated = false;
-      return { engines: conversion.getEngines(), installing: setup.getInstalling(), pending: setup.getPending(), version: app.getVersion(), os: `Windows ${process.getSystemVersion()} ${process.arch}`, update: autoUpdate.available, updated, compressQualities: conversion.shownQualities(), tools: { file: FILE_TOOLS, desktop: DESKTOP_TOOLS } };
+      return { engines: conversion.getEngines(), installing: setup.getInstalling(), pending: setup.getPending(), version: app.getVersion(), os: `Windows ${process.getSystemVersion()} ${process.arch}`, update: autoUpdate.available, updated, compressQualities: conversion.shownQualities(), tools: { file: FILE_TOOLS.map(plain), desktop: DESKTOP_TOOLS.map(plain) } };
     },
     onChange: (patch) => { applySettings(); if ('autoUpdate' in patch) autoUpdate.apply(); if ('stackLook' in patch) stack.draw(); },
     logPath: log.path,

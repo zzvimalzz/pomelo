@@ -13,6 +13,7 @@ const { contrast, SEEN } = require('../support/contrast');
 const { shownQualities } = require('../../src/features/conversion/catalog/compress-levels');
 const { FILE_TOOLS } = require('../../src/app/drop-flow');
 const { DESKTOP_TOOLS } = require('../../src/app/desktop-wheel');
+const { plain } = require('../../src/app/wheels');
 
 app.on('window-all-closed', () => {});
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -57,7 +58,7 @@ const opened = [];
 shell.openExternal = async (url) => { opened.push(url); };
 registerSettingsIpc({
   store: { get: () => { const now = current.settings; return slowStore ? sleep(slowStore).then(() => now) : now; }, set: (patch) => { current = { ...current, settings: { ...current.settings, ...patch } }; return current.settings; } },
-  getState: () => ({ compressQualities: shownQualities(), engines: current.engines, pending: current.pending || [], version: '0.1.0', os: 'Windows 10.0.26300 x64', tools: { file: FILE_TOOLS, desktop: DESKTOP_TOOLS } }),
+  getState: () => ({ compressQualities: shownQualities(), engines: current.engines, pending: current.pending || [], version: '0.1.0', os: 'Windows 10.0.26300 x64', tools: { file: FILE_TOOLS.map(plain), desktop: DESKTOP_TOOLS.map(plain) } }),
   onChange: (patch) => { if (patch.theme) nativeTheme.themeSource = patch.theme; },
   logPath: () => path.join(out, 'debug.log'),
   describe: (name) => ({ ext: name.split('.').pop(), ...FORMATS[name.split('.').pop()] }),

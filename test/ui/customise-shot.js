@@ -10,6 +10,7 @@ const { createStore } = require('../../src/features/settings/store');
 const { shownQualities } = require('../../src/features/conversion/catalog/compress-levels');
 const { FILE_TOOLS } = require('../../src/app/drop-flow');
 const { DESKTOP_TOOLS } = require('../../src/app/desktop-wheel');
+const { plain } = require('../../src/app/wheels');
 const { expect: check, failed } = require('../support/expect');
 const { contrast, SEEN } = require('../support/contrast');
 const finish = require('../support/finish');
@@ -28,7 +29,7 @@ let slowStore = 0;
 const changes = [];
 registerSettingsIpc({
   store: { get: () => (slowStore ? sleep(slowStore).then(store.get) : store.get()), set: (patch) => store.set(patch) },
-  getState: () => ({ compressQualities: qualities, engines: {}, pending: [], version: '0.1.0', os: 'Windows', tools: { file: FILE_TOOLS, desktop: DESKTOP_TOOLS } }),
+  getState: () => ({ compressQualities: qualities, engines: {}, pending: [], version: '0.1.0', os: 'Windows', tools: { file: FILE_TOOLS.map(plain), desktop: DESKTOP_TOOLS.map(plain) } }),
   onChange: (patch) => changes.push(patch),
   logPath: () => path.join(out, 'debug.log'),
   describe: (name) => ({ ext: name.split('.').pop(), group: 'doc', targets: [] }),
