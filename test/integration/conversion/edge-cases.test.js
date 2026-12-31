@@ -15,6 +15,7 @@ const { Jobs } = require('../../../src/features/jobs/jobs');
 
 app.on('window-all-closed', () => {});
 const { expect, failed } = require('../../support/expect');
+const { buildCSharp } = require('../../support/csharp');
 const finish = require('../../support/finish');
 const tmp = require('../../support/tmp');
 const until = require('../../support/until');
@@ -141,7 +142,7 @@ app.whenReady().then(async () => {
     const runs = f('runs.txt');
     const planted = f('rsvg-convert.exe');
     fs.writeFileSync(f('planted.cs'), `class P { static void Main() { System.IO.File.AppendAllText(@"${runs}", "x"); } }`);
-    spawnSync(path.join(process.env.windir || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['/nologo', `/out:${planted}`, f('planted.cs')], { windowsHide: true });
+    fs.copyFileSync(buildCSharp('planted', [f('planted.cs')]), planted);
     spawnSync(planted, { windowsHide: true });
     fs.writeFileSync(f('picture.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>');
     fs.writeFileSync(f('drawing.md'), '# Drawing\n\n![](picture.svg)\n');

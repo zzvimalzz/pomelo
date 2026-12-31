@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 const api = window.pomelo;
 const { CX, CY, R_OUT, R_IN, MOST, svg: el, pt, segmentPath, ringPath } = window.pomeloWheelShapes;
+const ICONS = window.pomeloToolIcons;
 
 const stage = document.getElementById('stage');
 const segmentsEl = document.getElementById('segments');
-const centerEl = document.getElementById('center');
 const plate = document.getElementById('plate');
 const wheelEl = document.getElementById('wheel');
 window.pomeloIcons.addDefs(el, wheelEl);
@@ -13,59 +13,16 @@ let all = [], page = 0;
 let targets = [];
 let leaving = [];          // targets turning away while the other wheel turns in
 let hot = -1;
-let picking = false;       // opened from the right-click menu: segments are clicked, not dropped on
-let wheel = 'convert';     // 'convert' or 'open': which wheel is showing
+let picking = false;       // opened from the right-click menu or without a file: segments are clicked, not dropped on
+let wheel = 'convert';     // 'convert', 'open' or 'desktop': which wheel is showing
 let sent = false;          // files were dropped or a segment was clicked: the main process is checking them, and the wheel waits for its answer
 let segIds = 0;            // the turning wheels overlap for a moment, so each segment's id is new
 let busyTimer = 0;
 
-const ICONS = {
-  book: ['M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z', 'M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z'],
-  pencil: ['M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z', 'm15 5 4 4'],
-  fingerprint: ['M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4', 'M14 13.12c0 2.38 0 6.38-1 8.88', 'M17.29 21.02c.12-.6.43-2.3.5-3.02', 'M2 12a10 10 0 0 1 18-6', 'M2 16h.01', 'M21.8 16c.2-2 .131-5.354 0-6', 'M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2', 'M8.65 22c.21-.66.45-1.32.57-2', 'M9 6.8a6 6 0 0 1 9 5.2v2'],
-  collage: ['M4 3h5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z', 'M15 3h5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z', 'M15 12h5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z', 'M4 16h5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z'],
-  shrink: ['M21 3l-7.5 7.5', 'M13.5 5v5.5H19', 'M3 21l7.5-7.5', 'M10.5 19v-5.5H5'],
-};
 const EASE_OUT = 'cubic-bezier(0.2, 0.9, 0.25, 1.12)';
 const { reducedMotion } = window.pomeloUi;
 
-const DISC = R_IN - 8, NAME_MAX = 84;
 const CLEAR = 4;
-let centerName = null, centerText = '';
-
-// Shrinks a name that would reach past the disc at its height. Below 10 px it is hard to read, so a name of wide letters or emoji that
-// still does not fit loses more of its middle instead, from the longer side of the cut.
-function setName(text) {
-  centerName.textContent = text;
-  centerName.style.fontSize = '';
-  const w = centerName.getComputedTextLength();
-  if (w <= NAME_MAX) return;
-  centerName.style.fontSize = `${Math.max(10, (11 * NAME_MAX) / w)}px`;
-  const chars = [...text];
-  while (centerName.getComputedTextLength() > NAME_MAX && chars.length > 5) {
-    const cut = chars.indexOf('…');
-    if (cut < 0) chars.splice(chars.length >> 1, 1, '…');
-    else chars.splice(cut >= chars.length - 1 - cut ? cut - 1 : cut + 1, 1);
-    centerName.textContent = chars.join('');
-  }
-}
-
-// The disc is opaque so the file's icon reads clearly over whatever is behind the wheel.
-function drawCenter(info) {
-  centerEl.replaceChildren();
-  el('circle', { class: 'disc', cx: CX, cy: CY, r: DISC }, centerEl);
-  el('circle', { cx: CX, cy: CY, r: DISC }, el('clipPath', { id: 'discClip' }, centerEl));
-  const content = el('g', { 'clip-path': 'url(#discClip)' }, centerEl);
-  const doc = el('g', { class: 'doc picon' }, content);
-  const { x, y } = window.pomeloIcons.draw(el, doc, info, CX, CY);
-  if (info.count > 1) {
-    el('circle', { class: 'count', cx: x + 4, cy: y + 6, r: 9.5 }, doc);
-    el('text', { class: 'countText', x: x + 4, y: y + 9.5 }, doc).textContent = info.count > 99 ? '99+' : info.count;
-  }
-  centerName = el('text', { class: 'name', x: CX, y: CY + 30 }, content);
-  setName(centerText = info.count > 1 ? `${info.count} files` : info.name);      // the main process has already shortened a long name
-}
-
 function towardsMiddle(text) {
   const { x, y, width, height } = text.getBBox();
   const [left, right, top, bottom] = [x - CX, x + width - CX, y - CY, y + height - CY];
@@ -89,6 +46,8 @@ function addTargets(list) {
       const icon = el('g', { class: 'ticon', transform: `translate(${lx - 11} ${ly - 20}) scale(0.92)` }, g);
       for (const d of ICONS[t.icon]) el('path', { d }, icon);
     }
+    const [ox, oy] = pt(R_OUT - 9, mid);
+    if (wheel === 'desktop') el('circle', { class: 'live', cx: ox, cy: oy, r: 3 }, g);
     const label = el('text', { class: 'label', x: lx, y: ly + (t.icon ? 20 : t.sub ? 0 : 5) }, g);
     label.textContent = t.label;
     if (t.sub) {
@@ -98,8 +57,17 @@ function addTargets(list) {
       for (const line of [label, sub]) line.style.translate = `${by * Math.cos(rad)}px ${by * Math.sin(rad)}px`;
     }
     g.style.transitionDelay = `${i * 14}ms, 0ms`;
-    return { ...t, node: g, spin, labelEl: label, mid, whole: n === 1 };
+    const target = { ...t, node: g, spin, labelEl: label, mid, whole: n === 1 };
+    if (wheel === 'desktop') showState(target);
+    return target;
   });
+}
+
+function showState({ node, label, on, disabled }) {
+  node.classList.toggle('lit', on);
+  node.classList.toggle('off', disabled);
+  node.setAttribute('aria-disabled', String(disabled));
+  node.setAttribute('aria-label', on ? `${label}, on` : label);
 }
 
 const pageNow = () => ({ wheel, page, pages: Math.ceil(all.length / MOST) });
@@ -108,7 +76,7 @@ function showPage(list, at) {
   page = at;
   targets = addTargets(all.slice(page * MOST, (page + 1) * MOST));
   const { pages } = pageNow();
-  wheelEl.setAttribute('aria-label', `${wheel === 'open' ? 'Tools' : 'Formats'}${pages > 1 ? `, page ${page + 1} of ${pages}` : ''}`);
+  wheelEl.setAttribute('aria-label', `${wheel === 'convert' ? 'Formats' : 'Tools'}${pages > 1 ? `, page ${page + 1} of ${pages}` : ''}`);
 }
 
 function buildWheel(data) {
@@ -116,7 +84,7 @@ function buildWheel(data) {
   leaving = [];
   showPage(data.targets, 0);
   hot = -1;
-  drawCenter(data.info);
+  window.pomeloCentre.draw(data.info);
 }
 
 function setHot(i) {
@@ -130,10 +98,7 @@ function setHot(i) {
   }
   hot = i;
   const t = hot >= 0 ? targets[hot] : null;
-  if (centerName) {
-    setName(t ? (wheel === 'open' ? t.label : `to ${t.label}`) : centerText);
-    centerName.classList.toggle('to', !!t);
-  }
+  window.pomeloCentre.say(t && (wheel === 'convert' ? `to ${t.label}` : t.label));
   if (!t) { wheelEl.removeAttribute('aria-activedescendant'); return; }
   t.node.classList.add('hot');
   t.node.setAttribute('aria-selected', 'true');
@@ -151,7 +116,8 @@ function hitTest(x, y) {
   if (r < R_IN - 4 || r > R_OUT + 16) return -1;
   const step = 360 / targets.length;
   const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
-  return Math.floor((((deg + 90 + step / 2) % 360) + 360) % 360 / step) % targets.length;
+  const i = Math.floor((((deg + 90 + step / 2) % 360) + 360) % 360 / step) % targets.length;
+  return targets[i].disabled ? -1 : i;
 }
 
 // The old segments turn away and fade, one after another, as the new ones turn in; the plate and the file in the centre stay put,
@@ -218,6 +184,14 @@ function nextPage() {
 }
 api.onNextPage(nextPage);
 
+api.onPicture(window.pomeloCentre.setPicture);
+
+api.onTargets((list) => {
+  clearTimeout(busyTimer);
+  setHot(-1);
+  list.forEach((t, i) => showState(Object.assign(targets[i], t)));
+});
+
 api.onUnlock(({ files }) => {
   picking = false;
   stage.classList.remove('picking');
@@ -271,19 +245,23 @@ window.addEventListener('click', (e) => {
 });
 document.getElementById('tips').addEventListener('click', (e) => { e.stopPropagation(); if (picking) nextPage(); });
 const STEP = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+function pressed(key) {
+  if (!picking) return false;
+  if (key === 'Escape') { api.cancel(); return false; }
+  const free = targets.map((t, i) => i).filter((i) => !targets[i].disabled), n = free.length;
+  if (sent || !n) return false;
+  const step = STEP[key], at = free.indexOf(hot);
+  if (step) setHot(free[at < 0 ? (step > 0 ? 0 : n - 1) : (at + step + n) % n]);
+  else if (key === 'Home' || key === 'End') setHot(free.at(key === 'Home' ? 0 : -1));
+  else if (['Enter', ' ', 'Space'].includes(key) && hot >= 0) { markSent(); api.pick(targets[hot].id); }
+  else return false;
+  return true;
+}
 window.addEventListener('keydown', (e) => {
-  if (!picking) return;
-  if (e.key === 'Escape') { api.cancel(); return; }
-  if (e.key === 'Control' && !e.repeat) { nextPage(); return; }
-  const n = targets.length;
-  if (sent || !n) return;
-  const step = STEP[e.key];
-  if (step) setHot(hot < 0 ? (step > 0 ? 0 : n - 1) : (hot + step + n) % n);
-  else if (e.key === 'Home' || e.key === 'End') setHot(e.key === 'Home' ? 0 : n - 1);
-  else if ((e.key === 'Enter' || e.key === ' ') && hot >= 0) { markSent(); api.pick(targets[hot].id); }
-  else return;
-  e.preventDefault();
+  if (picking && e.key === 'Control' && !e.repeat) nextPage();
+  else if (pressed(e.key)) e.preventDefault();
 });
+api.onKey(pressed);
 
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 api.ready();

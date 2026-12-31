@@ -2,7 +2,7 @@
 // The conversion process, started for real: requests and answers, printing (which it asks the main process for), cancelling, a
 // crash, and that the main process loads none of the conversion libraries.
 //   npx electron test/integration/conversion/process.test.js
-const { app, BrowserWindow, utilityProcess } = require('electron');
+const { app, BrowserWindow, nativeImage, utilityProcess } = require('electron');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
@@ -68,6 +68,9 @@ app.whenReady().then(async () => {
   const [printed] = await converter.convertFile(f('page.html'), 'pdf');
   expect('a page is printed to a PDF', fs.readFileSync(printed).subarray(0, 5).toString() === '%PDF-');
   expect('whose pages can be counted', await converter.countPages(printed) === 1);
+  const cover = nativeImage.createFromBuffer(Buffer.from(await converter.coverOf(printed, 320))).getSize();
+  expect('and whose first page can be drawn small', Math.max(cover.width, cover.height) === 320, JSON.stringify([cover.width, cover.height]));
+  expect('a file that is no PDF has no cover', await failure(converter.coverOf(__filename, 320)));
   expect('and which needs no password', await converter.probeLocked(printed) === null);
   expect('one process serves them all', forks === 1);
   expect('its log lines arrive', lines.some((l) => l.startsWith('converted bmp to png')) && lines.some((l) => l.startsWith('conversion process ready after')));

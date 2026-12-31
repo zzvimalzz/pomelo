@@ -7,12 +7,14 @@
 const path = require('path');
 const { screen } = require('electron');
 const { registerWheelIpc } = require('./wheel.ipc');
-const { createFloatingWindow } = require('#shared/electron/windows');
+const { createFloatingWindow, floatingFrom } = require('#shared/electron/windows');
 const log = require('#shared/node/log');
 
 const WHEEL = 400;
+const RENEW_MS = 1000;
 const BAND = 64;        // room over the wheel for the pill that names the other wheel's key, and under it for the one with the page
 const IDLE_MS = 5 * 60 * 1000;
+const DESKTOP_MS = 10 * 1000, PICKED_MS = 260;      // how long the wheel without a file stays up, and stays after a click
 
 class WheelWindow {
   // onDrop(paths, targetId) resolves with the files that need a password (the page asks for them), or none. onUnlock(request) answers
@@ -36,7 +38,11 @@ class WheelWindow {
     this.gone = false;          // the page's process died; the next wheel loads it again
     this.waitForPage();
     this.hideTimer = null;
+    this.closeTimer = null;
     this.pickFiles = null;      // the files of a wheel opened from the right-click menu, which is clicked instead of dropped on
+    this.desktop = null;
+    this.beside = new Set();
+    this.used = false;
   }
 
   create() {
@@ -48,7 +54,7 @@ class WheelWindow {
       onLog: (msg) => log('overlay:', msg),
       onReady: () => this.markLoaded(),
       onDrop: (paths, targetId) => this.drop(paths, targetId),
-      onPick: (targetId) => { if (this.pickFiles) this.drop(this.pickFiles, targetId); else this.hide(); },
+      onPick: (targetId) => { if (this.desktop) this.pickTool(targetId); else if (this.pickFiles) this.drop(this.pickFiles, targetId); else this.hide(); },
       onCancel: () => this.hide(),
       onUnlock: (request) => this.onUnlock(request),
       onCard: (rect) => this.setCard(rect),
@@ -59,17 +65,48 @@ class WheelWindow {
       else if (this.asking) this.idleTimer = setTimeout(() => this.expire(), this.idleMs);
     });
     this.win.on('focus', () => clearTimeout(this.idleTimer));
-    this.win.webContents.on('render-process-gone', (_e, { reason }) => { log('wheel page gone:', reason); this.gone = true; this.hide(); });
+    this.win.webContents.on('render-process-gone', (_e, { reason }) => {
+      log(this.renewing ? 'wheel page renewed' : `wheel page gone: ${reason}`);
+      this.gone = true;
+      this.hide();
+      if (this.renewing) this.reload();
+      this.renewing = false;
+    });
+    this.openWindow = floatingFrom(this.win);
     this.win.loadFile(path.join(__dirname, 'ui', 'wheel.html'));
   }
 
-  waitForPage() { this.loaded = new Promise((resolve) => { this.markLoaded = resolve; }); }
+  waitForPage() {
+    this.ready = false;
+    this.loaded = new Promise((resolve) => { this.markLoaded = () => { this.ready = true; resolve(); }; });
+  }
 
   // Reloading when the next wheel is wanted, not when the process dies, so a page that cannot start does not reload in a loop.
   reload() {
     this.gone = false;
     this.waitForPage();
     this.win.webContents.reload();
+  }
+
+  async openBeside(page, options, onMade) {
+    if (this.gone) this.reload();
+    if (!this.ready) await this.loaded;
+    this.openWindow(page, options, (win) => {
+      this.used = true;
+      this.beside.add(win);
+      // Renewed while its windows close because Pomelo quits, the page would keep Pomelo from ending.
+      win.once('closed', () => { this.beside.delete(win); setTimeout(() => this.renew(), RENEW_MS); });
+      onMade(win);
+    });
+  }
+
+  // A process keeps about 10 MB of what the windows beside the wheel needed, so once they are closed the page gets a new one.
+  renew() {
+    if (!this.used || this.beside.size || this.shown || this.gone || !this.ready) return;
+    this.used = false;
+    this.renewing = true;
+    this.waitForPage();
+    this.win.webContents.forcefullyCrashRenderer();
   }
 
   // Centre the wheel on the cursor, kept inside the display's work area.
@@ -167,17 +204,19 @@ class WheelWindow {
 
   // info = { name, ext, group, count } describes the selection (built by the app from the format catalog); the name is already shortened.
   // pickFiles: set when the wheel comes from the right-click menu. It then takes focus, so that a click elsewhere or Esc closes it.
-  // view: { wheel: 'convert' (the default) | 'open', switchable }. switchable: the other wheel can be reached with its key, so the pill
+  // view: { wheel: 'convert' (the default) | 'open' | 'desktop', switchable, pick }. switchable: the other wheel can be reached with its key, so the pill
   // that names the key is shown.
   async openWheel(info, targets, pickFiles = null, view = {}) {
     const current = {};
     this.current = current;
     if (this.gone) this.reload();
-    await this.loaded;
-    if (this.current !== current) return;
+    if (!this.ready) await this.loaded;       // no promise settles while Pomelo itself drags
+    if (this.current !== current) return false;
     clearTimeout(this.hideTimer);
+    clearTimeout(this.closeTimer);
+    this.endDesktop();
     if (this.asking) await this.dismiss();
-    if (this.current !== current) return;
+    if (this.current !== current) return false;
     this.place();
     this.pickFiles = pickFiles;
     this.busy = false;
@@ -187,6 +226,47 @@ class WheelWindow {
     this.win.setAlwaysOnTop(true, 'screen-saver');   // The topmost flag can be set while Windows keeps the wheel under the folder being dragged from; applying it again lifts it.
     this.shown = true;
     log('wheel shown', this.win.getBounds(), targets.map((t) => t.id));
+    return true;
+  }
+
+  async openDesktop(info, targets, { onPick, onEnd }) {
+    if (this.asking || this.busy) return false;
+    if (!await this.openWheel(info, targets, null, { wheel: 'desktop', pick: true })) return false;
+    this.desktop = { onPick, onEnd };
+    this.hideTimer = setTimeout(() => this.hide(), DESKTOP_MS);
+    return true;
+  }
+
+  setPicture(picture) { if (this.desktop) this.win.webContents.send('wheel:picture', picture); }
+
+  pickTool(targetId) {
+    clearTimeout(this.hideTimer);
+    const targets = this.desktop.onPick(targetId);
+    if (!this.desktop) return;
+    this.win.webContents.send('wheel:targets', targets);
+    this.hideTimer = setTimeout(() => this.hide(), PICKED_MS);
+  }
+
+  fold() {
+    this.hide();
+    return new Promise((resolve) => this.win.once('hide', resolve));
+  }
+
+  pressKey(key) {
+    if (!this.desktop) return;
+    if (key === 'Other') this.hide(); else this.win.webContents.send('wheel:key', key);
+  }
+
+  pressAt(point) {
+    if (!this.desktop) return;
+    const p = screen.screenToDipPoint(point), b = this.win.getBounds();
+    if (p.x < b.x || p.x >= b.x + b.width || p.y < b.y || p.y >= b.y + b.height) this.hide();
+  }
+
+  endDesktop() {
+    const { desktop } = this;
+    this.desktop = null;
+    desktop?.onEnd();
   }
 
   // The wheel that is showing turns into the other one, same view options as openWheel.
@@ -211,12 +291,13 @@ class WheelWindow {
     this.current = null;
     this.busy = false;
     if (this.asking) this.endAsking();
+    this.endDesktop();
     this.onUnlockEnd();
     if (!this.shown) return;
     this.shown = false;
     this.pickFiles = null;
     this.win.webContents.send('wheel:close');
-    this.hideTimer = setTimeout(() => { this.win.hide(); this.win.setFocusable(false); }, 140);
+    this.closeTimer = setTimeout(() => { this.win.hide(); this.win.setFocusable(false); this.renew(); }, 140);
   }
 }
 

@@ -15,11 +15,11 @@ module.exports = [
     },
   },
   {
-    files: ['src/features/*/ui/**/*.js', 'src/ui-shared/**/*.js'],
+    files: ['src/{features,shared/electron}/*/ui/**/*.js', 'src/ui-shared/**/*.js'],
     languageOptions: { globals: { ...globals.browser } },
   },
   {
-    files: ['src/features/*/ui/preload.js'],
+    files: ['src/{features,shared/electron}/*/ui/preload.js'],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
   {

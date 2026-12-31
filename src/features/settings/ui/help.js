@@ -18,6 +18,9 @@
   const faq = (question, answer, open = false) => `<details class="fold faq" name="faq"${open ? ' open' : ''}><summary><span class="qa q">Q</span><span class="qt">${question}</span><i class="chev" aria-hidden="true"></i></summary>` +
     `<div class="reply"><span class="qa a">A</span><div class="text">${answer}</div></div></details>`;
 
+  const DESKTOP_TOOLS = [['Focus', 'Frosts everything but the window you use'], ['On top', 'Keeps a window above the others'], ['Snip', 'Takes a picture of a part of the screen'], ['Colour', 'Copies the code of a colour on the screen'],
+    ['Stack', 'Holds files until you drag them out'], ['Music', 'Puts what is playing at the edge of the screen'], ['Awake', 'Keeps the screen on']];
+
   const QUESTIONS = [
     faq('How do I convert a file?', how('<b>Drag</b> a file in Explorer or on the desktop. Keep the left mouse button held.', 'Tap <kbd>Ctrl</kbd> to convert, or <kbd>Shift</kbd> for tools: open a PDF, edit a picture or make a file smaller.', '<b>Drop</b> the file on the wheel.') +
       '<p class="note"><kbd>Esc</kbd> closes the wheel.</p>', true),
@@ -47,6 +50,8 @@
       </figure>`),
     faq('What can I do with a picture?', '<p>Drag it, tap <kbd>Shift</kbd> and drop it on <b>Edit</b>. You can crop it, change its light and colours, draw and write on it, cover what is private, copy its text and remove its background.</p>' +
       '<p class="note">Drag two to nine pictures at once to put them together as a <b>Collage</b>.</p>'),
+    faq('What does the wheel do without a file?', '<p>Press <kbd>Ctrl</kbd> or <kbd>Shift</kbd> twice, anywhere. The wheel opens with tools for your desktop.</p>' +
+      `<dl class="tools">${DESKTOP_TOOLS.map(([name, does]) => `<dt>${name}</dt><dd>${does}</dd>`).join('')}</dl><button class="btn" data-action="nav" data-v="customize">Open Customise</button>`),
   ];
 
   const TOUR = `<section class="tour tour-card" id="tour" aria-label="Animation: a file is dragged, Ctrl is tapped, and the file is dropped on a format">
@@ -58,7 +63,7 @@
       <div class="cursor"><svg viewBox="0 0 14 20" width="14" height="20"><path d="M1 1v14.2l3.6-3.2 2.5 5.7 2.4-1.1-2.4-5.5H12z"/></svg></div>
       <div class="toast">
         <div class="lead">
-          <svg class="ring" viewBox="0 0 36 36"><circle class="track" cx="18" cy="18" r="14"/><circle class="value" cx="18" cy="18" r="14"/></svg>
+          <svg class="ring" viewBox="0 0 36 36"><circle class="track" cx="18" cy="18" r="16"/><circle class="value" cx="18" cy="18" r="16"/></svg>
           <span class="tick"><svg viewBox="0 0 24 24"><path d="M6.5 12.5l3.8 3.8 7.2-7.6"/></svg></span>
         </div>
         <div class="copy"><b class="t1" id="toastBusy"></b><b class="t2" id="toastDone"></b><small id="toastFile"></small></div>

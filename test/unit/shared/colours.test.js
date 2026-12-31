@@ -11,6 +11,7 @@ const json = JSON.stringify;
 
 console.log('numbers and text');
 const some = ['#000000', '#ffffff', '#e84d6f', '#12275c', '#808080', '#00ff7f', '#010203', '#fffffe'];
+expect('white is 1, black 0, and green looks lighter than blue', C.luminance([255, 255, 255]).toFixed(3) === '1.000' && C.luminance([0, 0, 0]) === 0 && C.luminance(C.channels('#00ff00')) > C.luminance(C.channels('#0000ff')));
 expect('a colour survives the way to hue, saturation and value and back', some.every((hex) => C.fromHsv(C.toHsv(hex)) === hex), json(some.map((hex) => C.fromHsv(C.toHsv(hex)))));
 expect('it is written as HEX, RGB and HSL', json(C.FORMATS.map((format) => C.write('#e84d6f', format))) === json(['#E84D6F', '232, 77, 111', '347, 77%, 61%']), json(C.FORMATS.map((format) => C.write('#e84d6f', format))));
 expect('grey and black have no hue in HSL', C.write('#808080', 'HSL') === '0, 0%, 50%' && C.write('#000000', 'HSL') === '0, 0%, 0%');

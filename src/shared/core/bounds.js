@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Where an app window opens: the place it was left in the last 24 hours, or the middle of the main screen at the default size
-// when that place is older or is no longer on any screen. No Electron in here: the app hands in the screens' work areas.
+// Where an app window opens, and where the cross that puts a floating one away stands. No Electron in here: the app hands in the
+// screens' work areas.
 const DEFAULT = { width: 1200, height: 800 };
 const MIN = { width: 900, height: 600 };
 const TITLE_ROW = 44;
@@ -24,4 +24,8 @@ function startBounds(saved, areas, now = Date.now()) {
   return { x: main.x + Math.round((main.width - width) / 2), y: main.y + Math.round((main.height - height) / 2), width, height, maximised: false };
 }
 
-module.exports = { startBounds, MIN, TITLE_ROW };
+const CROSS = { width: 128, height: 128 };
+const crossPlace = (area) => ({ x: Math.round(area.x + (area.width - CROSS.width) / 2), y: area.y + area.height - CROSS.height + 4, ...CROSS });
+const isOver = (point, cross) => Math.hypot(point.x - cross.x - cross.width / 2, point.y - cross.y - cross.height / 2) < 48;
+
+module.exports = { startBounds, MIN, TITLE_ROW, crossPlace, isOver };

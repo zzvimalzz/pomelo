@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src data:">
+  <title>Pomelo</title>
+  <link rel="stylesheet" href="../../../ui-shared/tokens.css">
+  <link rel="stylesheet" href="../../../ui-shared/controls.css">
+  <link rel="stylesheet" href="../../../ui-shared/window.css">
+  <link rel="stylesheet" href="../../../ui-shared/wheel-icons.css">
+  <link rel="stylesheet" href="stack.css">
+</head>
+<body>
+  <div id="pile" class="pile">
+    <div id="sheets" class="sheets"></div>
+    <div id="hole" class="hole"></div>
+    <div id="grip" class="grip"></div>
+    <button id="pin-pile" class="pin corner" title="Pin to desktop" aria-label="Pin to desktop"></button>
+  </div>
+  <div id="card" class="opencard" hidden>
+    <div class="plate">
+      <header>
+        <span id="count"></span>
+        <button id="pin" class="pin sm" title="Pin to desktop" aria-label="Pin to desktop"></button>
+        <button id="clear" class="sm" title="Clear" aria-label="Clear"></button>
+        <button id="fold" class="sm" title="Close" aria-label="Close"></button>
+      </header>
+      <div id="tiles" class="tiles slimbar"></div>
+    </div>
+  </div>
+  <script src="../../../ui-shared/dom.js"></script>
+  <script src="../../../ui-shared/icons.js"></script>
+  <script src="../../../ui-shared/wheel-shapes.js"></script>
+  <script src="../../../ui-shared/wheel-glyphs.js"></script>
+  <script src="../../../ui-shared/wheel-icons.js"></script>
+  <script src="picture.js"></script>
+  <script src="incoming.js"></script>
+  <script src="stack.js"></script>
+</body>
+</html>

@@ -1,85 +1,75 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Client for native/pomelo-input.cs: global input events plus "which files are being dragged?".
-const { spawn } = require('child_process');
-const { EventEmitter } = require('events');
 const log = require('#shared/node/log');
 const { inApp } = require('#shared/node/paths');
+const { LineProcess } = require('#shared/node/line-process');
 const { KEY_WHEELS } = require('./trigger');
 
-const EXE = inApp('native', 'bin', 'pomelo-input.exe');
+const ANSWER_MS = 3000;
 
-class InputHelper extends EventEmitter {
+class InputHelper extends LineProcess {
   constructor() {
-    super();
-    this.proc = null;
-    this.ready = false;
+    super(inApp('native', 'bin', 'pomelo-input.exe'));
     this.keysSupported = false;     // the helper took the trigger keys: an older helper ignores `keys` and reports Ctrl only
     this.nextId = 1;
     this.pending = new Map();
-    this.buf = '';
     this.stopped = false;
-  }
-
-  start() {
-    this.stopped = false;
-    this.buf = '';
-    this.proc = spawn(EXE, [], { windowsHide: true });
-    this.proc.on('error', (e) => { log('input helper could not start:', e.message, '(run npm run build:helper)'); console.warn('[pomelo-input]', e.message); });
-    this.proc.stdin.on('error', () => {});       // a helper that dies while it is written to; `exit` brings it back
-    this.proc.stdout.setEncoding('utf8');
-    this.proc.stdout.on('data', (d) => this.onData(d));
-    this.proc.stderr.on('data', (d) => console.warn('[pomelo-input]', String(d).trim().slice(0, 300)));
-    this.proc.on('exit', () => {
-      this.ready = false;
+    this.tapKeys = 'off';
+    this.on('ready', ({ keys }) => {
+      this.keysSupported = !!keys;
+      this.send(`keys ${Object.keys(KEY_WHEELS).join(' ')}`);
+      this.send(`tap ${this.tapKeys}`);
+    });
+    this.on('line', (words) => this.emit('input', words));       // md/mm/mu/kd/held events
+    this.on('message', (message) => { if (message.wheel) this.emit('wheel', message.wheel); else this.answer(message); });
+    this.on('gone', (started) => {
       this.keysSupported = false;
-      for (const done of this.pending.values()) done({ files: [], explorer: false });
+      for (const done of this.pending.values()) done({});
       this.pending.clear();
-      if (!this.stopped) setTimeout(() => this.start(), 2000);   // helper died: bring it back
+      if (started && !this.stopped) setTimeout(() => { if (!this.stopped) this.start(); }, 2000);   // helper died: bring it back
     });
   }
 
-  onData(chunk) {
-    this.buf += chunk;
-    let i;
-    while ((i = this.buf.indexOf('\n')) >= 0) {
-      const line = this.buf.slice(0, i).trim();
-      this.buf = this.buf.slice(i + 1);
-      if (!line) continue;
-      if (line[0] !== '{') { this.emit('input', line.split(' ')); continue; }   // md/mm/mu/kd events
-      let msg;
-      try { msg = JSON.parse(line); } catch { continue; }
-      if (msg.ready) {
-        this.ready = true;
-        this.keysSupported = !!msg.keys;
-        this.send(`keys ${Object.keys(KEY_WHEELS).join(' ')}`);
-        continue;
-      }
-      const done = this.pending.get(msg.id);
-      if (done) { this.pending.delete(msg.id); if (!(msg.files || []).length && msg.why) log('no files:', msg.why); done({ files: msg.files || [], explorer: !!msg.explorer }); }
-    }
+  answer(message) {
+    this.pending.get(message.id)?.(message);
+    this.pending.delete(message.id);
   }
 
-  send(line) { if (this.ready) this.proc.stdin.write(`${line}\n`); }
+  ask(command) {
+    if (!this.ready) return Promise.resolve({});
+    return new Promise((resolve) => {
+      const id = this.nextId++;
+      const timer = setTimeout(() => { this.pending.delete(id); resolve({}); }, ANSWER_MS);
+      this.pending.set(id, (answer) => { clearTimeout(timer); resolve(answer); });
+      this.send(`${command} ${id}`);
+    });
+  }
 
   // Call at mouse-down: remembers which Explorer item is under (x, y), in physical screen pixels.
   down(x, y) { this.send(`down ${Math.round(x)} ${Math.round(y)}`); }
 
+  setTap(keys) {
+    this.tapKeys = keys;
+    this.send(`tap ${keys}`);
+  }
+
+  holdKeys(on) { this.send(`grab ${on ? 'wheel' : 'off'}`); }
+
   // Call once a drag is under way. Resolves { files, explorer }: the selected files of the item's window, and
   // whether the drag started on an Explorer/desktop item at all (so we can say "can't convert that" for folders).
-  files(timeoutMs = 3000) {
-    if (!this.proc || !this.ready) return Promise.resolve({ files: [], explorer: false });
-    return new Promise((resolve) => {
-      const id = this.nextId++;
-      const timer = setTimeout(() => { this.pending.delete(id); resolve({ files: [], explorer: false }); }, timeoutMs);
-      this.pending.set(id, (files) => { clearTimeout(timer); resolve(files); });
-      this.send(`files ${id}`);
-    });
+  async files() {
+    const { files = [], why, explorer } = await this.ask('files');
+    if (!files.length && why) log('no files:', why);
+    return { files, explorer: !!explorer };
   }
+
+  clipboard() { return this.ask('clip'); }
 
   stop() {
     this.stopped = true;
-    this.ready = false;
-    try { this.proc?.stdin.end(); this.proc?.kill(); } catch { /* already gone */ }
+    const { proc } = this;
+    super.stop();
+    proc?.kill();
   }
 }
 

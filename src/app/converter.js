@@ -113,6 +113,7 @@ function createConverter({ fork, getEngines, print, log, idleMs = 20000 }) {
     probeLocked: (file) => call('probeLocked', [file]).catch(() => null),     // never rejects: the conversion says what is wrong
     checkPassword: (file, password) => withSecret(password, (own) => call('checkPassword', [file, own])),
     countPages: (file) => call('countPages', [file]),
+    coverOf: (file, longest) => call('coverOf', [file, longest]),
     busy: () => waiting.size > 0,
     wake,
     stop,

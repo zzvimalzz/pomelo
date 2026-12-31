@@ -53,7 +53,7 @@
     }
 
     async function pages({ contents }) {
-      const started = performance.now(), lib = await window.pomeloPdf.load(), task = lib.getDocument(window.pomeloPdf.options({ data: await contents.whole() ?? new Uint8Array(0) })), end = () => { task.destroy().catch(() => {}); };
+      const started = performance.now(), lib = await window.pomeloPdf.library(), task = lib.getDocument(window.pomeloPdf.loadOptions(null, { data: await contents.whole() ?? new Uint8Array(0) })), end = () => { task.destroy().catch(() => {}); };
       let first;
       const doc = await task.promise.then(async (made) => { first = (await made.getPage(1)).getViewport({ scale: 1 }); return made; }).catch((e) => { end(); return say(e?.name === 'PasswordException' ? 'This PDF is password-protected' : "This PDF can't be shown"); });
       if (doc.say) return doc;

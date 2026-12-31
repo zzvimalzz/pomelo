@@ -98,8 +98,12 @@ Start-Sleep -Seconds 8
 Check 'it started and stayed up' (-not $proc.HasExited)
 
 Write-Host 'uninstall'
+$plan = [regex]::Match((powercfg /getactivescheme), '[0-9a-f-]{36}').Value
+powercfg /setacvalueindex $plan SUB_BUTTONS LIDACTION 0
+Set-Content -Encoding ascii (Join-Path $appData 'lid.txt') "$plan lid-plugged 1"
 $p = Timed 'uninstall' { Start-Process -FilePath (Join-Path $dir 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait -PassThru }
 Check 'the uninstaller exits with 0' ($p.ExitCode -eq 0) "exit $($p.ExitCode)"
+Check "the user's own lid setting is back" ((powercfg /qh $plan SUB_BUTTONS LIDACTION | Select-String '0x[0-9a-f]{8}$')[-2].Line -match '0x00000001')
 Wait-Uninstalled
 Check 'Pomelo is not running' (-not (Get-Process -Name Pomelo -ErrorAction SilentlyContinue))
 Check 'Windows no longer lists it' ($null -eq (Installed-Version))

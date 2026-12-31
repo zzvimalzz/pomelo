@@ -1,49 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// pdf.js in this page: the transport that fetches bytes from the main process by range, and the viewer. How pdf.js is loaded is in
-// ui-shared/pdf-lib.js. A classic script that adds window.workspaceViewer.
+// The PDF window's viewer: opens a document with the shared pdf.js (ui-shared/pdf.js), asks for its password and shows its pages.
+// A classic script that adds window.workspaceViewer.
 (() => {
-  const SPAN = 4 * 1048576;
-  const WHOLE_LIMIT = 128 * 1048576;
   const PICTURE_PAGE_BYTES = 524288;
   const PRESETS = ['page-fit', 'page-width'];
   const LAYOUTS = { continuous: 0, spread: 1 };
-  const loading = window.pomeloPdf.load().then(async (lib) => {
-    const viewerLib = await import(`${window.pomeloPdf.root}web/pdf_viewer.mjs`);
+  const { root, library, transport, loadOptions } = window.pomeloPdf;
+
+  const loading = library().then(async (lib) => {
+    const viewerLib = await import(`${root}web/pdf_viewer.mjs`);
     performance.mark('pdf.js');
     return { lib, viewerLib };
   });
 
-  // pdf.js answers one request with exactly one onDataRange call, and a request can be the whole file, which the main process
-  // serves only 4 MiB at a time, so the pieces are joined here.
-  async function readSpan(token, begin, end) {
-    const bytes = new Uint8Array(end - begin);
-    for (let at = begin; at < end; at += SPAN) bytes.set(await window.workspaceApi.read(token, at, Math.min(end, at + SPAN)), at - begin);
-    return bytes;
-  }
-
-  // A file whose startxref is missing or points at no cross-reference, such as a download cut short, makes pdf.js rebuild the table by
-  // searching the file from the end one 64 KiB request at a time, each slower than the last: a 60 MB file took 58 s to be called damaged,
-  // and 1 s when given whole. So a file like that up to WHOLE_LIMIT is read first and handed over whole. `rebuilt` tells the window.
-  async function transport(lib, token, size) {
-    const latin1 = new TextDecoder('latin1');
-    const tail = latin1.decode(size > 0 ? await readSpan(token, Math.max(0, size - 1024), size) : new Uint8Array());
-    const offset = Number(/startxref\s+(\d+)\s*%%EOF\s*$/.exec(tail)?.[1] ?? -1);
-    const head = offset >= 0 && offset < size ? latin1.decode(await readSpan(token, offset, Math.min(size, offset + 32))) : '';
-    const rebuilt = !/^\s*(xref|\d+\s+\d+\s+obj)/.test(head);
-    const range = new lib.PDFDataRangeTransport(size, rebuilt && size <= WHOLE_LIMIT ? await readSpan(token, 0, size) : null);
-    range.requestDataRange = async (begin, end) => range.onDataRange(begin, await readSpan(token, begin, end));
-    return { range, rebuilt };
-  }
-
-  // A file reached by URL would be read whole, so bytes only come through `range`; with the chunk at 64 KiB opening the first page of a 1 GB
-  // file reads 7 MB. disableAutoFetch stops the idle worker reading the rest.
-  const loadOptions = (range, extra) => window.pomeloPdf.options({ ...extra, range, rangeChunkSize: 65536, disableAutoFetch: true, disableStream: true, disableRange: false });
-
   // A password is asked for until pdf.js accepts one, five wrong ones in all. The main process hears of it only after pdf.js has
   // accepted it, and the page forgets it. pdf.js calls every password wrong when the file's encryption is itself damaged, so after the
   // first wrong one the engine is asked, and a file it cannot read is shown as damaged instead of asking again.
+  const bytesOf = (doc) => (begin, end) => window.workspaceApi.read(doc.token, begin, end);
+
   async function load(lib, doc) {
-    const { range, rebuilt } = await transport(lib, doc.token, doc.size);
+    const { range, rebuilt } = await transport(lib, doc.size, bytesOf(doc));
     doc.rebuilt = rebuilt;
     const task = lib.getDocument(loadOptions(range));
     let password = null;
@@ -67,7 +43,7 @@
       // page count is known.
       if (doc.size > pdf.numPages * PICTURE_PAGE_BYTES) {
         await task.destroy();
-        pdf = await lib.getDocument(loadOptions((await transport(lib, doc.token, doc.size)).range, { useWasm: false, password: password ?? undefined })).promise;
+        pdf = await lib.getDocument(loadOptions((await transport(lib, doc.size, bytesOf(doc))).range, { useWasm: false, password: password ?? undefined })).promise;
       }
     } catch (e) {
       if (damaged) throw new Error('damaged encryption', { cause: e });

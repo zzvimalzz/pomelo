@@ -79,8 +79,8 @@ class Jobs extends EventEmitter {
   }
 
   // onClick (optional): called when the user clicks the card, which makes it a button.
-  addInfo({ title, detail, onClick }) {
-    const info = { id: `info${++this.seq}`, kind: 'info', state: 'info', title, detail: detail || '', onClick };
+  addInfo({ title, detail, colour, onClick }) {
+    const info = { id: `info${++this.seq}`, kind: 'info', state: 'info', title, detail: detail || '', colour, onClick };
     this.items.unshift(info);
     this.trim();
     this.changed();
@@ -243,7 +243,7 @@ class Jobs extends EventEmitter {
   }
 }
 
-function infoCard(i) { return { id: i.id, state: 'info', title: i.title, detail: i.detail, progress: null, outPath: '', clickable: !!i.onClick }; }
+function infoCard(i) { return { id: i.id, state: 'info', title: i.title, detail: i.detail, colour: i.colour, progress: null, outPath: '', clickable: !!i.onClick }; }
 
 // "name · 42% · about 12 s left". The name is shortened in the middle so the figures are never the part that is cut off.
 function jobCard(j, jobs) {
