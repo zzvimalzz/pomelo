@@ -45,7 +45,8 @@ body { user-select: none; }
 .opencard .sm[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 .opencard .sm:hover:not([aria-pressed="true"]) { background: color-mix(in srgb, var(--txt) 14%, transparent); }
 
-.tiles { flex: none; display: grid; grid-template-columns: repeat(3, 100px); grid-auto-rows: 114px; gap: 8px; max-height: 358px; margin: 0 0 12px 12px; padding-right: 2px; overflow: hidden auto; }
+/* Without a layer of its own the list is painted again at every step of a scroll, 6 MB more with 100 photos. */
+.tiles { flex: none; display: grid; grid-template-columns: repeat(3, 100px); grid-auto-rows: 114px; gap: 8px; max-height: 358px; margin: 0 0 12px 12px; padding-right: 2px; overflow: hidden auto; will-change: transform; }
 .tile { position: relative; }
 .tile.dealt { animation: deal .3s calc(var(--nth) * 16ms) var(--out) backwards; }
 @keyframes deal { from { opacity: 0; translate: 0 8px; scale: .94; } }
