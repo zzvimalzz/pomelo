@@ -65,9 +65,10 @@ def set_styles(out, font, half, looks=(), hyphenate=False):
     only gives Word the structure (the Navigation pane, a list, a caption). Heading styles do not keep a heading with the next paragraph, which would move it to another sheet.
     With `hyphenate`, Word hyphenates, but only the paragraphs that ask for it: justified text that the PDF hyphenates (a title or a cell must not break a word)."""
     base = (f'<w:rFonts w:ascii="{esc(font)}" w:hAnsi="{esc(font)}" w:eastAsia="{esc(font)}" w:cs="{esc(font)}"/>' if font else "") + f'<w:sz w:val="{half}"/><w:szCs w:val="{half}"/>'
+    spacing = '<w:spacing w:after="0" w:line="240" w:lineRule="auto"/>'
     styles = [
         ('Normal', f'<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/>'
-                   f'<w:pPr>{"<w:suppressAutoHyphens/>" if hyphenate else ""}<w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr>{base}</w:rPr></w:style>'),
+                   f'<w:pPr>{"<w:suppressAutoHyphens/>" if hyphenate else ""}{spacing}</w:pPr><w:rPr>{base}</w:rPr></w:style>'),
         ('Title', '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="10"/><w:qFormat/></w:style>'),
         ('ListParagraph', '<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="34"/><w:qFormat/></w:style>'),
         ('FootnoteText', '<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="99"/></w:style>'),
@@ -76,6 +77,11 @@ def set_styles(out, font, half, looks=(), hyphenate=False):
     ] + [(f'Heading{n}', f'<w:style w:type="paragraph" w:styleId="Heading{n}"><w:name w:val="heading {n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/>'
                          f'<w:pPr><w:outlineLvl w:val="{n - 1}"/></w:pPr></w:style>') for n in (1, 2, 3)]
     root = out.styles.element
+    # In a table in a text box LibreOffice passes over the Normal style, and Word drops from a paragraph what that style says
+    defaults = root.find(qn("w:docDefaults"))
+    for new in parse_xml(f"<w:body {NS}>{base}{spacing}</w:body>"):
+        old = next(defaults.iter(new.tag))
+        old.getparent().replace(old, new)
     for style_id, xml in styles:
         for old in root.findall(qn("w:style")):
             if old.get(qn("w:styleId")) == style_id:

@@ -14,7 +14,7 @@ from pdf_spans import hexcolor
 
 from .bidi import kind, reading_order
 from .common import NUMBER, TW, cluster, esc, inside, tw
-from .lines import HEADINGS, base_rows, end_figures, is_bold, is_letter, mostly_rtl, para_tag, rtl_item
+from .lines import HEADINGS, base_rows, end_figures, is_bold, is_letter, mostly_rtl, over_gutter, para_tag, rtl_item
 from .maths import mark_scripts
 from .page import Para, runs_xml, tracking
 from .shapes import Box, SIDES, Tbl, rule_key, table_look
@@ -80,6 +80,10 @@ class Builder:
             gap_needed = -0.5 if (cols and it.kind == "box" and all(i.kind == "box" for i in cols[-1][2])) else g / 2 if it.kind == "tbl" else g
             if cols and getattr(it, "leader", None) and all(getattr(i, "leader", None) for i in cols[-1][2]):
                 gap_needed = 2.0                                  # an entry ends at its figure, so the next entry that starts a little after it is the next column
+            elif cols and it.kind == "line" and cols[-1][1] + 3.0 <= x0 < cols[-1][1] + g:
+                left = max(cols[-1][2], key=lambda i: i.x1)
+                if left.kind == "line" and over_gutter(left, it, self.P.upright):
+                    gap_needed = 3.0
             if cols and x0 < cols[-1][1] + gap_needed:
                 cols[-1][1] = max(cols[-1][1], x1)
                 cols[-1][2].append(it)
