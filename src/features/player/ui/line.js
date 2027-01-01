@@ -3,7 +3,7 @@
 window.pomeloLine = (node, { seek, volume, changed }) => {
   const FOLLOWS = 24, GLIDES = 120, LIFTS = 90, CALMS = 260, SOUGHT_MS = 2000, EDGE = 20, JUMP = 3;
   const canvas = node.querySelector('canvas'), fruit = node.querySelector('.fruit'), tip = node.querySelector('.tip');
-  const still = matchMedia('(prefers-reduced-motion: reduce)'), waves = window.pomeloWaves;
+  const { reducedMotion } = window.pomeloUi, waves = window.pomeloWaves;
   const clamp = (v, low, high) => Math.max(low, Math.min(v, high));
   const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -23,11 +23,11 @@ window.pomeloLine = (node, { seek, volume, changed }) => {
   }
 
   function paint(ms, colours) {
-    const to = part(), ease = (from, goal, over) => (still.matches ? goal : from + (goal - from) * (1 - Math.exp(-ms / over))), width = node.clientWidth, before = drawn;
+    const to = part(), ease = (from, goal, over) => (reducedMotion() ? goal : from + (goal - from) * (1 - Math.exp(-ms / over))), width = node.clientWidth, before = drawn;
     drawn = ease(drawn, to, pulled === null ? GLIDES : FOLLOWS);
     lift = ease(lift, over === null ? 0 : 1, LIFTS);
     held = ease(held, pulled === null ? 0 : 1, LIFTS);
-    ripple = still.matches ? 0 : Math.min(1, ripple * Math.exp(-ms / CALMS) + Math.max(0, Math.abs(drawn - before) - 0.004) * 5);
+    ripple = reducedMotion() ? 0 : Math.min(1, ripple * Math.exp(-ms / CALMS) + Math.max(0, Math.abs(drawn - before) - 0.004) * 5);
     waves.line(canvas, colours, { part: drawn, ahead: over ?? 0, plain, lift, held, ripple });
     fruit.style.transform = `translateX(${(drawn * width).toFixed(1)}px) rotate(${(drawn * 1080).toFixed(0)}deg) scale(${(1 + 0.2 * lift + 0.25 * held).toFixed(2)})`;
     if (over !== null) tip.style.translate = `${clamp((pulled === null ? over : drawn) * width, EDGE, width - EDGE).toFixed(1)}px 0`;

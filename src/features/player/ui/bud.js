@@ -8,7 +8,7 @@ window.pomeloBud = (() => {
   const bud = document.getElementById('bud'), slice = document.getElementById('slice');
   const wedges = Array.from({ length: 5 }, () => slice.appendChild(document.createElementNS(SVG, 'path')));
 
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const { reducedMotion } = window.pomeloUi;
   const now = { depth: 0, half: 20, corner: 20, shoulder: 8 }, speed = { depth: 0, half: 0, corner: 0, shoulder: 0 };
   let goal = now, edge = { side: 'right', x: 0, y: 0 }, levels = [0, 0, 0, 0, 0], running = 0, last = 0, spring = TIGHT, watcher = () => {};
 
@@ -41,7 +41,7 @@ window.pomeloBud = (() => {
     running = 0;
     const [stiffness, damping] = spring;
     for (const part of PARTS) {
-      if (still.matches) { now[part] = goal[part]; speed[part] = 0; continue; }
+      if (reducedMotion()) { now[part] = goal[part]; speed[part] = 0; continue; }
       speed[part] += ((goal[part] - now[part]) * stiffness - speed[part] * damping) * seconds;
       now[part] += speed[part] * seconds;
       if (Math.abs(goal[part] - now[part]) > 0.1 || Math.abs(speed[part]) > 1) running = 1;

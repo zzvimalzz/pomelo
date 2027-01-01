@@ -4,11 +4,10 @@
 (async () => {
   performance.mark('scripts');
   if (new URLSearchParams(location.search).has('solid')) document.documentElement.classList.add('solid');
-  const { el, icon, times } = window.pomeloUi;
+  const { el, icon, reducedMotion, times } = window.pomeloUi;
   const { shrunk, factorOf } = window.forensicsPicture, { shownOf, free } = window.forensicsPictures;
   const api = window.forensicsApi;
   const $ = (id) => document.getElementById(id), { LOSSLESS } = window.forensicsPixels;
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
   const MOVIE = 54;
   const tabs = [];
   let active = null, reported = false, piece = 0, most = 0, shownBefore = null;
@@ -209,7 +208,7 @@
       const found = await run().catch(() => ({ failed: true }));
       if (!tabs.includes(t)) { if (name === 'picture') free(found); return found; }
       t[name] = found;
-      if (name === 'picture') setTimeout(() => { t.played = true; if (t === active) paint(); }, still.matches ? 0 : window.forensicsRibbon.LEAST_MS);
+      if (name === 'picture') setTimeout(() => { t.played = true; if (t === active) paint(); }, reducedMotion() ? 0 : window.forensicsRibbon.LEAST_MS);
       if (t === active) {
         if (name === 'picture' && found.full) display(found);
         paint();

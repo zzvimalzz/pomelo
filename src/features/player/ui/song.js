@@ -3,7 +3,7 @@
 window.pomeloSong = (() => {
   const DISC = 21, TUCK = 6, HIGH = 48, AROUND = 71, SHORT = 132, LONG = 236, REST = { depth: 28, half: 30 }, GROWS = 34;
   const node = document.getElementById('song'), words = node.querySelector('.words'), face = node.querySelector('.face'), img = node.querySelector('img');
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const { reducedMotion } = window.pomeloUi;
   const clamp = (v, low, high) => Math.max(low, Math.min(v, high));
   let flat = false, side = 'right', long = LONG, wanted = false, out = false;
 
@@ -41,14 +41,14 @@ window.pomeloSong = (() => {
       return on && out && other;
     },
     turn() {
-      if (still.matches) return;
+      if (reducedMotion()) return;
       img.animate([{ transform: 'rotate(-360deg)' }, {}], { duration: 700, easing: 'cubic-bezier(.3, .7, .2, 1)' });
       [...words.children].forEach((one, k) => one.animate([{ opacity: 0, translate: '0 7px' }, {}], { duration: 340, delay: 60 + k * 70, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' }));
     },
     show(src) {
       if (img.src === src) return;
       img.src = src;
-      if (out && !still.matches) img.animate([{ opacity: 0.2 }, {}], 260);
+      if (out && !reducedMotion()) img.animate([{ opacity: 0.2 }, {}], 260);
     },
     lay,
   };

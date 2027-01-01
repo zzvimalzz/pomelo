@@ -2,13 +2,12 @@
 // Plays a sound that came out of a picture: its wave with a time line to drag along, and for a long one a part of it close up. Adds
 // window.forensicsSound.
 (() => {
-  const { el, icon } = window.pomeloUi, { button } = window.forensicsLines, { NEAR_S, PAD, HIGH, clock, partsOf, topOf, create: waveOf, draw } = window.forensicsWave, { ripple } = window.forensicsRibbon;
+  const { el, icon, reducedMotion } = window.pomeloUi, { button } = window.forensicsLines, { NEAR_S, PAD, HIGH, clock, partsOf, topOf, create: waveOf, draw } = window.forensicsWave, { ripple } = window.forensicsRibbon;
   const BARS = 220, NEAR_BAR = .2, NEAR_PX = 24;
   // A sound is long when a pixel of its wave is more than about a tenth of a second.
   const LONG_S = 90, STEP_S = 5, STEP = .05;
   // The wave grows from its start: all of it in no less than GROW_MS, each bar in RISE_MS. AHEAD: a bar that nothing is near to.
   const GROW_MS = 900, FOLLOW_MS = 260, RISE_MS = 110, AHEAD = 99, FRAME_MS = 32;
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
 
   // Drags along `line`. at(e, start): where the pointer is now, and where it went down.
   function draggable(line, { begin, at, end }) {
@@ -43,17 +42,17 @@
     function grow(at) {
       const ms = Math.min(50, at - last);
       last = at;
-      front = still.matches ? there : Math.min(there, front + Math.min(ms / GROW_MS, (there - front) * ms / FOLLOW_MS + .003));
-      const goals = bars.map((bar, i) => { const away = i - front * BARS; return front === 1 ? bar / top : Math.min(1, (away < 0 ? bar / top : 0) + (still.matches ? 0 : ripple(away, i, at) / HIGH)); });
-      heights = goals.map((goal, i) => (still.matches || Math.abs(goal - heights[i]) < .002 ? goal : heights[i] + (goal - heights[i]) * Math.min(1, ms / RISE_MS)));
+      front = reducedMotion() ? there : Math.min(there, front + Math.min(ms / GROW_MS, (there - front) * ms / FOLLOW_MS + .003));
+      const goals = bars.map((bar, i) => { const away = i - front * BARS; return front === 1 ? bar / top : Math.min(1, (away < 0 ? bar / top : 0) + (reducedMotion() ? 0 : ripple(away, i, at) / HIGH)); });
+      heights = goals.map((goal, i) => (reducedMotion() || Math.abs(goal - heights[i]) < .002 ? goal : heights[i] + (goal - heights[i]) * Math.min(1, ms / RISE_MS)));
       return front < 1 || heights.some((height, i) => height !== goals[i]);
     }
     // How high bar i of the part close up is.
     function nearBar(i, at) {
-      const each = NEAR_S / NEAR_BAR, k = Math.floor(i / each), part = wave.part(k, length, soon), waiting = still.matches ? 0 : ripple(AHEAD, i, at) / HIGH;
+      const each = NEAR_S / NEAR_BAR, k = Math.floor(i / each), part = wave.part(k, length, soon), waiting = reducedMotion() ? 0 : ripple(AHEAD, i, at) / HIGH;
       if (!part) return waiting;
       if (!came.has(k)) came.set(k, at);
-      const risen = still.matches ? 1 : Math.min(1, (at - came.get(k)) / FOLLOW_MS);
+      const risen = reducedMotion() ? 1 : Math.min(1, (at - came.get(k)) / FOLLOW_MS);
       return waiting * (1 - risen) + Math.min(1, part[i % each] / top) * risen;
     }
 
@@ -73,7 +72,7 @@
       }
       time.textContent = `${clock(now)} / ${clock(Math.round(length))}`;
       if (go.title !== name) { go.innerHTML = icon(name.toLowerCase()); go.title = name; go.setAttribute('aria-label', name); }
-      if ((still.matches ? !audio.paused : moves || nearMoves) && box.isConnected && !ended) frame ||= requestAnimationFrame(next);
+      if ((reducedMotion() ? !audio.paused : moves || nearMoves) && box.isConnected && !ended) frame ||= requestAnimationFrame(next);
     }
     // While nothing is played it moves at half the pace, which leaves the time to read the sound.
     function next(at) {

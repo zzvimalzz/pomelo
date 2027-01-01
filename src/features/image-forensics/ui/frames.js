@@ -2,7 +2,7 @@
 // The panel on the left for a picture with several frames or pages: a film with a small picture of each, to go to one or to scroll through, and
 // Play over it. A classic script that adds window.forensicsFrames.
 (() => {
-  const { el, icon } = window.pomeloUi;
+  const { el, icon, reducedMotion } = window.pomeloUi;
   const { seconds } = window.forensicsFindings;
   const WIDE = 104, LOWEST = 32, HIGHEST = 112;
   const EDGE = 5, UNDER = 36;
@@ -10,7 +10,6 @@
   const DRAGGED = 4;
   // Chromium, and other browsers, show a frame that asks for less than this for a tenth of a second.
   const TOO_SHORT = 10, INSTEAD = 100;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   function create({ panel, play, film, roll, number, many: total, time, go, small, rest, took }) {
     let of = null, many = 0, at = 0, times = null, playing = null, dragged = null, filling = false, told = false, high = 0;
@@ -73,7 +72,7 @@
     function bring(from) {
       const way = (at - from) * step(), far = Math.abs(way) > 3 * film.clientHeight;
       const top = far ? (at + .5) * step() - film.clientHeight / 2 : way > 0 ? at * step() : (at + 1) * step() - film.clientHeight;
-      film.scrollTo({ top, behavior: far || calm.matches ? 'instant' : 'smooth' });
+      film.scrollTo({ top, behavior: far || reducedMotion() ? 'instant' : 'smooth' });
     }
 
     function load(shown) {

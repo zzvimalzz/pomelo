@@ -4,13 +4,13 @@ const api = window.carry, bud = window.pomeloBud, sound = window.pomeloSound, wa
 const FOLLOWS = 22, NEARS = 70, SIZES = 90, HELD = 0.72, OVER = 0.5, PULL = 210, BRAKE = 25, INSIDE = 16, REACH = 120, LANDS_MS = 700, OPENS_MS = 200, HALF = 76;
 const DISK = 54, STICKS = 60, JOLT = 0.16, SEED = 0.3, HIDDEN = 12, SEEN = 40, FLAT = { depth: 0, half: 36, corner: 0, shoulder: 14 }, MELTS = 62, TAG = { deep: 28, foot: 32 };
 const { style } = document.getElementById('ball'), slice = document.getElementById('slice');
-const still = matchMedia('(prefers-reduced-motion: reduce)');
+const { reducedMotion } = window.pomeloUi;
 
 let at = { x: 0, y: 0 }, to = null, speed = { x: 0, y: 0 }, edge = null, dock = null, near = 0, size = 1, lean = 0, turn = 0;
 let grips = 0, brokeAt = -1e9, rest = null;
 let phase = 'held', since = 0, last = 0, playing = false;
 
-const ease = (from, goal, ms, over) => (still.matches ? goal : from + (goal - from) * (1 - Math.exp(-ms / over)));
+const ease = (from, goal, ms, over) => (reducedMotion() ? goal : from + (goal - from) * (1 - Math.exp(-ms / over)));
 
 const clamp = (v) => Math.max(0, Math.min(v, 1));
 
@@ -36,7 +36,7 @@ function fly(ms, now) {
   }
   near = ease(near, 1, ms, NEARS);
   size = Math.min(size, 0.22 + (HELD - 0.22) * Math.min(1, away / REACH));
-  if (away > INSIDE && now - since < LANDS_MS && !still.matches) return;
+  if (away > INSIDE && now - since < LANDS_MS && !reducedMotion()) return;
   phase = 'landed';
   neck.let();
   style.opacity = 0;
@@ -47,18 +47,18 @@ function fly(ms, now) {
 function draw(ms) {
   const fast = Math.hypot(speed.x, speed.y), part = Math.min(fast / 14000, 0.12);
   lean = ease(lean, part, ms, 50);
-  const after = performance.now() - brokeAt, shake = still.matches ? 0 : JOLT * Math.exp(-after / 130) * Math.cos(after / 38);
+  const after = performance.now() - brokeAt, shake = reducedMotion() ? 0 : JOLT * Math.exp(-after / 130) * Math.cos(after / 38);
   if (fast > 30) turn = Math.atan2(speed.y, speed.x);
   style.transform = `translate(${(at.x - HALF).toFixed(2)}px, ${(at.y - HALF).toFixed(2)}px) scale(${size.toFixed(3)})`;
   record.drop.style.transform = `rotate(${turn}rad) scale(${1 + lean + shake}, ${1 - lean * 0.7 - shake}) rotate(${-turn}rad)`;
-  if (!still.matches) record.roll(speed.x * ms / 1000 * 0.8);
-  if (still.matches) sound.hold(playing); else sound.step(ms, playing);
+  if (!reducedMotion()) record.roll(speed.x * ms / 1000 * 0.8);
+  if (reducedMotion()) sound.hold(playing); else sound.step(ms, playing);
   record.paint(ms);
   if (!dock) return;
   edge = { side: dock.side, x: ease(edge.x, dock.x, ms, FOLLOWS), y: ease(edge.y, dock.y, ms, FOLLOWS) };
   bud.move(edge);
   const [along, deep] = place(), tied = neck.tied;
-  if (phase !== 'landed') neck.step(ms, [along, deep], DISK * size, dock.inTag ? TAG.deep : bud.now[0], still.matches, dock.inTag ? TAG.foot : undefined);
+  if (phase !== 'landed') neck.step(ms, [along, deep], DISK * size, dock.inTag ? TAG.deep : bud.now[0], reducedMotion(), dock.inTag ? TAG.foot : undefined);
   if (tied && !neck.tied) brokeAt = performance.now();
   grips = ease(grips, neck.tied && phase === 'held' ? STICKS : 0, ms, 40);
   if (!neck.tied) rest = null;
@@ -105,7 +105,7 @@ api.onTake(async ({ from, cover, plays, shape }) => {
     if (plays) sound.hold(true);
   }
   await record.show(cover);
-  if (!still.matches) await new Promise((done) => setTimeout(done, readyAt + OPENS_MS - performance.now()));
+  if (!reducedMotion()) await new Promise((done) => setTimeout(done, readyAt + OPENS_MS - performance.now()));
   document.body.style.visibility = '';
   draw(1);
   // A frame is on the screen about three frames after it was drawn.

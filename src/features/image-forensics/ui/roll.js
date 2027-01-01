@@ -2,11 +2,10 @@
 // A list of any length in a box that scrolls: only the rows near the part on show are in the page. A classic script that adds
 // window.forensicsRoll.
 (() => {
-  const { el } = window.pomeloUi;
+  const { el, reducedMotion } = window.pomeloUi;
   // Chromium cannot make an element higher than 33 million pixels of the screen, so a longer list moves by more than it is scrolled.
   const HIGHEST = 8e6;
   const SPARE = 200, EDGE = 10, LINE = 40, PAGE = .875, GLIDE = .3;
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
 
   // draw(i): a new element for row i. gone(i): it is no longer in the page. drew(): the rows in the page are other ones.
   function create(box, { draw, gone = () => {}, drew = () => {} }) {
@@ -41,7 +40,7 @@
     }
     function step() {
       const left = aim - place();
-      if (still.matches || Math.abs(left) < 1) { go(aim); aim = null; return; }
+      if (reducedMotion() || Math.abs(left) < 1) { go(aim); aim = null; return; }
       go(place() + left * GLIDE);
       requestAnimationFrame(step);
     }
