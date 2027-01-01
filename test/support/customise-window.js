@@ -72,6 +72,12 @@ async function settled() {
   await calm();
 }
 const point = (at) => { mouse('mouseMove', at); return settled(); };
+async function reach(id, at) {
+  mouse('mouseMove', at);
+  await until(`the card ${id} to wake and follow`, () => js(`(async () => { const d = document.querySelector('${door(id)}'), was = d.style.cssText;
+    for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r)); return d.matches('.awake') && d.style.cssText === was; })()`));
+  return settled();
+}
 function key(keyCode, modifiers = []) {
   win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
   if (keyCode === 'Enter') win.webContents.sendInputEvent({ type: 'char', keyCode: '\r' });
@@ -96,6 +102,6 @@ async function tabTo(selector) {
 }
 
 module.exports = {
-  AWAY, KEYS, out, qualities, changes, sleep, js, motion, shot, calm, fresh, shut, mouse, press, middle, click, settled, point, key, nav, door, title, titled, shownPages, search, current, tabTo,
+  AWAY, KEYS, out, qualities, changes, sleep, js, motion, shot, calm, fresh, shut, mouse, press, middle, click, settled, point, reach, key, nav, door, title, titled, shownPages, search, current, tabTo,
   settings: () => store.get(), getWindow: () => win, slowDown: (ms) => { slowStore = ms; },
 };

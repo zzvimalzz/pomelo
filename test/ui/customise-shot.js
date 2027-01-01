@@ -7,7 +7,7 @@ const { expect: check, failed } = require('../support/expect');
 const { contrast, SEEN } = require('../support/contrast');
 const finish = require('../support/finish');
 const until = require('../support/until');
-const { AWAY, KEYS, out, qualities, sleep, js, motion, shot, calm, fresh, shut, mouse, press, middle, click, settled, point, key, nav, door, title, titled, shownPages, search, current, tabTo, settings, getWindow, slowDown } = require('../support/customise-window');
+const { AWAY, KEYS, out, qualities, sleep, js, motion, shot, calm, fresh, shut, mouse, press, middle, click, settled, point, reach, key, nav, door, title, titled, shownPages, search, current, tabTo, settings, getWindow, slowDown } = require('../support/customise-window');
 
 async function drawer() {
   console.log('the drawer in the side panel');
@@ -67,14 +67,14 @@ async function cards() {
   await js('window.frames = 0; const real = requestAnimationFrame; window.requestAnimationFrame = (f) => { window.frames++; return real(f); }; 1');
   const inside = ([left, top, width, height], x, y) => [left + width * x, top + height * y];
   const lean = (id) => js(`(() => { const m = new DOMMatrix(getComputedStyle(document.querySelector('${door(id)}')).transform); return Math.max(Math.abs(Math.asin(m.m13)), Math.abs(Math.asin(m.m23))) * 180 / Math.PI; })()`);
-  await point(inside(one, 0.97, 0.05));
+  await reach('tools', inside(one, 0.97, 0.05));
   const leaning = await lean('tools');
   check('a card leans towards the pointer, by 3 degrees at most', leaning > 2 && leaning <= 3.01, leaning.toFixed(2));
-  await point(inside(one, 0.5, 0.4));
+  await reach('tools', inside(one, 0.5, 0.4));
   const swelling = await js(`(() => { const all = [...document.querySelectorAll('${door('tools')} .toolrow i')]; return { hot: all.filter((t) => t.matches('.hot')).map((t) => t.textContent).join(), sizes: all.map((t) => +getComputedStyle(t).scale), name: +getComputedStyle(document.querySelector('${door('tools')} .hot span')).opacity, arrow: +getComputedStyle(document.querySelector('${door('tools')} b .chev')).opacity }; })()`);
   check('Tools: the one under the pointer is pink, says its name and is the largest, its neighbours swell less, and the arrow is there', swelling.hot === 'Collage' && swelling.name === 1 && swelling.arrow === 1 && swelling.sizes[2] > swelling.sizes[1] && swelling.sizes[1] > swelling.sizes[0] && swelling.sizes[0] > 1, JSON.stringify(swelling));
   await shot('files-tools-light');
-  await point(inside(two, 0.9, 0.4));
+  await reach('compress', inside(two, 0.9, 0.4));
   const rolls = () => js(`[...document.querySelectorAll('${door('compress')} .bars i')].map((b) => +(+getComputedStyle(b).getPropertyValue('--roll')).toFixed(2)).join()`);
   check('Compress: the four fruit roll after the pointer', (await rolls()) === '1,1,1,1', await rolls());
   await shot('files-compress-light');
@@ -84,6 +84,17 @@ async function cards() {
   const rest = await js(`({ awake: document.querySelectorAll('.door.awake, .door .hot').length, frames: window.frames, sizes: [...document.querySelectorAll('.toolrow i')].map((t) => t.style.scale).join(), moving: document.getAnimations().length })`);
   check('once the pointer has left, everything is back and nothing runs', !rest.awake && rest.frames === before && rest.sizes === '1,1,1,1,1' && !rest.moving && (await rolls()) === '0.5,0.5,0.5,0.5' && (await lean('tools')) < 0.01, JSON.stringify([rest, await rolls()]));
 
+  await js(`window.woken = 0; for (const d of document.querySelectorAll('.door')) new MutationObserver((all) => { window.woken += all.filter((m) => !m.oldValue.includes('awake') && d.matches('.awake')).length; }).observe(d, { attributeFilter: ['class'], attributeOldValue: true }); 1`);
+  const [from, to] = [inside(high, 0.1, 0.25), inside(one, 0.9, 0.5)];
+  for (let pass = 0; pass < 6; pass++) for (let i = 0; i <= 12; i++) {
+    const part = pass % 2 ? 1 - i / 12 : i / 12;
+    mouse('mouseMove', [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part]);
+    await sleep(12);
+  }
+  const woken = await js('window.woken');
+  check('a pointer that flies over them wakes none, or hardly one on a slow PC', woken <= 3, String(woken));
+  await point(AWAY);
+
   await click(nav('desktop'));
   await titled('>Desktop');
   await calm();
@@ -92,15 +103,15 @@ async function cards() {
   const lit = () => js(`[...document.querySelectorAll('${door('wheel')} .seg.hot')].map((s) => s.textContent).join()`);
   const found = [];
   for (const [x, y] of [[0.5, 0.05], [0.95, 0.5], [0.05, 0.4], [0.5, 0.5]]) {
-    await point(inside(ring, x, y));
+    await reach('wheel', inside(ring, x, y));
     found.push(await lit());
   }
   check('Wheel: the segment in the direction of the pointer lights, and none over the centre', found.join() === 'Focus,Snip,Music,', found.join());
-  await point(inside(ring, 0.5, 0.05));
+  await reach('wheel', inside(ring, 0.5, 0.05));
   await shot('desktop-wheel-light');
   const turned = () => js(`[...document.querySelectorAll('${door('stack')} .sheet')].map((s) => getComputedStyle(s).rotate).join()`);
   const flat = await turned();
-  await point(inside(await box(door('stack')), 0.5, 0.4));
+  await reach('stack', inside(await box(door('stack')), 0.5, 0.4));
   check('Stack: the pile fans out', flat === '-9deg,8deg,0deg' && (await turned()) === '-17deg,16deg,0deg', `${flat} then ${await turned()}`);
   await shot('desktop-stack-light');
 
@@ -422,9 +433,9 @@ async function looks() {
   const real = screen.getPrimaryDisplay;
   screen.getPrimaryDisplay = () => { const d = real.call(screen); return { ...d, workArea: { ...d.workArea, width: 664 } }; };
   await fresh('dark', 'files');
-  const narrow = () => js('({ width: innerWidth, columns: getComputedStyle(document.querySelector(".page:not([hidden]) .home")).gridTemplateColumns.split(" ").length, fits: document.getElementById("content").scrollWidth <= document.getElementById("content").clientWidth })');
+  const narrow = () => js('({ width: innerWidth, columns: getComputedStyle(document.querySelector(".page:not([hidden]) .home")).gridTemplateColumns.split(" ").length, high: [...new Set([...document.querySelectorAll(".page:not([hidden]) .door")].map((d) => d.offsetHeight))].join(), fits: document.getElementById("content").scrollWidth <= document.getElementById("content").clientWidth })');
   const files = await narrow();
-  check('at 640 px the cards stand in one column and nothing scrolls sideways', files.width === 640 && files.columns === 1 && files.fits, JSON.stringify(files));
+  check('at 640 px the cards stand in one column, all of one height, and nothing scrolls sideways', files.width === 640 && files.columns === 1 && files.high === '212' && files.fits, JSON.stringify(files));
   await shot('narrow-files-dark');
   for (const [page, part, words] of [['files', 'convert', 'Files>Convert'], ['files', 'tools', 'Files>Tools'], ['desktop', 'wheel', 'Desktop>Wheel']]) {
     await click(nav(page));

@@ -73,25 +73,38 @@
   function fill(pane, { get, save, paint }) {
     const types = el('div', 'types'), all = el('button', 'btn');
     const dial = window.pomeloRing.create((arranged) => save({ wheels: { ...get().settings.wheels, [typeNow(get()).ext]: arranged } }), types);
+    const others = () => typesOf(get(), kind).map(({ ext }) => ext).filter((ext) => ext !== typeNow(get()).ext);
     const dock = radios('kinds', 'Kind of file', KINDS.map(([id, words]) => [id, words, icon(typesOf(get(), id)[0])]), (id, button) => {
       if (id === kind) return;
       kind = id;
-      undo = null;
       paint();
       dial.arrive(button.firstElementChild.getBoundingClientRect());
     });
     let drawn = null, undo = null;
 
     all.type = 'button';
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const undoable = () => undo?.kind === kind && same(get().settings.wheels, undo.after);
+    function orderFor(to) {
+      const from = typeNow(get()).ext, { on, off } = get().wheels[from], given = (list) => list.map(({ id }) => (id === to ? from : id));
+      return { on: given(on), off: given(off) };
+    }
+    function follows(to) {
+      const order = orderFor(to), ids = (list) => list.map(({ id }) => id), on = ids(get().wheels[to].on), off = ids(get().wheels[to].off);
+      const own = on.filter((id) => !order.on.includes(id) && !order.off.includes(id));
+      return same(get().settings.wheels[to], order) || (same([...order.on.filter((id) => on.includes(id)), ...own], on) && same(order.off.filter((id) => on.includes(id) || off.includes(id)), off));
+    }
+    function ripple() {
+      if (reducedMotion()) return;
+      [...types.querySelectorAll('[aria-checked=false]')].forEach((chip, i) => chip.animate([{}, { scale: 1.1, background: 'color-mix(in srgb, var(--accent) 34%, var(--card))' }, {}], { duration: 380, delay: i * 35, easing: 'ease-out' }));
+    }
     all.onclick = () => {
-      const { settings: { wheels: before }, wheels } = get(), from = typeNow(get()).ext;
-      if (undoable()) { save({ wheels: undo.before }); return; }
-      const given = (list, to) => list.map(({ id }) => (id === to ? from : id));
-      const spread = typesOf(get(), kind).filter(({ ext }) => ext !== from).map(({ ext }) => [ext, { on: given(wheels[from].on, ext), off: given(wheels[from].off, ext) }]);
-      undo = { before, after: { ...before, ...Object.fromEntries(spread) } };
-      save({ wheels: undo.after });
+      const { wheels: before } = get().settings;
+      const wheels = undoable() ? undo.before : { ...before, ...Object.fromEntries(others().map((ext) => [ext, orderFor(ext)])) };
+      if (!undoable()) undo = { kind, before, after: wheels };
+      ripple();
+      save({ wheels });
     };
-    const undoable = () => !!undo && JSON.stringify(get().settings.wheels) === JSON.stringify(undo.after);
     dial.aside.append(all);
     dial.box.append(dock);
     pane.append(dial.box);
@@ -106,14 +119,14 @@
           drawn = kind;
           types.replaceChildren(radios('filetypes', 'Type of file', choices.map(({ ext, label }) => [ext, label]), (ext) => {
             lastUsed[kind] = choices.find((one) => one.ext === ext);
-            undo = null;
             paint();
           }));
         }
         types.hidden = all.hidden = choices.length < 2;
         mark(types.firstElementChild, type.ext);
         mark(dock, kind);
-        all.textContent = undoable() ? 'Undo' : `Use for all ${KINDS.find(([id]) => id === kind)[1].toLowerCase()}`;
+        all.disabled = !undoable() && others().every(follows);
+        all.textContent = undoable() ? 'Undo' : `${all.disabled ? 'Same' : 'Use'} for all ${KINDS.find(([id]) => id === kind)[1].toLowerCase()}`;
         dial.show({ on: named(on), off: named(off) }, `Formats for ${type.label}`, { ...type, count: 1 });
       },
     };

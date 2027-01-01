@@ -51,16 +51,14 @@
     const { wheel, segments, middle } = base('large'), said = el('p', 'said'), name = svg('text', { class: 'name', x: CX, y: CY + 35 }, wheel);
     const tray = createTray({ press, show: (id) => { toggle(id); focus(id); } });
     const items = new Map(), parts = new Map();
-    const box = el('section', 'group arrange'), holder = el('div', 'holder'), aside = el('div', 'aside'), dots = el('button', 'dots');
-    let on = [], off = [], page = 0, drawn = 0, hot = null, gap = null, carried = false, turning = 0, frame = 0, last = 0;
+    const box = el('section', 'group arrange'), holder = el('div', 'holder'), aside = el('div', 'aside'), turns = window.pomeloWheelPages.create(turn);
+    let on = [], off = [], page = 0, drawn = 0, hot = null, gap = null, carried = false, aim = -1, turning = 0, frame = 0, last = 0;
     const pages = () => Math.ceil(on.length / MOST), pageOf = (id) => Math.floor(on.indexOf(id) / MOST);
     const shown = () => on.slice(page * MOST, (page + 1) * MOST);
 
     wheel.setAttribute('role', 'listbox');
     said.setAttribute('role', 'status');
-    dots.type = 'button';
-    dots.onclick = turn;
-    holder.append(wheel, dots);
+    holder.append(wheel, turns.el);
     aside.append(...above, tray.el);
     box.append(holder, aside, said);
 
@@ -78,8 +76,8 @@
       return Object.assign(part, { minus, now: { mid, step, size: 0.7, seen: 0 }, speed: { mid: 0, step: 0, size: 0, seen: 0 } });
     }
 
-    function turn() {
-      page = (page + 1) % pages();
+    function turn(to) {
+      page = to;
       setHot(null);
       lay();
     }
@@ -105,10 +103,7 @@
         part.node.setAttribute('aria-posinset', page * MOST + i + 1);
         part.node.setAttribute('aria-setsize', on.length);
       });
-      dots.hidden = pages() < 2;
-      dots.setAttribute('aria-label', `Page ${page + 1} of ${pages()}`);
-      if (dots.children.length !== pages()) dots.replaceChildren(...Array.from({ length: pages() }, () => el('i')));
-      [...dots.children].forEach((dot, i) => dot.classList.toggle('at', i === page));
+      turns.draw(on.length, page);
       tray.draw(off.map((id) => items.get(id)));
       tray.hold(gap);
       if (reducedMotion()) rest();
@@ -194,13 +189,12 @@
       done(id);
     }
 
-    function stopTurning() {
+    function aimAt(one) {
+      if (one === aim) return;
+      aim = one;
+      turns.near(one);
       clearTimeout(turning);
-      turning = 0;
-    }
-    function overDots({ x, y }) {
-      const { left, right, top, bottom } = dots.getBoundingClientRect();
-      return !dots.hidden && x > left - 14 && x < right + 14 && y > top - 8 && y < bottom + 14;
+      if (one >= 0 && one !== page) turning = setTimeout(() => turn(one), TURNS_AFTER);
     }
 
     function press(e, id) {
@@ -210,10 +204,9 @@
       carry(e, items.get(id), {
         begun() { setHot(null); gap = id; carried = true; lay(); },
         moved(point) {
-          const first = page * MOST, over = overDots(point);
-          dots.classList.toggle('near', over);
-          if (over) { turning ||= setTimeout(() => { turning = 0; turn(); }, TURNS_AFTER); return; }
-          stopTurning();
+          const first = page * MOST;
+          aimAt(turns.at(point));
+          if (aim >= 0) return;
           at = segmentAt(wheel, point, Math.min(MOST, rest.length + 1 - first), CARRIED);
           tray.el.classList.toggle('near', at < 0 && rest.length > 0);
           const next = at < 0 ? rest : rest.toSpliced(first + at, 0, id);
@@ -222,8 +215,7 @@
           lay();
         },
         ended(chip, dropped) {
-          stopTurning();
-          dots.classList.remove('near');
+          aimAt(-1);
           tray.el.classList.remove('near');
           if (!chip) { if (dropped && off.includes(id)) toggle(id); return; }
           carried = false;
@@ -241,8 +233,9 @@
       const id = e.target.closest('.seg')?.dataset.id;
       if (id && e.button === 0 && !e.target.closest('.minus')) press(e, id);
     };
-    wheel.addEventListener('focusin', ({ target }) => { if (target.matches(':focus-visible')) setHot(target.dataset.id); });
-    wheel.addEventListener('focusout', ({ target }) => { if (target.dataset.id === hot) setHot(null); });
+    // Chromium lets Tab stop at an SVG that listens for the focus, so the box round it listens.
+    holder.addEventListener('focusin', ({ target }) => { if (target.matches('.seg:focus-visible')) setHot(target.dataset.id); });
+    holder.addEventListener('focusout', ({ target }) => { if (target.dataset.id === hot) setHot(null); });
     function goTo(id) {
       page = pageOf(id);
       lay(id);
