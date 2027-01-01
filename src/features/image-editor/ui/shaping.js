@@ -86,7 +86,7 @@
     const box = boxOf(mark, places), least = isStroke(mark) ? mark.size : LEAST;
     let next = geo.stretch(box, corner, dx, dy, least);
     if (even || isLetters(mark) || mark.kind === 'image') {
-      const k = Math.max(next.w / box.w, next.h / box.h), turn = box.angle * Math.PI / 180;
+      const k = Math.max(...[[next.w, box.w], [next.h, box.h]].map(([to, from]) => (from ? to / from : 0))), turn = box.angle * Math.PI / 180;
       const x = corner[0] * (k - 1) * box.w, y = corner[1] * (k - 1) * box.h;
       next = geo.stretch(box, corner, x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn), least);
       if (isLetters(mark)) { const same = fitted({ ...mark, size: Math.max(LEAST, tidy(mark.size * k)) }); return inBox(same, { ...next, w: same.w, h: same.h }, places); }

@@ -52,6 +52,8 @@ const even = s.resized(rect, [1, 1], 100, 0, true, plain);
 expect('Shift keeps the shape', near([even.w / even.h], [rect.w / rect.h], 0.01) && even.w > rect.w);
 const stroke = s.stroke({ kind: 'pen', size: 10, colour: '#000000' }, [[100, 100], [150, 140], [200, 100]], plain);
 expect('a stroke has a box that holds its line', near([stroke.cx, stroke.cy, stroke.w, stroke.h], [150, 120, 110, 50]));
+const level = s.resized({ ...rect, h: 0 }, [1, 1], 100, 0, true, plain);
+expect('a shape with no height grows along its width only', near([level.w, level.cx], [300, 650]) && level.h < 20 && Math.abs(level.cy - 400) < 20, JSON.stringify(level));
 const wide = s.resized(stroke, [1, 1], 100, 0, false, plain);
 expect('and its points spread with it, its line as thick as it was', near(wide.points[0], [-100, -20]) && near(wide.points[2], [100, -20]) && wide.size === 10, JSON.stringify(wide));
 const flat = s.stroke({ kind: 'marker', size: 10, colour: '#000000' }, [[100, 100], [200, 100]], plain);
