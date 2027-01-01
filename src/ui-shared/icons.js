@@ -44,6 +44,7 @@ window.pomeloUi.icon = (() => {
     mail: '<rect x="2.5" y="4.5" width="19" height="15" rx="2"/><path d="m21.5 7.5-8.5 5.4a2 2 0 0 1-2 0L2.5 7.5"/>',
     up: '<path d="m18 15-6-6-6 6"/>',
     down: '<path d="m6 9 6 6 6-6"/>',
+    'arrow-down': '<path d="M12 5v14M6 13l6 6 6-6"/>',
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
     panel: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M15 4v16"/>',

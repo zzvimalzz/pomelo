@@ -2,9 +2,10 @@
 // The wheel as an editor: what is on it is dragged to another place, off it and back on, and everything glides there on springs.
 (() => {
   const { el, reducedMotion } = window.pomeloUi;
-  const { CX, CY, R_OUT, R_IN, svg, pt, segmentPath, ringPath } = window.pomeloWheelShapes;
+  const { CX, CY, R_OUT, R_IN, MOST, svg, pt, segmentPath, ringPath } = window.pomeloWheelShapes;
   const { carry, drawIcon, fly, tray: createTray } = window.pomeloCarry;
   const PULL = 210, BRAKE = 24, TICK = 0.008;
+  const TURN = 34, TURNS_AFTER = 500;
   const VIEW_FROM = 30, VIEW_SIZE = 340;
   const POINTED = [R_IN - 4, R_OUT + 16], CARRIED = [34, 196];
   const STEP = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
@@ -14,14 +15,15 @@
     svg('circle', { class: 'plate', cx: CX, cy: CY, r: 170 }, wheel);
     const segments = svg('g', {}, wheel);
     svg('circle', { class: 'disc', cx: CX, cy: CY, r: R_IN - 8 }, wheel);
-    svg('image', { href: 'logo.png', x: CX - 26, y: CY - 26, width: 52, height: 52 }, wheel);
-    return { wheel, segments };
+    const middle = svg('g', { class: 'middle' }, wheel);
+    svg('image', { href: 'logo.png', x: CX - 26, y: CY - 26, width: 52, height: 52 }, middle);
+    return { wheel, segments, middle };
   }
 
   function segment({ label, icon }, parent) {
     const node = svg('g', { class: 'seg' }, parent), face = svg('path', { class: 'face', 'fill-rule': 'evenodd' }, node), words = svg('g', {}, node);
-    drawIcon(icon, svg('g', { class: 'ticon', transform: 'translate(-11 -20) scale(.92)' }, words));
-    svg('text', { class: 'label', y: 20 }, words).textContent = label;
+    if (icon) drawIcon(icon, svg('g', { class: 'ticon', transform: 'translate(-11 -20) scale(.92)' }, words));
+    svg('text', { class: 'label', y: icon ? 20 : 6 }, words).textContent = label;
     return { node, face, words };
   }
 
@@ -45,15 +47,20 @@
     return r < from || r > to ? -1 : Math.round(turn / (360 / count)) % count;
   }
 
-  function create(title, changed) {
-    const { wheel, segments } = base('large'), said = el('p', 'said'), name = svg('text', { class: 'name', x: CX, y: CY + 35 }, wheel);
+  function create(changed, ...above) {
+    const { wheel, segments, middle } = base('large'), said = el('p', 'said'), name = svg('text', { class: 'name', x: CX, y: CY + 35 }, wheel);
     const tray = createTray({ press, show: (id) => { toggle(id); focus(id); } });
     const items = new Map(), parts = new Map();
-    let on = [], off = [], hot = null, gap = null, carried = false, frame = 0, last = 0;
+    const box = el('section', 'group arrange'), holder = el('div', 'holder'), aside = el('div', 'aside'), turns = window.pomeloWheelPages.create(turn);
+    let on = [], off = [], page = 0, drawn = 0, hot = null, gap = null, carried = false, aim = -1, turning = 0, frame = 0, last = 0;
+    const pages = () => Math.ceil(on.length / MOST), pageOf = (id) => Math.floor(on.indexOf(id) / MOST);
+    const shown = () => on.slice(page * MOST, (page + 1) * MOST);
 
     wheel.setAttribute('role', 'listbox');
-    wheel.setAttribute('aria-label', title);
     said.setAttribute('role', 'status');
+    holder.append(wheel, turns.el);
+    aside.append(...above, tray.el);
+    box.append(holder, aside, said);
 
     function make(id, mid, step) {
       const part = segment(items.get(id), segments), minus = svg('g', { class: 'minus' });
@@ -69,19 +76,34 @@
       return Object.assign(part, { minus, now: { mid, step, size: 0.7, seen: 0 }, speed: { mid: 0, step: 0, size: 0, seen: 0 } });
     }
 
-    function lay() {
-      const step = 360 / on.length, stop = on.includes(document.activeElement?.dataset.id) ? document.activeElement.dataset.id : on[0];
-      for (const [id, { node }] of parts) if (!on.includes(id)) { node.remove(); parts.delete(id); }
-      on.forEach((id, i) => {
+    function turn(to) {
+      page = to;
+      setHot(null);
+      lay();
+    }
+
+    function leave({ node }, way) {
+      delete node.dataset.id;
+      if (!way || reducedMotion()) { node.remove(); return; }
+      node.animate({ opacity: 0, rotate: `${-TURN * way}deg`, scale: 0.84 }, { duration: 200, easing: 'cubic-bezier(.4, 0, .7, .2)', fill: 'forwards' }).onfinish = () => node.remove();
+    }
+
+    function lay(wanted = document.activeElement?.dataset.id) {
+      page = Math.min(page, pages() - 1);
+      const list = shown(), step = 360 / list.length, stop = list.includes(wanted) ? wanted : list[0], way = Math.sign(page - drawn);
+      drawn = page;
+      for (const [id, part] of parts) if (!list.includes(id)) { parts.delete(id); leave(part, way); }
+      list.forEach((id, i) => {
         const mid = i * step - 90;
-        if (!parts.has(id)) parts.set(id, make(id, mid, step));
+        if (!parts.has(id)) parts.set(id, make(id, mid + way * TURN, step));
         const part = parts.get(id), nearest = mid + 360 * Math.round((part.now.mid - mid) / 360);
         part.to = { mid: nearest, step, size: 1, seen: 1 };
         part.node.classList.toggle('gap', id === gap);
         part.node.setAttribute('tabindex', id === stop ? 0 : -1);
-        part.node.setAttribute('aria-posinset', i + 1);
+        part.node.setAttribute('aria-posinset', page * MOST + i + 1);
         part.node.setAttribute('aria-setsize', on.length);
       });
+      turns.draw(on.length, page);
       tray.draw(off.map((id) => items.get(id)));
       tray.hold(gap);
       if (reducedMotion()) rest();
@@ -115,7 +137,7 @@
       place(part, mid, step);
       part.outline.setAttribute('d', part.face.getAttribute('d'));
       part.minus.setAttribute('transform', `translate(${x} ${y})`);
-      part.node.setAttribute('transform', `translate(${CX} ${CY}) scale(${size}) translate(${-CX} ${-CY})`);
+      part.node.style.scale = size;
       part.node.style.opacity = Math.min(Math.max(seen, 0), 1);
     }
 
@@ -153,6 +175,7 @@
         if (document.activeElement === document.body) focus(id);
       };
       gap = id;
+      if (on.includes(id)) page = pageOf(id);
       lay();
       fly(items.get(id), { ...how, to: spot(id), landed });
     }
@@ -166,6 +189,14 @@
       done(id);
     }
 
+    function aimAt(one) {
+      if (one === aim) return;
+      aim = one;
+      turns.near(one);
+      clearTimeout(turning);
+      if (one >= 0 && one !== page) turning = setTimeout(() => turn(one), TURNS_AFTER);
+    }
+
     function press(e, id) {
       if (id === gap) return;
       const before = on, rest = without(on, id);
@@ -173,14 +204,18 @@
       carry(e, items.get(id), {
         begun() { setHot(null); gap = id; carried = true; lay(); },
         moved(point) {
-          at = segmentAt(wheel, point, rest.length + 1, CARRIED);
+          const first = page * MOST;
+          aimAt(turns.at(point));
+          if (aim >= 0) return;
+          at = segmentAt(wheel, point, Math.min(MOST, rest.length + 1 - first), CARRIED);
           tray.el.classList.toggle('near', at < 0 && rest.length > 0);
-          const next = at < 0 ? rest : rest.toSpliced(at, 0, id);
+          const next = at < 0 ? rest : rest.toSpliced(first + at, 0, id);
           if (!next.length || next.join() === on.join()) return;
           on = next;
           lay();
         },
         ended(chip, dropped) {
+          aimAt(-1);
           tray.el.classList.remove('near');
           if (!chip) { if (dropped && off.includes(id)) toggle(id); return; }
           carried = false;
@@ -192,14 +227,20 @@
       });
     }
 
-    wheel.onpointermove = (e) => { if (!gap) setHot(on[segmentAt(wheel, { x: e.clientX, y: e.clientY }, on.length, POINTED)] ?? null); };
+    wheel.onpointermove = (e) => { if (!gap) setHot(shown()[segmentAt(wheel, { x: e.clientX, y: e.clientY }, shown().length, POINTED)] ?? null); };
     wheel.onpointerleave = () => setHot(wheel.querySelector('.seg:focus-visible')?.dataset.id ?? null);
     wheel.onpointerdown = (e) => {
       const id = e.target.closest('.seg')?.dataset.id;
       if (id && e.button === 0 && !e.target.closest('.minus')) press(e, id);
     };
-    wheel.addEventListener('focusin', ({ target }) => { if (target.matches(':focus-visible')) setHot(target.dataset.id); });
-    wheel.addEventListener('focusout', ({ target }) => { if (target.dataset.id === hot) setHot(null); });
+    // Chromium lets Tab stop at an SVG that listens for the focus, so the box round it listens.
+    holder.addEventListener('focusin', ({ target }) => { if (target.matches('.seg:focus-visible')) setHot(target.dataset.id); });
+    holder.addEventListener('focusout', ({ target }) => { if (target.dataset.id === hot) setHot(null); });
+    function goTo(id) {
+      page = pageOf(id);
+      lay(id);
+      focus(id);
+    }
     wheel.onkeydown = (e) => {
       const { id } = e.target.dataset, at = on.indexOf(id), hides = ['Delete', 'Backspace'].includes(e.key);
       if (at < 0 || e.altKey || !(hides || e.key in STEP)) return;
@@ -210,24 +251,33 @@
         focus(on[Math.min(at, on.length - 1)]);
       } else if (e.ctrlKey) {
         on = without(on, id).toSpliced(to, 0, id);
-        lay();
+        goTo(id);
         done(id);
-      } else {
-        focus(on[to]);
-        lay();
-      }
+      } else goTo(on[to]);
     };
 
     return {
-      wheel, said, tray: tray.el,
-      show(next) {
-        const ids = (list) => list.map(({ id }) => id), first = !parts.size;
-        if (carried || (!first && ids(next.on).join() === on.join() && ids(next.off).join() === off.join())) return;
+      box, aside, wheel,
+      show(next, title, file) {
+        const ids = (list) => list.map(({ id }) => id), first = !parts.size, other = title !== wheel.getAttribute('aria-label');
+        if (carried || (!first && !other && ids(next.on).join() === on.join() && ids(next.off).join() === off.join())) return;
+        if (other) {
+          setHot(null);
+          page = drawn = 0;
+          wheel.setAttribute('aria-label', title);
+          if (file) { middle.replaceChildren(); window.pomeloIcons.draw(svg, svg('g', { class: 'picon' }, middle), file, CX, CY + 16); }
+        }
         for (const item of [...next.on, ...next.off]) items.set(item.id, item);
         [on, off] = [ids(next.on), ids(next.off)];
         gap = null;
         lay();
         if (first) rest();
+      },
+      arrive(from) {
+        if (reducedMotion()) return;
+        const to = wheel.getBoundingClientRect(), by = VIEW_SIZE / to.width;
+        const x = (from.left + from.width / 2 - to.left - to.width / 2) * by, y = (from.top + from.height / 2 - to.top - to.height / 2) * by;
+        middle.firstElementChild.animate([{ translate: `${x}px ${y}px`, scale: 0.68 }, { translate: `${x * 0.5}px ${y * 0.72}px`, scale: 1.12, offset: 0.45 }, { translate: '0 0', scale: 1 }], { duration: 460, easing: 'cubic-bezier(.3, .7, .2, 1)' });
       },
     };
   }

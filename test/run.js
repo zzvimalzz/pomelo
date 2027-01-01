@@ -147,6 +147,7 @@ const SUITES = [
   { name: 'toast-shot', file: 'ui/toast-shot.js', tier: 'ui', electron: true, areas: ['jobs'], job: 'other-windows' },
   { name: 'settings-shot', file: 'ui/settings-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['settings', 'engine-setup', 'updates', 'uninstall'], job: 'other-windows' },
   { name: 'customise-shot', file: 'ui/customise-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['settings'], job: 'other-windows' },
+  { name: 'customise-convert-shot', file: 'ui/customise-convert-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['settings', 'app', 'conversion'], job: 'other-windows' },
   { name: 'customise-wheel-shot', file: 'ui/customise-wheel-shot.js', tier: 'ui', electron: true, timeout: 300, areas: ['settings', 'app'], job: 'other-windows' },
   { name: 'workspace-shot', file: 'ui/workspace-shot.js', tier: 'ui', electron: true, timeout: 600, areas: ['pdf-workspace'], job: 'pdf-window-1' },
   { name: 'workspace-pages-shot', file: 'ui/workspace-pages-shot.js', tier: 'ui', electron: true, timeout: 600, areas: ['pdf-workspace'], job: 'pdf-window-1' },

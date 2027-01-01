@@ -112,6 +112,10 @@ function baseOf(file) {
 const groupOf = (ext) => GROUP_OF[ext] || null;
 const labelOf = (ext) => (LABELS[ext] || [ext.toUpperCase(), ''])[0];
 const subOf = (ext) => (LABELS[ext] || ['', ''])[1];
+const targetOf = (ext) => ({ id: ext, ext, label: labelOf(ext), sub: subOf(ext) });
+
+const fileTypes = () => Object.keys(TARGET_ORDER).map((ext) => ({ ext, label: labelOf(ext), group: groupOf(ext) }));
+const allTargets = () => Object.fromEntries(Object.entries(TARGET_ORDER).map(([ext, targets]) => [ext, targets.map(targetOf)]));
 
 // canConvert(from, to) -> bool, for the engines that are actually available (see routing/plans.js)
 function targetsForExt(from, canConvert) {
@@ -127,7 +131,7 @@ function targetsForFiles(files, canConvert) {
     const these = new Set(targetsForExt(e, canConvert));
     common = common.filter((t) => these.has(t));
   }
-  return common.map((ext) => ({ id: ext, ext, label: labelOf(ext), sub: subOf(ext) }));
+  return common.map(targetOf);
 }
 
-module.exports = { extOf, baseOf, groupOf, labelOf, targetsForFiles, extsInGroup, ALIASES, TARGET_ORDER, VIDEO, VIDEO_SOURCES, AUDIO, AUDIO_SOURCES, OFFICE };
+module.exports = { extOf, baseOf, groupOf, labelOf, fileTypes, allTargets, targetsForFiles, extsInGroup, ALIASES, TARGET_ORDER, VIDEO, VIDEO_SOURCES, AUDIO, AUDIO_SOURCES, OFFICE };

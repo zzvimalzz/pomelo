@@ -7,6 +7,7 @@
   const { draw, addDefs } = window.pomeloIcons;
   const html = window.pomeloUi.el;
   const $ = (id) => document.getElementById(id);
+  addDefs(el, $('sheens'));
 
   const FILE_BOX = '-26 -50 52 64';       // the box around an icon drawn at (0, 0)
   const TILE_W = 100;
@@ -95,7 +96,6 @@
   function buildWheel(sample) {
     const wheel = $('wheel');
     wheel.replaceChildren();
-    addDefs(el, wheel);
     el('circle', { class: 'plate', cx: CX, cy: CY, r: 170 }, wheel);
     const targets = sample.targets.slice(0, MOST), step = 360 / targets.length;
     const segment = (parent, t, i) => {

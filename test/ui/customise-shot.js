@@ -7,7 +7,7 @@ const { expect: check, failed } = require('../support/expect');
 const { contrast, SEEN } = require('../support/contrast');
 const finish = require('../support/finish');
 const until = require('../support/until');
-const { AWAY, KEYS, out, qualities, sleep, js, motion, shot, calm, fresh, shut, mouse, press, middle, click, settled, point, key, nav, door, title, titled, shownPages, search, current, tabTo, settings, getWindow, slowDown } = require('../support/customise-window');
+const { AWAY, KEYS, out, qualities, sleep, js, motion, shot, calm, fresh, shut, mouse, press, middle, click, settled, point, reach, key, nav, door, title, titled, shownPages, search, current, tabTo, settings, getWindow, slowDown } = require('../support/customise-window');
 
 async function drawer() {
   console.log('the drawer in the side panel');
@@ -58,23 +58,23 @@ async function cards() {
   await fresh('light', 'files', 'no-preference');
   const box = (selector) => js(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((n) => +n.toFixed(1)); })()`);
   const names = () => js('[...document.querySelectorAll(".page:not([hidden]) .door")].map((d) => d.textContent.replace(/\\s+/g, " ").trim().split(" ").pop() && d.querySelector("b").textContent).join()');
-  check('Files has the cards Tools and Compress', (await names()) === 'Tools,Compress', await names());
-  const [head, one, two] = [await box('#page-files .page-head'), await box(door('tools')), await box(door('compress'))];
-  check('the page is 600 wide with a title of 30, 16 under it, and two cards of 292 x 212 with 16 between', head[2] === 600 && head[3] === 30 && one[0] === head[0] && one[1] - head[1] === 46 && one[2] === 292 && one[3] === 212 && two[0] - one[0] === 308 && two[0] + two[2] === head[0] + 600, JSON.stringify([head, one, two]));
+  check('Files has the cards Convert, Tools and Compress', (await names()) === 'Convert,Tools,Compress', await names());
+  const [head, high, one, two] = [await box('#page-files .page-head'), await box(door('convert')), await box(door('tools')), await box(door('compress'))];
+  check('the page is 600 wide with a title of 30, 16 under it, and cards of 292 x 212 with 16 between, the first two rows high', head[2] === 600 && head[3] === 30 && high[0] === head[0] && high[1] - head[1] === 46 && high[2] === 292 && high[3] === 440 && one[0] - high[0] === 308 && one[1] === high[1] && one[2] === 292 && one[3] === 212 && two[0] === one[0] && two[1] - one[1] === 228 && one[0] + one[2] === head[0] + 600, JSON.stringify([head, high, one, two]));
   check('a card is one button with the name of its part, and its picture is not read out', await js(`[...document.querySelectorAll('.door')].every((d) => d.tagName === 'BUTTON' && d.querySelector('.scene').getAttribute('aria-hidden') === 'true')`));
   check('Tools shows what is on the wheel, so not Forensic, which is hidden at first', (await js(`[...document.querySelectorAll('${door('tools')} .toolrow i')].map((t) => t.textContent).join()`)) === 'Open,Edit,Collage,Compress,Stack');
 
   await js('window.frames = 0; const real = requestAnimationFrame; window.requestAnimationFrame = (f) => { window.frames++; return real(f); }; 1');
   const inside = ([left, top, width, height], x, y) => [left + width * x, top + height * y];
   const lean = (id) => js(`(() => { const m = new DOMMatrix(getComputedStyle(document.querySelector('${door(id)}')).transform); return Math.max(Math.abs(Math.asin(m.m13)), Math.abs(Math.asin(m.m23))) * 180 / Math.PI; })()`);
-  await point(inside(one, 0.97, 0.05));
+  await reach('tools', inside(one, 0.97, 0.05));
   const leaning = await lean('tools');
   check('a card leans towards the pointer, by 3 degrees at most', leaning > 2 && leaning <= 3.01, leaning.toFixed(2));
-  await point(inside(one, 0.5, 0.4));
+  await reach('tools', inside(one, 0.5, 0.4));
   const swelling = await js(`(() => { const all = [...document.querySelectorAll('${door('tools')} .toolrow i')]; return { hot: all.filter((t) => t.matches('.hot')).map((t) => t.textContent).join(), sizes: all.map((t) => +getComputedStyle(t).scale), name: +getComputedStyle(document.querySelector('${door('tools')} .hot span')).opacity, arrow: +getComputedStyle(document.querySelector('${door('tools')} b .chev')).opacity }; })()`);
   check('Tools: the one under the pointer is pink, says its name and is the largest, its neighbours swell less, and the arrow is there', swelling.hot === 'Collage' && swelling.name === 1 && swelling.arrow === 1 && swelling.sizes[2] > swelling.sizes[1] && swelling.sizes[1] > swelling.sizes[0] && swelling.sizes[0] > 1, JSON.stringify(swelling));
   await shot('files-tools-light');
-  await point(inside(two, 0.9, 0.4));
+  await reach('compress', inside(two, 0.9, 0.4));
   const rolls = () => js(`[...document.querySelectorAll('${door('compress')} .bars i')].map((b) => +(+getComputedStyle(b).getPropertyValue('--roll')).toFixed(2)).join()`);
   check('Compress: the four fruit roll after the pointer', (await rolls()) === '1,1,1,1', await rolls());
   await shot('files-compress-light');
@@ -84,6 +84,17 @@ async function cards() {
   const rest = await js(`({ awake: document.querySelectorAll('.door.awake, .door .hot').length, frames: window.frames, sizes: [...document.querySelectorAll('.toolrow i')].map((t) => t.style.scale).join(), moving: document.getAnimations().length })`);
   check('once the pointer has left, everything is back and nothing runs', !rest.awake && rest.frames === before && rest.sizes === '1,1,1,1,1' && !rest.moving && (await rolls()) === '0.5,0.5,0.5,0.5' && (await lean('tools')) < 0.01, JSON.stringify([rest, await rolls()]));
 
+  await js(`window.woken = 0; for (const d of document.querySelectorAll('.door')) new MutationObserver((all) => { window.woken += all.filter((m) => !m.oldValue.includes('awake') && d.matches('.awake')).length; }).observe(d, { attributeFilter: ['class'], attributeOldValue: true }); 1`);
+  const [from, to] = [inside(high, 0.1, 0.25), inside(one, 0.9, 0.5)];
+  for (let pass = 0; pass < 6; pass++) for (let i = 0; i <= 12; i++) {
+    const part = pass % 2 ? 1 - i / 12 : i / 12;
+    mouse('mouseMove', [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part]);
+    await sleep(12);
+  }
+  const woken = await js('window.woken');
+  check('a pointer that flies over them wakes none, or hardly one on a slow PC', woken <= 3, String(woken));
+  await point(AWAY);
+
   await click(nav('desktop'));
   await titled('>Desktop');
   await calm();
@@ -92,15 +103,15 @@ async function cards() {
   const lit = () => js(`[...document.querySelectorAll('${door('wheel')} .seg.hot')].map((s) => s.textContent).join()`);
   const found = [];
   for (const [x, y] of [[0.5, 0.05], [0.95, 0.5], [0.05, 0.4], [0.5, 0.5]]) {
-    await point(inside(ring, x, y));
+    await reach('wheel', inside(ring, x, y));
     found.push(await lit());
   }
   check('Wheel: the segment in the direction of the pointer lights, and none over the centre', found.join() === 'Focus,Snip,Music,', found.join());
-  await point(inside(ring, 0.5, 0.05));
+  await reach('wheel', inside(ring, 0.5, 0.05));
   await shot('desktop-wheel-light');
   const turned = () => js(`[...document.querySelectorAll('${door('stack')} .sheet')].map((s) => getComputedStyle(s).rotate).join()`);
   const flat = await turned();
-  await point(inside(await box(door('stack')), 0.5, 0.4));
+  await reach('stack', inside(await box(door('stack')), 0.5, 0.4));
   check('Stack: the pile fans out', flat === '-9deg,8deg,0deg' && (await turned()) === '-17deg,16deg,0deg', `${flat} then ${await turned()}`);
   await shot('desktop-stack-light');
 
@@ -347,13 +358,13 @@ async function sliders() {
 async function searching() {
   console.log('search');
   await fresh('light');
-  const found = () => js(`[...document.querySelectorAll('.page:not([hidden]) .pane:not([hidden]) :is(.row, .level, .arrange):not([hidden])')].map((r) => (r.querySelector('b')?.textContent ?? r.closest('.pane').dataset.words)).join()`);
+  const found = () => js(`[...document.querySelectorAll('.page:not([hidden]) .pane:not([hidden]) :is(.row, .level, .arrange):not([hidden])')].map((r) => (r.querySelector('b')?.textContent ?? r.closest('.pane').dataset.words.split(' ').slice(0, 2).join(' '))).join()`);
   const open = () => js(`document.querySelector('${nav('customize')}').getAttribute('aria-expanded')`);
   await search('compress');
   check('"compress" shows the wheel that has it and the part with all its sliders', (await shownPages()) === 'files' && (await found()) === 'Files Tools,Images,Documents,Audio,Video', await found());
-  await search('mp3');
-  check('"mp3" shows one part, names it in the title and opens the drawer', (await shownPages()) === 'files' && await js('document.querySelector("#page-files h1").textContent') === 'Compress' && (await open()) === 'true', `${await shownPages()} ${await found()}`);
-  for (const [q, want] of [['mp3', 'Audio'], ['jpg', 'Images'], ['forensic', 'Files Tools'], ['tools', 'Files Tools'], ['instant photo', 'Stack'], ['shift twice', 'Desktop Wheel'], ['desktop', 'Desktop Wheel,Stack']]) {
+  await search('forensic');
+  check('"forensic" shows one part, names it in the title and opens the drawer', (await shownPages()) === 'files' && await js('document.querySelector("#page-files h1").textContent') === 'Tools' && (await open()) === 'true', `${await shownPages()} ${await found()}`);
+  for (const [q, want] of [['mp3', 'Files Convert,Audio'], ['jpg', 'Files Convert,Images'], ['tsv', 'Files Convert'], ['forensic', 'Files Tools'], ['tools', 'Files Tools'], ['instant photo', 'Stack'], ['shift twice', 'Desktop Wheel'], ['desktop', 'Desktop Wheel,Stack']]) {
     await search(q);
     check(`"${q}" finds ${want}`, (await found()) === want, await found());
   }
@@ -419,14 +430,25 @@ async function looks() {
   check('and the part is there without a transition', await js('!document.getAnimations().length'));
   await shut();
 
+  await fresh('dark', 'files');
+  getWindow().setContentSize(879, 600);
+  await until('879 px', () => js('innerWidth === 879'));
+  await settled();
+  const columns = () => js(`(() => { const grid = [...document.querySelectorAll('.page:not([hidden]) :is(.home, .arrange)')].find((n) => n.checkVisibility()), c = document.getElementById('content'); return getComputedStyle(grid).gridTemplateColumns.split(" ").length === 2 && c.scrollWidth <= c.clientWidth; })()`);
+  check('at 879 px, which Windows makes of 880 on a scaled screen, the cards stand in two columns', await columns());
+  await click(door('convert'));
+  await titled('Files>Convert');
+  check('and so do the ring and its tray', await columns());
+  await shut();
+
   const real = screen.getPrimaryDisplay;
   screen.getPrimaryDisplay = () => { const d = real.call(screen); return { ...d, workArea: { ...d.workArea, width: 664 } }; };
   await fresh('dark', 'files');
-  const narrow = () => js('({ width: innerWidth, columns: getComputedStyle(document.querySelector(".page:not([hidden]) .home")).gridTemplateColumns.split(" ").length, fits: document.getElementById("content").scrollWidth <= document.getElementById("content").clientWidth })');
+  const narrow = () => js('({ width: innerWidth, columns: getComputedStyle(document.querySelector(".page:not([hidden]) .home")).gridTemplateColumns.split(" ").length, high: [...new Set([...document.querySelectorAll(".page:not([hidden]) .door")].map((d) => d.offsetHeight))].join(), fits: document.getElementById("content").scrollWidth <= document.getElementById("content").clientWidth })');
   const files = await narrow();
-  check('at 640 px the cards stand in one column and nothing scrolls sideways', files.width === 640 && files.columns === 1 && files.fits, JSON.stringify(files));
+  check('at 640 px the cards stand in one column, all of one height, and nothing scrolls sideways', files.width === 640 && files.columns === 1 && files.high === '212' && files.fits, JSON.stringify(files));
   await shot('narrow-files-dark');
-  for (const [page, part, words] of [['files', 'tools', 'Files>Tools'], ['desktop', 'wheel', 'Desktop>Wheel']]) {
+  for (const [page, part, words] of [['files', 'convert', 'Files>Convert'], ['files', 'tools', 'Files>Tools'], ['desktop', 'wheel', 'Desktop>Wheel']]) {
     await click(nav(page));
     await titled(`>${words.split('>')[0]}`);
     await click(door(part));

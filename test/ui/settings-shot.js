@@ -10,6 +10,7 @@ const { registerSettingsIpc } = require('../../src/features/settings/settings.ip
 const { expect: check, failed } = require('../support/expect');
 const finish = require('../support/finish');
 const { contrast, SEEN } = require('../support/contrast');
+const { allTargets, fileTypes } = require('../../src/features/conversion/catalog/formats');
 const { shownQualities } = require('../../src/features/conversion/catalog/compress-levels');
 const { FILE_TOOLS } = require('../../src/app/drop-flow');
 const { DESKTOP_TOOLS } = require('../../src/app/desktop-wheel');
@@ -22,9 +23,11 @@ const asset = (n) => path.join(__dirname, '..', '..', 'assets', n);
 const out = path.join(__dirname, '..', 'shots');
 
 const LONG = 'C:\\Users\\someone-with-a-very-long-name\\OneDrive - Contoso Corporation\\Desktop\\Pomelo\\vendor\\pyenv\\Scripts\\python.exe';
+// Windows rounds the size of a window on a scaled screen: 880 x 600 is 879 x 601 at 200 %.
+const about = (size, want) => Math.abs(size - want) <= 1;
 const scenarios = {
-  'all-ready': { settings: { enabled: true, openAtLogin: false, fileTools: true, desktopWheel: true, desktopKey: 'both', stackLook: 'caption', compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: LONG, pandoc: LONG, pdf: LONG, ocr: LONG, heic: LONG, cutout: LONG, ffmpeg: LONG } },
-  'none-installed': { settings: { enabled: false, openAtLogin: true, fileTools: false, desktopWheel: false, desktopKey: 'both', stackLook: 'photo', compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: null, pandoc: null, pdf: null, ocr: null, heic: null, cutout: null, ffmpeg: null } },
+  'all-ready': { settings: { enabled: true, openAtLogin: false, wheels: {}, fileTools: true, desktopWheel: true, desktopKey: 'both', stackLook: 'caption', compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: LONG, pandoc: LONG, pdf: LONG, ocr: LONG, heic: LONG, cutout: LONG, ffmpeg: LONG } },
+  'none-installed': { settings: { enabled: false, openAtLogin: true, wheels: {}, fileTools: false, desktopWheel: false, desktopKey: 'both', stackLook: 'photo', compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: null, pandoc: null, pdf: null, ocr: null, heic: null, cutout: null, ffmpeg: null } },
 };
 scenarios['old-pack'] = { ...scenarios['all-ready'], pending: ['pdf', 'ocr', 'heic'] };
 const SECTIONS = ['general', 'appearance', 'files', 'desktop', 'engines', 'updates', 'help', 'diagnostics', 'about'];
@@ -58,8 +61,8 @@ const opened = [];
 shell.openExternal = async (url) => { opened.push(url); };
 registerSettingsIpc({
   store: { get: () => { const now = current.settings; return slowStore ? sleep(slowStore).then(() => now) : now; }, set: (patch) => { current = { ...current, settings: { ...current.settings, ...patch } }; return current.settings; } },
-  getState: () => ({ compressQualities: shownQualities(), engines: current.engines, pending: current.pending || [], version: '0.1.0', os: 'Windows 10.0.26300 x64' }),
-  getWheels: () => wheelsForPage({ tools: FILE_TOOLS, desktop: DESKTOP_TOOLS }, current.settings.wheels ?? {}),
+  getState: () => ({ compressQualities: shownQualities(), fileTypes: fileTypes(), engines: current.engines, pending: current.pending || [], version: '0.1.0', os: 'Windows 10.0.26300 x64' }),
+  getWheels: () => wheelsForPage({ ...allTargets(), tools: FILE_TOOLS, desktop: DESKTOP_TOOLS }, current.settings.wheels),
   onChange: (patch) => { if (patch.theme) nativeTheme.themeSource = patch.theme; },
   logPath: () => path.join(out, 'debug.log'),
   describe: (name) => ({ ext: name.split('.').pop(), ...FORMATS[name.split('.').pop()] }),
@@ -112,7 +115,7 @@ app.whenReady().then(async () => {
     for (const scenario of Object.keys(scenarios)) {
       const win = await fresh(scenario, theme);
       const size = win.getContentBounds();
-      check(`${theme}/${scenario}: the window is 880 x 600 and cannot be resized`, size.width === 880 && size.height === 600 && !win.isResizable() && !win.isMaximizable(), `${size.width} x ${size.height}`);
+      check(`${theme}/${scenario}: the window is 880 x 600 and cannot be resized`, about(size.width, 880) && about(size.height, 600) && !win.isResizable() && !win.isMaximizable(), `${size.width} x ${size.height}`);
       const ui = await js(win, `({ nav: [...document.querySelectorAll('.nav')].map((n) => n.dataset.v).join(), groups: [...document.querySelectorAll('.navgroup')].map((g) => g.textContent).join(),
         pages: document.querySelectorAll('.page').length, shown: [...document.querySelectorAll('.page')].filter((p) => !p.hidden).length, current: document.querySelector('.nav[aria-current="page"]').dataset.v,
         pill: document.getElementById('pill').textContent, ver: document.getElementById('ver').textContent, logo: (() => { const i = document.querySelector('.brand img'); return i.complete && i.naturalWidth > 0; })(),
@@ -718,7 +721,7 @@ app.whenReady().then(async () => {
     screen.getPrimaryDisplay = () => { const d = real.call(screen); return { ...d, workArea: { ...d.workArea, width: 664 } }; };
     for (const theme of ['light', 'dark']) {
       const narrow = await fresh('all-ready', theme);
-      check(`${theme}: the window is as wide as the work area allows`, narrow.getContentBounds().width === 640, String(narrow.getContentBounds().width));
+      check(`${theme}: the window is as wide as the work area allows`, about(narrow.getContentBounds().width, 640), String(narrow.getContentBounds().width));
       for (const id of SECTIONS) {
         await open(narrow, id);
         await sleep(id === 'help' ? 1200 : 350);

@@ -46,11 +46,22 @@
 .toolrow .hot span { opacity: 1; }
 .dial { --plate: color-mix(in srgb, var(--txt) 9%, transparent); --center: var(--card); --seg: #fff; display: block; overflow: visible; user-select: none; -webkit-user-select: none; }
 .dial.small { width: 148px; height: 148px; }
-.dial .seg { outline: none; transition: translate .22s var(--spring); }
+.dial .seg { outline: none; transform-box: view-box; transform-origin: 200px 200px; transition: translate .22s var(--spring); }
 .dial .seg.hot { translate: var(--out-x) var(--out-y); }
-.dial .label { font-size: 14px; }
+.dial .ticon + .label { font-size: 14px; }
+
+.door { --file-x: 50%; --file-y: 28%; --into-y: 51%; --to-x: 50%; --to-y: 73%; }
+.scene:has(.becomes) { position: relative; }
+.scene :is(.from, .into, .becomes) { position: absolute; translate: -50% -50%; }
+.from { left: var(--file-x); top: var(--file-y); width: 620px; height: 620px; }
+.into { left: 50%; top: var(--into-y); color: var(--accent); }
+.into .i { display: block; width: 28px; height: 28px; stroke-width: 2.2; }
+.becomes { left: var(--to-x); top: var(--to-y); width: 124px; height: 124px; }
+.becomes svg { position: absolute; inset: 0; overflow: visible; }
+.scene .picon, .kinds .picon, .dial .picon { filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .18)); }
 
 .arrange { display: grid; grid-template-columns: 292px 1fr; gap: 24px; }
+.holder { position: relative; height: 292px; }
 .dial.large { width: 292px; height: 292px; touch-action: none; }
 .large .seg { cursor: grab; }
 .large .gap { --seg: color-mix(in srgb, var(--accent) 18%, var(--chrome)); }
@@ -61,10 +72,16 @@
 .hot .minus { opacity: 1; scale: 1; pointer-events: auto; }
 .minus circle { fill: var(--txt); stroke: var(--card); stroke-width: 2.5; }
 .seg .minus path { fill: none; stroke: var(--card); stroke-width: 2.4; stroke-linecap: round; }
-.dial image { transform-box: fill-box; transform-origin: 50% 70%; transition: translate .26s var(--out), scale .26s var(--out); }
+.dial .middle { transform-box: fill-box; transform-origin: 50% 70%; transition: translate .26s var(--out), scale .26s var(--out); }
 .dial .name { text-anchor: middle; font-size: 13px; font-weight: 600; fill: var(--to); opacity: 0; transition: opacity .15s; }
 .named .name { opacity: 1; }
-.dial.named image { translate: 0 -12px; scale: .82; }
+.dial.named .middle { translate: 0 -12px; scale: .82; }
+.wheelpages { position: absolute; left: 50%; top: calc(100% + 3px); translate: -50% 0; display: flex; gap: 6px; }
+.wheelpages button { width: 32px; height: 32px; padding: 2px; border: 0; border-radius: 50%; background: none; color: color-mix(in srgb, var(--txt) 50%, transparent); cursor: pointer; transition: color .15s, scale .26s var(--spring); }
+.wheelpages svg { display: block; fill: currentColor; }
+.wheelpages button:is(:hover, .near) { color: color-mix(in srgb, var(--txt) 74%, transparent); }
+.wheelpages [aria-current="true"], .wheelpages [aria-current="true"]:is(:hover, .near) { color: var(--accent); }
+.wheelpages .near { scale: 1.16; }
 .said { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
 .aside { display: flex; flex-direction: column; gap: 12px; }
@@ -78,6 +95,18 @@
 .hiddenchip { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px 0 9px; border: 0; border-radius: 10px; background: var(--raise); box-shadow: 0 0 0 1px var(--line), var(--lift); font-size: 12.5px; font-weight: 600; cursor: grab; touch-action: none; transition: box-shadow .15s; }
 .hiddenchip:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--txt) 24%, transparent), var(--lift); }
 .hiddenchip.held { visibility: hidden; }
+.hiddenchip .i { color: var(--to); }
+.aside .btn { justify-content: center; height: 32px; }
+.filetypes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.filetypes button { height: 28px; padding: 0; border: 0; border-radius: 8px; background: var(--off); font-size: 12px; font-weight: 600; cursor: pointer; transition: background .15s, color .15s; }
+.filetypes button:hover { background: color-mix(in srgb, var(--txt) 14%, transparent); }
+.filetypes [aria-checked="true"], .filetypes [aria-checked="true"]:hover { background: var(--accent-2); color: #fff; }
+.kinds { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(9, 1fr); grid-auto-rows: 60px; margin-top: 16px; }
+.kinds button { display: grid; justify-items: center; align-content: center; gap: 4px; padding: 0; border: 0; border-radius: 10px; background: none; color: color-mix(in srgb, var(--txt) 72%, transparent); font-size: 11px; line-height: 14px; font-weight: 600; cursor: pointer; transition: background .16s, color .16s; }
+.kinds svg { width: 34px; height: 34px; overflow: visible; transition: scale .34s var(--spring); }
+.kinds button:hover { background: var(--hover); }
+.kinds [aria-checked="true"], .kinds [aria-checked="true"]:hover { background: color-mix(in srgb, var(--txt) 12%, transparent); color: var(--txt); }
+.kinds [aria-checked="true"] svg { scale: 1.08; }
 .hiddenchip svg, .carried svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .carried { position: fixed; z-index: 20; left: 0; top: 0; display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 15px; border-radius: 13px; background: var(--hot); color: #fff; font-size: 14px; font-weight: 700; white-space: nowrap; pointer-events: none; box-shadow: 0 10px 24px rgba(0, 0, 0, .3); }
 .carrying { cursor: grabbing; user-select: none; -webkit-user-select: none; }
@@ -135,8 +164,11 @@
   .bin { background: rgba(0, 0, 0, .24); }
   .hiddenchip { background: #45454b; }
 }
-@media (max-width: 879px) {
+/* Windows gives a window of 880 a page of 879 on a screen scaled to 200 %. */
+@media (max-width: 859px) {
   .home { grid-template-columns: 1fr; }
-  .door:first-child { grid-row: auto; height: 212px; }
+  .door:first-child:nth-last-child(odd) { grid-row: auto; height: 212px; }
   .arrange { grid-template-columns: 292px; justify-content: center; }
+  .holder:has(.wheelpages:not([hidden])) { margin-bottom: 16px; }
+  .kinds { grid-template-columns: repeat(5, 1fr); }
 }

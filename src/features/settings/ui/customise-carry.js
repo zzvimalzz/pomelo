@@ -10,7 +10,7 @@
   }
 
   function fill(chip, { label, icon: name }) {
-    drawIcon(name, svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, chip));
+    if (name) drawIcon(name, svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, chip));
     chip.append(el('span', '', label));
     return chip;
   }
@@ -77,6 +77,7 @@
 
     function make(item) {
       const chip = fill(el('button', 'hiddenchip'), item);
+      if (!item.icon) chip.insertAdjacentHTML('afterbegin', icon('plus'));
       chip.type = 'button';
       chip.dataset.id = item.id;
       chip.setAttribute('aria-label', `Show ${item.label}`);

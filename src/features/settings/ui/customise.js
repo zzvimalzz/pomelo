@@ -5,6 +5,7 @@
 
   const PAGES = [
     { id: 'files', label: 'Files', parts: [
+      { id: 'convert', label: 'Convert', keys: [] },
       { id: 'tools', label: 'Tools', keys: ['fileTools'], wheel: 'tools' },
       { id: 'compress', label: 'Compress', keys: ['compressImageLevel', 'compressPdfLevel', 'compressAudioLevel', 'compressVideoLevel'] },
     ] },
@@ -59,15 +60,16 @@
       view.card.el.dataset.part = id;
       return view;
     });
-    const make = (view) => { view.made ??= view.part.fill(view.pane, { get, save }); };
-    const changed = ({ keys, wheel }) => keys.some((key) => get().settings[key] !== get().defaults[key]) || !!get().wheels[wheel]?.changed;
+    const make = (view) => { view.made ??= view.part.fill(view.pane, { get, save, paint: render }); };
+    const nowOf = ({ wheel, words, part }) => ({ wheel, reset: words, ...part.now?.(get()) });
+    const changed = (view) => view.keys.some((key) => get().settings[key] !== get().defaults[key]) || !!get().wheels[nowOf(view).wheel]?.changed;
 
     up.type = 'button';
     reset.type = 'button';
     up.onclick = () => { if (found) go(here); else open(null); };
     reset.onclick = () => {
       const [view] = found ?? [now], wheels = { ...get().settings.wheels };
-      delete wheels[view.wheel];
+      delete wheels[nowOf(view).wheel];
       up.focus({ preventScroll: true });
       save({ ...Object.fromEntries(view.keys.map((key) => [key, get().defaults[key]])), wheels });
     };
@@ -88,7 +90,7 @@
       up.hidden = arrow.hidden = !one;
       name.textContent = one?.words ?? label;
       reset.classList.toggle('away', !one || !changed(one));
-      if (one) reset.textContent = `Reset ${one.words}`;
+      if (one) reset.textContent = `Reset ${nowOf(one).reset}`;
     }
 
     function open(view) {

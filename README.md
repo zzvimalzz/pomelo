@@ -53,7 +53,7 @@ Or right-click a file: **Convert with Pomelo**, **Open in Pomelo** or **Edit in 
 
 ## Without a file
 
-Press **Ctrl** or **Shift** twice, anywhere, and the wheel opens with tools for your desktop. Choose another key in **Settings > Customise**. There you can also drag the tools of both wheels into another order, hide the ones you don't use, bring them back, or turn a wheel off.
+Press **Ctrl** or **Shift** twice, anywhere, and the wheel opens with tools for your desktop. Choose another key in **Settings > Customise**. There you can also drag the tools of both wheels, and the formats for each type of file, into another order, hide the ones you don't use, bring them back, or turn a wheel of tools off.
 
 - **Focus** keeps the window you use sharp and frosts everything behind it.
 - **On top** keeps a window above the others and puts a pin on it. Click the pin to let it go.
@@ -81,7 +81,7 @@ Drop a PDF on **Open**, choose **Open in Pomelo** from Explorer, or pick **Open 
 - **Forms and signatures.** Fill in forms and place a typed, drawn or picture signature. This is a picture of a signature, not a certificate signature. Pomelo asks before it changes a signed PDF.
 - **Pages.** Turn, move, delete, insert, extract, split and add files, with undo.
 - **Clean up.** Repair a damaged file, flatten markup, edit the title and author, and remove hidden information.
-- **Convert** the open document with the same formats as the wheel.
+- **Convert** the open document to any format Pomelo can make from it.
 
 <p align="center">
   <picture>
