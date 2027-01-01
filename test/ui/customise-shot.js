@@ -27,6 +27,7 @@ async function drawer() {
   check('the side panel does not scroll with the drawer open', !pulled.scrolls, await js('`${document.getElementById("nav").scrollHeight} of ${document.getElementById("nav").clientHeight}`'));
   await shot('drawer-light');
   await click(nav('engines'));
+  await titled('>Engines');
   await calm();
   const below = await state();
   check('a section under the drawer gets the mark where it stands now', below.at === 'engines' && below.off < 1, JSON.stringify(below));
@@ -34,6 +35,7 @@ async function drawer() {
   await click(nav('desktop'));
   await titled('>Desktop');
   await click(nav('customize'));
+  await until('the drawer to shut', async () => (await state()).open === 'false');
   await calm();
   const closed = await state();
   check('a second click shuts it, the page stays, and Customise has the mark', closed.open === 'false' && closed.inert && closed.height === 0 && closed.at === 'customize' && closed.off < 1 && await shownPages() === 'desktop', JSON.stringify(closed));
@@ -299,9 +301,12 @@ async function sliders() {
   const turns = [await green()];
   for (let n = 2; n <= 5; n++) { key('Right'); await sleep(600); turns.push(await green()); }
   check('the handle is the Pomelo fruit, and it turns one of its eight segments for each stop', turns.every((a, i) => near(a, at(i + 1))), turns.map(Math.round).join('|'));
+  const pace = (playbackRate) => getWindow().webContents.debugger.sendCommand('Animation.setPlaybackRate', { playbackRate });
+  await pace(.1);
   key('Left');
   const during = [];
   for (let i = 0; i < 6; i++) { await sleep(25); during.push(await green()); }
+  await pace(1);
   await sleep(600);
   const settled = await green();
   check('the turn is eased: on its way the fruit passes angles between the two stops, then it settles on the new one', during.some((a) => !near(a, at(5)) && !near(a, at(4))) && near(settled, at(4)), `${during.map(Math.round).join(',')} then ${Math.round(settled)}`);
