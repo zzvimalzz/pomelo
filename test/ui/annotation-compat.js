@@ -154,6 +154,7 @@ async function open(workspace, file) {
   await workspace.open([file]);
   const win = workspace.getWindow();
   await until('the first page', () => js(win, `!!document.querySelector('.page[data-loaded="true"] canvas') && !!document.querySelector('.textLayer span')`));
+  await js(win, `window.versionsRead = 0; workspaceViewer.viewer.eventBus.on('pagesinit', () => { window.versionsRead++; }); null`);
   await sleep(500);
   return win;
 }
@@ -548,8 +549,7 @@ const saveOver = async (win, file) => {
 // Waits until the page has read a new version of the document: the markers and the pages are drawn again.
 const reread = async (win, applied) => {
   await until('the change to be written', () => calls.filter((c) => c === 'pdfws:apply').length > applied, 20000);
-  await sleep(1200);
-  await until('the pages', () => js(win, `!!document.querySelector('.page[data-loaded="true"] canvas') && !!document.querySelector('.textLayer span')`));
+  await until('the pages', () => js(win, `window.versionsRead > ${applied} && !workspaceViewer.reloading() && !!document.querySelector('.page[data-loaded="true"] canvas') && !!document.querySelector('.textLayer span')`));
   await sleep(500);
 };
 const applied = () => calls.filter((c) => c === 'pdfws:apply').length;
