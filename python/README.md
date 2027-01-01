@@ -32,6 +32,7 @@ An entry point is run with `python -W ignore <script> <arguments>`. Libraries ar
 | `pdf_fonts.py` | library | PostScript font names to Word font families, the fonts Windows has installed (`installed()`), the installed family closest in width to a font it lacks (`stand_in()`), and which spans are mathematics (`math_font()`) |
 | `pdf_flow/` | library | PDF to Word (see below) |
 | `pdf_structure.py` | library | Reading order, headings, lists and tables, for Markdown, HTML and text |
+| `pdf_pictures.py` | library | The pictures worth keeping, for `pdf_structure.py`: not tiny, not behind a page of text, not repeated on every page |
 | `pdf_writers.py` | library | What `pdf_structure.py` reads, written as Markdown, HTML or plain text |
 | `pdf_layout.py` | library | The exact-position reading for PowerPoint |
 | `pdf_grid.py` | library | Words into lines, pieces of lines and columns, for `pdf_to_tables.py` (see below) |
