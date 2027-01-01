@@ -6,10 +6,17 @@ $root = Split-Path -Parent $PSScriptRoot
 $env = Join-Path $root 'vendor\pyenv'
 $py = Join-Path $env 'Scripts\python.exe'
 
+function Assert-Done([string]$What) {
+    if ($LASTEXITCODE -ne 0) { throw "$What ended with code $LASTEXITCODE" }
+}
+
 if (-not (Test-Path $py)) {
     Write-Host 'Creating Python environment in vendor\pyenv ...'
     python -m venv $env
+    Assert-Done 'venv'
 }
 Write-Host 'Installing PyMuPDF, python-docx, RapidOCR and pillow-heif ...'
 & $py -m pip install --quiet --upgrade --require-hashes -r (Join-Path $root 'tools\requirements.lock')
+Assert-Done 'pip'
 & $py -W ignore -c "import pymupdf, docx, pillow_heif, rapidocr; print('PDF, OCR and HEIC engines ready')"
+Assert-Done 'The import check'
