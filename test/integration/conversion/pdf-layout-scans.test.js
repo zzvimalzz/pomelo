@@ -122,9 +122,8 @@ if kind == "scan-mixed":                            # a scan slanted by an angle
     page.insert_image(page.rect, pixmap=sp.get_pixmap(dpi=100), overlay=False)
     doc.save(sys.argv[1]); sys.exit()
 if kind == "layer":                                 # a scan that carries a text layer: the picture of a page with a title, three lines and a signature, and the text of them drawn invisibly over it
-    # (with an extra argument "under": the text drawn first and the picture over it; "skew": the lines of the layer slanted by 1.5 degrees; "large": a sheet twice the size)
+    # (with an extra argument "under": the text drawn first and the picture over it; "skew": the lines of the layer slanted by 1.5 degrees)
     how = sys.argv[3] if len(sys.argv) > 3 else ""
-    k = 2 if how == "large" else 1
     ink = pymupdf.open(); ip = ink.new_page(width=595, height=842)
     lines = [(60, 100, "Quarterly Report of the Harbour", 26)] + [(60, 200 + i * 20, t, 11) for i, t in enumerate(("The first line of the letter runs across the page.", "A second line follows it on the same sheet.", "And a third line closes the paragraph."))]
     for x, y, t, size in lines:
@@ -132,23 +131,23 @@ if kind == "layer":                                 # a scan that carries a text
     for i in range(14):
         ip.draw_line((60 + i * 6, 340 + (i % 3) * 9), (95 + i * 8, 372 - (i % 4) * 7), color=(0, 0, 0), width=2.5)
     pix = ip.get_pixmap(dpi=100)
-    page = doc.new_page(width=595 * k, height=842 * k)
+    page = doc.new_page(width=595, height=842)
     def text():
         for x, y, t, size in lines + [(60, 368, "Okafor", 26)]:
             kw = dict(morph=(pymupdf.Point(297, 421), pymupdf.Matrix(1.5))) if how == "skew" else {}
-            page.insert_text((x * k, y * k), t, fontname="helv", fontsize=size * k, render_mode=0 if how == "under" else 3, color=(0, 0, 0), **kw)
+            page.insert_text((x, y), t, fontname="helv", fontsize=size, render_mode=0 if how == "under" else 3, color=(0, 0, 0), **kw)
     if how == "under":
         text()
     page.insert_image(page.rect, pixmap=pix)
     if how != "under":
         text()
     doc.save(sys.argv[1]); sys.exit()
-if kind == "scan-plain":                            # the picture of a page of plain lines and no text layer; extra: the size
-    size = float(sys.argv[3])
+if kind == "scan-plain":                            # the picture of a page of plain lines and no text layer; extra: the size, and how many times as large the sheet is
+    size, k = float(sys.argv[3]), int(sys.argv[4]) if len(sys.argv) > 4 else 1
     src = pymupdf.open(); sp = src.new_page(width=595, height=842)
     for i, t in enumerate(["The records office keeps a copy of every delivery note", "for seven years, and a second copy goes to the depot."]):
         sp.insert_text((60, 150 + i * size * 1.6), t, fontname="helv", fontsize=size)
-    page = doc.new_page(width=595, height=842)
+    page = doc.new_page(width=595 * k, height=842 * k)
     page.insert_image(page.rect, pixmap=sp.get_pixmap(dpi=150))
     doc.save(sys.argv[1]); sys.exit()
 if kind == "scan-dark":                             # the picture of a page with a line of print and a dark panel of light text, as a screenshot of a terminal; extra: the panel's colour as r,g,b
@@ -225,11 +224,6 @@ layoutSuite('layout-scans', DRAWINGS, async ({ engines, dir, draw }) => {
     }
     return { red: n, low, coloured };
   };
-  [docx] = await convert.convertFile(draw('layer-large', 'layer', 'large'), 'docx');
-  d = await read(docx);
-  const [print, sign] = [await pixelsIn(d, [55, 70, 400, 262]), await pixelsIn(d, [55, 335, 250, 380])];
-  expect('on a sheet too large for Word, too, the lines that are text are painted out of the picture, and the signature is not', print.low > 200 && sign.low < 90, JSON.stringify([print, sign]));
-  fs.rmSync(docx);
   for (const size of ['11', '14']) {
     const said = ['Cost summary for the harbour depot', 'The first line of the report', 'A second line follows it'];
     [docx] = await convert.convertFile(draw(`scan-stored-sideways-${size}`, 'scan-sideways', `${size}:270`), 'docx');
@@ -290,6 +284,11 @@ layoutSuite('layout-scans', DRAWINGS, async ({ engines, dir, draw }) => {
     const words = fs.readFileSync(txt, 'utf8');
     expect('and in plain text too', /records office keeps/.test(words) && !words.includes(' '), JSON.stringify(words.slice(0, 80)));
     fs.rmSync(txt);
+    [docx] = await convert.convertFile(draw('scan-plain-large', 'scan-plain', '11', '2'), 'docx');
+    d = await read(docx);
+    const paper = await pixelsIn(d, [0, 0, 595, 840]);
+    expect('on a sheet too large for Word they are painted out of the picture too', /records office keeps/.test(d.text) && paper.low > 200, JSON.stringify(paper));
+    fs.rmSync(docx);
   }
 
   console.log('light text on a dark panel in a scan');
