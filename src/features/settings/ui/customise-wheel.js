@@ -45,17 +45,14 @@
 
   function editor({ title, wheel, on, label, key, choices }) {
     return (pane, { get, save }) => {
-      const box = el('section', 'group arrange'), aside = el('div', 'aside'), opens = el('div', 'opens');
-      const toggle = el('input', 'switch'), words = el('label', '', label);
+      const opens = el('div', 'opens'), toggle = el('input', 'switch'), words = el('label', '', label);
       const list = key && window.pomeloDropdown.create(label, (value) => save({ [key]: value }));
-      const dial = ring.create(title, (arranged) => save({ wheels: { ...get().settings.wheels, [wheel]: arranged } }));
+      const dial = ring.create((arranged) => save({ wheels: { ...get().settings.wheels, [wheel]: arranged } }), opens);
       toggle.type = 'checkbox';
       toggle.id = words.htmlFor = toggle.dataset.bind = on;
       if (list) toggle.setAttribute('aria-label', title);
       opens.append(list ? list.el : words, toggle);
-      aside.append(opens, dial.tray);
-      box.append(dial.wheel, aside, dial.said);
-      pane.append(box);
+      pane.append(dial.box);
       return {
         hero: () => dial.wheel,
         paint() {
@@ -65,7 +62,7 @@
             list.set(choices, settings[key]);
             list.button.disabled = !settings[on];
           }
-          dial.show(wheels[wheel]);
+          dial.show(wheels[wheel], title);
         },
       };
     };

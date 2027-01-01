@@ -2,6 +2,7 @@
 // The wheel with a lot on it: further pages with their pills, and long lines of text.
 //   npx electron test/ui/wheel-full-shot.js
 const { app, ipcMain, nativeTheme } = require('electron');
+const { arrange } = require('../../src/app/wheels');
 const { targetsForFiles } = require('../../src/features/conversion/catalog/formats');
 const { expect: check } = require('../support/expect');
 const finish = require('../support/finish');
@@ -98,6 +99,11 @@ app.whenReady().then(async () => {
         Math.abs(end - from) > 10 && Math.max(...steps) < Math.abs(end - from) / 2 && !out.length, JSON.stringify({ widths, out }));
     }
   }
+
+  const ids = formats.map(({ id }) => id), mine = arrange(formats, { on: ids.slice(3).reverse(), off: ids.slice(0, 3) }).on;
+  open({ targets: mine, switchable: true });
+  await settled(names(mine));
+  check('with three formats hidden the rest stand as the user put them, on one page', l.labels === names(formats.slice(3).reverse()) && !l.page && l.pill === 'Shift Tools', JSON.stringify(l));
 
   const sheets = targetsForFiles(['x.xlsx'], () => true);
   win.webContents.send('wheel:open', { info: { name: 'budget.xlsx', ext: 'xlsx', group: 'sheet', count: 1 }, targets: sheets });

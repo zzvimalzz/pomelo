@@ -38,7 +38,7 @@
     card.onblur = () => move(null);
     card.onclick = () => { open(); move(null); };
 
-    return { el: card, picture: () => scene.firstElementChild, draw: (picture) => scene.replaceChildren(picture) };
+    return { el: card, picture: () => scene.firstElementChild, draw: (picture) => scene.replaceChildren(...[picture].flat()) };
   }
 
   window.pomeloDoor = { create };

@@ -10,36 +10,13 @@ const { expect: check, failed } = require('../support/expect');
 const { contrast, SEEN } = require('../support/contrast');
 const finish = require('../support/finish');
 const until = require('../support/until');
-const { AWAY, out, sleep, js, shot, calm, fresh, shut, mouse, middle, click, settled, point, key, door, nav, title, titled, search, tabTo, settings } = require('../support/customise-window');
+const { AWAY, out, sleep, js, shot, calm, fresh, shut, middle, click, settled, point, key, door, nav, title, titled, search, tabTo, settings } = require('../support/customise-window');
+const { PANE, seg, chip, clockwise, state, stands, reset, said, hot, middleOfPlace, take, drop, drag } = require('../support/customise-ring');
 
-const PANE = '.page:not([hidden]) .pane:not([hidden])';
 const SHIPPED = 'Open,Edit,Collage,Compress,Stack';
-const seg = (id) => `${PANE} .seg[data-id="${id}"]`;
-const chip = (id) => `${PANE} .hiddenchip[data-id="${id}"]`;
-const clockwise = () => js(`(() => { const box = document.querySelector('${PANE} .dial').getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
-  return [...document.querySelectorAll('${PANE} .seg')].map((s) => { const r = s.querySelector('.label').getBoundingClientRect(); return [Math.round(Math.atan2(r.left + r.width / 2 - x, y - r.top) * 180 / Math.PI + 360.5) % 360, s.querySelector('.label').textContent]; })
-    .sort((a, b) => a[0] - b[0]).map(([, name]) => name).join(); })()`);
-const hidden = () => js(`[...document.querySelectorAll('${PANE} .hiddenchip')].map((c) => c.textContent).join()`);
-const state = async () => `${await clockwise()}|${await hidden()}`;
-const stands = (want) => until(`the wheel ${want}`, async () => (await state()) === want && js('!document.querySelector(".carried, .gap, .held")'));
-const reset = () => js('(() => { const b = document.querySelector(".page:not([hidden]) .reset"); return getComputedStyle(b).visibility === "visible" ? b.textContent : ""; })()');
-const said = () => js(`document.querySelector('${PANE} .said').textContent`);
-const hot = () => js(`(() => { const s = document.querySelector('${PANE} .seg.hot'), d = document.querySelector('${PANE} .dial'); return s && { name: s.dataset.id, words: d.querySelector('.name').textContent, shown: getComputedStyle(d.querySelector('.name')).opacity, minus: getComputedStyle(s.querySelector('.minus')).opacity, out: getComputedStyle(s).translate, focus: s.matches(':focus-visible') }; })()`);
 const words = (list, saved) => arrange(list, saved).on.map(({ label }) => label).join();
 const nextTools = () => words(FILE_TOOLS, settings().wheels.tools);
 const nextDesktop = () => words(DESKTOP_TOOLS, settings().wheels.desktop);
-
-const middleOfPlace = (n, count) => js(`(() => { const r = document.querySelector('${PANE} .dial').getBoundingClientRect(), a = (${n} * 360 / ${count} - 90) * Math.PI / 180, k = 114 * r.width / 340; return [r.left + r.width / 2 + k * Math.cos(a), r.top + r.height / 2 + k * Math.sin(a)]; })()`);
-async function take(from, to) {
-  mouse('mouseMove', from);
-  mouse('mouseDown', from, { button: 'left', clickCount: 1 });
-  mouse('mouseMove', [from[0] + 8, from[1] + 8], { modifiers: ['leftButtonDown'] });
-  await until('the chip', () => js('!!document.querySelector(".carried")'));
-  mouse('mouseMove', to, { modifiers: ['leftButtonDown'] });
-  await js('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
-}
-const drop = (at) => mouse('mouseUp', at, { button: 'left', clickCount: 1 });
-async function drag(from, to) { await take(from, to); drop(to); }
 const open = async (page, part, name) => { await click(nav(page)); await titled(`>${name.split('>')[0]}`); await calm(); await click(door(part)); await titled(name); await calm(); };
 
 async function byMouse() {

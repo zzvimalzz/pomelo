@@ -10,6 +10,7 @@ const { registerSettingsIpc } = require('../../src/features/settings/settings.ip
 const { expect: check, failed } = require('../support/expect');
 const finish = require('../support/finish');
 const { contrast, SEEN } = require('../support/contrast');
+const { allTargets, fileTypes } = require('../../src/features/conversion/catalog/formats');
 const { shownQualities } = require('../../src/features/conversion/catalog/compress-levels');
 const { FILE_TOOLS } = require('../../src/app/drop-flow');
 const { DESKTOP_TOOLS } = require('../../src/app/desktop-wheel');
@@ -58,8 +59,8 @@ const opened = [];
 shell.openExternal = async (url) => { opened.push(url); };
 registerSettingsIpc({
   store: { get: () => { const now = current.settings; return slowStore ? sleep(slowStore).then(() => now) : now; }, set: (patch) => { current = { ...current, settings: { ...current.settings, ...patch } }; return current.settings; } },
-  getState: () => ({ compressQualities: shownQualities(), engines: current.engines, pending: current.pending || [], version: '0.1.0', os: 'Windows 10.0.26300 x64' }),
-  getWheels: () => wheelsForPage({ tools: FILE_TOOLS, desktop: DESKTOP_TOOLS }, current.settings.wheels ?? {}),
+  getState: () => ({ compressQualities: shownQualities(), fileTypes: fileTypes(), engines: current.engines, pending: current.pending || [], version: '0.1.0', os: 'Windows 10.0.26300 x64' }),
+  getWheels: () => wheelsForPage({ ...allTargets(), tools: FILE_TOOLS, desktop: DESKTOP_TOOLS }, current.settings.wheels ?? {}),
   onChange: (patch) => { if (patch.theme) nativeTheme.themeSource = patch.theme; },
   logPath: () => path.join(out, 'debug.log'),
   describe: (name) => ({ ext: name.split('.').pop(), ...FORMATS[name.split('.').pop()] }),

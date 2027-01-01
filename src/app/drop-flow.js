@@ -59,6 +59,7 @@ function createDropFlow({ conversion, getWheel, getJobs, getSettings, keysSuppor
     const { wheels, fileTools } = getSettings();
     return fileTools ? arrange(FILE_TOOLS.filter((tool) => fits(tool, files)), wheels.tools).on.map(plain) : [];
   };
+  const formatsFor = (files) => arrange(conversion.targetsFor(files), getSettings().wheels[conversion.extOf(files[0])]).on;
   let showing = null;
 
   const flow = {
@@ -73,7 +74,7 @@ function createDropFlow({ conversion, getWheel, getJobs, getSettings, keysSuppor
         if (tools.length) { showing = 'open'; await getWheel().openWheel(info, tools, null, { wheel: 'open', switchable: conversion.targetsFor(files).length > 0 }); }
         return;
       }
-      const targets = conversion.targetsFor(files);
+      const targets = formatsFor(files);
       if (targets.length) { showing = 'convert'; await getWheel().openWheel(info, targets, pick ? files : null, { wheel: 'convert', switchable: !pick && keysSupported() && toolsFor(files).length > 0 }); return; }
       log('nothing to offer for', files.map((f) => path.extname(f)));
       getJobs().addInfo(conversion.explainNoTargets(files));
@@ -88,7 +89,7 @@ function createDropFlow({ conversion, getWheel, getJobs, getSettings, keysSuppor
         if (tools.length) { showing = 'open'; getWheel().switchWheel(tools, OPEN_VIEW); }
         return;
       }
-      const targets = conversion.targetsFor(selection);
+      const targets = formatsFor(selection);
       if (targets.length) { showing = 'convert'; getWheel().switchWheel(targets, { wheel: 'convert', switchable: true }); }
       else getJobs().addInfo(conversion.explainNoTargets(selection));
     },

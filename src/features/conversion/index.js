@@ -3,7 +3,7 @@
 // The rest of the app uses only this file. Converting and anything else that decodes a file runs in the conversion process
 // (worker.js); the app calls the same names through src/app/converter.js.
 const fs = require('fs');
-const { targetsForFiles, extOf, groupOf, labelOf, extsInGroup, OFFICE, VIDEO_SOURCES, TARGET_ORDER, ALIASES } = require('./catalog/formats');
+const { targetsForFiles, fileTypes, allTargets, extOf, groupOf, labelOf, extsInGroup, OFFICE, VIDEO_SOURCES, TARGET_ORDER, ALIASES } = require('./catalog/formats');
 const { explainNoTargets } = require('./catalog/explain');
 const { shownQualities } = require('./catalog/compress-levels');
 const { detectEngines, getEngines } = require('./engines/registry');
@@ -108,4 +108,4 @@ const workerFile = require.resolve('./worker');
 // extensions that start slowly (LibreOffice), are pictures or are videos.
 const timingFormats = { extOf, kinds: { office: new Set(Object.values(OFFICE).flat()), picture: new Set(extsInGroup('image')), video: new Set(VIDEO_SOURCES) } };
 
-module.exports = { workerFile, htmlToPdf, countPages, coverOf, uniquePath, runPdfTool, readPicture, hiddenCodes, findSubject, readImage, writeImage, QUALITY, detectEngines, getEngines, targetsFor, canConvert, asPdf, pdfSourceExts, convertFile, probeLocked, checkPassword, plansFor, explainNoTargets, extOf, groupOf, labelOf, timingFormats, sourceExts, shownQualities };
+module.exports = { workerFile, htmlToPdf, countPages, coverOf, uniquePath, runPdfTool, readPicture, hiddenCodes, findSubject, readImage, writeImage, QUALITY, detectEngines, getEngines, targetsFor, fileTypes, allTargets, canConvert, asPdf, pdfSourceExts, convertFile, probeLocked, checkPassword, plansFor, explainNoTargets, extOf, groupOf, labelOf, timingFormats, sourceExts, shownQualities };

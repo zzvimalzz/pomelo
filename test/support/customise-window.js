@@ -6,6 +6,7 @@ const fs = require('fs');
 const settingsWindow = require('../../src/features/settings/settings.window');
 const { registerSettingsIpc } = require('../../src/features/settings/settings.ipc');
 const { createStore } = require('../../src/features/settings/store');
+const { allTargets, fileTypes } = require('../../src/features/conversion/catalog/formats');
 const { shownQualities } = require('../../src/features/conversion/catalog/compress-levels');
 const { FILE_TOOLS } = require('../../src/app/drop-flow');
 const { DESKTOP_TOOLS } = require('../../src/app/desktop-wheel');
@@ -25,8 +26,8 @@ let slowStore = 0;
 const changes = [];
 registerSettingsIpc({
   store: { get: () => (slowStore ? sleep(slowStore).then(store.get) : store.get()), set: (patch) => store.set(patch) },
-  getState: () => ({ compressQualities: qualities, engines: {}, pending: [], version: '0.1.0', os: 'Windows' }),
-  getWheels: () => wheelsForPage({ tools: FILE_TOOLS, desktop: DESKTOP_TOOLS }, store.get().wheels),
+  getState: () => ({ compressQualities: qualities, fileTypes: fileTypes(), engines: {}, pending: [], version: '0.1.0', os: 'Windows' }),
+  getWheels: () => wheelsForPage({ ...allTargets(), tools: FILE_TOOLS, desktop: DESKTOP_TOOLS }, store.get().wheels),
   onChange: (patch) => changes.push(patch),
   logPath: () => path.join(out, 'debug.log'),
   describe: (name) => ({ ext: name.split('.').pop(), group: 'doc', targets: [] }),

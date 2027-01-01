@@ -229,10 +229,10 @@ app.whenReady().then(async () => {
     getState: () => {
       const updated = justUpdated;
       justUpdated = false;
-      return { engines: conversion.getEngines(), installing: setup.getInstalling(), pending: setup.getPending(), version: app.getVersion(), os: `Windows ${process.getSystemVersion()} ${process.arch}`, update: autoUpdate.available, updated, compressQualities: conversion.shownQualities() };
+      return { engines: conversion.getEngines(), installing: setup.getInstalling(), pending: setup.getPending(), version: app.getVersion(), os: `Windows ${process.getSystemVersion()} ${process.arch}`, update: autoUpdate.available, updated, compressQualities: conversion.shownQualities(), fileTypes: conversion.fileTypes() };
     },
     onChange: (patch) => { applySettings(); if ('autoUpdate' in patch) autoUpdate.apply(); if ('stackLook' in patch) stack.draw(); },
-    getWheels: () => wheelsForPage({ tools: FILE_TOOLS, desktop: DESKTOP_TOOLS }, settings.get().wheels),
+    getWheels: () => wheelsForPage({ ...conversion.allTargets(), tools: FILE_TOOLS, desktop: DESKTOP_TOOLS }, settings.get().wheels),
     logPath: log.path,
     history: () => updates.readChangelog(path.join(APP_ROOT, 'CHANGELOG.md')),
     describe: (name) => {

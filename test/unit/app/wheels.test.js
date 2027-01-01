@@ -2,6 +2,7 @@
 // What is on a wheel after the user has moved and hidden things on it.   node test/unit/app/wheels.test.js
 const { arrange, wheelsForPage } = require('../../../src/app/wheels');
 const { FILE_TOOLS } = require('../../../src/app/drop-flow');
+const { allTargets, fileTypes } = require('../../../src/features/conversion/catalog/formats');
 const { pageMaySet } = require('../../../src/features/settings/table');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
@@ -21,6 +22,17 @@ const page = wheelsForPage({ tools: FILE_TOOLS }, { tools: { on: ['stack', 'open
 expect('the page gets a name, an icon and words for each, and nothing that runs', page.on[1].label === 'Open' && page.on[1].icon === 'book' && page.on[1].words === 'for PDFs' && [...page.on, ...page.off].every((item) => Object.keys(item).join() === 'id,label,icon,words'), JSON.stringify(page));
 const changed = (saved) => wheelsForPage({ mine: ITEMS }, saved).mine.changed;
 expect('and is told whether the wheel differs from the one Pomelo ships', !changed({}) && !changed({ mine: { on: ['a', 'b', 'c'], off: ['x'] } }) && changed({ mine: { on: ['b', 'a', 'c'], off: ['x'] } }) && changed({ mine: { on: ['a', 'b', 'c', 'x'], off: [] } }));
+
+const formats = allTargets(), types = fileTypes(), reversed = Object.fromEntries(Object.entries(formats).map(([type, items]) => [type, { on: items.slice(1).map(({ id }) => id).reverse(), off: [items[0].id] }]));
+const converts = wheelsForPage(formats, reversed), on = (type, all = converts) => all[type].on.map(({ id }) => id).join();
+expect('all 51 types of file have a wheel of their own, a folder too', types.length === 51 && types.every(({ ext, label }) => label && formats[ext].length) && formats.folder.length > 1, String(types.length));
+expect('each can be arranged, its first format hidden', types.every(({ ext }) => converts[ext].changed && (formats[ext].length === 1 || (on(ext) === reversed[ext].on.join() && converts[ext].off.length === 1))));
+expect('and a file with one format keeps it', types.filter(({ ext }) => formats[ext].length === 1).every(({ ext }) => on(ext) === formats[ext][0].id));
+expect('every wheel together may be saved', pageMaySet('wheels', reversed));
+const grown = { ...formats, png: [{ id: 'jxl', label: 'JXL' }, ...formats.png] };
+expect('a format that Pomelo learns comes last, and the order of the user stays', on('png', wheelsForPage(grown, reversed)) === `${reversed.png.on.join()},jxl`, on('png', wheelsForPage(grown, reversed)));
+const full = types.filter(({ ext }) => formats[ext].length === 10).map(({ ext }) => ext);
+expect('five types have ten formats, and all ten can be moved', full.length === 5 && full.every((ext) => wheelsForPage(formats, { [ext]: { on: formats[ext].map(({ id }) => id).reverse(), off: [] } })[ext].on.length === 10), full.join());
 
 const allowed = (value) => pageMaySet('wheels', value), one = { on: ['open'], off: ['edit'] };
 expect('the page may save wheels', allowed({}) && allowed({ tools: one, png: { on: ['jpg', 'webp'], off: [] }, '7z': { on: [], off: ['zip'] } }));
