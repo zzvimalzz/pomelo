@@ -179,6 +179,17 @@ async function parts() {
   check('another key from the page is refused', (await js('settingsApi.set({ desktopKey: "alt" }).then((s) => s.desktopKey)')) === 'shift');
   await shot('wheel-light');
   const list = '#page-desktop .pane:not([hidden]) .dd';
+  const first = await js(`(async () => {
+    const menu = document.querySelector('${list}-menu'), row = menu.querySelector('[data-v="both"]'), told = new Promise((r) => menu.addEventListener('toggle', r, { once: true }));
+    menu.showPopover({ source: document.querySelector('${list}-btn') });
+    row.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+    await told;
+    const lit = document.activeElement.textContent;
+    menu.hidePopover();
+    return lit;
+  })()`);
+  check('a pointer that is on a row before the list has settled keeps it', first === 'Ctrl or Shift twice', first);
+  await settled();
   await click(`${list}-btn`);
   await until('the list', () => js(`!!document.querySelector('${list}-menu:popover-open')`));
   await point(await middle(`${list}-menu [data-v="both"]`));

@@ -35,7 +35,7 @@
     menu.setAttribute('aria-label', label);
     menu.ontoggle = ({ newState }) => {
       button.setAttribute('aria-expanded', String(newState === 'open'));
-      if (newState === 'open') (menu.querySelector('[aria-selected="true"]') ?? options()[0]).focus();
+      if (newState === 'open' && !menu.contains(document.activeElement)) (menu.querySelector('[aria-selected="true"]') ?? options()[0]).focus();
     };
     menu.onpointermove = (e) => {
       const option = e.target.closest('[role="option"]');
