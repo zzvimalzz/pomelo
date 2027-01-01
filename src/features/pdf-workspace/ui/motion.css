@@ -1,0 +1,8 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The window with animations off, and while the dock is measured. Loaded last. */
+@media (prefers-reduced-motion: reduce) {
+  .panel[data-turn] :is(.sideview, #thumbs, #outline), .cmark, .ccard, .pick, .pw.shake, .dockwrap, .dock, .fold, .fold .i, .menu, .tool, .optbar, .cell .sheet, .dropover, .spart, .cfile.loading, .cfile.loading .sk, .findbar, .flash, .titlerow, .edgehint { animation: none; transition: none; }
+  /* The folded rules name their own transitions and outrank the list above, so the dock and the bar slid away and then jumped back. */
+  .dock.folded, .well:has(.dock.folded) .optbar { transition: none; }
+}
+.dockwrap.measuring, .dockwrap.measuring * { transition: none; }
