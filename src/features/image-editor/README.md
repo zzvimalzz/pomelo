@@ -104,7 +104,7 @@ A window that shows pictures, one tab for each. It opens from the Edit wheel (dr
 | `editor.window.js` | The window, made with `createAppWindow` (`src/shared/electron/windows.js`), and the open, Add images and Save a copy dialogs |
 | `ui/editor.html`, `editor.css`, `editor.js` | The page, its look, the tabs, the panel's tool switch and the edits |
 | `ui/saving.js` | Saving a tab, and what is asked before one with changes closes |
-| `ui/view.js`, `zoom-menu.js`, `render.js`, `programs.js`, `shaders.js`, `keys.js` | Zoom and pan, Compare, the zoom menu, WebGL2, the blurred copy and export, building the shaders, their code, every shortcut in one table |
+| `ui/view.js`, `view-move.js`, `zoom-menu.js`, `render.js`, `programs.js`, `shaders.js`, `keys.js` | The place of the picture and Compare, zooming and panning by hand, the zoom menu, WebGL2, the blurred copy and export, building the shaders, their code, every shortcut in one table |
 | `ui/geometry.js`, `model.js` | Turn, flip, level and crop maths and the matrix; the edit, its history, the preset looks, copying edits and what a saved look may hold |
 | `ui/presets.js`, `own-presets.js` | The Presets tool: the tiles, and the card with the Strength and parts of the look chosen; the user's own looks and their menu |
 | `ui/panel.js` | Which side panels are open, their buttons, and full screen |
