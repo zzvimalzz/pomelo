@@ -83,7 +83,7 @@ Drop a PDF on **Open**, choose **Open in Pomelo** from Explorer, or pick **Open 
 - **Forms and signatures.** Fill in forms and place a typed, drawn or picture signature. This is a picture of a signature, not a certificate signature. Pomelo asks before it changes a signed PDF.
 - **Pages.** Turn, move, delete, insert, extract, split and add files, with undo.
 - **Clean up.** Repair a damaged file, flatten markup, edit the title and author, and remove hidden information.
-- **Convert** the open document with the same formats as the wheel.
+- **Convert** the open document to any format Pomelo can make from it.
 
 <p align="center">
   <picture>
