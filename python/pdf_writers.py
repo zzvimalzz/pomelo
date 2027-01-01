@@ -4,8 +4,12 @@ import base64
 import html as htmllib
 import os
 import re
+from urllib.parse import quote
 
-from pdf_structure import GAP
+from pdf_structure import GAP, ROMAN
+
+RISKY_IN_LINK = r"[\s()<>\\]"
+RISKY_IN_PATH = r"[\s()<>%#\\]"
 
 
 def md_escape(t):
@@ -13,6 +17,21 @@ def md_escape(t):
     for ch in "*_`[]<>|":
         t = t.replace(ch, "\\" + ch)
     return t
+
+
+def md_address(text, risky):
+    return re.sub(risky, lambda m: quote(m.group()), text)
+
+
+def fence(text, least):
+    """More backticks in a row than the text itself has, as the marks round it."""
+    return "`" * max([least] + [len(run) + 1 for run in re.findall("`+", text)])
+
+
+def md_code(text):
+    marks = fence(text, 1)
+    gap = " " if text[0] == "`" or text[-1] == "`" else ""
+    return marks + gap + text + gap + marks
 
 
 def merge_runs(runs):
@@ -32,7 +51,7 @@ def md_inline(runs, plain_style=False):
             out += text
             continue
         lead, core, tail = re.match(r"^(\s*)(.*?)(\s*)$", text, re.S).groups()
-        t = f"`{core}`" if mono else md_escape(core)
+        t = md_code(core) if mono else md_escape(core)
         if not plain_style:
             if bold and ital and not mono:
                 t = f"***{t}***"
@@ -41,7 +60,7 @@ def md_inline(runs, plain_style=False):
             elif ital and not mono:
                 t = f"*{t}*"
         if link:
-            t = f"[{t}]({link})"
+            t = f"[{t}]({md_address(link, RISKY_IN_LINK)})"
         out += lead + t + tail
     return out.replace(GAP, " " + GAP + " ").replace("  ", " ")
 
@@ -83,6 +102,38 @@ def group_lists(blocks):
     return out
 
 
+def md_marker(item):
+    """Markdown numbers a list with "1." or "1)" only, so any other marker is kept as words, its last sign escaped because Pandoc would start a list there."""
+    marker = item["marker"]
+    if not item["ordered"]:
+        return "-"
+    return marker if re.fullmatch(r"\d+[.)]", marker) else f"- {marker[:-1]}\\{marker[-1]}"
+
+
+def numberings(marker):
+    """The types of an HTML list that a marker can be from, each with the marker's place in it, the likeliest first."""
+    name = marker.strip("().")
+    if name.isdigit():
+        return [("1", int(name))]
+    letter = [("a", ord(name) - 96)] if len(name) == 1 else []
+    roman = [("i", ROMAN.index(name) + 1)] if name in ROMAN else []
+    return roman + letter if name == "i" else letter + roman
+
+
+def html_numbered(items):
+    """Items with markers as HTML lists, a new one wherever the numbers do not run on."""
+    lists = []
+    for it in items:
+        signs, can_be = re.sub(r"\w", "", it["marker"]), numberings(it["marker"])
+        if not (lists and lists[-1]["signs"] == signs and (lists[-1]["type"], lists[-1]["start"] + len(lists[-1]["items"])) in can_be):
+            kind, start = can_be[0]
+            lists.append({"signs": signs, "type": kind, "start": start, "items": []})
+        look = "" if signs == "." else f' style="list-style-type:\'{it["marker"]} \'"'
+        lists[-1]["items"].append(f"<li{look}>{html_inline(it['runs'])}</li>")
+    start_of = lambda l: (f' type="{l["type"]}"' if l["type"] != "1" else "") + (f' start="{l["start"]}"' if l["start"] != 1 else "")
+    return "".join(f"<ol{start_of(l)}>{''.join(l['items'])}</ol>" for l in lists)
+
+
 def write_md(blocks, images_dir):
     parts, n = [], 0
     for b in group_lists(blocks):
@@ -94,25 +145,23 @@ def write_md(blocks, images_dir):
             text = re.sub(r"^(\d+)\.(\s)", r"\1\\.\2", re.sub(r"^([#>+-])(\s)", r"\\\1\2", text))
             parts.append(text)
         elif t == "list":
-            lines = []
-            for i, it in enumerate(b["items"]):
-                m = (re.sub(r"[.)]$", "", it["marker"]) if it["ordered"] else "-")
-                lines.append((f"{m}. " if it["ordered"] and m.isdigit() else ("- " if it["ordered"] else "- ")) + md_inline(it["runs"]))
-            parts.append("\n".join(lines))
+            parts.append("\n".join(md_marker(it) + " " + md_inline(it["runs"]) for it in b["items"]))
         elif t == "table":
-            rows = [[c.replace("|", "\\|") for c in r] for r in b["rows"]]
+            rows = [[md_escape(c) for c in r] for r in b["rows"]]
             width = max(len(r) for r in rows)
             rows = [r + [""] * (width - len(r)) for r in rows]
             parts.append("\n".join(["| " + " | ".join(rows[0]) + " |", "|" + "---|" * width] + ["| " + " | ".join(r) + " |" for r in rows[1:]]))
         elif t == "code":
-            parts.append("```\n" + "\n".join(b["lines"]) + "\n```")
+            text = "\n".join(b["lines"])
+            marks = fence(text, 3)
+            parts.append(f"{marks}\n{text}\n{marks}")
         elif t == "image" and images_dir:
             os.makedirs(images_dir, exist_ok=True)
             n += 1
             name = f"image-{n}.{b['ext']}"
             with open(os.path.join(images_dir, name), "wb") as f:
                 f.write(b["data"])
-            parts.append(f"![Image on page {b['page']}]({os.path.basename(images_dir).replace(' ', '%20')}/{name})")
+            parts.append(f"![Image on page {b['page']}]({md_address(os.path.basename(images_dir), RISKY_IN_PATH)}/{name})")
     return "\n\n".join(parts) + "\n"
 
 
@@ -125,8 +174,7 @@ def write_html(blocks, title):
         elif t == "para":
             out.append(f"<p>{html_inline(b['runs'])}</p>")
         elif t == "list":
-            tag = "ol" if b["ordered"] else "ul"
-            out.append(f"<{tag}>" + "".join(f"<li>{html_inline(i['runs'])}</li>" for i in b["items"]) + f"</{tag}>")
+            out.append(html_numbered(b["items"]) if b["ordered"] else "<ul>" + "".join(f"<li>{html_inline(i['runs'])}</li>" for i in b["items"]) + "</ul>")
         elif t == "table":
             rows = b["rows"]
             width = max(len(r) for r in rows)

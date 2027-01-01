@@ -142,6 +142,7 @@ const SUITES = [
   { name: 'pdf-tables', file: 'integration/conversion/pdf-tables.test.js', tier: 'pdf', timeout: 120 },
   { name: 'pdf-pages', file: 'integration/conversion/pdf-pages.test.js', tier: 'pdf', timeout: 120 },
   { name: 'pdf-formats', file: 'integration/conversion/pdf-formats.test.js', tier: 'pdf', timeout: 300 },
+  { name: 'pdf-markup', file: 'integration/conversion/pdf-markup.test.js', tier: 'pdf' },
   { name: 'pipeline', file: 'ui/pipeline.js', tier: 'ui', electron: true, areas: ['gesture', 'jobs', 'conversion'], job: 'other-windows' },
   { name: 'large', file: 'integration/pdf-workspace/large.test.js', tier: 'nightly', timeout: 7200 },
   { name: 'workspace-large', file: 'ui/workspace-large.js', tier: 'nightly', electron: true, timeout: 7200 },

@@ -14,13 +14,15 @@ from collections import Counter
 import pymupdf
 
 from pdf_fonts import MATH_LETTERS
+from pdf_grid import lines_of
 from pdf_letters import text_blocks
 from pdf_ocr import MIN_CHARS
 from pdf_pictures import Pictures
 from pdf_spans import dedupe, dominant_size, web_links
 
 BULLETS = set("•●▪◦·‣⁃■○✓✔❖➢–—-*")
-NUMBERED = re.compile(r"^(\(?\d{1,3}[.)]|\(?[a-z][.)])$")
+ROMAN = "i ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx".split()
+NUMBERED = re.compile(rf"^\(?(\d{{1,3}}|[a-z]|{'|'.join(ROMAN)})[.)]$")
 GAP = " "          # an em space: the gap between a title and the date on its right
 SENTENCE_END = re.compile(r"[.!?:;”\")\]]\s*$")
 
@@ -36,6 +38,11 @@ def style_of(span):
 def rect_overlap(a, b):
     ix, iy = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
     return max(0, ix) * max(0, iy)
+
+
+def middle_in(box, rect, slack=0):
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    return rect[0] - slack <= cx <= rect[2] + slack and rect[1] - slack <= cy <= rect[3] + slack
 
 
 class Line:
@@ -86,7 +93,7 @@ def read_lines(page, links):
 
 def is_marker_only(l):
     t = l.text
-    return 0 < len(t) <= 2 and t[0] in BULLETS or bool(re.fullmatch(r"\(?\d{1,3}[.)]|\(?[a-zA-Z][.)]", t))
+    return 0 < len(t) <= 2 and t[0] in BULLETS or bool(NUMBERED.match(t) or re.fullmatch(r"\(?[A-Z][.)]", t))
 
 
 def attach_markers(lines):
@@ -154,6 +161,21 @@ def clean_cell(c):
     return " ".join((c or "").split())
 
 
+def cell_texts(page, table):
+    """The rows of a table with lines. The table finder puts an underscore, which is low, behind the word it is in, so such a cell is read from the words of the page there."""
+    words, rows = page.get_text("words"), []
+    for row, found in zip(table.rows, table.extract()):
+        box = row.bbox                            # worked out anew each time it is read
+        level = [w for w in words if middle_in(w, box)]
+        rows.append([])
+        for cell, text in zip(row.cells, map(clean_cell, found)):
+            here = [w for w in level if middle_in(w, cell)] if text else []
+            if sorted(w[4] for w in here) != sorted(text.split()) and sorted("".join(w[4] for w in here)) == sorted(text.replace(" ", "")):
+                text = " ".join(w[4] for line in lines_of(here) for w in line)
+            rows[-1].append(text)
+    return rows
+
+
 def good_text_table(rows, width, page_width):
     if len(rows) < 3 or width < 0.4 * page_width:
         return False
@@ -171,7 +193,7 @@ def find_tables(page):
     found = []
     try:
         for t in page.find_tables().tables:
-            rows = [[clean_cell(c) for c in r] for r in t.extract()]
+            rows = cell_texts(page, t)
             if any(any(r) for r in rows):
                 found.append((pymupdf.Rect(t.bbox), rows))
     except Exception:
@@ -199,8 +221,7 @@ def trusted_tables(tables, lines):
         rows = [[c.translate(mended) for c in r] for r in rows]
         inside = Counter()
         for l in lines:
-            cx, cy = (l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2
-            if rect.x0 - 1 <= cx <= rect.x1 + 1 and rect.y0 - 1 <= cy <= rect.y1 + 1:
+            if middle_in(l.bbox, rect, 1):
                 inside.update(re.findall(r"\w+", l.text.lower()))
         cells = Counter()
         for r in rows:
@@ -216,7 +237,7 @@ def body_size(all_lines):
     return dominant_size((r[0], r[5]) for l in all_lines for r in l.runs)
 
 
-def order_units(units, page):
+def order_units(units):
     """Reading order for a page's units (each has .bbox): single column top to bottom; several columns one after another."""
     if len(units) < 3:
         return sorted(units, key=lambda u: (u["bbox"][1], u["bbox"][0]))
@@ -345,8 +366,7 @@ def build(doc, progress):
         tables = trusted_tables(find_tables(page), lines)
         keep, in_table = [], []
         for l in lines:
-            cx, cy = (l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2
-            (in_table if any(r.x0 - 1 <= cx <= r.x1 + 1 and r.y0 - 1 <= cy <= r.y1 + 1 for r, _ in tables) else keep).append(l)
+            (in_table if any(middle_in(l.bbox, r, 1) for r, _ in tables) else keep).append(l)
         upright = merge_rows(attach_markers(dedupe([l for l in keep if not l.rotated], 4)))
         rotated = dedupe([l for l in keep if l.rotated], 4)
 
@@ -361,7 +381,7 @@ def build(doc, progress):
         has_text = bool(upright) and sum(len(re.sub(r"\s", "", l.text)) for l in lines) >= MIN_CHARS
         for r, data in pictures.on_page(page, has_text):
             units.append({"block": None, "items": [], "bbox": list(r), "lines": 1, "kind": "image", "data": data})
-        ordered = order_units(units, page)
+        ordered = order_units(units)
 
         page_blocks = []
         for u in ordered:
