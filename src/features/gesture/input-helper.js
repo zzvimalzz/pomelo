@@ -3,7 +3,7 @@
 const log = require('#shared/node/log');
 const { inApp } = require('#shared/node/paths');
 const { LineProcess } = require('#shared/node/line-process');
-const { KEYS } = require('./trigger');
+const { KEY_WHEELS } = require('./trigger');
 
 const ANSWER_MS = 3000;
 
@@ -17,7 +17,7 @@ class InputHelper extends LineProcess {
     this.tapKeys = 'off';
     this.on('ready', ({ keys }) => {
       this.keysSupported = !!keys;
-      this.send(`keys ${KEYS.join(' ')}`);
+      this.send(`keys ${Object.keys(KEY_WHEELS).join(' ')}`);
       this.send(`tap ${this.tapKeys}`);
     });
     this.on('line', (words) => this.emit('input', words));       // md/mm/mu/kd/held events

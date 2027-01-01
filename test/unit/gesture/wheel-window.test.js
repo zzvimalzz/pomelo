@@ -14,7 +14,7 @@ Module._load = realLoad;
 (async () => {
   const dropped = [];
   const sent = [];
-  const wheel = new WheelWindow({ onDrop: async (paths, targetId) => { dropped.push([paths, targetId]); return []; }, onUnlock: () => {}, onUnlockEnd: () => {}, toolsKey: () => 'shift' });
+  const wheel = new WheelWindow({ onDrop: async (paths, targetId) => { dropped.push([paths, targetId]); return []; }, onUnlock: () => {}, onUnlockEnd: () => {} });
   wheel.win = { webContents: { send: (channel) => sent.push(channel) }, hide() {}, setFocusable() {} };
 
   await wheel.drop(['C:\\a.jpg'], 'compress');
@@ -39,7 +39,7 @@ Module._load = realLoad;
   // A window that notes what is asked of it, with a page that is ready when the test says so.
   const rig = (onDrop) => {
     const log = [];
-    const w = new WheelWindow({ onDrop, onUnlock: () => {}, onUnlockEnd: () => {}, toolsKey: () => 'shift' });
+    const w = new WheelWindow({ onDrop, onUnlock: () => {}, onUnlockEnd: () => {} });
     const noted = Object.fromEntries(['hide', 'show', 'showInactive', 'focus', 'setFocusable', 'setBounds', 'getBounds', 'setAlwaysOnTop', 'setSkipTaskbar', 'setMovable', 'setIgnoreMouseEvents'].map((name) => [name, () => { log.push(name); }]));
     w.win = { ...noted, webContents: { send: (channel) => log.push(channel) } };
     return { w, log };

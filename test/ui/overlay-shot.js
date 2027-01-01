@@ -172,15 +172,6 @@ app.whenReady().then(async () => {
     await sleep(900);
     l = await look();
     check(`${theme}: the Open wheel is one ring with a book above the word Open, and names Ctrl`, l.wheel === 'open' && l.segs === 1 && l.rings === 1 && l.icon === 2 && l.label === 'Open' && l.pill === 'Ctrl Convert', JSON.stringify(l));
-    const keyDown = () => page(`document.querySelector('.key.down kbd')?.textContent ?? ''`);
-    win.webContents.send('wheel:open', { info: docxInfo, targets: docx, switchable: true, toolsKey: 'ctrl' });
-    await sleep(900);
-    check(`${theme}: with the tools on Ctrl the formats name Ctrl`, (await look()).pill === 'Ctrl Tools', (await look()).pill);
-    await shot(`wheel-pill-swapped-${theme}.png`);
-    win.webContents.send('wheel:switch', { targets: OPEN, wheel: 'open', switchable: true });
-    check(`${theme}: turned to the tools, Ctrl is seen pressed and Shift converts`, await until('Ctrl pressed', async () => (await keyDown()) === 'Ctrl') && (await look()).pill === 'Shift Convert', (await look()).pill);
-    win.webContents.send('wheel:open', { info: pdfInfo, targets: OPEN, wheel: 'open', switchable: true });
-    await sleep(900);
     check(`${theme}: a screen reader hears the Open wheel as Tools (it said Formats for both)`, (await win.webContents.executeJavaScript(`document.getElementById('wheel').getAttribute('aria-label')`)) === 'Tools');
     await shot(`wheel-open-${theme}.png`);
     check(`${theme}: the whole ring takes a drop, the centre and the outside do not`, (await dragover(330, 205)) === 'copy' && (await dragover(200, 85)) === 'copy' && (await dragover(70, 250)) === 'copy' && (await dragover(200, 200)) === 'none' && (await dragover(5, 5)) === 'none');

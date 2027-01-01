@@ -49,8 +49,6 @@
   <img src="assets/screenshots/wheel-edit.png" alt="Shift on a picture shows Edit, Compress and Stack" width="250">
 </p>
 
-To swap the two keys, click them at the top of **Settings > Customise > Files**.
-
 Or right-click a file: **Convert with Pomelo**, **Open in Pomelo** or **Edit in Pomelo** (on Windows 11, under **Show more options**). **Esc** closes the wheel.
 
 ## Without a file

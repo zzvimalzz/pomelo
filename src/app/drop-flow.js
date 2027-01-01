@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // From the gesture to the jobs: the selection the user is dragging becomes a wheel of formats (or an explanation of why there is
-// none), and files dropped on a segment become one job each. The key of the tools shows: Open for PDFs (they are opened in the PDF
+// none), and files dropped on a segment become one job each. Shift shows the tools: Open for PDFs (they are opened in the PDF
 // workspace), Edit for pictures (they are opened in the image editor), Collage for several pictures (they are put together in one
 // there), Forensic for pictures when it is switched on (they are examined), Compress for files that can be made smaller and Stack for
 // everything that is not on it. A file that needs a password is held back: the wheel asks for it, and the job starts once it opens.
@@ -31,7 +31,7 @@ const OPEN_VIEW = { wheel: 'open', switchable: true };
 // after this. openPdfs(paths): show PDFs in the PDF workspace. openImages(paths): show pictures in the image editor.
 // canEdit(file): the image editor can open this file. openCollage(paths): make a collage of these pictures. canCollage(files): it
 // takes these, and as many. examine(paths): show pictures in the Forensic window. canExamine(file): Forensic
-// takes this file. getSettings(): the settings, for what the user moved, hid and turned off. putOnStack(paths): keep them on the stack. fromStack(): the files being dragged come from it. keysSupported(): the input helper reports both keys, so the conversion wheel can name the other one. log(...)
+// takes this file. getSettings(): the settings, for what the user moved, hid and turned off. putOnStack(paths): keep them on the stack. fromStack(): the files being dragged come from it. keysSupported(): the input helper reports Shift, so the conversion wheel can name it. log(...)
 function createDropFlow({ conversion, getWheel, getJobs, getSettings, keysSupported, log, ...tools }) {
   let selection = [];            // the files the wheel on show was opened for
   let session = null;            // the protected files of the last drop that are still waiting for a password: { to, files: Map(token -> { file, kind }) }
@@ -63,7 +63,7 @@ function createDropFlow({ conversion, getWheel, getJobs, getSettings, keysSuppor
   let showing = null;
 
   const flow = {
-    // The gesture, or the right-click menu (pick), opened on these files: offer the formats, or say why there are none. For 'open', offer
+    // The gesture, or the right-click menu (pick), opened on these files: offer the formats, or say why there are none. For Shift, offer
     // the tools, and do nothing when there are none.
     async onOpen(files, pick = false, wheel = 'convert') {
       selection = files;

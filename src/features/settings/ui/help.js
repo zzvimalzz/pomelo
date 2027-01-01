@@ -13,8 +13,7 @@
   const TILE_W = 100;
   const GRAB = { x: -10, y: -13 };         // where the pointer holds a file, from the middle of its icon
 
-  const CONVERT = '<kbd data-opens="convert"></kbd>', TOOLS = '<kbd data-opens="tools"></kbd>';
-  const STEPS = ['<b>Drag</b> a file', `${CONVERT} to convert<br>${TOOLS} for tools`, '<b>Drop</b> on the wheel'];
+  const STEPS = ['<b>Drag</b> a file', '<kbd>Ctrl</kbd> to convert<br><kbd>Shift</kbd> for tools', '<b>Drop</b> on the wheel'];
 
   const how = (...steps) => `<ol class="how">${steps.map((s) => `<li><span>${s}</span></li>`).join('')}</ol>`;
   const faq = (question, answer, open = false) => `<details class="fold faq" name="faq"${open ? ' open' : ''}><summary><span class="qa q">Q</span><span class="qt">${question}</span><i class="chev" aria-hidden="true"></i></summary>` +
@@ -24,9 +23,9 @@
     ['Stack', 'Holds files until you drag them out'], ['Music', 'Puts what is playing at the edge of the screen'], ['Awake', 'Keeps the screen on']];
 
   const QUESTIONS = [
-    faq('How do I convert a file?', how('<b>Drag</b> a file in Explorer or on the desktop. Keep the left mouse button held.', `Tap ${CONVERT} to convert, or ${TOOLS} for tools: open a PDF, edit a picture or make a file smaller.`, '<b>Drop</b> the file on the wheel.') +
+    faq('How do I convert a file?', how('<b>Drag</b> a file in Explorer or on the desktop. Keep the left mouse button held.', 'Tap <kbd>Ctrl</kbd> to convert, or <kbd>Shift</kbd> for tools: open a PDF, edit a picture or make a file smaller.', '<b>Drop</b> the file on the wheel.') +
       '<p class="note"><kbd>Esc</kbd> closes the wheel.</p>', true),
-    faq('Can I convert several files at once?', `<p><b>Yes.</b> Select the files, then drag and tap ${CONVERT} as usual.</p>`),
+    faq('Can I convert several files at once?', '<p><b>Yes.</b> Select the files, then drag and tap <kbd>Ctrl</kbd> as usual.</p>'),
     faq('Where do converted files go?', '<p>Right <b>next to the original</b>, in the same folder. The original is never changed.</p><figure class="fig pair" id="figPair"></figure>' +
       '<p class="note">Or pick one folder under <b>Save conversions to</b> in General.</p><button class="btn" data-action="nav" data-v="general">Open General</button>'),
     faq('Can I use the right-click menu instead?', how('<b>Right-click</b> a file, then <b>Show more options</b> on Windows 11.', 'Choose <b>Convert with Pomelo</b> and click a format, <b>Open in Pomelo</b> for a PDF, or <b>Edit in Pomelo</b> for a picture.') +
@@ -50,18 +49,18 @@
           <span class="clock"><b>10:42</b><small>06/11/2026</small></span>
         </div>
       </figure>`),
-    faq('What can I do with a picture?', `<p>Drag it, tap ${TOOLS} and drop it on <b>Edit</b>. You can crop it, change its light and colours, draw and write on it, cover what is private, copy its text and remove its background.</p>` +
+    faq('What can I do with a picture?', '<p>Drag it, tap <kbd>Shift</kbd> and drop it on <b>Edit</b>. You can crop it, change its light and colours, draw and write on it, cover what is private, copy its text and remove its background.</p>' +
       '<p class="note">Drag two to nine pictures at once to put them together as a <b>Collage</b>.</p>'),
     faq('What does the wheel do without a file?', '<p>Press <kbd>Ctrl</kbd> or <kbd>Shift</kbd> twice, anywhere. The wheel opens with tools for your desktop.</p>' +
       `<dl class="tools">${DESKTOP_TOOLS.map(([name, does]) => `<dt>${name}</dt><dd>${does}</dd>`).join('')}</dl><button class="btn" data-action="nav" data-v="desktop">Open Customise</button>`),
   ];
 
-  const TOUR = `<section class="tour tour-card" id="tour">
+  const TOUR = `<section class="tour tour-card" id="tour" aria-label="Animation: a file is dragged, Ctrl is tapped, and the file is dropped on a format">
     <div class="stage" id="stage" aria-hidden="true">
       <div class="win"><div class="bar"><span class="where">Documents</span><span class="ctl"><b></b><b></b><b></b></span></div><div class="files" id="files"></div></div>
       <div class="wheelbox"><svg class="wheel" id="wheel" viewBox="0 0 400 400"></svg></div>
       <div class="ghost" id="ghost"><svg viewBox="-26 -50 52 64"></svg><span id="ghostName"></span></div>
-      <div class="keycap"><span>Tap</span>${CONVERT}</div>
+      <div class="keycap"><span>Tap</span><kbd>Ctrl</kbd></div>
       <div class="cursor"><svg viewBox="0 0 14 20" width="14" height="20"><path d="M1 1v14.2l3.6-3.2 2.5 5.7 2.4-1.1-2.4-5.5H12z"/></svg></div>
       <div class="toast">
         <div class="lead">
@@ -75,12 +74,6 @@
       ${STEPS.map((step, i) => `<li class="s${i + 1}"><span class="n">${i + 1}</span><span>${step}</span></li>`).join('')}
     </ol>
   </section>`;
-
-  function nameKeys(toolsKey) {
-    const [convert, tools] = toolsKey === 'ctrl' ? ['Shift', 'Ctrl'] : ['Ctrl', 'Shift'];
-    for (const key of document.querySelectorAll('[data-opens]')) key.textContent = key.dataset.opens === 'tools' ? tools : convert;
-    $('tour')?.setAttribute('aria-label', `Animation: a file is dragged, ${convert} is tapped, and the file is dropped on a format`);
-  }
 
   let samples = [];
   let tiles = [];
@@ -171,7 +164,6 @@
     page: () => `${TOUR}<section class="group"><div class="faq-list">${QUESTIONS.join('')}</div></section>` +
       '<div class="more"><button class="btn" data-action="website">More help on the website</button></div>',
     start,
-    nameKeys,
     steps: STEPS,
   };
 })();

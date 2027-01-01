@@ -5,8 +5,8 @@
 
   const PAGES = [
     { id: 'files', label: 'Files', parts: [
-      { id: 'convert', label: 'Convert', keys: [], dragged: true },
-      { id: 'tools', label: 'Tools', keys: ['fileTools'], wheel: 'tools', dragged: true },
+      { id: 'convert', label: 'Convert', keys: [] },
+      { id: 'tools', label: 'Tools', keys: ['fileTools'], wheel: 'tools' },
       { id: 'compress', label: 'Compress', keys: ['compressImageLevel', 'compressPdfLevel', 'compressAudioLevel', 'compressVideoLevel'] },
     ] },
     { id: 'desktop', label: 'Desktop', parts: [
@@ -49,13 +49,12 @@
 
   function create(page, { id: here, label, parts }, { get, save, go }) {
     const head = el('header', 'page-head'), title = el('div', 'title'), body = el('div', 'page-body'), home = el('div', 'home');
-    const up = el('button', 'up', label), arrow = el('i', 'chev'), name = el('h1'), reset = el('button', 'btn reset'), acts = el('div', 'acts');
-    const dragKeys = parts.some(({ dragged }) => dragged) && window.pomeloCustomise.dragKeys({ get, save });
+    const up = el('button', 'up', label), arrow = el('i', 'chev'), name = el('h1'), reset = el('button', 'btn reset');
     let now = null;      // the part that is open
     let found = null;    // what a search shows in place of it
 
-    const views = parts.map(({ id, label: words, keys, wheel, dragged }) => {
-      const part = PARTS[id], view = { words, keys, wheel, dragged, part, pane: el('div', 'pane'), made: null };
+    const views = parts.map(({ id, label: words, keys, wheel }) => {
+      const part = PARTS[id], view = { words, keys, wheel, part, pane: el('div', 'pane'), made: null };
       view.pane.dataset.words = `${label} ${words}`;
       view.card = window.pomeloDoor.create(words, part.react, () => open(view));
       view.card.el.dataset.part = id;
@@ -75,8 +74,7 @@
       save({ ...Object.fromEntries(view.keys.map((key) => [key, get().defaults[key]])), wheels });
     };
     title.append(up, arrow, name);
-    acts.append(reset, ...(dragKeys ? [dragKeys.el] : []));
-    head.append(title, acts);
+    head.append(title, reset);
     home.append(...views.map((view) => view.card.el));
     body.append(home, ...views.map((view) => view.pane));
     page.append(head, body);
@@ -93,9 +91,6 @@
       name.textContent = one?.words ?? label;
       reset.classList.toggle('away', !one || !changed(one));
       if (one) reset.textContent = `Reset ${nowOf(one).reset}`;
-      if (!dragKeys) return;
-      dragKeys.el.hidden = !!shown.length && !shown.some(({ dragged }) => dragged);
-      dragKeys.paint();
     }
 
     function open(view) {

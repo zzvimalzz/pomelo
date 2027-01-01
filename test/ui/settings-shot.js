@@ -9,7 +9,6 @@ const settingsWindow = require('../../src/features/settings/settings.window');
 const { registerSettingsIpc } = require('../../src/features/settings/settings.ipc');
 const { expect: check, failed } = require('../support/expect');
 const finish = require('../support/finish');
-const until = require('../support/until');
 const { contrast, SEEN } = require('../support/contrast');
 const { allTargets, fileTypes } = require('../../src/features/conversion/catalog/formats');
 const { shownQualities } = require('../../src/features/conversion/catalog/compress-levels');
@@ -24,9 +23,11 @@ const asset = (n) => path.join(__dirname, '..', '..', 'assets', n);
 const out = path.join(__dirname, '..', 'shots');
 
 const LONG = 'C:\\Users\\someone-with-a-very-long-name\\OneDrive - Contoso Corporation\\Desktop\\Pomelo\\vendor\\pyenv\\Scripts\\python.exe';
+// Windows rounds the size of a window on a scaled screen: 880 x 600 is 879 x 601 at 200 %.
+const about = (size, want) => Math.abs(size - want) <= 1;
 const scenarios = {
-  'all-ready': { settings: { enabled: true, openAtLogin: false, wheels: {}, fileTools: true, toolsKey: 'shift', desktopWheel: true, desktopKey: 'both', stackLook: 'caption', compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: LONG, pandoc: LONG, pdf: LONG, ocr: LONG, heic: LONG, cutout: LONG, ffmpeg: LONG } },
-  'none-installed': { settings: { enabled: false, openAtLogin: true, wheels: {}, fileTools: false, toolsKey: 'shift', desktopWheel: false, desktopKey: 'both', stackLook: 'photo', compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: null, pandoc: null, pdf: null, ocr: null, heic: null, cutout: null, ffmpeg: null } },
+  'all-ready': { settings: { enabled: true, openAtLogin: false, wheels: {}, fileTools: true, desktopWheel: true, desktopKey: 'both', stackLook: 'caption', compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: LONG, pandoc: LONG, pdf: LONG, ocr: LONG, heic: LONG, cutout: LONG, ffmpeg: LONG } },
+  'none-installed': { settings: { enabled: false, openAtLogin: true, wheels: {}, fileTools: false, desktopWheel: false, desktopKey: 'both', stackLook: 'photo', compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: null, pandoc: null, pdf: null, ocr: null, heic: null, cutout: null, ffmpeg: null } },
 };
 scenarios['old-pack'] = { ...scenarios['all-ready'], pending: ['pdf', 'ocr', 'heic'] };
 const SECTIONS = ['general', 'appearance', 'files', 'desktop', 'engines', 'updates', 'help', 'diagnostics', 'about'];
@@ -114,7 +115,7 @@ app.whenReady().then(async () => {
     for (const scenario of Object.keys(scenarios)) {
       const win = await fresh(scenario, theme);
       const size = win.getContentBounds();
-      check(`${theme}/${scenario}: the window is 880 x 600 and cannot be resized`, size.width === 880 && size.height === 600 && !win.isResizable() && !win.isMaximizable(), `${size.width} x ${size.height}`);
+      check(`${theme}/${scenario}: the window is 880 x 600 and cannot be resized`, about(size.width, 880) && about(size.height, 600) && !win.isResizable() && !win.isMaximizable(), `${size.width} x ${size.height}`);
       const ui = await js(win, `({ nav: [...document.querySelectorAll('.nav')].map((n) => n.dataset.v).join(), groups: [...document.querySelectorAll('.navgroup')].map((g) => g.textContent).join(),
         pages: document.querySelectorAll('.page').length, shown: [...document.querySelectorAll('.page')].filter((p) => !p.hidden).length, current: document.querySelector('.nav[aria-current="page"]').dataset.v,
         pill: document.getElementById('pill').textContent, ver: document.getElementById('ver').textContent, logo: (() => { const i = document.querySelector('.brand img'); return i.complete && i.naturalWidth > 0; })(),
@@ -688,16 +689,6 @@ app.whenReady().then(async () => {
   check('where is Pomelo: the arrow is marked 1, the Pomelo icon 2', tray.pins.join() === '1,2' && tray.logo && await within('.tray .flyout, .tray .caret, .tray .me', '.tray'), JSON.stringify(tray));
   await shot(win, 'settings-help-tray.png');
   await openQuestion(7);
-  const keys = () => js(win, `({ steps: [...document.querySelectorAll('#page-general .step kbd')].map((k) => k.textContent).join(), tour: [...document.querySelectorAll('.tour-steps kbd, .keycap kbd')].map((k) => k.textContent).join(),
-    faq: [...document.querySelectorAll('.faq')].map((f) => [...f.querySelectorAll('kbd')].map((k) => k.textContent).join()).filter(Boolean).join(' | '), film: document.getElementById('tour').getAttribute('aria-label').split(', ')[1] })`);
-  const shipped = JSON.stringify(await keys());
-  check('Help and General name Ctrl for converting and Shift for the tools', shipped === JSON.stringify({ steps: 'Ctrl,Shift', tour: 'Ctrl,Ctrl,Shift', faq: 'Ctrl,Shift,Esc | Ctrl | Shift | Ctrl,Shift', film: 'Ctrl is tapped' }), shipped);
-  win.webContents.send('settings:changed', { ...current.settings, toolsKey: 'ctrl' });
-  await until('the keys to change', async () => (await keys()).film === 'Shift is tapped');
-  const swapped = JSON.stringify(await keys());
-  check('with the tools on Ctrl every one of them changes, but not the keys of the wheel without a file', swapped === JSON.stringify({ steps: 'Shift,Ctrl', tour: 'Shift,Shift,Ctrl', faq: 'Shift,Ctrl,Esc | Shift | Ctrl | Ctrl,Shift', film: 'Shift is tapped' }), swapped);
-  await shot(win, 'settings-help-swapped.png');
-  win.webContents.send('settings:changed', current.settings);
   check('what can be done with a picture names both tools of the Shift wheel', (await js(win, `[...document.querySelectorAll('.faq[open] .text b')].map((b) => b.textContent).join()`)) === 'Edit,Collage');
   await js(win, `document.querySelector('.faq[open]').scrollIntoView({ block: 'center' })`);
   await sleep(200);
@@ -730,7 +721,7 @@ app.whenReady().then(async () => {
     screen.getPrimaryDisplay = () => { const d = real.call(screen); return { ...d, workArea: { ...d.workArea, width: 664 } }; };
     for (const theme of ['light', 'dark']) {
       const narrow = await fresh('all-ready', theme);
-      check(`${theme}: the window is as wide as the work area allows`, narrow.getContentBounds().width === 640, String(narrow.getContentBounds().width));
+      check(`${theme}: the window is as wide as the work area allows`, about(narrow.getContentBounds().width, 640), String(narrow.getContentBounds().width));
       for (const id of SECTIONS) {
         await open(narrow, id);
         await sleep(id === 'help' ? 1200 : 350);

@@ -31,8 +31,7 @@ app.whenReady().then(async () => {
   const helper = new EventEmitter();
   helper.down = () => {};
   helper.files = async () => selection;
-  let toolsKey = 'shift';
-  const overlay = new WheelWindow({ onDrop: (paths, to) => flow.onDrop(paths, to), onUnlock: (request) => flow.onUnlock(request), onUnlockEnd: () => flow.onUnlockEnd(), toolsKey: () => toolsKey });
+  const overlay = new WheelWindow({ onDrop: (paths, to) => flow.onDrop(paths, to), onUnlock: (request) => flow.onUnlock(request), onUnlockEnd: () => flow.onUnlockEnd() });
   overlay.create();
   const opened = [];
   const edited = [];
@@ -41,7 +40,7 @@ app.whenReady().then(async () => {
   let ownDrag = false;
   let fileTools = true;
   const flow = createDropFlow({ conversion: convert, getWheel: () => overlay, getSettings: () => ({ wheels: {}, fileTools }), getJobs: () => ({ addInfo: () => {}, addConversion: (...args) => compressed.push(args.join()) }), openPdfs: (paths) => opened.push(...paths), openImages: (paths) => edited.push(...paths), canEdit: (file) => editable(convert.extOf(file)), openCollage: () => {}, canCollage: () => false, examine: () => {}, canExamine: () => false, putOnStack: (paths) => stacked.push(...paths), fromStack: () => ownDrag, keysSupported: () => true, log: () => {} });
-  const trigger = new Trigger(helper, () => toolsKey, () => (ownDrag ? selection.files : []));
+  const trigger = new Trigger(helper);
   const events = [];
   const wheels = [];
   trigger.on('open', (files, { wheel }) => { events.push('open'); wheels.push(wheel); flow.onOpen(files, false, wheel); });
@@ -158,51 +157,6 @@ app.whenReady().then(async () => {
   check('Ctrl opens the conversion wheel, and its pill does not name Shift', (await showing()).startsWith('convert ') && !(await pill()).includes('Shift'), await pill());
   send('mu'); await folded();
   fileTools = true;
-
-  console.log('files dropped with a key held, on both wheels and with both settings');
-  overlay.win.webContents.debugger.attach('1.3');
-  const HELD = { ctrl: 2, shift: 8 }, COPY_LINK_MOVE = 19;
-  const dropHeld = async (held) => {
-    await page(`window.addEventListener('drop', (e) => { window.took = e.dataTransfer.dropEffect + ' ' + (e.ctrlKey ? 'ctrl' : e.shiftKey ? 'shift' : ''); }, { once: true, capture: true }); 1`);
-    const at = { x: 200, y: 145, modifiers: HELD[held], data: { items: [], files: [pdf], dragOperationsMask: COPY_LINK_MOVE } };
-    for (const type of ['dragEnter', 'dragOver', 'drop']) await overlay.win.webContents.debugger.sendCommand('Input.dispatchDragEvent', { type, ...at });
-    await until('the drop', () => page('window.took'));
-    return page('window.took');
-  };
-  selection = { files: [pdf], explorer: true };
-  for (toolsKey of ['shift', 'ctrl']) for (const opens of ['shift', 'ctrl']) {
-    const kind = opens === toolsKey ? 'open' : 'convert';
-    for (const held of ['shift', 'ctrl']) {
-      opened.length = compressed.length = 0;
-      send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', opens); await shown(kind);
-      await page('window.took = ""');
-      const took = await dropHeld(held);
-      const taken = await until('the files', () => opened.length + compressed.length === 1);
-      check(`tools on ${toolsKey}: ${opens} shows the ${kind} wheel, and a drop with ${held} held is taken as a copy`, took === `copy ${held}` && taken && opened.length === (kind === 'open' ? 1 : 0) && fs.existsSync(pdf), `${took} ${opened} ${compressed}`);
-      send('mu'); await folded();
-    }
-  }
-
-  console.log('the tools on Ctrl');
-  selection = { files: [png], explorer: true };
-  send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'ctrl'); await shown('open');
-  check('Ctrl shows the tools, and the pill names Shift Convert', (await pill()) === 'Shift Convert', await pill());
-  send('kd', 'shift'); await shown('convert');
-  check('Shift turns them into the formats, and the pill names Ctrl Tools', (await pill()).includes('Ctrl Tools'), await pill());
-  send('mu'); await folded();
-  ownDrag = true;
-  send('md', '500', '500'); send('mm', '520', '520'); send('kd', 'ctrl'); await shown('open');
-  check('so it is for files from the stack', overlay.win.isVisible() && (await pill()) === 'Shift Convert', await pill());
-  send('mu'); await folded();
-  ownDrag = false;
-  fileTools = false;
-  send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'ctrl'); await sleep(900);
-  check('with the tools off Ctrl does nothing', !overlay.win.isVisible());
-  send('kd', 'shift'); await shown('convert');
-  check('and Shift converts', !(await pill()).includes('Ctrl'), await pill());
-  send('mu'); await folded();
-  fileTools = true;
-  toolsKey = 'shift';
 
   console.log('keys pressed without dragging do nothing');
   events.length = 0;

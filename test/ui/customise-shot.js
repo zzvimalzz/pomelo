@@ -430,6 +430,17 @@ async function looks() {
   check('and the part is there without a transition', await js('!document.getAnimations().length'));
   await shut();
 
+  await fresh('dark', 'files');
+  getWindow().setContentSize(879, 600);
+  await until('879 px', () => js('innerWidth === 879'));
+  await settled();
+  const columns = () => js(`(() => { const grid = [...document.querySelectorAll('.page:not([hidden]) :is(.home, .arrange)')].find((n) => n.checkVisibility()), c = document.getElementById('content'); return getComputedStyle(grid).gridTemplateColumns.split(" ").length === 2 && c.scrollWidth <= c.clientWidth; })()`);
+  check('at 879 px, which Windows makes of 880 on a scaled screen, the cards stand in two columns', await columns());
+  await click(door('convert'));
+  await titled('Files>Convert');
+  check('and so do the ring and its tray', await columns());
+  await shut();
+
   const real = screen.getPrimaryDisplay;
   screen.getPrimaryDisplay = () => { const d = real.call(screen); return { ...d, workArea: { ...d.workArea, width: 664 } }; };
   await fresh('dark', 'files');

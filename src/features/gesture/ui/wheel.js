@@ -14,7 +14,6 @@ let targets = [];
 let leaving = [];          // targets turning away while the other wheel turns in
 let hot = -1;
 let picking = false;       // opened from the right-click menu or without a file: segments are clicked, not dropped on
-let pageKey;
 let wheel = 'convert';     // 'convert', 'open' or 'desktop': which wheel is showing
 let sent = false;          // files were dropped or a segment was clicked: the main process is checking them, and the wheel waits for its answer
 let segIds = 0;            // the turning wheels overlap for a moment, so each segment's id is new
@@ -151,7 +150,6 @@ function showWheel(name) {
 
 api.onOpen((data) => {
   picking = data.pick;
-  pageKey = data.toolsKey === 'ctrl' ? 'Shift' : 'Control';
   showWheel(data.wheel || 'convert');
   stage.classList.toggle('picking', picking);
   clearTimeout(busyTimer);
@@ -160,7 +158,7 @@ api.onOpen((data) => {
   sent = false;
   for (const a of plate.getAnimations()) a.cancel();
   buildWheel(data);
-  window.pomeloPills.show(pageNow(), data.switchable && !picking, data.toolsKey);
+  window.pomeloPills.show(pageNow(), data.switchable && !picking);
   requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.add('open')));
   if (picking) wheelEl.focus();
 });
@@ -260,7 +258,7 @@ function pressed(key) {
   return true;
 }
 window.addEventListener('keydown', (e) => {
-  if (picking && e.key === pageKey && !e.repeat) nextPage();
+  if (picking && e.key === 'Control' && !e.repeat) nextPage();
   else if (pressed(e.key)) e.preventDefault();
 });
 api.onKey(pressed);

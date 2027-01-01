@@ -45,22 +45,23 @@
 
   function editor({ title, wheel, on, label, key, choices }) {
     return (pane, { get, save }) => {
-      const opens = el('div', 'opens'), toggle = el('input', 'switch'), words = el('span');
+      const opens = el('div', 'opens'), toggle = el('input', 'switch'), words = el('label', '', label);
       const list = key && window.pomeloDropdown.create(label, (value) => save({ [key]: value }));
       const dial = ring.create((arranged) => save({ wheels: { ...get().settings.wheels, [wheel]: arranged } }), opens);
       toggle.type = 'checkbox';
-      toggle.dataset.bind = on;
-      toggle.setAttribute('aria-label', title);
-      if (!key) words.innerHTML = label;
-      opens.append(list?.el ?? words, toggle);
+      toggle.id = words.htmlFor = toggle.dataset.bind = on;
+      if (list) toggle.setAttribute('aria-label', title);
+      opens.append(list ? list.el : words, toggle);
       pane.append(dial.box);
       return {
         hero: () => dial.wheel,
         paint() {
           const { settings, wheels } = get();
           toggle.checked = settings[on];
-          list?.set(choices, settings[key]);
-          if (list) list.button.disabled = !settings[on];
+          if (list) {
+            list.set(choices, settings[key]);
+            list.button.disabled = !settings[on];
+          }
           dial.show(wheels[wheel], title);
         },
       };
@@ -70,7 +71,7 @@
   PARTS.tools = {
     small: toolRow,
     react: swell,
-    fill: editor({ title: 'Tools', wheel: 'tools', on: 'fileTools', label: '<kbd data-opens="tools"></kbd> while dragging' }),
+    fill: editor({ title: 'Tools', wheel: 'tools', on: 'fileTools', label: 'Shift while dragging' }),
   };
 
   PARTS.wheel = {

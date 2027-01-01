@@ -258,8 +258,6 @@ async function looks() {
     const narrow = await js(`(() => { const r = (s) => document.querySelector('${PANE} ' + s).getBoundingClientRect(), d = r('.dial'), p = r('.wheelpages'), a = r('.aside'), k = r('.kinds'); return { stacked: a.top >= p.bottom, below: k.top >= a.bottom, fits: k.right <= innerWidth && d.left >= 0 && document.documentElement.scrollWidth <= innerWidth }; })()`);
     const pagesSeen = await js(`(() => { ${SEEN} return [...document.querySelectorAll('${turns} button')].map((b) => ink(b)); })()`);
     check(`${theme}: the small wheel of a page is 3:1, the one on show and the other`, pagesSeen.length === 2 && pagesSeen.every(({ text, back }) => contrast(text, back) >= 3), pagesSeen.map(({ text, back }) => contrast(text, back).toFixed(2)).join());
-    const row = await js(`(() => { const r = (s) => document.querySelector('#page-files ' + s).getBoundingClientRect(), t = r('.title'), k = r('.dragkeys'), d = r('.pane:not([hidden]) .dial'); return { under: k.top >= t.bottom, over: k.bottom <= d.top, fits: k.right <= innerWidth }; })()`);
-    check(`${theme}: at 640 px the keys stand under the title`, row.under && row.over && row.fits, JSON.stringify(row));
     check(`${theme}: at 640 px the tray stands under the pages and the kinds under that`, narrow.stacked && narrow.below && narrow.fits, JSON.stringify(narrow));
     await shot(`convert-640-${theme}`);
     check(`${theme}: what was hidden stays hidden`, !next('png').includes('GIF') && !(await hidden()), next('png'));

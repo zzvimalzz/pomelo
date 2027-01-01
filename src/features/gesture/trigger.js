@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Gesture detector. Hold the left mouse button on a file, drag, then press Ctrl or Shift: one shows the conversion wheel, the other the tools.
+// Gesture detector. Hold the left mouse button on a file, drag, then press Ctrl (the conversion wheel) or Shift (the Open wheel).
 //   idle -> pressed (left down) -> dragging (moved past threshold, files probed) -> wheel (a key pressed)
 // While a wheel shows, the other key turns it into the other wheel, and its own key turns to its next page.
 // Input events come from the native input helper (see native/pomelo-input.cs).
@@ -7,13 +7,12 @@ const { EventEmitter } = require('events');
 const log = require('#shared/node/log');
 
 const DRAG_THRESHOLD_PX = 8;
-const KEYS = ['ctrl', 'shift'];
+const KEY_WHEELS = { ctrl: 'convert', shift: 'open' };       // the keys the helper reports, and the wheel each one shows
 
 class Trigger extends EventEmitter {
-  constructor(helper, toolsKey, carried = () => []) {
+  constructor(helper, carried = () => []) {
     super();
     this.helper = helper;
-    this.toolsKey = toolsKey;
     this.carried = carried;
     this.enabled = true;
     this.state = 'idle';
@@ -48,8 +47,8 @@ class Trigger extends EventEmitter {
     } else if (type === 'kd' && this.enabled) {
       if (a === 'esc' && this.state === 'wheel') { this.reset(); this.emit('cancel'); return; }
       log('key down', a, 'state=' + this.state);
-      if (!KEYS.includes(a)) return;
-      const wheel = a === this.toolsKey() ? 'open' : 'convert';
+      const wheel = KEY_WHEELS[a];
+      if (!wheel) return;
       if (this.state === 'wheel') {
         const own = wheel === this.wheel;
         this.wheel = wheel;
@@ -82,4 +81,4 @@ class Trigger extends EventEmitter {
   reset() { this.state = 'idle'; this.files = null; this.origin = null; this.wheel = null; this.shown = false; }
 }
 
-module.exports = { Trigger, KEYS };
+module.exports = { Trigger, KEY_WHEELS };

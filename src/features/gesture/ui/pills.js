@@ -5,13 +5,11 @@ window.pomeloPills = (() => {
   const $ = (id) => document.getElementById(id);
   const count = $('pages'), number = $('pageCount');
   const { reducedMotion } = window.pomeloUi;
-  const KEYS = [$('shiftTip'), $('ctrlTip')];
-  let switchable, tools;
-  const opensOf = (tip) => (tip === tools ? 'open' : 'convert');
+  let switchable;
 
   function place({ wheel, pages }) {
-    const tips = KEYS.map((tip) => {
-      const next = wheel === opensOf(tip), on = next ? pages > 1 : switchable;
+    const tips = [[$('shiftTip'), 'open'], [$('ctrlTip'), 'convert']].map(([tip, opens]) => {
+      const next = wheel === opens, on = next ? pages > 1 : switchable;
       tip.classList.toggle('off', !on);
       if (on) tip.classList.toggle('next', next);
       return { tip, on };
@@ -29,7 +27,7 @@ window.pomeloPills = (() => {
 
   function press(wheel) {
     if (reducedMotion()) return;
-    const key = KEYS.find((tip) => opensOf(tip) === wheel).querySelector('.key');
+    const key = $(wheel === 'open' ? 'shiftTip' : 'ctrlTip').querySelector('.key');
     key.classList.add('down');
     setTimeout(() => key.classList.remove('down'), 140);
   }
@@ -40,10 +38,8 @@ window.pomeloPills = (() => {
   }
 
   return {
-    show(state, other, toolsKey) {
+    show(state, other) {
       switchable = other;
-      tools = $(toolsKey === 'ctrl' ? 'ctrlTip' : 'shiftTip');
-      for (const tip of KEYS) tip.querySelector('.opens').textContent = tip === tools ? 'Tools' : 'Convert';
       place(state);
       write(state);
     },
