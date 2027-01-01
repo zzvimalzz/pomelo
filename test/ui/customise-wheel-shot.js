@@ -106,11 +106,13 @@ async function byMouse() {
   check('one left is the whole ring', await js(`document.querySelector('${seg('collage')} .face').getAttribute('d').split('M').length === 3`));
   await point(await middle(`${seg('collage')} .label`));
   await shot('ring-last-light');
+  await js(`(() => { const { animate } = Element.prototype; window.shakes = 0; Element.prototype.animate = function (...how) { if (this.closest('${seg('collage')}')) window.shakes++; return animate.apply(this, how); }; })()`);
+  const shakes = (count) => until(`shake ${count}`, async () => (await js('window.shakes')) === count);
   await click(`${seg('collage')} .minus`);
-  const shaken = await js(`document.querySelector('${seg('collage')}').getAnimations({ subtree: true }).length`);
+  const byMinus = await shakes(1);
   await drag(await middle(`${seg('collage')} .label`), await middle(`${PANE} .bin`));
   await stands('Collage|Compress,Open,Forensic,Edit,Stack');
-  check('the last one shakes and stays, by the minus and by dragging', shaken > 0 && nextTools() === 'Collage' && settings().wheels.tools.on.join() === 'collage');
+  check('the last one shakes and stays, by the minus and by dragging', byMinus && await shakes(2) && nextTools() === 'Collage' && settings().wheels.tools.on.join() === 'collage');
   await click('#page-files .up');
   await titled('>Files');
   await calm();

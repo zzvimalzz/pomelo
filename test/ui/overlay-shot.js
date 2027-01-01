@@ -334,7 +334,7 @@ app.whenReady().then(async () => {
   console.log('the tools as the user arranged them');
   let wheels = {};
   const flow = createDropFlow({
-    conversion: { extOf, groupOf, targetsFor: (files) => targetsForFiles(files, everything), canConvert: everything }, getSettings: () => ({ wheels }), keysSupported: everything, log: () => {},
+    conversion: { extOf, groupOf, targetsFor: (files) => targetsForFiles(files, everything), canConvert: everything }, getSettings: () => ({ wheels, fileTools: true }), keysSupported: everything, log: () => {},
     getWheel: () => ({ openWheel: (info, targets, _pick, view) => win.webContents.send('wheel:open', { info, targets, ...view }) }),
     canEdit: everything, canCollage: () => false, canExamine: everything, fromStack: () => false,
   });
