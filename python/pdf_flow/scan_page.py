@@ -191,8 +191,10 @@ def scan_page(P, source):
     painted out along their own slant. A photograph (`lean`, `uneven`) is left whole. A mark of one or two characters that is not a word, alone at the top or left
     edge, is noise and stays in the picture. P keeps only the lines that are text; the words of the others are hidden text."""
     dpi = fit_dpi(P.w, P.h, HI_DPI, 25e6)
-    pix = source.get_pixmap(dpi=dpi, alpha=False)
     k = dpi / 72
+    fit = k * P.w / source.rect.width                              # the source of a sheet that was made smaller for Word still has its own size
+    pix = source.get_pixmap(matrix=pymupdf.Matrix(fit, fit), alpha=False)
+    pix.set_dpi(dpi, dpi)
     angle = lambda l: math.degrees(math.atan2(l.dir[1], l.dir[0]))
     lines = [l for l in P.upright + P.rotated
              if not (len(l.text.strip()) <= 2 and not re.search(r"[^\W\d_]", l.text) and (l.y1 <= 0.1 * P.h or l.x1 <= 0.1 * P.w) and not any(m is not l and abs(m.base - l.base) <= 0.5 * l.size for m in P.upright))]
