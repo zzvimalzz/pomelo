@@ -14,7 +14,7 @@ let targets = [];
 let leaving = [];          // targets turning away while the other wheel turns in
 let hot = -1;
 let picking = false;       // opened from the right-click menu or without a file: segments are clicked, not dropped on
-let turnKey;               // the key that turns the page of a wheel from the right-click menu
+let pageKey;
 let wheel = 'convert';     // 'convert', 'open' or 'desktop': which wheel is showing
 let sent = false;          // files were dropped or a segment was clicked: the main process is checking them, and the wheel waits for its answer
 let segIds = 0;            // the turning wheels overlap for a moment, so each segment's id is new
@@ -151,7 +151,7 @@ function showWheel(name) {
 
 api.onOpen((data) => {
   picking = data.pick;
-  turnKey = data.toolsKey === 'ctrl' ? 'Shift' : 'Control';
+  pageKey = data.toolsKey === 'ctrl' ? 'Shift' : 'Control';
   showWheel(data.wheel || 'convert');
   stage.classList.toggle('picking', picking);
   clearTimeout(busyTimer);
@@ -260,7 +260,7 @@ function pressed(key) {
   return true;
 }
 window.addEventListener('keydown', (e) => {
-  if (picking && e.key === turnKey && !e.repeat) nextPage();
+  if (picking && e.key === pageKey && !e.repeat) nextPage();
   else if (pressed(e.key)) e.preventDefault();
 });
 api.onKey(pressed);

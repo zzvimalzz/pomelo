@@ -7,10 +7,10 @@
   const KINDS = [['doc', 'Documents'], ['pdf', 'PDF'], ['sheet', 'Sheets'], ['slide', 'Slides'], ['image', 'Pictures'], ['video', 'Video'], ['audio', 'Audio'], ['subtitle', 'Subtitles'], ['archive', 'Archives']];
   const SPACING = 76, NEAR = 0.004;
 
-  const chosen = {};      // the type last used of each kind
+  const lastUsed = {};
   let kind = 'image';
   const typesOf = ({ fileTypes }, one) => fileTypes.filter(({ group }) => (group === 'folder' ? 'archive' : group) === one);
-  const typeNow = (state) => chosen[kind] ?? typesOf(state, kind)[0];
+  const typeNow = (state) => lastUsed[kind] ?? typesOf(state, kind)[0];
 
   function picture(file, viewBox, x, y) {
     const box = svg('svg', { viewBox });
@@ -105,7 +105,7 @@
         if (drawn !== kind) {
           drawn = kind;
           types.replaceChildren(radios('filetypes', 'Type of file', choices.map(({ ext, label }) => [ext, label]), (ext) => {
-            chosen[kind] = choices.find((one) => one.ext === ext);
+            lastUsed[kind] = choices.find((one) => one.ext === ext);
             undo = null;
             paint();
           }));
