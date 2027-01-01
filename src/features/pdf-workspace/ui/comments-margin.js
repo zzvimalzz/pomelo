@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The comments of a PDF as small markers beside each page, level with what the comment is about. A marker opens a card with the comment,
-// which can be typed in or deleted, and lights up its text, spot or annotation. It also makes new comments for the Comment tool, picks
-// the annotations pdf.js's editor does not handle so Delete can remove them, and reads the text selection as the boxes of its lines for
-// the markup tools. It takes the view to a comment chosen in the list. What a card asks to write is handed back as operations. A classic
-// script that adds window.workspaceComments.
+// The comments of a PDF as markers beside each page, each with a card to read, change or delete it, and new comments for the Comment tool. It also picks and erases
+// the marks that pdf.js's editor does not hold. What a card asks to write is handed back as operations. A classic script that adds window.workspaceComments.
 (() => {
   const { el, icon, iconButton } = window.pomeloUi;
-  const MARKUP = new Set(['Highlight', 'Underline', 'StrikeOut', 'Squiggly']);
-  const COMMENTED = new Set([...MARKUP, 'Text', 'Ink', 'Square', 'Circle', 'Line', 'Polygon', 'PolyLine', 'Caret', 'Stamp']);
-  const OWN_EDITOR = new Set(['Highlight', 'Ink', 'Stamp']);
+  const { describe, stamp } = window.workspaceNotes;
   const EDITORS = '.inkEditor, .freeTextEditor, .highlightEditor, .stampEditor';
   const GAP = 28;
   const ROOM = 46;
@@ -17,44 +12,9 @@
   const SPOT = 8;
   const CLICK = 4;
 
-  // A box on the page as fractions of its width and height, so it follows every zoom without being worked out again.
-  function fractions(viewport, points) {
-    const at = points.map(([x, y]) => viewport.convertToViewportPoint(x, y));
-    const xs = at.map((p) => p[0]);
-    const ys = at.map((p) => p[1]);
-    return [Math.min(...xs) / viewport.width, Math.min(...ys) / viewport.height, Math.max(...xs) / viewport.width, Math.max(...ys) / viewport.height];
-  }
-
-  const stamp = (date, withTime) => date.toLocaleString('en-GB', withTime ? { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric' });
-
-  // A PDF date is D:YYYYMMDDHHmmSS with a zone that may be missing, and every part after the year may be missing too.
-  function written(text) {
-    const m = /^D:(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?(\d\d)?(?:([Zz+-])(\d\d)?'?(\d\d)?)?/.exec(text || '');
-    if (!m) return '';
-    const [year, month = 1, day = 1, hour = 0, minute = 0, second = 0] = m.slice(1, 7).map(Number);
-    const offset = m[7] ? (m[7] === '-' ? -1 : 1) * (Number(m[8] || 0) * 60 + Number(m[9] || 0)) : null;
-    const date = offset === null ? new Date(year, month - 1, day, hour, minute, second) : new Date(Date.UTC(year, month - 1, day, hour, minute, second) - offset * 60000);
-    return Number.isNaN(date.getTime()) ? '' : stamp(date, m[4] !== undefined);
-  }
-
-  function describe(a, viewport) {
-    if (!COMMENTED.has(a.subtype)) return null;
-    const boxes = [];
-    const quads = MARKUP.has(a.subtype) && a.quadPoints ? Array.from(a.quadPoints) : [];
-    for (let i = 0; i + 8 <= quads.length; i += 8) boxes.push(fractions(viewport, [[quads[i], quads[i + 1]], [quads[i + 2], quads[i + 3]], [quads[i + 4], quads[i + 5]], [quads[i + 6], quads[i + 7]]]));
-    if (!boxes.length) boxes.push(fractions(viewport, [[a.rect[0], a.rect[1]], [a.rect[2], a.rect[3]]]));
-    const when = written(a.creationDate) || written(a.modificationDate);
-    const rect = boxes[0];
-    const text = a.contentsObj?.str.trim() ?? '';
-    return {
-      id: a.id, xref: Number.parseInt(a.id, 10), subtype: a.subtype, text, own: OWN_EDITOR.has(a.subtype) && !(a.subtype === 'Highlight' && text), boxes, kind: a.subtype === 'Text' ? 'spot' : MARKUP.has(a.subtype) ? 'text' : 'box',
-      when, byline: [a.titleObj?.str, when].filter(Boolean).join(' · '), colour: a.color ? `rgb(${Array.from(a.color).join(',')})` : '', words: a.overlaidText?.replace(/\s+/g, ' ').trim() ?? '',
-      centre: (rect[1] + rect[3]) / 2,
-    };
-  }
-
   function watch(viewer, eventBus, container) {
     const pages = new Map();
+    const selection = () => window.workspaceSelectedLines(viewer, container);
     let open = null;
     let picked = null;
     let pressed = null;
@@ -311,42 +271,6 @@
       const { n, note } = picked;
       unpick();
       send([{ op: 'annot.delete', page: n, xref: note.xref }]);
-    }
-
-    // The lines of the text that is selected, joined where they touch, as boxes of the page in the points it is shown in and as fractions
-    // of the page. Only the text of the first page it reaches is taken. A tagged page wraps its lines in spans of their own, which are skipped:
-    // as a box one of those would cover every line inside it.
-    function selection() {
-      const found = getSelection();
-      if (!found || found.isCollapsed || !found.rangeCount || !container.contains(found.anchorNode)) return null;
-      const range = found.getRangeAt(0);
-      let first = 0;
-      const lines = [];
-      for (const span of container.querySelectorAll('.textLayer span:not([role="img"])')) {
-        if (span.firstElementChild || !range.intersectsNode(span)) continue;
-        const part = document.createRange();
-        part.selectNodeContents(span);
-        if (range.compareBoundaryPoints(Range.START_TO_START, part) > 0) part.setStart(range.startContainer, range.startOffset);
-        if (range.compareBoundaryPoints(Range.END_TO_END, part) < 0) part.setEnd(range.endContainer, range.endOffset);
-        const r = part.getBoundingClientRect();
-        const n = Number(span.closest('.page')?.dataset.pageNumber);
-        if (!n || r.width < 1 || r.height < 1) continue;
-        first ||= n;
-        if (n === first) lines.push(r);
-      }
-      if (!first) return null;
-      lines.sort((a, b) => a.top - b.top || a.left - b.left);
-      const joined = [];
-      for (const r of lines) {
-        const last = joined.at(-1);
-        if (last && Math.abs(last.top - r.top) < r.height * 0.3 && r.left - last.right < 3) { last.right = Math.max(last.right, r.right); last.bottom = Math.max(last.bottom, r.bottom); } else joined.push({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
-      }
-      const view = viewer.getPageView(first - 1);
-      const box = view.div.getBoundingClientRect();
-      const size = view.pdfPage.getViewport({ scale: 1 });
-      const boxes = joined.map((r) => [(r.left - box.left) / box.width, (r.top - box.top) / box.height, (r.right - box.left) / box.width, (r.bottom - box.top) / box.height]);
-      const quads = boxes.map(([a, b, c, d]) => [a * size.width, b * size.height, c * size.width, b * size.height, a * size.width, d * size.height, c * size.width, d * size.height]);
-      return { page: first, boxes, quads };
     }
 
     function begin(e, rgb) {

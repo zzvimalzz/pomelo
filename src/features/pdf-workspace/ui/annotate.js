@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The Select, Highlight, Draw, Text, Comment and Sign tools: buttons in the dock, an option bar for the tool in use, and the pdf.js annotation
-// editor that does the drawing. What the editor holds is not written to the file as it is made. Before Save, before the Pages grid and before a
-// copy is made it is flushed: with the PDF engine each entry becomes an operation (annot.add, annot.update, annot.delete) and the engine writes
-// the next version; without it pdf.js saves the file itself, for files up to the save limit. Underline, Strike through and comments have no
-// editor, so each is written at once, together with whatever the editor holds. Values typed into form fields are flushed with them, as
-// form.fill. A classic script that adds window.workspaceAnnotate.
+// The Select, Highlight, Draw, Text, Comment and Sign tools: buttons in the dock, an option bar for the tool in use, and the pdf.js annotation editor that does the drawing.
+// What the editor holds is written to the file by flush(), before Save, the Pages grid or a copy. A classic script that adds window.workspaceAnnotate.
 (() => {
   const { el, icon } = window.pomeloUi;
   const { label, bind } = window.workspaceKeys;
   const ui = window.pomeloMarkupBar;
-  const { group, radio, option, action } = ui;
-  const WIDTHS = [1, 2, 4];
+  const { action } = ui;
   const MARKER_WIDTH = 6;
   const MARKER_OPACITY = 0.4;
-  const SIZES = { min: 6, max: 72 };
-  const FONTS = ['Helvetica', 'Times', 'Courier'];
+  const { FONTS, fonts, entries, held, operations } = window.workspaceMarks;
+  const { filling, values, forget } = window.workspaceFields;
   const TOO_LARGE = 'Saving changes to a file this large needs the PDF engine.';
-  const CALCULATES = 'Some fields in this form calculate values. Pomelo does not run scripts in documents, so those fields are not updated.';
   const TOOLS = [['select', 'Select', 'cursor'], ['highlight', 'Highlight', 'highlight'], ['draw', 'Draw', 'pen'], ['text', 'Text', 'type'], ['comment', 'Comment', 'comment'], ['sign', 'Sign', 'sign'], ['eraser', 'Eraser', 'eraser']];
   const EDITORS = '.inkEditor, .freeTextEditor, .highlightEditor';
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -42,121 +36,14 @@
   let pill = null;
   let dot = null;
   let rubber = null;
-  const fonts = new Map();
-  // For each open pdf.js document, the form widgets the person has set and the page of each.
-  const filled = new WeakMap();
-  const filling = (pdf) => !!pdf && filled.has(pdf);
 
   // pdf.js names the colours of the picker of a selected highlight; the option is a list of name=colour.
   const colours = ui.HIGHLIGHT.all.slice(0, 8).map(([name, value]) => `${name.toLowerCase()}=${value}`).join(',');
-
-  // The entries of the editor that are markup: a form field's value is in the same storage and is not ours to write. A text box carries
-  // the font chosen for it, which pdf.js does not keep. A mark that was in the file and is deleted is left with no type, only its id.
-  function entries(pdf) {
-    const { map } = pdf.annotationStorage.serializable;
-    return map ? [...map].filter(([, entry]) => typeof entry.annotationType === 'number' || entry.deleted === true).map(([id, entry]) => ({ ...entry, font: fonts.get(id) ?? FONTS[0] })) : [];
-  }
-
-  // Each entry for a picture carries a copy of it, which is let go as soon as it has been counted.
-  function held(pdf) {
-    const list = entries(pdf);
-    for (const entry of list) entry.bitmap?.close();
-    return list.length;
-  }
 
   function count() {
     tab.marked = !!tab.pdf && held(tab.pdf) > 0;
     tab.edited = tab.marked || filling(tab.pdf);
     for (const fn of listeners) fn();
-  }
-
-  // The values of form fields that differ from the file's, as operations. pdf.js keeps them in the same storage as the editor's entries,
-  // along with values it fills in itself for fields nobody touched, so only the widgets the person set are read, and with them the other
-  // widgets of a text or choice field, which pdf.js keeps in step.
-  async function values(pdf) {
-    if (!filling(pdf)) return [];
-    const wanted = new Map(filled.get(pdf));
-    for (const widgets of (await pdf.getFieldObjects())?.values() ?? []) {
-      if (widgets.some((w) => wanted.has(w.id) && ['text', 'combobox', 'listbox'].includes(w.type))) for (const w of widgets) if (w.type) wanted.set(w.id, w.page + 1);
-    }
-    const { map } = pdf.annotationStorage.serializable;
-    const ops = [];
-    const read = new Map();
-    for (const [id, page] of wanted) {
-      if (!read.has(page)) read.set(page, await (await pdf.getPage(page)).getAnnotations());
-      const field = read.get(page).find((a) => a.id === id);
-      const given = map?.get(id)?.value;
-      if (!field || given === undefined || field.pushButton) continue;
-      let value;
-      let was;
-      if (field.fieldType === 'Btn') {
-        value = !!given;
-        was = field.fieldValue === (field.radioButton ? field.buttonValue : field.exportValue);
-        if (field.radioButton && !value) continue;
-      } else if (field.fieldType === 'Ch') {
-        const chosen = [given].flat().filter((v) => v !== ' ');
-        value = field.multiSelect ? chosen : chosen[0] ?? '';
-        was = field.multiSelect ? [field.fieldValue].flat() : [field.fieldValue].flat()[0] ?? '';
-      } else {
-        value = String(given ?? '');
-        was = field.fieldValue ?? '';
-      }
-      if (JSON.stringify(value) === JSON.stringify(was)) continue;
-      // pdf.js names a widget by its object number; one written inside another object has none the engine could find.
-      const object = /^(\d+)R/.exec(id);
-      if (!object) throw new Error('This field cannot be filled in.');
-      ops.push({ op: 'form.fill', page, xref: Number(object[1]), value });
-    }
-    return ops;
-  }
-
-  // Turns the entries of the editor into operations. pdf.js gives points in the page's own space, counted from the bottom left; the viewport
-  // turns them into points of the page as it is shown, from the top left, which is what the engine takes.
-  async function operations(pdf, list) {
-    const kinds = lib.AnnotationEditorType;
-    const pages = new Map();
-    const ops = [];
-    for (const entry of list) {
-      if (!pages.has(entry.pageIndex)) pages.set(entry.pageIndex, await pdf.getPage(entry.pageIndex + 1));
-      const page = pages.get(entry.pageIndex);
-      const viewport = page.getViewport({ scale: 1 });
-      const shown = (flat) => { const out = []; for (let i = 0; i < flat.length; i += 2) out.push(...viewport.convertToViewportPoint(flat[i], flat[i + 1])); return out; };
-      const xref = Number(/^(\d+)R/.exec(entry.id ?? '')?.[1]);
-      const type = entry.annotationType;
-      if (xref && entry.deleted) {
-        ops.push({ op: 'annot.delete', page: entry.pageIndex + 1, xref });
-        continue;
-      }
-      if (xref) {
-        const moved = { op: 'annot.update', page: entry.pageIndex + 1, xref };
-        if (type === kinds.HIGHLIGHT || type === kinds.INK) moved.color = entry.color;
-        if (type === kinds.INK) moved.paths = entry.paths.points.map((line) => shown(Array.from(line)));
-        else if (type !== kinds.HIGHLIGHT) moved.rect = shown(entry.rect);
-        if (type === kinds.FREETEXT) moved.contents = entry.value;
-        ops.push(moved);
-        continue;
-      }
-      const base = { op: 'annot.add', page: entry.pageIndex + 1, color: entry.color };
-      const stroke = (points) => points.map((line) => shown(Array.from(line)));
-      if (entry.annotationType === kinds.HIGHLIGHT && entry.quadPoints) {
-        const flat = Array.from(entry.quadPoints);
-        ops.push({ ...base, type: 'highlight', opacity: entry.opacity, quads: Array.from({ length: flat.length / 8 }, (_, i) => shown(flat.slice(i * 8, i * 8 + 8))) });
-      } else if (entry.annotationType === kinds.HIGHLIGHT && entry.outlines) {
-        ops.push({ ...base, type: 'ink', opacity: entry.opacity, thickness: entry.thickness, paths: stroke(entry.outlines.points) });
-      } else if (entry.annotationType === kinds.INK) {
-        ops.push({ ...base, type: 'ink', opacity: entry.opacity, thickness: entry.thickness, paths: stroke(entry.paths.points) });
-      } else if (entry.annotationType === kinds.STAMP && entry.bitmap && !entry.isSvg) {
-        // The picture is turned back by the page's turn, so it reads upright on the page as it is shown.
-        ops.push({ op: 'annot.add', type: 'stamp', page: entry.pageIndex + 1, rect: shown(entry.rect), picture: await window.workspaceSignature.encode(entry.bitmap, (360 - viewport.rotation) % 360) });
-        entry.bitmap.close();
-      } else if (entry.annotationType === kinds.FREETEXT) {
-        if (page.userUnit !== 1) throw new Error('A text box cannot be saved on a page that has its own scale.');
-        ops.push({ ...base, type: 'freetext', rect: shown(entry.rect), text: entry.value, size: entry.fontSize, font: entry.font });
-      } else {
-        throw new Error('This kind of markup cannot be saved.');
-      }
-    }
-    return ops;
   }
 
   function putDown() {
@@ -193,9 +80,9 @@
     let result;
     if (await window.workspaceApi.engine()) {
       try {
-        const ops = [...(await values(target.pdf)), ...(list.length ? await operations(target.pdf, list) : []), ...extra];
+        const ops = [...(await values(target.pdf)), ...(list.length ? await operations(target.pdf, list, lib.AnnotationEditorType) : []), ...extra];
         // Every field is back as the file has it.
-        if (!ops.length) { filled.delete(target.pdf); if (target === tab) count(); return true; }
+        if (!ops.length) { forget(target.pdf); if (target === tab) count(); return true; }
         result = await window.workspaceChanges.apply(token, ops);
       } catch (e) {
         await refuse(e.message);
@@ -290,47 +177,8 @@
     pill.clear.disabled = !tab?.marked;
   }
 
-  const colourRow = (set, key, label) => ui.colours({ set, name: tool, label, current: options[key], pick: (value) => choose(key, value)(), redraw: draw });
-
-  const choice = (name, title, key, value) => option(name, title, options[key] === value, choose(key, value));
-
   function draw() {
-    const parts = [];
-    if (tool === 'highlight') {
-      parts.push(choice('highlight', 'Highlight', 'mark', 'highlight'), choice('underline', 'Underline', 'mark', 'underline'), choice('strike', 'Strike through', 'mark', 'strikeout'), el('span', 'sep'), colourRow(ui.HIGHLIGHT, 'highlight', 'Highlight colour'));
-    }
-    if (tool === 'sign') {
-      parts.push(...window.workspaceSignature.bar());
-    }
-    if (tool === 'comment') {
-      const all = option('comment', 'All comments', false, () => window.workspaceSidebar.open('comments'));
-      all.removeAttribute('aria-pressed');
-      all.title = 'All comments';
-      parts.push(colourRow(ui.HIGHLIGHT, 'note', 'Comment colour'), el('span', 'sep'), all);
-    }
-    if (tool === 'draw') {
-      const widths = group('Thickness', 'swatches');
-      for (const width of WIDTHS) {
-        const b = radio('thick', `${width} pt`, options.width === width, choose('width', width));
-        const blob = el('i');
-        blob.style.width = blob.style.height = `${width * 2 + 3}px`;
-        b.append(blob);
-        widths.append(b);
-      }
-      parts.push(choice('pen', 'Pen', 'kind', 'pen'), choice('marker', 'Marker', 'kind', 'marker'), el('span', 'sep'), colourRow(ui.INK, 'ink', 'Ink colour'), el('span', 'sep'), widths);
-    }
-    if (tool === 'text') {
-      const resize = (by) => () => { options.size = Math.min(SIZES.max, Math.max(SIZES.min, options.size + by)); draw(); apply(); };
-      const faces = group('Font', 'swatches');
-      for (const name of FONTS) {
-        const b = radio('face', name, options.font === name, choose('font', name));
-        b.dataset.font = name;
-        b.textContent = 'Aa';
-        faces.append(b);
-      }
-      parts.push(action('minus', 'Smaller', resize(-1)), el('span', 'size', `${options.size} pt`), action('plus', 'Larger', resize(1)), el('span', 'sep'), colourRow(ui.INK, 'ink', 'Text colour'), el('span', 'sep'), faces);
-    }
-    bar.replaceChildren(...parts);
+    bar.replaceChildren(...window.workspaceAnnotateBar.parts({ tool, options, choose, redraw: draw }));
   }
 
   function watch(pdfViewer, bus, container, viewerLib) {
@@ -372,29 +220,7 @@
       if (!dot.hidden) dot.style.transform = `translate(${e.clientX - 9}px, ${e.clientY - 9}px)`;
     }, true);
     container.addEventListener('pointerleave', () => { if (!drawing) dot.hidden = true; });
-    const fill = (e) => {
-      const box = e.target.closest?.('.annotationLayer [data-element-id]');
-      if (!box || !tab?.pdf) return;
-      const owner = tab;
-      const { pdf } = owner;
-      if (!filled.has(pdf)) {
-        filled.set(pdf, new Map());
-        pdf.getCalculationOrderIds().then((ids) => { if (ids?.length) window.workspaceChanges.note(owner, CALCULATES); });
-      }
-      filled.get(pdf).set(box.dataset.elementId, Number(box.closest('.page').dataset.pageNumber));
-      count();
-    };
-    for (const type of ['input', 'change', 'resetform']) container.addEventListener(type, fill, true);
-    // pdf.js writes every list box in 9 points, whatever the file asks. Where the file leaves the size open the engine draws 12.
-    eventBus.on('annotationlayerrendered', async ({ source }) => {
-      const lists = source.div.querySelectorAll('.choiceWidgetAnnotation select[size]');
-      if (!lists.length) return;
-      const annotations = await source.pdfPage.getAnnotations();
-      for (const list of lists) {
-        const size = annotations.find((a) => a.id === list.dataset.elementId)?.defaultAppearanceData?.fontSize || 12;
-        list.style.fontSize = `calc(${size}px * var(--total-scale-factor))`;
-      }
-    });
+    window.workspaceFields.watch(container, eventBus, { current: () => tab, changed: count });
     container.addEventListener('pointerdown', (e) => {
       const left = painting() && e.button === 0;
       drawing = left && !dot.hidden;
