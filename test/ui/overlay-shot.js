@@ -3,12 +3,14 @@
 //   npx electron test/ui/overlay-shot.js
 const path = require('path');
 const { app, ipcMain, nativeImage, nativeTheme } = require('electron');
-const { targetsForFiles, groupOf, TARGET_ORDER } = require('../../src/features/conversion/catalog/formats');
+const { targetsForFiles, extOf, groupOf, TARGET_ORDER } = require('../../src/features/conversion/catalog/formats');
+const { createDropFlow } = require('../../src/app/drop-flow');
 const { middleEllipsis } = require('../../src/shared/core/text');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { expect: check, failed } = require('../support/expect');
 const finish = require('../support/finish');
+const until = require('../support/until');
 const { contrast, SEEN } = require('../support/contrast');
 const { wheelPage, BAND, PILL_TEXT } = require('../support/wheel-page');
 
@@ -328,6 +330,19 @@ app.whenReady().then(async () => {
     check(`${theme}: Esc asks to close`, cancelled.length === 1);
   }
   nativeTheme.themeSource = 'system';
+
+  console.log('the tools as the user arranged them');
+  let wheels = {};
+  const flow = createDropFlow({
+    conversion: { extOf, groupOf, targetsFor: (files) => targetsForFiles(files, everything), canConvert: everything }, getSettings: () => ({ wheels, fileTools: true }), keysSupported: everything, log: () => {},
+    getWheel: () => ({ openWheel: (info, targets, _pick, view) => win.webContents.send('wheel:open', { info, targets, ...view }) }),
+    canEdit: everything, canCollage: () => false, canExamine: everything, fromStack: () => false,
+  });
+  const names = () => page(`[...document.querySelectorAll('.seg .label')].map((n) => n.textContent).join()`);
+  const next = async (saved, want) => { wheels = saved; await flow.onOpen(['C:\\a.jpg'], false, 'open'); return until(`the wheel ${want}`, async () => (await names()) === want); };
+  check('without a change they stand as Pomelo ships them, without Forensic', await next({}, 'Edit,Compress,Stack'), await names());
+  check('the next wheel has them in the new order, with Forensic and without a hidden one', await next({ tools: { on: ['stack', 'forensic', 'edit'], off: ['compress'] } }, 'Stack,Forensic,Edit'), await names());
+  check('with everything hidden but what does not fit, the wheel is not empty', await next({ tools: { on: ['open'], off: ['edit', 'compress', 'stack', 'collage', 'forensic'] } }, 'Edit,Compress,Stack'), await names());
 
   win.webContents.send('wheel:close');
   await sleep(300);

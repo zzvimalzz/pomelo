@@ -5,15 +5,17 @@ const { app, clipboard, nativeImage, nativeTheme, powerSaveBlocker, shell } = re
 const { keepRecentColour } = require('#shared/core/colours');
 const { middleEllipsis } = require('#shared/core/text');
 const { DesktopTools, takeSnip } = require('../features/desktop-tools');
+const { arrange, plain } = require('./wheels');
 
 const DESKTOP_TOOLS = [
-  { id: 'focus', label: 'Focus', icon: 'focus' },
-  { id: 'top', label: 'On top', icon: 'top' },
-  { id: 'snip', label: 'Snip', icon: 'snip' },
-  { id: 'colour', label: 'Colour', icon: 'colour' },
-  { id: 'stack', label: 'Stack', icon: 'stack' },
-  { id: 'music', label: 'Music', icon: 'music' },
-  { id: 'awake', label: 'Awake', icon: 'awake' },
+  { id: 'focus', label: 'Focus', icon: 'focus', needsWindow: true, isOn: ({ tools }) => tools.focused,
+    run: ({ tools, front }) => { if (tools.focused) tools.focusOff(); else tools.focusOn(front.window, nativeTheme.shouldUseDarkColors ? 'dark' : 'light'); } },
+  { id: 'top', label: 'On top', icon: 'top', needsWindow: true, isOn: ({ front }) => front.top, run: ({ tools, front }) => { front.top = !front.top; tools.setOnTop(front.window, front.top); } },
+  { id: 'snip', label: 'Snip', icon: 'snip', run: ({ snip, log }) => { snip().catch((e) => log('snip failed:', e.message)); } },
+  { id: 'colour', label: 'Colour', icon: 'colour', run: ({ copyColour, log }) => { copyColour().catch((e) => log('colour not copied:', e.message)); } },
+  { id: 'stack', label: 'Stack', icon: 'stack', isOn: ({ getStack }) => getStack().isShown(), run: ({ getStack }) => getStack().toggle() },
+  { id: 'music', label: 'Music', icon: 'music', isOn: ({ getPlayer }) => getPlayer().isOn(), run: ({ getPlayer }) => getPlayer().toggle() },
+  { id: 'awake', label: 'Awake', icon: 'awake', isOn: ({ tools }) => tools.awake, run: ({ tools }) => tools.setAwake(!tools.awake) },
 ];
 
 function createKeepAwake() {
@@ -31,7 +33,7 @@ async function pictureOnClipboard() {
 function createDesktopWheel({ getWheel, getStack, getPlayer, holdKeys, lookAtClipboard, getSettings, setSettings, fruit, notify, onChange, log }) {
   const tools = new DesktopTools({ keepAwake: createKeepAwake(), lidRecord: path.join(app.getPath('appData'), 'Pomelo', 'lid.txt') });
   tools.restoreLid();
-  let front = {};
+  const desk = { tools, front: {}, getStack, getPlayer, snip, copyColour, log };
   tools.on('change', onChange);
   tools.on('denied', () => notify({ title: "Can't change this window", detail: 'It runs as administrator.' }));
 
@@ -54,23 +56,10 @@ function createDesktopWheel({ getWheel, getStack, getPlayer, holdKeys, lookAtCli
     notify({ title: colour.toUpperCase(), detail: 'Copied', colour });
   }
 
-  const RUN = {
-    focus: () => { if (tools.focused) tools.focusOff(); else tools.focusOn(front.window, nativeTheme.shouldUseDarkColors ? 'dark' : 'light'); },
-    top: () => { front.top = !front.top; tools.setOnTop(front.window, front.top); },
-    snip: () => { snip().catch((e) => log('snip failed:', e.message)); },
-    colour: () => { copyColour().catch((e) => log('colour not copied:', e.message)); },
-    stack: () => getStack().toggle(),
-    music: () => getPlayer().toggle(),
-    awake: () => tools.setAwake(!tools.awake),
-  };
-
-  function targets() {
-    const on = { focus: tools.focused, top: front.top, stack: getStack().isShown(), music: getPlayer().isOn(), awake: tools.awake };
-    return DESKTOP_TOOLS.map((tool) => ({ ...tool, on: !!on[tool.id], disabled: ['focus', 'top'].includes(tool.id) && !front.window }));
-  }
+  const targets = () => arrange(DESKTOP_TOOLS, getSettings().wheels.desktop).on.map((tool) => ({ ...plain(tool), on: !!tool.isOn?.(desk), disabled: !!tool.needsWindow && !desk.front.window }));
 
   function onPick(id) {
-    if (targets().some((t) => t.id === id && !t.disabled)) RUN[id]();
+    if (targets().some((t) => t.id === id && !t.disabled)) DESKTOP_TOOLS.find((tool) => tool.id === id).run(desk);
     return targets();
   }
 
@@ -83,7 +72,7 @@ function createDesktopWheel({ getWheel, getStack, getPlayer, holdKeys, lookAtCli
     const wheel = getWheel();
     if (wheel.desktop) { wheel.hide(); return; }
     const startedAt = Date.now();
-    front = window;
+    desk.front = window;
     // Windows can take 200 ms for the first icon of a program, so the wheel does not wait for it.
     const picture = pictureOf(window.exe);
     const shown = await wheel.openDesktop({ name: window.window ? middleEllipsis(window.app, 15) : 'Pomelo' }, targets(), { onPick, onEnd: () => holdKeys(false) });
@@ -91,7 +80,7 @@ function createDesktopWheel({ getWheel, getStack, getPlayer, holdKeys, lookAtCli
     holdKeys(true);
     log('wheel shown in', log.took(startedAt));
     const href = await picture;
-    if (front === window) wheel.setPicture(href);
+    if (desk.front === window) wheel.setPicture(href);
   }
 
   return { tools, onOpen };

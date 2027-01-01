@@ -38,7 +38,8 @@ app.whenReady().then(async () => {
   const compressed = [];
   const stacked = [];
   let ownDrag = false;
-  const flow = createDropFlow({ conversion: convert, getWheel: () => overlay, getJobs: () => ({ addInfo: () => {}, addConversion: (...args) => compressed.push(args.join()) }), openPdfs: (paths) => opened.push(...paths), openImages: (paths) => edited.push(...paths), canEdit: (file) => editable(convert.extOf(file)), openCollage: () => {}, canCollage: () => false, examine: () => {}, canExamine: () => false, putOnStack: (paths) => stacked.push(...paths), fromStack: () => ownDrag, keysSupported: () => true, log: () => {} });
+  let fileTools = true;
+  const flow = createDropFlow({ conversion: convert, getWheel: () => overlay, getSettings: () => ({ wheels: {}, fileTools }), getJobs: () => ({ addInfo: () => {}, addConversion: (...args) => compressed.push(args.join()) }), openPdfs: (paths) => opened.push(...paths), openImages: (paths) => edited.push(...paths), canEdit: (file) => editable(convert.extOf(file)), openCollage: () => {}, canCollage: () => false, examine: () => {}, canExamine: () => false, putOnStack: (paths) => stacked.push(...paths), fromStack: () => ownDrag, keysSupported: () => true, log: () => {} });
   const trigger = new Trigger(helper);
   const events = [];
   const wheels = [];
@@ -147,6 +148,15 @@ app.whenReady().then(async () => {
   send('mu'); await folded();
   ownDrag = false;
   selection = { files: [file], explorer: true };
+
+  console.log('the tools turned off in Customise: Shift does nothing, and Ctrl converts as always');
+  fileTools = false;
+  send('md', '500', '500'); send('mm', '520', '520'); await sleep(100); send('kd', 'shift'); await sleep(900);
+  check('Shift shows no wheel', !overlay.win.isVisible());
+  send('kd', 'ctrl'); await shown('convert');
+  check('Ctrl opens the conversion wheel, and its pill does not name Shift', (await showing()).startsWith('convert ') && !(await pill()).includes('Shift'), await pill());
+  send('mu'); await folded();
+  fileTools = true;
 
   console.log('keys pressed without dragging do nothing');
   events.length = 0;

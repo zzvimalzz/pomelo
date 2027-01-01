@@ -6,6 +6,10 @@ const number = (value) => Number.isFinite(value);
 const list = (value) => Array.isArray(value);
 const record = (value) => !!value && typeof value === 'object' && !list(value);
 const oneOf = (...values) => (value) => values.includes(value);
+const ID = /^[a-z0-9]{1,12}$/;
+const ids = (value) => list(value) && value.length <= 40 && [...value].every((id) => typeof id === 'string' && ID.test(id));
+const wheel = (value) => record(value) && Object.keys(value).sort().join() === 'off,on' && ids(value.on) && ids(value.off) && new Set([...value.on, ...value.off]).size === value.on.length + value.off.length;
+const wheels = (value) => record(value) && Object.keys(value).length <= 80 && Object.entries(value).every(([key, one]) => ID.test(key) && wheel(one));
 const level = { value: 3, ok: oneOf(1, 2, 3, 4, 5), page: true };
 
 const TABLE = {
@@ -13,7 +17,10 @@ const TABLE = {
   outputDir: { value: '', ok: text, page: (value) => value === '' },
   openAtLogin: { value: true, ok: yesOrNo, page: true },
   theme: { value: 'system', ok: oneOf('system', 'light', 'dark'), page: true },
-  desktopKey: { value: 'both', ok: oneOf('both', 'ctrl', 'shift', 'off'), page: true },
+  wheels: { value: {}, ok: wheels, page: true },
+  fileTools: { value: true, ok: yesOrNo, page: true },
+  desktopWheel: { value: true, ok: yesOrNo, page: true },
+  desktopKey: { value: 'both', ok: oneOf('both', 'ctrl', 'shift'), page: true },
   stackLook: { value: 'caption', ok: oneOf('caption', 'photo'), page: true },
   stack: { value: { shown: false }, ok: record },
   player: { value: { shown: false }, ok: record },
@@ -27,7 +34,6 @@ const TABLE = {
   pdfView: { value: { window: null, dock: 'bottom' }, ok: record },
   pdfRecent: { value: [], ok: list },
   imageView: { value: { window: null, sections: ['light', 'colour'], panel: true }, ok: record },
-  forensics: { value: false, ok: yesOrNo, page: true },
   forensicsView: { value: { window: null }, ok: record },
   recentColours: { value: [], ok: list },
 };

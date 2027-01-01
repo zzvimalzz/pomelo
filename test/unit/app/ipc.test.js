@@ -38,7 +38,7 @@ console.log('registering the IPC modules');
 require(path.join(features, 'gesture', 'wheel.ipc')).registerWheelIpc({ onLog: (msg) => fromWheel.push(msg), onReady: () => fromWheel.push('ready'), onDrop: (paths, targetId) => drops.push([paths, targetId]), onPick: (targetId) => picks.push(targetId), onCancel: () => fromWheel.push('cancel'), onUnlock: (request) => { unlockRequests.push(request); return { state: 'ok' }; }, onCard: (rect) => cards.push(rect), isWheel: (sender) => sender === 'the wheel page' });
 require(path.join(features, 'jobs', 'toast.ipc')).registerToastIpc({ onReady: noop, onReveal: (id) => revealed.push(id), onRemove: noop, onCancel: noop, onClick: noop, onSize: (...size) => sized.push(size.join()), allowed: (sender) => sender === 'the toast page' });
 const stored = [];
-require(path.join(features, 'settings', 'settings.ipc')).registerSettingsIpc({ store: { get: () => ({}), set: (patch) => stored.push(patch) }, getState: noop, onChange: noop, logPath: noop, describe: noop, history: noop, allowed: fromSettings });
+require(path.join(features, 'settings', 'settings.ipc')).registerSettingsIpc({ store: { get: () => ({}), set: (patch) => stored.push(patch) }, getState: noop, getWheels: noop, onChange: noop, logPath: noop, describe: noop, history: noop, allowed: fromSettings });
 const served = [];
 const unlocked = [];
 const focused = [];
@@ -97,9 +97,10 @@ expect('a page can set only its own settings, and only to values they can hold',
 for (const level of [4, 0, 6, 2.5, '3', null]) handlers['settings:set'](settingsPage, { compressImageLevel: level, compressPdfLevel: level, compressAudioLevel: level, compressVideoLevel: level });
 expect('the Compress level is kept only as a whole number from 1 to 5', JSON.stringify(stored.slice(4)) === '[{"compressImageLevel":4,"compressPdfLevel":4,"compressAudioLevel":4,"compressVideoLevel":4},{},{},{},{},{}]', JSON.stringify(stored.slice(4)));
 
-handlers['settings:set'](settingsPage, { forensics: true, forensicsView: { window: null } });
-handlers['settings:set'](settingsPage, { forensics: 'yes' });
-expect('Forensic can be switched on, and only on or off', JSON.stringify(stored.slice(10)) === '[{"forensics":true},{}]', JSON.stringify(stored.slice(10)));
+const wheels = { tools: { on: ['stack', 'open'], off: ['edit'] } };
+handlers['settings:set'](settingsPage, { wheels, forensicsView: { window: null } });
+handlers['settings:set'](settingsPage, { wheels: { tools: { on: ['../stack'], off: [] } } });
+expect('the wheels can be arranged, and only with plain ids', JSON.stringify(stored.slice(10)) === JSON.stringify([{ wheels }, {}]), JSON.stringify(stored.slice(10)));
 
 // Only the workspace window's own page may ask for a document's bytes.
 const refused = (call) => { try { call(); return false; } catch { return true; } };
@@ -203,8 +204,8 @@ handlers['wheel:card']({ sender: 'the wheel page' }, { ...box, extra: 'x' });
 handlers['wheel:card']({ sender: 'the wheel page' }, null);
 // Settings, the updater and the toast answer their own windows only, so a PDF or any other page cannot reach them.
 const before = stored.length;
-expect('another page is refused the settings, an engine install, the uninstaller and the updater', ['settings:get', 'settings:set', 'engines:install', 'app:uninstall', 'updates:check', 'updates:install']
-  .every((c) => refused(() => handlers[c]({ sender: 'another page' }, { theme: 'dark', forensics: true }))) && stored.length === before);
+expect('another page is refused the settings, the wheels, an engine install, the uninstaller and the updater', ['settings:get', 'settings:wheels', 'settings:set', 'engines:install', 'app:uninstall', 'updates:check', 'updates:install']
+  .every((c) => refused(() => handlers[c]({ sender: 'another page' }, { theme: 'dark', wheels: {} }))) && stored.length === before);
 handlers['toast:reveal']({ sender: 'another page' }, 'job1');
 handlers['toast:reveal']({ sender: 'the toast page' }, 'job2');
 for (const size of [[180, 56], [0, 56], ['180', 56], [180], [180, 5600], [NaN, 56], [18.5, 56]]) handlers['toast:size']({ sender: 'the toast page' }, ...size);

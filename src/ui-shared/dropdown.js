@@ -37,6 +37,10 @@
       button.setAttribute('aria-expanded', String(newState === 'open'));
       if (newState === 'open') (menu.querySelector('[aria-selected="true"]') ?? options()[0]).focus();
     };
+    menu.onpointermove = (e) => {
+      const option = e.target.closest('[role="option"]');
+      if (option && option !== document.activeElement) option.focus({ preventScroll: true, focusVisible: false });
+    };
     menu.onclick = (e) => { const option = e.target.closest('[role="option"]'); if (option) choose(option); };
     // A press on the button shuts the list by itself, and would open it again if it were shut here already.
     menu.addEventListener('focusout', (e) => { if (e.relatedTarget !== button && !menu.contains(e.relatedTarget)) menu.hidePopover(); });

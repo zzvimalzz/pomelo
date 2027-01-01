@@ -39,7 +39,7 @@
 | Tap | The wheel offers |
 | --- | --- |
 | **Ctrl** | Formats to convert to. The copy is saved next to the original, or in the folder you choose under **Save conversions to** in Settings. The original is never changed |
-| **Shift** | Tools: **Open** for a PDF, **Edit** for a picture, **Collage** for two to nine pictures, **Forensic** for a picture when it is switched on in **Settings > Customise** (it shows what a file holds besides its picture), **Compress** for pictures, PDFs, Word, Excel, PowerPoint, OpenDocument and EPUB files, audio and video, which makes them smaller in their own format, and **Stack**, which keeps files at hand until you drag them out. Compress saves `name.pomelo.ext` next to the original and says how much smaller it is, or that it was already small |
+| **Shift** | Tools: **Open** for a PDF, **Edit** for a picture, **Collage** for two to nine pictures, **Forensic** for a picture once you have dragged it onto the wheel in **Settings > Customise** (it shows what a file holds besides its picture), **Compress** for pictures, PDFs, Word, Excel, PowerPoint, OpenDocument and EPUB files, audio and video, which makes them smaller in their own format, and **Stack**, which keeps files at hand until you drag them out. Compress saves `name.pomelo.ext` next to the original and says how much smaller it is, or that it was already small |
 
 <p align="center">
   <img src="assets/screenshots/wheel.png" alt="The conversion wheel for a PDF" width="250">
@@ -53,7 +53,7 @@ Or right-click a file: **Convert with Pomelo**, **Open in Pomelo** or **Edit in 
 
 ## Without a file
 
-Press **Ctrl** or **Shift** twice, anywhere, and the wheel opens with tools for your desktop. Choose another key, or none, in **Settings > Customise**.
+Press **Ctrl** or **Shift** twice, anywhere, and the wheel opens with tools for your desktop. Choose another key in **Settings > Customise**. There you can also drag the tools of both wheels into another order, hide the ones you don't use, bring them back, or turn a wheel off.
 
 - **Focus** keeps the window you use sharp and frosts everything behind it.
 - **On top** keeps a window above the others and puts a pin on it. Click the pin to let it go.

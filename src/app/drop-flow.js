@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const path = require('path');
 const { middleEllipsis } = require('#shared/core/text');
 const { passwordBuffer } = require('#shared/node/secrets');
+const { arrange, plain } = require('./wheels');
 
 // What the wheel shows in its centre for a selection: a name short enough to fit, the kind, and how many files.
 function describeSelection(files, conversion) {
@@ -15,21 +16,23 @@ function describeSelection(files, conversion) {
   return { name: middleEllipsis(path.basename(files[0]), 15), ext, group: conversion.groupOf(ext), count: files.length };
 }
 
-const OPEN = { id: 'open', label: 'Open', icon: 'book' };
-const EDIT = { id: 'edit', label: 'Edit', icon: 'pencil' };
-const COLLAGE = { id: 'collage', label: 'Collage', icon: 'collage' };
-const FORENSIC = { id: 'forensic', label: 'Forensic', icon: 'fingerprint' };
-const COMPRESS = { id: 'compress', label: 'Compress', icon: 'shrink' };
-const STACK = { id: 'stack', label: 'Stack', icon: 'stack' };
-const FILE_TOOLS = [OPEN, EDIT, COLLAGE, FORENSIC, COMPRESS, STACK];
+const COMPRESS = { id: 'compress', label: 'Compress', icon: 'shrink', words: 'for most files', takes: (file, app) => app.canCompress(file) };
+const FILE_TOOLS = [
+  { id: 'open', label: 'Open', icon: 'book', words: 'for PDFs', takes: (file, app) => app.isPdf(file), run: (files, app) => app.openPdfs(files) },
+  { id: 'edit', label: 'Edit', icon: 'pencil', words: 'for pictures', takes: (file, app) => app.canEdit(file), run: (files, app) => app.openImages(files) },
+  { id: 'collage', label: 'Collage', icon: 'collage', words: 'for 2+ pictures', fits: (files, app) => app.canCollage(files), run: (files, app) => app.openCollage(files) },
+  { id: 'forensic', label: 'Forensic', icon: 'fingerprint', words: 'for pictures', optional: true, takes: (file, app) => app.canExamine(file), run: (files, app) => app.examine(files) },
+  COMPRESS,
+  { id: 'stack', label: 'Stack', icon: 'stack', words: 'for any file', fits: (_files, app) => !app.fromStack(), run: (files, app) => app.putOnStack(files) },
+];
 const OPEN_VIEW = { wheel: 'open', switchable: true };
 
 // conversion: the conversion feature's public API. getWheel() / getJobs(): the wheel window and the job list, which are created
 // after this. openPdfs(paths): show PDFs in the PDF workspace. openImages(paths): show pictures in the image editor.
 // canEdit(file): the image editor can open this file. openCollage(paths): make a collage of these pictures. canCollage(files): it
-// takes these, and as many. examine(paths): show pictures in the Forensic window. canExamine(file): Forensic is switched on and
-// takes this file. putOnStack(paths): keep them on the stack. fromStack(): the files being dragged come from it. keysSupported(): the input helper reports Shift, so the conversion wheel can name it. log(...)
-function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, canEdit, openCollage, canCollage, examine, canExamine, putOnStack, fromStack, keysSupported, log }) {
+// takes these, and as many. examine(paths): show pictures in the Forensic window. canExamine(file): Forensic
+// takes this file. getSettings(): the settings, for what the user moved, hid and turned off. putOnStack(paths): keep them on the stack. fromStack(): the files being dragged come from it. keysSupported(): the input helper reports Shift, so the conversion wheel can name it. log(...)
+function createDropFlow({ conversion, getWheel, getJobs, getSettings, keysSupported, log, ...tools }) {
   let selection = [];            // the files the wheel on show was opened for
   let session = null;            // the protected files of the last drop that are still waiting for a password: { to, files: Map(token -> { file, kind }) }
   const isPdf = (file) => conversion.extOf(file) === 'pdf';
@@ -50,17 +53,12 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
     });
   }
 
-  const compressible = (file) => conversion.canConvert(conversion.extOf(file), 'compress');
-  function toolsFor(files) {
-    const tools = [];
-    if (files.every(isPdf)) tools.push(OPEN);
-    if (files.every(canEdit)) tools.push(EDIT);
-    if (canCollage(files)) tools.push(COLLAGE);
-    if (files.every(canExamine)) tools.push(FORENSIC);
-    if (files.every(compressible)) tools.push(COMPRESS);
-    if (!fromStack()) tools.push(STACK);
-    return tools;
-  }
+  const app = { ...tools, isPdf, canCompress: (file) => conversion.canConvert(conversion.extOf(file), 'compress') };
+  const fits = ({ takes, fits: together }, files) => (takes ? files.every((file) => takes(file, app)) : together(files, app));
+  const toolsFor = (files) => {
+    const { wheels, fileTools } = getSettings();
+    return fileTools ? arrange(FILE_TOOLS.filter((tool) => fits(tool, files)), wheels.tools).on.map(plain) : [];
+  };
   let showing = null;
 
   const flow = {
@@ -102,34 +100,17 @@ function createDropFlow({ conversion, getWheel, getJobs, openPdfs, openImages, c
     async onDrop(paths, to) {
       log('drop', to, paths?.length);
       session = null;
-      if (to === OPEN.id) {
-        const pdfs = paths.filter(isPdf);
-        if (pdfs.length) openPdfs(pdfs);
-        return [];
-      }
-      if (to === EDIT.id) {
-        const pictures = paths.filter(canEdit);
-        if (pictures.length) openImages(pictures);
-        return [];
-      }
-      if (to === COLLAGE.id) {
-        if (canCollage(paths)) openCollage(paths);
-        return [];
-      }
-      if (to === FORENSIC.id) {
-        const pictures = paths.filter(canExamine);
-        if (pictures.length) examine(pictures);
-        return [];
-      }
-      if (to === STACK.id) {
-        putOnStack(paths);
-        return [];
-      }
       if (to === COMPRESS.id) {
         // The page is sandboxed but the paths still come from outside: start nothing unless every one is a file Compress takes.
-        const valid = showing === 'open' && Array.isArray(paths) && paths.length > 0 && paths.every((p) => typeof p === 'string' && path.isAbsolute(p) && compressible(p));
+        const valid = showing === 'open' && Array.isArray(paths) && paths.length > 0 && paths.every((p) => typeof p === 'string' && path.isAbsolute(p) && app.canCompress(p));
         if (valid) return hold(paths, COMPRESS.id);
         log('compress drop ignored');
+        return [];
+      }
+      const tool = FILE_TOOLS.find(({ id }) => id === to);
+      if (tool) {
+        const taken = tool.takes ? paths.filter((file) => tool.takes(file, app)) : paths;
+        if (taken.length && fits(tool, taken)) tool.run(taken, app);
         return [];
       }
       const jobs = getJobs();

@@ -5,11 +5,11 @@
 
   const PAGES = [
     { id: 'files', label: 'Files', parts: [
-      { id: 'tools', label: 'Tools', keys: ['forensics'] },
+      { id: 'tools', label: 'Tools', keys: ['fileTools'], wheel: 'tools' },
       { id: 'compress', label: 'Compress', keys: ['compressImageLevel', 'compressPdfLevel', 'compressAudioLevel', 'compressVideoLevel'] },
     ] },
     { id: 'desktop', label: 'Desktop', parts: [
-      { id: 'wheel', label: 'Wheel', keys: ['desktopKey'] },
+      { id: 'wheel', label: 'Wheel', keys: ['desktopWheel', 'desktopKey'], wheel: 'desktop' },
       { id: 'stack', label: 'Stack', keys: ['stackLook'] },
     ] },
   ];
@@ -52,23 +52,24 @@
     let now = null;      // the part that is open
     let found = null;    // what a search shows in place of it
 
-    const views = parts.map(({ id, label: words, keys }) => {
-      const part = PARTS[id], view = { words, keys, part, pane: el('div', 'pane'), made: null };
+    const views = parts.map(({ id, label: words, keys, wheel }) => {
+      const part = PARTS[id], view = { words, keys, wheel, part, pane: el('div', 'pane'), made: null };
       view.pane.dataset.words = `${label} ${words}`;
       view.card = window.pomeloDoor.create(words, part.react, () => open(view));
       view.card.el.dataset.part = id;
       return view;
     });
     const make = (view) => { view.made ??= view.part.fill(view.pane, { get, save }); };
-    const changed = ({ keys }) => keys.some((key) => get().settings[key] !== get().defaults[key]);
+    const changed = ({ keys, wheel }) => keys.some((key) => get().settings[key] !== get().defaults[key]) || !!get().wheels[wheel]?.changed;
 
     up.type = 'button';
     reset.type = 'button';
     up.onclick = () => { if (found) go(here); else open(null); };
     reset.onclick = () => {
-      const [view] = found ?? [now];
+      const [view] = found ?? [now], wheels = { ...get().settings.wheels };
+      delete wheels[view.wheel];
       up.focus({ preventScroll: true });
-      save(Object.fromEntries(view.keys.map((key) => [key, get().defaults[key]])));
+      save({ ...Object.fromEntries(view.keys.map((key) => [key, get().defaults[key]])), wheels });
     };
     title.append(up, arrow, name);
     head.append(title, reset);
@@ -127,5 +128,5 @@
     };
   }
 
-  window.pomeloCustomise = { PAGES, PARTS, create, group, row, choice, preview };
+  window.pomeloCustomise = { PAGES, PARTS, create, group, choice, preview };
 })();

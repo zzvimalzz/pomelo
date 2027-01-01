@@ -14,7 +14,7 @@ const file = path.join(root, 'settings.json');
 
 const first = createStore(file).get();
 expect('a missing file gives the balanced level for images, documents, audio and video', first.compressImageLevel === 3 && first.compressPdfLevel === 3 && first.compressAudioLevel === 3 && first.compressVideoLevel === 3);
-expect('Forensic is off until it is switched on', first.forensics === false);
+expect('no wheel has been changed', JSON.stringify(first.wheels) === '{}');
 expect('Ctrl or Shift twice opens the wheel', first.desktopKey === 'both');
 expect('the files of the stack have their names under them', first.stackLook === 'caption');
 fs.writeFileSync(file, JSON.stringify({ stackLook: 'tilted' }));
@@ -40,10 +40,10 @@ expect('a setting that no longer exists leaves the file with the next change', !
 const VIEW = { window: { x: 1, y: 2 } };
 const SETTINGS = {
   enabled: [true, false, 'yes', 1], outputDir: ['', 'C:\\Out', 5, null], openAtLogin: [true, false, 0, null], theme: ['system', 'dark', 'blue', true],
-  desktopKey: ['both', 'off', 'alt', 1], stackLook: ['caption', 'photo', 'tilted', {}], stack: [{ shown: false }, { shown: true, x: 4 }, null, 'on'], player: [{ shown: false }, { shown: true }, [], true],
+  desktopKey: ['both', 'shift', 'off', 1], desktopWheel: [true, false, 'off', null], fileTools: [true, false, 'yes', 0], stackLook: ['caption', 'photo', 'tilted', {}], stack: [{ shown: false }, { shown: true, x: 4 }, null, 'on'], player: [{ shown: false }, { shown: true }, [], true],
   autoUpdate: [false, true, 'true', 1], compressImageLevel: [3, 1, 0, 2.5], compressPdfLevel: [3, 5, 6, '4'], compressAudioLevel: [3, 2, -1, null], compressVideoLevel: [3, 4, 'high', []],
   lastUpdateCheck: [0, 1767225600000, 'today', null], updateNotified: ['', '0.2.0', 2, null], pdfView: [{ window: null, dock: 'bottom' }, VIEW, null, 'left'], pdfRecent: [[], ['C:\\a.pdf'], 'C:\\a.pdf', {}],
-  imageView: [{ window: null, sections: ['light', 'colour'], panel: true }, VIEW, [], 3], forensics: [false, true, 'on', 1], forensicsView: [{ window: null }, VIEW, null, false], recentColours: [[], ['#e84d6f'], '#e84d6f', null],
+  imageView: [{ window: null, sections: ['light', 'colour'], panel: true }, VIEW, [], 3], wheels: [{}, { tools: { on: ['open'], off: ['edit'] } }, [], { tools: { on: ['open'], off: ['open'] } }], forensicsView: [{ window: null }, VIEW, null, false], recentColours: [[], ['#e84d6f'], '#e84d6f', null],
 };
 const readBack = (content) => { fs.writeFileSync(file, JSON.stringify(content)); return createStore(file).get(); };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

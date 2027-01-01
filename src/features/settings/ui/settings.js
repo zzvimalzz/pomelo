@@ -20,7 +20,7 @@ const ENGINES = [
   { key: 'cutout', name: 'Background removal', role: 'Cuts out the subject of a picture', install: true },
 ];
 
-let state;                    // { settings, engines, installing, pending, version, os }
+let state;                    // { settings, wheels, engines, installing, pending, version, os }
 let pending = null;           // where to go, when the main process asks before the page has its state
 let update = { state: 'idle' };
 const COPY = `${icon('copy')}Copy`;
@@ -271,8 +271,8 @@ function applySearch() {
   if (q) for (const page of customise.PAGES) drawerPage(page).make();
   for (const c of $$('#content .group, #content .panel')) {
     const rows = $$('.row, .level, .faq, .release', c);
-    if (!rows.length) { c.hidden = !!q && !c.textContent.toLowerCase().includes(q); continue; }
     const heading = !!q && !!($(':scope > h2', c)?.textContent ?? c.closest('.pane')?.dataset.words)?.toLowerCase().includes(q);
+    if (!rows.length) { c.hidden = !!q && !heading && !c.textContent.toLowerCase().includes(q); continue; }
     let any = false;
     for (const r of rows) {
       const match = !q || heading || r.textContent.toLowerCase().includes(q);
@@ -315,9 +315,9 @@ async function pickOutput(value) {
 let saves = 0;
 async function save(patch) {
   const mine = ++saves;
-  const settings = await api.set(patch);
+  const [settings, wheels] = [await api.set(patch), await api.wheels()];
   if (mine !== saves) return;
-  state = { ...state, settings };
+  state = { ...state, settings, wheels };
   sync();
 }
 
@@ -437,8 +437,8 @@ api.onEngineProgress((installing) => {
 api.onGo(openTarget);
 api.onChanged((settings) => { if (state) { state = { ...state, settings }; sync(); } });
 
-api.get().then(async (s) => {
-  state = s;
+Promise.all([api.get(), api.wheels()]).then(([s, wheels]) => {
+  state = { ...s, wheels };
   if (s.update) update = s.update;
   else if (s.updated) update = { state: 'uptodate', current: s.version, note: 'Pomelo has just been updated' };      // started again by an update
   build();
