@@ -56,8 +56,8 @@ function createDropFlow({ conversion, getWheel, getJobs, getSettings, keysSuppor
   const app = { ...tools, isPdf, canCompress: (file) => conversion.canConvert(conversion.extOf(file), 'compress') };
   const fits = ({ takes, fits: together }, files) => (takes ? files.every((file) => takes(file, app)) : together(files, app));
   const toolsFor = (files) => {
-    const { wheels, toolsKey } = getSettings();
-    return toolsKey === 'off' ? [] : arrange(FILE_TOOLS.filter((tool) => fits(tool, files)), wheels.tools).on.map(plain);
+    const { wheels, fileTools } = getSettings();
+    return fileTools ? arrange(FILE_TOOLS.filter((tool) => fits(tool, files)), wheels.tools).on.map(plain) : [];
   };
   let showing = null;
 

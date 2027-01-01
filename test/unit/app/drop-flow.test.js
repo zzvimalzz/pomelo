@@ -25,9 +25,9 @@ const conversion = {
 };
 let keys = true;
 let wheels = {};
-let toolsKey = 'shift';
+let fileTools = true;
 let ownDrag = false;                                                             // the files being dragged come from the stack
-const pictures = { canEdit: (file) => editable(extOf(file)), openImages: record('openImages'), canCollage: (files) => isCollage(files.length) && files.every((file) => editable(extOf(file))), openCollage: record('openCollage'), getSettings: () => ({ wheels, toolsKey }), canExamine: (file) => ['jpg', 'png', 'gif'].includes(extOf(file)), examine: record('examine'), putOnStack: record('putOnStack'), fromStack: () => ownDrag };
+const pictures = { canEdit: (file) => editable(extOf(file)), openImages: record('openImages'), canCollage: (files) => isCollage(files.length) && files.every((file) => editable(extOf(file))), openCollage: record('openCollage'), getSettings: () => ({ wheels, fileTools }), canExamine: (file) => ['jpg', 'png', 'gif'].includes(extOf(file)), examine: record('examine'), putOnStack: record('putOnStack'), fromStack: () => ownDrag };
 const flow = createDropFlow({
   conversion, log: () => {}, ...pictures,
   getWheel: () => ({ openWheel: record('openWheel'), switchWheel: record('switchWheel'), nextPage: record('nextPage') }),
@@ -222,7 +222,7 @@ expect('the tools stand as the user put them, without the hidden ones, and one t
 wheels = { tools: { on: ['open', 'edit', 'collage', 'compress'], off: ['stack', 'forensic'] } };
 expect('files that fit only a hidden tool still get it, and never an empty wheel', tools('C:\\a.exe') === json(STACK));
 wheels = {};
-toolsKey = 'off';
+fileTools = false;
 flow.onOpen(['C:\\a.pdf'], false, 'open');
 expect('with the tools off, Shift opens nothing', !take().length);
 flow.onSwitch('convert');
@@ -230,7 +230,7 @@ flow.onSwitch('convert');
 expect('Ctrl then opens the formats, without naming Shift', open[0] === 'openWheel' && json(open[2]) === json(targets) && json(open[4]) === json({ wheel: 'convert', switchable: false }), json(open));
 flow.onSwitch('open');
 expect('and Shift does not turn them into the tools', !take().length);
-toolsKey = 'shift';
+fileTools = true;
 flow.onSwitch('open');
 expect('on again, it does at once', take()[0]?.[0] === 'switchWheel');
 await flow.onDrop(['C:\\a.jpg', 'C:\\b.docx', 'C:\\Photos'], 'stack');

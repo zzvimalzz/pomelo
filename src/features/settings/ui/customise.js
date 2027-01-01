@@ -5,11 +5,11 @@
 
   const PAGES = [
     { id: 'files', label: 'Files', parts: [
-      { id: 'tools', label: 'Tools', keys: ['toolsKey'], wheel: 'tools' },
+      { id: 'tools', label: 'Tools', keys: ['fileTools'], wheel: 'tools' },
       { id: 'compress', label: 'Compress', keys: ['compressImageLevel', 'compressPdfLevel', 'compressAudioLevel', 'compressVideoLevel'] },
     ] },
     { id: 'desktop', label: 'Desktop', parts: [
-      { id: 'wheel', label: 'Wheel', keys: ['desktopKey'], wheel: 'desktop' },
+      { id: 'wheel', label: 'Wheel', keys: ['desktopWheel', 'desktopKey'], wheel: 'desktop' },
       { id: 'stack', label: 'Stack', keys: ['stackLook'] },
     ] },
   ];

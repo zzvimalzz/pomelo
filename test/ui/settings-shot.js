@@ -23,8 +23,8 @@ const out = path.join(__dirname, '..', 'shots');
 
 const LONG = 'C:\\Users\\someone-with-a-very-long-name\\OneDrive - Contoso Corporation\\Desktop\\Pomelo\\vendor\\pyenv\\Scripts\\python.exe';
 const scenarios = {
-  'all-ready': { settings: { enabled: true, openAtLogin: false, toolsKey: 'shift', desktopKey: 'both', stackLook: 'caption', compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: LONG, pandoc: LONG, pdf: LONG, ocr: LONG, heic: LONG, cutout: LONG, ffmpeg: LONG } },
-  'none-installed': { settings: { enabled: false, openAtLogin: true, toolsKey: 'off', desktopKey: 'off', stackLook: 'photo', compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: null, pandoc: null, pdf: null, ocr: null, heic: null, cutout: null, ffmpeg: null } },
+  'all-ready': { settings: { enabled: true, openAtLogin: false, fileTools: true, desktopWheel: true, desktopKey: 'both', stackLook: 'caption', compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: LONG, pandoc: LONG, pdf: LONG, ocr: LONG, heic: LONG, cutout: LONG, ffmpeg: LONG } },
+  'none-installed': { settings: { enabled: false, openAtLogin: true, fileTools: false, desktopWheel: false, desktopKey: 'both', stackLook: 'photo', compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: null, pandoc: null, pdf: null, ocr: null, heic: null, cutout: null, ffmpeg: null } },
 };
 scenarios['old-pack'] = { ...scenarios['all-ready'], pending: ['pdf', 'ocr', 'heic'] };
 const SECTIONS = ['general', 'appearance', 'files', 'desktop', 'engines', 'updates', 'help', 'diagnostics', 'about'];

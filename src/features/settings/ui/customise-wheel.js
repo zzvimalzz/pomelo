@@ -43,28 +43,44 @@
     segments.forEach((segment, i) => segment.classList.toggle('hot', i === hot));
   }
 
-  function editor({ title, wheel, key, label, choices }) {
+  function editor({ title, wheel, on, label, key, choices }) {
     return (pane, { get, save }) => {
-      const box = el('section', 'group arrange'), aside = el('div', 'aside');
-      const list = window.pomeloDropdown.create(label, (value) => save({ [key]: value }));
+      const box = el('section', 'group arrange'), aside = el('div', 'aside'), opens = el('div', 'opens');
+      const toggle = el('input', 'switch'), words = el('label', '', label);
+      const list = key && window.pomeloDropdown.create(label, (value) => save({ [key]: value }));
       const dial = ring.create(title, (arranged) => save({ wheels: { ...get().settings.wheels, [wheel]: arranged } }));
-      aside.append(list.el, dial.tray);
+      toggle.type = 'checkbox';
+      toggle.id = words.htmlFor = toggle.dataset.bind = on;
+      if (list) toggle.setAttribute('aria-label', title);
+      opens.append(list ? list.el : words, toggle);
+      aside.append(opens, dial.tray);
       box.append(dial.wheel, aside, dial.said);
       pane.append(box);
-      return { hero: () => dial.wheel, paint() { list.set(choices, get().settings[key]); dial.show(get().wheels[wheel]); } };
+      return {
+        hero: () => dial.wheel,
+        paint() {
+          const { settings, wheels } = get();
+          toggle.checked = settings[on];
+          if (list) {
+            list.set(choices, settings[key]);
+            list.button.disabled = !settings[on];
+          }
+          dial.show(wheels[wheel]);
+        },
+      };
     };
   }
 
   PARTS.tools = {
     small: toolRow,
     react: swell,
-    fill: editor({ title: 'Tools', wheel: 'tools', key: 'toolsKey', label: 'Open the tools', choices: [['shift', 'Shift while dragging'], ['off', 'Off']] }),
+    fill: editor({ title: 'Tools', wheel: 'tools', on: 'fileTools', label: 'Shift while dragging' }),
   };
 
   PARTS.wheel = {
     small: ({ wheels }) => ring.small(wheels.desktop.on.slice(0, MOST)),
     react: light,
-    fill: editor({ title: 'Wheel', wheel: 'desktop', key: 'desktopKey', label: 'Open the wheel',
-      choices: [['both', 'Ctrl or Shift twice'], ['ctrl', 'Ctrl twice'], ['shift', 'Shift twice'], ['off', 'Off']] }),
+    fill: editor({ title: 'Wheel', wheel: 'desktop', on: 'desktopWheel', label: 'Open the wheel', key: 'desktopKey',
+      choices: [['both', 'Ctrl or Shift twice'], ['ctrl', 'Ctrl twice'], ['shift', 'Shift twice']] }),
   };
 })();

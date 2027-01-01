@@ -49,8 +49,8 @@ async function byMouse() {
   await titled('Files>Tools');
   await calm();
   check('the ring has the tools as Pomelo ships them, and Forensic waits beside it', (await state()) === `${SHIPPED}|Forensic` && (await reset()) === '', await state());
-  const grid = await js(`(() => { const box = (s) => { const r = document.querySelector('${PANE} ' + s).getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); }; return { dial: box('.dial'), list: box('.dd-btn'), bin: box('.bin'), pane: box('.arrange') }; })()`);
-  check('the ring is 292 wide, the list and the tray 284 beside it with 24 between, together as high as the ring', grid.dial[2] === 292 && grid.bin[2] === 284 && grid.bin[0] - grid.dial[0] === 316 && grid.list[0] === grid.bin[0] && grid.list[2] === 284 && grid.list[1] === grid.dial[1] && grid.bin[1] - grid.list[1] - grid.list[3] === 12 && grid.bin[1] + grid.bin[3] === grid.dial[1] + 292 && grid.pane[2] === 600, JSON.stringify(grid));
+  const grid = await js(`(() => { const box = (s) => { const r = document.querySelector('${PANE} ' + s).getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); }; return { dial: box('.dial'), row: box('.opens'), bin: box('.bin'), pane: box('.arrange') }; })()`);
+  check('the ring is 292 wide, the switch and the tray 284 beside it with 24 between, together as high as the ring', grid.dial[2] === 292 && grid.bin[2] === 284 && grid.bin[0] - grid.dial[0] === 316 && grid.row[0] === grid.bin[0] && grid.row[2] === 284 && grid.row[1] === grid.dial[1] && grid.bin[1] - grid.row[1] - grid.row[3] === 12 && grid.bin[1] + grid.bin[3] === grid.dial[1] + 292 && grid.pane[2] === 600, JSON.stringify(grid));
   await point(await middle(`${seg('edit')} .label`));
   const pointed = await hot();
   check('the one under the pointer is pink, moves out 7 px, has a minus, and the centre says what it is for', pointed?.name === 'edit' && pointed.words === 'for pictures' && pointed.shown === '1' && pointed.minus === '1' && Math.abs(Math.hypot(...pointed.out.split(' ').map(parseFloat)) - 7) < 0.1 && !pointed.focus, JSON.stringify(pointed));
@@ -131,17 +131,15 @@ async function byMouse() {
   await stands(`${SHIPPED}|Forensic`);
   check('Reset while a tool is still on its way puts it back too', JSON.stringify(settings().wheels) === '{}' && (await state()) === `${SHIPPED}|Forensic`, await state());
   await calm();
-  const listed = () => js(`({ shown: document.querySelector('${PANE} .dd-btn').textContent, all: [...document.querySelectorAll('${PANE} .dd-menu [role="option"]')].map((o) => o.textContent).join() })`);
-  check('the list says that Shift opens the tools', JSON.stringify(await listed()) === '{"shown":"Shift while dragging","all":"Shift while dragging,Off"}', JSON.stringify(await listed()));
-  await click(`${PANE} .dd-btn`);
-  await until('the list', () => js(`!!document.querySelector('${PANE} .dd-menu:popover-open')`));
-  await shot('tools-list-light');
-  await click(`${PANE} .dd-menu [data-v="off"]`);
+  const toggle = () => js(`({ on: document.querySelector('${PANE} .switch').checked, words: document.querySelector('${PANE} .opens').textContent })`);
+  check('a switch says that Shift opens the tools', JSON.stringify(await toggle()) === '{"on":true,"words":"Shift while dragging"}', JSON.stringify(await toggle()));
+  await click(`${PANE} .opens label`);
   await until('Reset to come', async () => (await reset()) === 'Reset Tools');
-  check('Off turns the tools off, keeps how they are arranged, and can be reset', settings().toolsKey === 'off' && (await listed()).shown === 'Off' && (await state()) === `${SHIPPED}|Forensic`);
+  check('a click on its words turns the tools off, and keeps how they are arranged', settings().fileTools === false && !(await toggle()).on && (await state()) === `${SHIPPED}|Forensic`);
+  await shot('tools-off-light');
   await click('#page-files .reset');
   await until('Reset to go', async () => (await reset()) === '');
-  check('Reset Tools turns them on again', settings().toolsKey === 'shift' && (await listed()).shown === 'Shift while dragging');
+  check('Reset Tools turns them on again', settings().fileTools === true && (await toggle()).on);
   await calm();
   await js('window.frames = 0; const real = requestAnimationFrame; window.requestAnimationFrame = (f) => { window.frames++; return real(f); }; 1');
   await point(await middle(`${seg('open')} .label`));
@@ -159,7 +157,7 @@ async function byKeyboard() {
   key('Enter');
   await titled('Desktop>Wheel');
   await calm();
-  check('the ring has the seven tools, nothing is hidden, and the list of keys stands above the tray', (await state()) === 'Focus,On top,Snip,Colour,Stack,Music,Awake|' && await js(`(() => { const [dial, list, bin] = ['.dial', '.dd-btn', '.bin'].map((s) => document.querySelector('${PANE} ' + s).getBoundingClientRect()); return list.top === dial.top && bin.top - list.bottom === 12 && Math.abs(bin.bottom - dial.bottom) < 1 && list.left === bin.left && list.right === bin.right; })()`), await state());
+  check('the ring has the seven tools, nothing is hidden, and the list of keys stands above the tray', (await state()) === 'Focus,On top,Snip,Colour,Stack,Music,Awake|' && await js(`(() => { const [dial, list, bin] = ['.dial', '.opens', '.bin'].map((s) => document.querySelector('${PANE} ' + s).getBoundingClientRect()); return list.top === dial.top && bin.top - list.bottom === 12 && Math.abs(bin.bottom - dial.bottom) < 1 && list.left === bin.left && list.right === bin.right; })()`), await state());
   check('Tab reaches the ring once, at its first tool', await tabTo(seg('focus')) && (await js(`document.querySelectorAll('${PANE} .seg[tabindex="0"]').length`)) === 1);
   await settled();
   const first = await hot();
@@ -180,8 +178,9 @@ async function byKeyboard() {
   check('Delete hides it, says so, and the focus goes to its neighbour', nextDesktop() === 'Focus,On top,Colour,Stack,Music,Awake' && (await said()) === 'Snip hidden' && (await hot()).name === 'awake' && (await hot()).focus);
   key('Tab');
   key('Tab');
+  key('Tab');
   const button = await js('({ name: document.activeElement.getAttribute("aria-label"), tag: document.activeElement.tagName })');
-  check('Tab goes on to the list and then to what is hidden, a button', button.name === 'Show Snip' && button.tag === 'BUTTON', JSON.stringify(button));
+  check('Tab goes on to the list, the switch and then to what is hidden, a button', button.name === 'Show Snip' && button.tag === 'BUTTON', JSON.stringify(button));
   key('Enter');
   await stands('Focus,On top,Colour,Stack,Music,Awake,Snip|');
   await settled();
@@ -193,14 +192,14 @@ async function byKeyboard() {
   await click(door('wheel'));
   await titled('Desktop>Wheel');
   await calm();
-  await js(`settingsApi.set({ desktopKey: 'off', wheels: { desktop: { on: ['music'], off: [] }, tools: { on: ['stack'], off: [] } } })`);
+  await js(`settingsApi.set({ desktopWheel: false, wheels: { desktop: { on: ['music'], off: [] }, tools: { on: ['stack'], off: [] } } })`);
   await open('files', 'tools', 'Files>Tools');
   await open('desktop', 'wheel', 'Desktop>Wheel');
-  await js(`[...document.querySelectorAll('${PANE} .dd-menu [role="option"]')].find((o) => o.textContent === 'Ctrl twice').click()`);
+  await click(`${PANE} .switch`);
   await stands('Music,Focus,On top,Snip,Colour,Stack,Awake|');
   await click('#page-desktop .reset');
   await stands('Focus,On top,Snip,Colour,Stack,Music,Awake|');
-  check('Reset Wheel puts the key and this wheel back, and leaves the other wheel', settings().desktopKey === 'both' && JSON.stringify(settings().wheels) === '{"tools":{"on":["stack"],"off":[]}}', JSON.stringify(settings().wheels));
+  check('Reset Wheel puts this wheel back, and leaves the other wheel', settings().desktopWheel && JSON.stringify(settings().wheels) === '{"tools":{"on":["stack"],"off":[]}}', JSON.stringify(settings().wheels));
   await shut();
 }
 

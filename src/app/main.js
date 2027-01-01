@@ -131,7 +131,7 @@ const setLoginItem = (openAtLogin) => app.setLoginItemSettings({ openAtLogin, ar
 function applySettings() {
   const s = settings.get();
   trigger.setEnabled(s.enabled);
-  helper.setTap(s.enabled ? s.desktopKey : 'off');
+  helper.setTap(s.enabled && s.desktopWheel ? s.desktopKey : 'off');
   nativeTheme.themeSource = ['light', 'dark'].includes(s.theme) ? s.theme : 'system';
   setLoginItem(s.openAtLogin);
   tray?.refreshMenu();

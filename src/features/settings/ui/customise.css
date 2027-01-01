@@ -68,7 +68,8 @@
 .said { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
 .aside { display: flex; flex-direction: column; gap: 12px; }
-.aside .dd { width: 100%; max-width: none; }
+.opens { display: flex; align-items: center; gap: 12px; height: 32px; }
+.opens > :first-child { flex: 1; width: auto; font-weight: 600; }
 .bin { position: relative; flex: 1; border-radius: 12px; background: var(--hover); transition: background .2s, box-shadow .2s; }
 .bin.near { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .bin > .i { position: absolute; left: 16px; top: 16px; width: 16px; height: 16px; color: color-mix(in srgb, var(--txt) 66%, transparent); }
