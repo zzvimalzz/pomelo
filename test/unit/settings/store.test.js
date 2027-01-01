@@ -40,7 +40,7 @@ expect('a setting that no longer exists leaves the file with the next change', !
 const VIEW = { window: { x: 1, y: 2 } };
 const SETTINGS = {
   enabled: [true, false, 'yes', 1], outputDir: ['', 'C:\\Out', 5, null], openAtLogin: [true, false, 0, null], theme: ['system', 'dark', 'blue', true],
-  desktopKey: ['both', 'shift', 'off', 1], desktopWheel: [true, false, 'off', null], fileTools: [true, false, 'yes', 0], stackLook: ['caption', 'photo', 'tilted', {}], stack: [{ shown: false }, { shown: true, x: 4 }, null, 'on'], player: [{ shown: false }, { shown: true }, [], true],
+  desktopKey: ['both', 'shift', 'off', 1], desktopWheel: [true, false, 'off', null], fileTools: [true, false, 'yes', 0], toolsKey: ['shift', 'ctrl', 'both', null], stackLook: ['caption', 'photo', 'tilted', {}], stack: [{ shown: false }, { shown: true, x: 4 }, null, 'on'], player: [{ shown: false }, { shown: true }, [], true],
   autoUpdate: [false, true, 'true', 1], compressImageLevel: [3, 1, 0, 2.5], compressPdfLevel: [3, 5, 6, '4'], compressAudioLevel: [3, 2, -1, null], compressVideoLevel: [3, 4, 'high', []],
   lastUpdateCheck: [0, 1767225600000, 'today', null], updateNotified: ['', '0.2.0', 2, null], pdfView: [{ window: null, dock: 'bottom' }, VIEW, null, 'left'], pdfRecent: [[], ['C:\\a.pdf'], 'C:\\a.pdf', {}],
   imageView: [{ window: null, sections: ['light', 'colour'], panel: true }, VIEW, [], 3], wheels: [{}, { tools: { on: ['open'], off: ['edit'] } }, [], { tools: { on: ['open'], off: ['open'] } }], forensicsView: [{ window: null }, VIEW, null, false], recentColours: [[], ['#e84d6f'], '#e84d6f', null],

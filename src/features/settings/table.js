@@ -19,6 +19,7 @@ const TABLE = {
   theme: { value: 'system', ok: oneOf('system', 'light', 'dark'), page: true },
   wheels: { value: {}, ok: wheels, page: true },
   fileTools: { value: true, ok: yesOrNo, page: true },
+  toolsKey: { value: 'shift', ok: oneOf('shift', 'ctrl'), page: true },
   desktopWheel: { value: true, ok: yesOrNo, page: true },
   desktopKey: { value: 'both', ok: oneOf('both', 'ctrl', 'shift'), page: true },
   stackLook: { value: 'caption', ok: oneOf('caption', 'photo'), page: true },

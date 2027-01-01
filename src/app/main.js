@@ -160,7 +160,8 @@ app.whenReady().then(async () => {
   timed('input helper');
 
   flow = createDropFlow({ conversion: { ...conversion, probeLocked: converter.probeLocked, checkPassword: converter.checkPassword }, getWheel: () => wheel, getJobs: () => jobs, openPdfs: showPdf, openImages: showImages, canEdit: editor.editable, openCollage: editor.openCollage, canCollage: editor.canCollage, examine, canExamine: forensics.examines, putOnStack: (paths) => stack.add(paths), fromStack: () => stack.carried().length > 0, getSettings: settings.get, keysSupported: () => helper.keysSupported, log });
-  wheel = new WheelWindow({ onDrop: flow.onDrop, onUnlock: flow.onUnlock, onUnlockEnd: flow.onUnlockEnd, onExpire: flow.onExpire, icon: asset('icon.png') });
+  const toolsKey = () => settings.get().toolsKey;
+  wheel = new WheelWindow({ toolsKey, onDrop: flow.onDrop, onUnlock: flow.onUnlock, onUnlockEnd: flow.onUnlockEnd, onExpire: flow.onExpire, icon: asset('icon.png') });
   wheel.create();
   const LEVEL_KEY = { image: 'compressImageLevel', audio: 'compressAudioLevel', video: 'compressVideoLevel' };
   const compressLevel = (src) => settings.get()[LEVEL_KEY[conversion.groupOf(path.extname(src).slice(1).toLowerCase())] ?? 'compressPdfLevel'];
@@ -198,7 +199,7 @@ app.whenReady().then(async () => {
   tools.on('music-lost', () => player.lost());
   timed('player');
 
-  trigger = new Trigger(helper, () => stack.carried());
+  trigger = new Trigger(helper, toolsKey, () => stack.carried());
   trigger.on('open', (files, { wheel: kind }) => openWheel(files, false, kind).catch(wheelFailed));
   trigger.on('desktop', (window) => desktopWheel.onOpen(window).catch(wheelFailed));
   trigger.on('key', (key) => wheel.pressKey(key));

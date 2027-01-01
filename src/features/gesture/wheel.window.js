@@ -19,15 +19,10 @@ const DESKTOP_MS = 10 * 1000, PICKED_MS = 260;      // how long the wheel withou
 class WheelWindow {
   // onDrop(paths, targetId) resolves with the files that need a password (the page asks for them), or none. onUnlock(request) answers
   // the card. onUnlockEnd(): the wheel is gone, so nothing waits for a password. onExpire(): the card is closing because nobody used it. icon: the taskbar icon of the card.
-  // idleMs: how long the card may go without focus.
-  constructor({ onDrop, onUnlock, onUnlockEnd, onExpire = () => {}, icon, idleMs = IDLE_MS }) {
-    this.onDrop = onDrop;
-    this.onUnlock = onUnlock;
+  // idleMs: how long the card may go without focus. toolsKey(): the key that shows the tools, 'shift' or 'ctrl'.
+  constructor({ onDrop, onUnlock, onUnlockEnd, onExpire = () => {}, icon, idleMs = IDLE_MS, toolsKey }) {
+    Object.assign(this, { onDrop, onUnlock, onUnlockEnd, onExpire, icon, idleMs, toolsKey });
     this.asking = false;        // the page is showing the password card
-    this.onUnlockEnd = onUnlockEnd;
-    this.onExpire = onExpire;
-    this.icon = icon;
-    this.idleMs = idleMs;
     this.idleTimer = null;
     this.card = null;           // where the card is in the window: { x, y, width, height }
     this.tracker = null;
@@ -221,7 +216,7 @@ class WheelWindow {
     this.pickFiles = pickFiles;
     this.busy = false;
     this.onUnlockEnd();
-    this.win.webContents.send('wheel:open', { info, targets, pick: !!pickFiles, ...view });
+    this.win.webContents.send('wheel:open', { info, targets, pick: !!pickFiles, toolsKey: this.toolsKey(), ...view });
     if (pickFiles) { this.win.setFocusable(true); this.win.show(); this.win.focus(); } else { this.win.setFocusable(false); this.win.showInactive(); }
     this.win.setAlwaysOnTop(true, 'screen-saver');   // The topmost flag can be set while Windows keeps the wheel under the folder being dragged from; applying it again lifts it.
     this.shown = true;

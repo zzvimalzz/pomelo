@@ -87,6 +87,17 @@ app.whenReady().then(async () => {
   await settled(first);
   check('and so does a click on Next, and the wheel stays open', l.labels === first && !calls.length, `${l.labels} ${calls}`);
 
+  open({ switchable: true, toolsKey: 'ctrl' });
+  await settled(first);
+  check('with the tools on Ctrl, Shift turns the page and Ctrl shows the tools', l.pill === 'Shift Next, Ctrl Tools' && l.one && l.line && Math.abs(l.middle) <= 1 && l.inside, JSON.stringify(l));
+  await shot('wheel-page-1-swapped.png');
+  open({ pick: true, toolsKey: 'ctrl' });
+  await settled(first);
+  check('and so it is from the right-click menu', l.pill === 'Shift Next', l.pill);
+  for (const key of ['Control', 'Shift']) await page(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}' }))`);
+  await settled(second);
+  check('where Shift alone turns the page', l.page === '2/2', l.page);
+
   await win.webContents.debugger.attach('1.3');
   await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   for (const [what, targets, pages] of [['with a second page', formats, 2], ['with one page', formats.slice(0, most), 1]]) {

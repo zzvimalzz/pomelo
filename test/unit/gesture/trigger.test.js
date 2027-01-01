@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The gesture state machine against a fake input helper: which key shows which wheel, the other key turning it, its own key turning the page, and what each ending does.
+// The gesture state machine against a fake input helper: which key shows which wheel, also when the user swaps them, the other key turning it, its own key turning the page, and what each ending does.
 // Also the helper's client: it asks the native helper for those keys once it says it is ready.
 //   node test/unit/gesture/trigger.test.js
 const { EventEmitter } = require('events');
-const { Trigger, KEY_WHEELS } = require('../../../src/features/gesture/trigger');
+const { Trigger } = require('../../../src/features/gesture/trigger');
 const log = require('../../../src/shared/node/log');
 const { InputHelper } = require('../../../src/features/gesture/input-helper');
 const { expect } = require('../../support/expect');
@@ -18,7 +18,8 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
   helper.down = () => {};
   helper.files = () => (release ? new Promise((resolve) => { release = () => resolve(selection); }) : Promise.resolve(selection));
   let own = [];
-  const trigger = new Trigger(helper, () => own);
+  let toolsKey = 'shift';
+  const trigger = new Trigger(helper, () => toolsKey, () => own);
   const events = [];
   trigger.on('open', (files, { wheel }) => events.push(`open ${wheel} ${files.join()}`));
   trigger.on('desktop', ({ window }) => events.push(`desktop ${window}`));
@@ -29,7 +30,6 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
   const drag = async () => { await send('md', '500', '500'); await send('mm', '530', '530'); };
 
   console.log('the keys that show a wheel');
-  expect('Ctrl shows the conversion wheel and Shift the Open wheel', Object.keys(KEY_WHEELS).join() === 'ctrl,shift' && KEY_WHEELS.ctrl === 'convert' && KEY_WHEELS.shift === 'open');
   const written = [];
   const client = new InputHelper();
   client.proc = { stdin: { write: (line) => written.push(line) } };
@@ -65,6 +65,26 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
   expect('Esc closes the wheel', seen() === 'cancel' && trigger.state === 'idle');
   await send('kd', 'shift');
   expect('and then no key does anything', seen() === '');
+  await send('mu'); seen();
+
+  console.log('the tools on Ctrl');
+  toolsKey = 'ctrl';
+  await drag(); await send('kd', 'ctrl');
+  expect('Ctrl shows the tools on the very next drag', seen() === 'open open C:\\a.pdf');
+  await send('kd', 'ctrl');
+  expect('and turns their page', seen() === 'page open');
+  await send('kd', 'shift');
+  expect('Shift turns them into the formats', seen() === 'switch convert');
+  await send('kd', 'shift');
+  expect('and turns the page of those', seen() === 'page convert');
+  await send('mu'); seen();
+  await drag(); await send('kd', 'shift');
+  expect('Shift opens the formats', seen() === 'open convert C:\\a.pdf');
+  await send('mu'); seen();
+  await drag();
+  toolsKey = 'shift';
+  await send('kd', 'shift');
+  expect('the setting counts when the key is pressed, without a restart', seen() === 'open open C:\\a.pdf');
   await send('mu'); seen();
 
   console.log('before the selection is known');

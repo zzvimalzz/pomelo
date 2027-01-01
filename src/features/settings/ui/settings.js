@@ -255,8 +255,8 @@ function sync() {
   $('#pill').textContent = settings.enabled ? 'Running' : 'Paused';
   $('#pill').classList.toggle('off', !settings.enabled);
   $('#ver').textContent = `Version ${state.version}`;
-  const title = $('#statusTitle');
-  if (title) title.textContent = settings.enabled ? 'Pomelo is running' : 'Pomelo is paused';
+  window.pomeloHelp.nameKeys(settings.toolsKey);
+  for (const title of $$('#statusTitle')) title.textContent = settings.enabled ? 'Pomelo is running' : 'Pomelo is paused';
   const theme = ['light', 'dark'].includes(settings.theme) ? settings.theme : 'system';
   for (const b of $$('.tc')) b.setAttribute('aria-checked', String(b.dataset.v === theme));
   for (const m of $$('.meter i')) m.style.width = `${m.dataset.w}%`;
