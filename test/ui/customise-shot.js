@@ -302,14 +302,14 @@ async function sliders() {
   for (let n = 2; n <= 5; n++) { key('Right'); await sleep(600); turns.push(await green()); }
   check('the handle is the Pomelo fruit, and it turns one of its eight segments for each stop', turns.every((a, i) => near(a, at(i + 1))), turns.map(Math.round).join('|'));
   const pace = (playbackRate) => getWindow().webContents.debugger.sendCommand('Animation.setPlaybackRate', { playbackRate });
-  await pace(.1);
+  await pace(.05);
   key('Left');
   const during = [];
-  for (let i = 0; i < 6; i++) { await sleep(25); during.push(await green()); }
+  const between = await until('the fruit between the two stops', async () => { during.push(await green()); return !near(during.at(-1), at(5)) && !near(during.at(-1), at(4)); });
   await pace(1);
   await sleep(600);
   const settled = await green();
-  check('the turn is eased: on its way the fruit passes angles between the two stops, then it settles on the new one', during.some((a) => !near(a, at(5)) && !near(a, at(4))) && near(settled, at(4)), `${during.map(Math.round).join(',')} then ${Math.round(settled)}`);
+  check('the turn is eased: on its way the fruit passes angles between the two stops, then it settles on the new one', between && near(settled, at(4)), `${during.map(Math.round).join(',')} then ${Math.round(settled)}`);
   await motion('reduce');
   key('Left');
   await sleep(40);
