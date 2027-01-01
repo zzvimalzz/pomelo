@@ -9,7 +9,8 @@ from statistics import median
 from pdf_spans import FIGURE
 
 from .common import cluster, inside, overlap
-from .lines import base_rows, cut_at_cells
+from .cell_cuts import cut_at_cells
+from .lines import base_rows
 from .shapes import Tbl
 
 YEAR = re.compile(r"(19|20)\d\d")

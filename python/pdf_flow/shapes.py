@@ -8,7 +8,8 @@ import pymupdf
 from pdf_spans import hexcolor
 
 from .common import inside, is_white, rgb_hex, tw
-from .lines import is_bold, listing_cuts
+from .cell_cuts import listing_cuts
+from .lines import is_bold
 
 SIDES = ("top", "left", "bottom", "right")
 

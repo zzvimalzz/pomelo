@@ -10,7 +10,8 @@ from pdf_fonts import math_font
 from pdf_spans import TEXT_FLAGS
 
 from .common import inside
-from .lines import Line, base_rows, cut_at_rects
+from .cell_cuts import cut_at_rects
+from .lines import Line, base_rows
 
 MATH_NAME = re.compile(r"CMMI|CMSY|CMEX|MSAM|MSBM|LMMath|Math|^[tp]x(?:sy|ex|mi)", re.I)
 EXTENSION = re.compile(r"(?:CM|[tp]x)ex|MathExtensions", re.I)          # the big signs of TeX and STIX
