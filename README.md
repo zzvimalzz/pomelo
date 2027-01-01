@@ -53,7 +53,7 @@ Or right-click a file: **Convert with Pomelo**, **Open in Pomelo** or **Edit in 
 
 ## Without a file
 
-Press **Ctrl** or **Shift** twice, anywhere, and the wheel opens with tools for your desktop. Choose another key, or none, in **Settings > Customise**. There you can also drag the tools of both wheels into another order, hide the ones you don't use and bring them back.
+Press **Ctrl** or **Shift** twice, anywhere, and the wheel opens with tools for your desktop. Choose another key, or none, in **Settings > Customise**. There you can also drag the tools of both wheels into another order, hide the ones you don't use, bring them back, or turn a wheel off.
 
 - **Focus** keeps the window you use sharp and frosts everything behind it.
 - **On top** keeps a window above the others and puts a pin on it. Click the pin to let it go.

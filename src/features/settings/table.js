@@ -18,6 +18,7 @@ const TABLE = {
   openAtLogin: { value: true, ok: yesOrNo, page: true },
   theme: { value: 'system', ok: oneOf('system', 'light', 'dark'), page: true },
   wheels: { value: {}, ok: wheels, page: true },
+  toolsKey: { value: 'shift', ok: oneOf('shift', 'off'), page: true },
   desktopKey: { value: 'both', ok: oneOf('both', 'ctrl', 'shift', 'off'), page: true },
   stackLook: { value: 'caption', ok: oneOf('caption', 'photo'), page: true },
   stack: { value: { shown: false }, ok: record },

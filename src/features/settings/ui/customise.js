@@ -5,7 +5,7 @@
 
   const PAGES = [
     { id: 'files', label: 'Files', parts: [
-      { id: 'tools', label: 'Tools', keys: [], wheel: 'tools' },
+      { id: 'tools', label: 'Tools', keys: ['toolsKey'], wheel: 'tools' },
       { id: 'compress', label: 'Compress', keys: ['compressImageLevel', 'compressPdfLevel', 'compressAudioLevel', 'compressVideoLevel'] },
     ] },
     { id: 'desktop', label: 'Desktop', parts: [

@@ -6,7 +6,6 @@
   const { drawIcon } = window.pomeloCarry;
   const { svg, MOST } = window.pomeloWheelShapes;
   const ring = window.pomeloRing;
-  const KEYS = [['both', 'Ctrl or Shift twice'], ['ctrl', 'Ctrl twice'], ['shift', 'Shift twice'], ['off', 'Off']];
   const ANYWHERE_AROUND = [58, Infinity];
 
   function toolRow({ wheels }) {
@@ -44,24 +43,28 @@
     segments.forEach((segment, i) => segment.classList.toggle('hot', i === hot));
   }
 
-  function editor(pane, title, key, { get, save }, ...above) {
-    const box = el('section', 'group arrange'), aside = el('div', 'aside');
-    const dial = ring.create(title, (wheel) => save({ wheels: { ...get().settings.wheels, [key]: wheel } }));
-    aside.append(...above, dial.tray);
-    box.append(dial.wheel, aside, dial.said);
-    pane.append(box);
-    return { hero: () => dial.wheel, paint: () => dial.show(get().wheels[key]) };
+  function editor({ title, wheel, key, label, choices }) {
+    return (pane, { get, save }) => {
+      const box = el('section', 'group arrange'), aside = el('div', 'aside');
+      const list = window.pomeloDropdown.create(label, (value) => save({ [key]: value }));
+      const dial = ring.create(title, (arranged) => save({ wheels: { ...get().settings.wheels, [wheel]: arranged } }));
+      aside.append(list.el, dial.tray);
+      box.append(dial.wheel, aside, dial.said);
+      pane.append(box);
+      return { hero: () => dial.wheel, paint() { list.set(choices, get().settings[key]); dial.show(get().wheels[wheel]); } };
+    };
   }
 
-  PARTS.tools = { small: toolRow, react: swell, fill: (pane, ctx) => editor(pane, 'Tools', 'tools', ctx) };
+  PARTS.tools = {
+    small: toolRow,
+    react: swell,
+    fill: editor({ title: 'Tools', wheel: 'tools', key: 'toolsKey', label: 'Open the tools', choices: [['shift', 'Shift while dragging'], ['off', 'Off']] }),
+  };
 
   PARTS.wheel = {
     small: ({ wheels }) => ring.small(wheels.desktop.on.slice(0, MOST)),
     react: light,
-    fill(pane, ctx) {
-      const list = window.pomeloDropdown.create('Open the wheel', (value) => ctx.save({ desktopKey: value }));
-      const { hero, paint } = editor(pane, 'Wheel', 'desktop', ctx, list.el);
-      return { hero, paint() { list.set(KEYS, ctx.get().settings.desktopKey); paint(); } };
-    },
+    fill: editor({ title: 'Wheel', wheel: 'desktop', key: 'desktopKey', label: 'Open the wheel',
+      choices: [['both', 'Ctrl or Shift twice'], ['ctrl', 'Ctrl twice'], ['shift', 'Shift twice'], ['off', 'Off']] }),
   };
 })();

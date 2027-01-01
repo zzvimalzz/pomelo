@@ -31,7 +31,7 @@ const OPEN_VIEW = { wheel: 'open', switchable: true };
 // after this. openPdfs(paths): show PDFs in the PDF workspace. openImages(paths): show pictures in the image editor.
 // canEdit(file): the image editor can open this file. openCollage(paths): make a collage of these pictures. canCollage(files): it
 // takes these, and as many. examine(paths): show pictures in the Forensic window. canExamine(file): Forensic
-// takes this file. getSettings(): the settings, for what the user moved and hid on the wheel. putOnStack(paths): keep them on the stack. fromStack(): the files being dragged come from it. keysSupported(): the input helper reports Shift, so the conversion wheel can name it. log(...)
+// takes this file. getSettings(): the settings, for what the user moved, hid and turned off. putOnStack(paths): keep them on the stack. fromStack(): the files being dragged come from it. keysSupported(): the input helper reports Shift, so the conversion wheel can name it. log(...)
 function createDropFlow({ conversion, getWheel, getJobs, getSettings, keysSupported, log, ...tools }) {
   let selection = [];            // the files the wheel on show was opened for
   let session = null;            // the protected files of the last drop that are still waiting for a password: { to, files: Map(token -> { file, kind }) }
@@ -55,7 +55,10 @@ function createDropFlow({ conversion, getWheel, getJobs, getSettings, keysSuppor
 
   const app = { ...tools, isPdf, canCompress: (file) => conversion.canConvert(conversion.extOf(file), 'compress') };
   const fits = ({ takes, fits: together }, files) => (takes ? files.every((file) => takes(file, app)) : together(files, app));
-  const toolsFor = (files) => arrange(FILE_TOOLS.filter((tool) => fits(tool, files)), getSettings().wheels.tools).on.map(plain);
+  const toolsFor = (files) => {
+    const { wheels, toolsKey } = getSettings();
+    return toolsKey === 'off' ? [] : arrange(FILE_TOOLS.filter((tool) => fits(tool, files)), wheels.tools).on.map(plain);
+  };
   let showing = null;
 
   const flow = {
