@@ -15,12 +15,19 @@ def reads_level(page):
     return level > letters / 2
 
 
+def trim(page):
+    """Cuts the sheet to the part the PDF shows. PyMuPDF drops the crop when it turns a page."""
+    sheet, crop = page.mediabox, page.cropbox
+    shown = pymupdf.Rect(crop.x0, sheet.y1 - crop.y1, crop.x1, sheet.y1 - crop.y0) & sheet
+    if not shown.is_empty:
+        page.set_mediabox(shown)
+
+
 def stand(page):
-    """The page as it is shown, without its /Rotate. PyMuPDF turns the text but not the links, which already have their place as shown, and shows what the page crops away."""
+    """The page as it is shown, without its /Rotate. PyMuPDF turns the text but not the links, which already have their place as shown."""
     doc = page.parent
     links, annots = [(l["xref"], l["from"]) for l in page.get_links()], doc.xref_get_key(page.xref, "Annots")[1]
-    sheet, shown = page.mediabox, page.cropbox
-    page.set_mediabox(pymupdf.Rect(shown.x0, sheet.y1 - shown.y1, shown.x1, sheet.y1 - shown.y0))
+    trim(page)
     doc.xref_set_key(page.xref, "Annots", "null")
     page = doc.reload_page(page)
     page.remove_rotation()

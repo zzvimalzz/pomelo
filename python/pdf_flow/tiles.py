@@ -4,7 +4,7 @@
 import re
 
 from .common import cluster, overlap
-from .lines import cut_at_cells
+from .cell_cuts import cut_at_cells
 from .shapes import Tbl
 
 TAIL = re.compile(r"[)%\s\u200b]*")

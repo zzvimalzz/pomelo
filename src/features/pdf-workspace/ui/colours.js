@@ -17,7 +17,7 @@
   const pair = (choice) => (choice === 'original' ? null : typeof choice === 'string' ? PRESETS[choice] : { background: choice.page, foreground: choice.text });
   const dim = (hex) => (0.2126 * parseInt(hex.slice(1, 3), 16) + 0.7152 * parseInt(hex.slice(3, 5), 16) + 0.0722 * parseInt(hex.slice(5, 7), 16)) / 255 < 0.5;
 
-  // `paper` is pdf.js's viewer element. Its --page-bg-color is what an undrawn page shows, and the class tells workspace.css to
+  // `paper` is pdf.js's viewer element. Its --page-bg-color is what an undrawn page shows, and the class tells the style sheet to
   // colour web links for a dark page.
   function paint() {
     const colours = pair(chosen);

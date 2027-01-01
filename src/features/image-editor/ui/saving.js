@@ -10,6 +10,11 @@
   // parts.
   const onlyCopy = (tab) => !!tab.edit.collage || tab.edit.redact.length > 0 || (NO_CLEAR.includes(tab.ext) && seeThrough(tab.edit, ...sizeOf(tab)));
 
+  function hasClearPixel({ alpha, pixels }) {
+    if (alpha) for (let i = 3; i < pixels.length; i += 4) if (pixels[i] < 255) return true;
+    return false;
+  }
+
   // piece: the most bytes in one message. qualities: the default quality of each format that has one. tabs: the open tabs. active(): the
   // one on show. settleEdits(): finish a drag or a slider before the picture is read. saved(tab, edit): the tab's file now holds this edit.
   // close(token): close a tab whose copy is open in its place.
@@ -49,7 +54,7 @@
       // Those of a collage are painted while the dialog is open.
       const all = window.editorCollagePaint.allOf(tab, true);
       all.catch(() => {});
-      const options = copy ? await saveCopy({ ext: tab.ext, writable: tab.writable, only, width, height, redacted, clear: seeThrough(edit, ...size) }, qualities) : { format: 'same', quality: null, longEdge: null, untouched: only };
+      const options = copy ? await saveCopy({ ext: tab.ext, writable: tab.writable, only, width, height, redacted, clear: seeThrough(edit, ...size) || (!edit.backdrop.fill && hasClearPixel(tab)) }, qualities) : { format: 'same', quality: null, longEdge: null, untouched: only };
       if (!options) return false;
       tab.saving = true;
       document.body.classList.add('busy');

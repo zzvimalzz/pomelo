@@ -12,6 +12,7 @@ import helper
 
 helper.require("PyMuPDF", "pymupdf")
 import pdf_structure  # noqa: E402
+import pdf_writers  # noqa: E402
 
 
 def main(src, dst, fmt, images_dir=None):
@@ -20,11 +21,11 @@ def main(src, dst, fmt, images_dir=None):
         helper.exit_no_text("This PDF has no text to convert")
     title = doc_title or os.path.splitext(os.path.basename(src))[0]
     if fmt == "md":
-        text = pdf_structure.write_md(blocks, images_dir)
+        text = pdf_writers.write_md(blocks, images_dir)
     elif fmt == "html":
-        text = pdf_structure.write_html(blocks, title)
+        text = pdf_writers.write_html(blocks, title)
     else:
-        text = pdf_structure.write_txt(blocks)
+        text = pdf_writers.write_txt(blocks)
     with open(dst, "w", encoding="utf-8", newline=chr(10)) as f:
         f.write(text)
     print("OK")

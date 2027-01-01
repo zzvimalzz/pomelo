@@ -171,6 +171,17 @@ const MASK = { width: W, height: H, data: Uint8Array.from({ length: W * H }, (_,
   check('the PNG is clear there', (await pixelOf(png, 100, 100)).join() === '0,0,0,0' && (await pixelOf(png, 600, 450))[3] === 255);
   check('and the picture itself was not written', before.equals(fs.readFileSync(photo)));
   await closeAll(editor);
+  const clearCorner = [{ input: { create: { width: 100, height: 100, channels: 4, background: '#fff' } }, left: 0, top: 0, blend: 'dest-out' }];
+  for (const [name, what, overlays] of [['came-clear', 'a picture that came with a clear corner says so too', clearCorner], ['came-whole', 'and one that only could have been clear does not', []]]) {
+    const file = path.join(root, `${name}.png`);
+    await drawing.clone().ensureAlpha().composite(overlays).png().toFile(file);
+    await start('light', { files: [file] });
+    await key(win, 'S', true, true);
+    await until('the card', () => js(win, `!!document.querySelector('.veil [data-value=jpg]')`));
+    await click('.veil [data-value=jpg]');
+    check(what, await chosen() === 'jpg' && await white() === (overlays.length > 0) && (await sharp(file).metadata()).hasAlpha);
+    await closeAll(editor);
+  }
 
   console.log('another tab, cancel, and no subject');
   await start('light', { files: [ball, photo] });

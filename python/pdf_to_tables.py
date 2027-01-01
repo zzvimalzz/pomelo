@@ -21,6 +21,7 @@ import pymupdf.table  # noqa: E402
 
 from pdf_flow.common import area, cluster, inside, nearest, overlap  # noqa: E402
 from pdf_flow.strokes import segments_of  # noqa: E402
+from pdf_flow.upright import trim  # noqa: E402
 from pdf_grid import between_figures, centre, column_edges, height, join, lines_of, pieces_of, read_words, span  # noqa: E402
 from pdf_rows import column_of, page_blocks, with_signs  # noqa: E402
 from pdf_spans import FIGURE  # noqa: E402
@@ -192,6 +193,7 @@ def ruled_tables(page, words):
 
 
 def read_page(page):
+    trim(page)
     page.remove_rotation()
     words, sideways, slanted = read_words(page)
     tables, words = ruled_tables(page, words + sideways)
@@ -209,6 +211,7 @@ def read_pages(path, progress):
     pymupdf.table.Table._get_header = lambda table: None
     pages, cells = [], 0
     with pymupdf.open(path) as doc:
+        doc.bake()                                                     # PyMuPDF puts form fields and notes elsewhere when it turns a page
         for n, page in enumerate(doc):
             progress(0.95 * n / len(doc))
             rows, merges = read_page(page)

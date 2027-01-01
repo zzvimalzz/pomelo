@@ -6,7 +6,7 @@
   const BUDGET = 110 * 1048576;
   const TALL = 2;
 
-  // `width` is the CSS width of a thumbnail. A page taller than TALL times its width is shrunk to that height, as workspace.css sizes
+  // `width` is the CSS width of a thumbnail. A page taller than TALL times its width is shrunk to that height, as panels.css sizes
   // the sheet it is shown on.
   function create(pdf, startWidth) {
     let width = startWidth;

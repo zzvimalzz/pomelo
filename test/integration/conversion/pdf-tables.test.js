@@ -78,6 +78,26 @@ for n, c in enumerate("CITYSCHOOL"):
 doc.save(sys.argv[1])
 `;
 
+// the same small table on sheets stored turned and cropped, with a filled in field and a word that the crop hides; arguments: the turn of the sheet, the turn of its text
+const MAKE_CROPPED = `
+import sys, pymupdf
+turn, text = int(sys.argv[2]), int(sys.argv[3])
+at = {0: lambda r, c: (150 + 200 * c, 300 + 30 * r), 90: lambda r, c: (200 + 30 * r, 600 - 200 * c), 180: lambda r, c: (450 - 200 * c, 500 - 30 * r)}[text]
+doc = pymupdf.open()
+p = doc.new_page(width=600, height=800)
+for r, row in enumerate([("Item", "Price"), ("Apple", "10"), ("Pear", "20")]):
+    for c, t in enumerate(row):
+        p.insert_text(at(r, c), t, rotate=text)
+p.insert_text({0: (110, 60), 90: (60, 500), 180: (400, 770)}[text], "Cropped away", rotate=text)
+field = pymupdf.Widget()
+field.field_name, field.field_type, field.field_value, field.rect = "name", pymupdf.PDF_WIDGET_TYPE_TEXT, "Signed", pymupdf.Rect(300, 640, 400, 660)
+p.add_widget(field)
+p.set_mediabox(pymupdf.Rect(-20, -30, 600, 800))
+p.set_cropbox(pymupdf.Rect(120, 100, 560, 750))
+p.set_rotation(turn)
+doc.save(sys.argv[1])
+`;
+
 (async () => {
   const engines = convert.detectEngines();
   if (!engines.pdf) { console.log('PDF engine not installed: skipped'); return finish(); }
@@ -102,6 +122,17 @@ doc.save(sys.argv[1])
   same('a page of text on its side is read upright', sheet(5), [['Name', 'Rahman'], ['Born', 1990], ['Stay', '2 years']]);
   same('a check mark is no letter', sheet(6), [['\u2714 Signed']]);
   same('the letters round a seal are one text', sheet(7), [['This certificate is awarded to the best of the class'], ['CITYSCHOOL']]);
+
+  for (const [turn, text] of [[90, 90], [90, 0], [90, 180], [180, 90], [0, 90], [0, 0]]) {
+    const cropped = path.join(dir, `cropped-${turn}-${text}.pdf`);
+    execFileSync(engines.pdf, ['-c', MAKE_CROPPED, cropped, turn, text], { windowsHide: true });
+    const [file] = await convert.convertFile(cropped, 'xlsx');
+    const { Sheets, SheetNames } = XLSX.readFile(file);
+    const cells = XLSX.utils.sheet_to_json(Sheets[SheetNames[0]], { header: 1 });
+    const what = `a cropped sheet turned by ${turn} degrees with text turned by ${text}`;
+    same(`${what} gives what the PDF shows`, cells.filter(([first]) => first !== 'Signed'), [['Item', 'Price'], ['Apple', 10], ['Pear', 20]]);
+    expect(`${what} keeps its form field`, cells.some(([first]) => first === 'Signed'), JSON.stringify(cells));
+  }
 
   const lying = path.join(dir, 'lying.pdf');
   fs.writeFileSync(lying, fs.readFileSync(pdf, 'latin1').replace(/\/Count 7\b/, '/Count 9999'), 'latin1');

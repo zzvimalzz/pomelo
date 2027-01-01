@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A page that a PDF stored turned is one turned text box in the Word file made from it (python/pdf_flow/builder.py, turned_page), and
+// A page that a PDF stored turned is one turned text box in the Word file made from it (python/pdf_flow/builder_drawing.py, turned_page), and
 // LibreOffice prints the text of a turned box upright. Such a page is printed from an upright copy, and turned in the PDF.
 const fs = require('fs');
 const path = require('path');

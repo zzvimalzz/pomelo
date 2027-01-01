@@ -42,7 +42,7 @@ Marking a draft as ready starts the full set. `support/changed.js` decides what 
 
 The files sit in `unit/<feature>/`, `integration/<area>/` and `ui/`, next to the feature they test by name.
 
-`support/locked-zip.js` has small ZIPs that 7-Zip and Info-ZIP locked. `support/bmp.js` builds 24-bit BMPs and supplies two steghide samples for the worker, window and engine build checks. `support/jpg-messages.js` has small JPGs that OutGuess, both programs called Jsteg and F5 themselves made. `support/forensics-window.js` opens the real Forensic window for the suites that drive it, and measures the contrast of its words.
+`support/locked-zip.js` has small ZIPs that 7-Zip and Info-ZIP locked. `support/bmp.js` builds 24-bit BMPs and supplies two steghide samples for the worker, window and engine build checks. `support/jpg-messages.js` has small JPGs that OutGuess, both programs called Jsteg and F5 themselves made. `support/forensics-window.js` opens the real Forensic window for the suites that drive it, and measures the contrast of its words. `support/pdf-layout.js` draws the PDFs of the `pdf-layout` suites, converts them and runs the checks that hold for every one; `support/word-xml.js` reads the Word files they check.
 
 ## Writing a suite
 
