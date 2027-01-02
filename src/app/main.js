@@ -177,7 +177,7 @@ app.whenReady().then(async () => {
   stack = createStack({
     openWindow: (...window) => wheel.openBeside(...window),
     file: userDataFile('stack.json'), dir: userDataFile('stack'), temp: os.tmpdir(), uniquePath: conversion.uniquePath, icon: asset('icon.png'),
-    getSaved: () => settings.get().stack, getLook: () => settings.get().stackLook, save: (patch) => settings.set({ stack: { ...settings.get().stack, ...patch } }), notify: (message) => jobs.addInfo(message), log,
+    getSaved: () => settings.get().stack, getLook: () => { const { stackLook: look, stackSize: size } = settings.get(); return { look, size }; }, save: (patch) => settings.set({ stack: { ...settings.get().stack, ...patch } }), notify: (message) => jobs.addInfo(message), log,
     glass: { on: (...place) => tools.glassOn(...place), off: (window) => tools.glassOff(window) }, layOnDesktop: (window, on) => tools.layOnDesktop(window, on),
     kindOf: (file) => { const ext = conversion.extOf(file); return { ext, group: conversion.groupOf(ext) }; }, coverOf: converter.coverOf, canEdit: editor.editable,
     open: (file) => { if (editor.editable(file)) showImages([file]); else if (conversion.extOf(file) === 'pdf') showPdf([file]); else shell.openPath(file); },
@@ -185,7 +185,7 @@ app.whenReady().then(async () => {
   timed('stack');
   player = createPlayer({
     openWindow: (...window) => wheel.openBeside(...window), fruit: asset('icon.png'), isFocused: () => tools.focused,
-    getSaved: () => settings.get().player, save: (patch) => settings.set({ player: { ...settings.get().player, ...patch } }),
+    getSettings: settings.get, getSaved: () => settings.get().player, save: (patch) => settings.set({ player: { ...settings.get().player, ...patch } }),
     glass: { on: (...place) => tools.glassOn(...place), off: (window) => tools.glassOff(window) }, media: { on: (on) => tools.setMusic(on), tell: (...what) => tools.tellMusic(...what) },
   });
   tools.on('glass', (glass) => { stack.setGlass(glass); player.setGlass(glass); });
@@ -231,7 +231,7 @@ app.whenReady().then(async () => {
       justUpdated = false;
       return { engines: conversion.getEngines(), installing: setup.getInstalling(), pending: setup.getPending(), version: app.getVersion(), os: `Windows ${process.getSystemVersion()} ${process.arch}`, update: autoUpdate.available, updated, compressQualities: conversion.shownQualities(), fileTypes: conversion.fileTypes() };
     },
-    onChange: (patch) => { applySettings(); if ('autoUpdate' in patch) autoUpdate.apply(); if ('stackLook' in patch) stack.draw(); },
+    onChange: (patch) => { applySettings(); if ('autoUpdate' in patch) autoUpdate.apply(); if ('stackLook' in patch || 'stackSize' in patch) stack.restyle(); if ('playerKeys' in patch) player.draw(); if ('playerColour' in patch) player.recolour(); },
     getWheels: () => wheelsForPage({ ...conversion.allTargets(), tools: FILE_TOOLS, desktop: DESKTOP_TOOLS }, settings.get().wheels),
     logPath: log.path,
     history: () => updates.readChangelog(path.join(APP_ROOT, 'CHANGELOG.md')),

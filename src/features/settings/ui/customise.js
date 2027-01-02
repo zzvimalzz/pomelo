@@ -11,7 +11,8 @@
     ] },
     { id: 'desktop', label: 'Desktop', parts: [
       { id: 'wheel', label: 'Wheel', keys: ['desktopWheel', 'desktopKey'], wheel: 'desktop' },
-      { id: 'stack', label: 'Stack', keys: ['stackLook'] },
+      { id: 'stack', label: 'Stack', keys: ['stackLook', 'stackSize'] },
+      { id: 'player', label: 'Player', keys: ['playerKeys', 'playerColour', 'playerSongs'] },
     ] },
   ];
   const PARTS = {};
@@ -29,16 +30,22 @@
     return line;
   }
 
-  function choice(label, key, choices, { get, save }) {
-    const list = window.pomeloDropdown.create(label, (value) => save({ [key]: value }));
-    return { el: row(label, list.el), paint: () => list.set(choices, get().settings[key]) };
-  }
-
-  function preview() {
-    const box = el('div', 'preview');
-    box.setAttribute('aria-hidden', 'true');
+  function radios(cls, label, choices, pick) {
+    const box = el('div', cls);
+    box.setAttribute('role', 'radiogroup');
+    box.setAttribute('aria-label', label);
+    box.append(...choices.map(([id, words, image]) => {
+      const button = el('button');
+      button.type = 'button';
+      button.dataset.id = id;
+      button.setAttribute('role', 'radio');
+      button.append(...(image ? [image] : []), el('span', '', words));
+      button.onclick = () => pick(id, button);
+      return button;
+    }));
     return box;
   }
+  const mark = (box, id) => { for (const button of box.children) button.setAttribute('aria-checked', String(button.dataset.id === id)); };
 
   let growing = null, moves = 0;
   function grow(node) {
@@ -62,7 +69,7 @@
     });
     const make = (view) => { view.made ??= view.part.fill(view.pane, { get, save, paint: render }); };
     const nowOf = ({ wheel, words, part }) => ({ wheel, reset: words, ...part.now?.(get()) });
-    const changed = (view) => view.keys.some((key) => get().settings[key] !== get().defaults[key]) || !!get().wheels[nowOf(view).wheel]?.changed;
+    const changed = (view) => view.keys.some((key) => String(get().settings[key]) !== String(get().defaults[key])) || !!get().wheels[nowOf(view).wheel]?.changed;
 
     up.type = 'button';
     reset.type = 'button';
@@ -130,5 +137,5 @@
     };
   }
 
-  window.pomeloCustomise = { PAGES, PARTS, create, group, choice, preview };
+  window.pomeloCustomise = { PAGES, PARTS, create, group, row, radios, mark };
 })();

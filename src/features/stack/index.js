@@ -20,7 +20,7 @@ function createStack({ openWindow, file, dir, temp, uniquePath, getSaved, getLoo
     add,
     addPicture,
     toggle: () => pile.toggle(),
-    draw: () => pile.draw(),
+    restyle: () => pile.restyle(),
     isShown: () => pile.shown,
     carried: () => pile.carried,
     isInside: (file) => stack.isInside(file),

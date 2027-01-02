@@ -34,11 +34,13 @@ What is playing in any program, at the edge of the screen. A small black bud gro
 
 **Pulling.** The page reports the press, each movement and the release. A small window that is moved along is never quite in step with the screen, so in the hand the record is drawn in a window over the whole screen, less its last line, that takes no clicks (`carry.window.js`, `ui/carry.js`), and the player's own shows nothing. Windows fades in every window that opens, for about 0.2 s, so this one opens empty when the pointer comes over the bud or the record (`near`), and closes 1 s after it has left without a pull. The record follows the pointer and leans with its speed. Pulled from the bud, it grows out of it at the size and in the place the bud had, and stays tied to the edge by a neck of ink (`ui/neck.js`) that gets thin, breaks at 88 px and leaves a drop on each end. Near an edge the frame bulges out to meet it, and the two join again. Let go, it flies there with the speed it had and goes in, and the bud springs out at the new place. On its way to another screen the window goes along, after an empty frame. `PutAway` (`src/shared/electron/put-away/`) shows the red cross that switches it off. The pictures in the page are not draggable: Chromium would start a drag of its own and end the pull.
 
+**What the user chose.** In **Settings > Customise > Desktop > Player** they say which controls there are and in which order (`playerKeys`), whether the colours come from the cover or are Pomelo's (`playerColour`), and whether a new song shows itself (`playerSongs`). The page puts the keys into the row in that order (`layKeys`) and hides the rest, so the keyboard does not reach them either. Play is always there. The keys stand together in the middle of the row. The ring round Play is painted on the card, so `surfaces.js` is told where Play stands. An open player follows at once: `draw()` for the controls, `recolour()` for the colours, which the resting bud takes too. Where the parts of the card stand is in `src/ui-shared/player-card.css`, because Settings shows the same card.
+
 ## Files
 
 | File | Role |
 |---|---|
-| `index.js` | `createPlayer`, which returns `toggle`, `isOn`, `lost` and what the app passes on from the helper: `setMedia`, `setCover`, `setLoud`, `setFull`, `setGlass`, `onTag`, `setSlot`, and `pressedAt` for a mouse press |
+| `index.js` | `createPlayer`, which returns `toggle`, `isOn`, `lost`, `draw` and `recolour` for a changed setting, and what the app passes on from the helper: `setMedia`, `setCover`, `setLoud`, `setFull`, `setGlass`, `onTag`, `setSlot`, and `pressedAt` for a mouse press |
 | `now-playing.js` | What is shown of what Windows says |
 | `dock.js` | Where the player is on the screens, and the sizes of its parts. `ui/player.css` uses the same ones |
 | `player.window.js` | The window and its modes, the pull |
@@ -51,6 +53,7 @@ What is playing in any program, at the edge of the screen. A small black bud gro
 ## Contracts
 
 - The setting `player`: `{ shown, side, x, y }`. `side`, `x` and `y` are missing until it has been moved. They are the edge and the point on it.
+- The settings `playerKeys` (a list of `shuffle`, `previous`, `play`, `next`, `repeat`, `mute`, `times`, always with `play`), `playerColour` (`cover` or `pomelo`) and `playerSongs`. The app hands them in through `getSettings()`.
 
 The debug log gets `player shown in` and `player opened in`, never a title or the name of a program.
 
@@ -60,7 +63,7 @@ The debug log gets `player shown in` and `player opened in`, never a title or th
 - `node test/unit/player/sound.test.js`: how far music, a steady tone and silence move it.
 - `node test/unit/player/resting-tag.test.js`: when the helper's bud is asked for and what wakes the player.
 - `node test/unit/player/dock.test.js`: every side and corner, a taskbar at each side, two screens, a program that fills one.
-- `npx electron test/ui/player-shot.js`: every state at the four sides in both themes, its keys, several players, the pull and the resting tag, about 80 s.
+- `npx electron test/ui/player-shot.js`: every state at the four sides in both themes, its keys, each control switched off, another order, both colours, several players, the pull and the resting tag, about 80 s.
 - What Windows says of a song, the glass and the helper's bud are part of `test/integration/desktop-tools/desktop-helper.test.js`.
 
 ## Known limits

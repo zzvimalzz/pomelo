@@ -20,8 +20,8 @@ function screens() {
 }
 
 class PlayerWindow {
-  constructor({ playing, openWindow, getSaved, save, glass, tell, fruit, isFocused, onPutAway }) {
-    Object.assign(this, { playing, openWindow, getSaved, save, glass, tell, isFocused, onPutAway });
+  constructor({ playing, openWindow, getSettings, getSaved, save, glass, tell, fruit, isFocused, onPutAway }) {
+    Object.assign(this, { playing, openWindow, getSettings, getSaved, save, glass, tell, isFocused, onPutAway });
     this.putAway = new PutAway();
     this.carry = new Carry({ openWindow, onOpened: () => { if (this.tag.on && this.dock.inTag) this.tag.join(this.edge); }, onShown: () => { if (this.ready && this.carried) { this.show('held'); this.move(); } }, onLanded: () => this.land() });
     this.tag = new RestingTag({ tell, onWake: () => { if (!this.opening && !this.win) this.openAt(Date.now()); } });
@@ -69,7 +69,7 @@ class PlayerWindow {
   get inTag() { return this.on && !this.carried && !!dockFor(this.getSaved(), this.screens).inTag; }
 
   announce() {
-    if (this.quiet || this.isFocused()) return;
+    if (this.quiet || this.isFocused() || !this.getSettings().playerSongs) return;
     if (this.inTag) { if (this.mode !== 'open') this.tag.say(this.playing.view(), true); return; }
     if (this.ready && !this.tag.on) { if (['rest', 'song'].includes(this.mode)) this.show('song'); } else { this.greets = true; this.tag.wake(); }
   }
@@ -242,21 +242,20 @@ class PlayerWindow {
   draw() {
     if (!this.ready) return;
     const { side, inTag } = this.dock, { tag } = this;
-    this.win.webContents.send('player:view', { inTag, late: inTag && (!tag.on || tag.look !== this.look), mode: this.mode, side, box: this.box, origin: originOf(side, this.box), plain: this.plain, quiet: this.quiet, tag: tag.on && !inTag ? tag.shape : null, now: this.playing.view() });
+    this.win.webContents.send('player:view', { inTag, late: inTag && (!tag.on || tag.look !== this.look), mode: this.mode, side, box: this.box, origin: originOf(side, this.box), plain: this.plain, quiet: this.quiet, keys: this.getSettings().playerKeys, tag: tag.on && !inTag ? tag.shape : null, now: this.playing.view() });
   }
 
   setCover({ id, picture }) {
     this.covers.set(id, picture);
-    if (id !== this.playing.shown?.id) return;
-    this.tag.look = null;
-    if (this.tag.on) this.tag.wake();
-    if (this.ready) this.sendCover();
+    if (id === this.playing.shown?.id) this.recolour();
   }
+
+  recolour() { this.tag.forget(); if (this.ready) this.sendCover(); }
 
   async sendCover() {
     const { shown } = this.playing, cover = this.covers.of(shown);
     this.sent = shown;
-    const picture = await this.covers.pictureOf(shown);
+    const picture = { ...await this.covers.pictureOf(shown), inPomelo: this.getSettings().playerColour === 'pomelo' };
     if (!this.ready || shown?.id !== this.playing.shown?.id || cover !== this.covers.of(shown)) return;
     this.cover = picture;
     this.win.webContents.send('player:cover', picture);

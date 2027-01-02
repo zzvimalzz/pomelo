@@ -57,7 +57,7 @@ async function cards() {
   console.log('the cards: the grid, and what each does under the pointer');
   await fresh('light', 'files', 'no-preference');
   const box = (selector) => js(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((n) => +n.toFixed(1)); })()`);
-  const names = () => js('[...document.querySelectorAll(".page:not([hidden]) .door")].map((d) => d.textContent.replace(/\\s+/g, " ").trim().split(" ").pop() && d.querySelector("b").textContent).join()');
+  const names = () => js('[...document.querySelectorAll(".page:not([hidden]) .door")].map((d) => d.textContent.replace(/\\s+/g, " ").trim().split(" ").pop() && d.querySelector(":scope > b").textContent).join()');
   check('Files has the cards Convert, Tools and Compress', (await names()) === 'Convert,Tools,Compress', await names());
   const [head, high, one, two] = [await box('#page-files .page-head'), await box(door('convert')), await box(door('tools')), await box(door('compress'))];
   check('the page is 600 wide with a title of 30, 16 under it, and cards of 292 x 212 with 16 between, the first two rows high', head[2] === 600 && head[3] === 30 && high[0] === head[0] && high[1] - head[1] === 46 && high[2] === 292 && high[3] === 440 && one[0] - high[0] === 308 && one[1] === high[1] && one[2] === 292 && one[3] === 212 && two[0] === one[0] && two[1] - one[1] === 228 && one[0] + one[2] === head[0] + 600, JSON.stringify([head, high, one, two]));
@@ -98,7 +98,7 @@ async function cards() {
   await click(nav('desktop'));
   await titled('>Desktop');
   await calm();
-  check('Desktop has the cards Wheel and Stack', (await names()) === 'Wheel,Stack', await names());
+  check('Desktop has the cards Wheel, Stack and Player', (await names()) === 'Wheel,Stack,Player', await names());
   const ring = await box(`${door('wheel')} .dial`);
   const lit = () => js(`[...document.querySelectorAll('${door('wheel')} .seg.hot')].map((s) => s.textContent).join()`);
   const found = [];
@@ -228,16 +228,28 @@ async function parts() {
   await titled('>Desktop');
   await click(door('stack'));
   await titled('Desktop>Stack');
-  check('Stack has its two looks', (await texts()) === 'Stack' && (await options()) === 'Caption,Instant photo', await options());
-  await choose('desktop', 'Instant photo');
-  await until('the look to be stored', () => settings().stackLook === 'photo');
-  await until('the picture', () => js('!!document.querySelector("#page-desktop .preview .pile.photo")'));
-  check('the look is stored, and the picture has it', (await reset()) === 'Reset Stack');
+  const pane = '#page-desktop .pane:not([hidden])';
+  const looks = () => js(`[...document.querySelectorAll('${pane} .looks button')].map((one) => one.textContent.replace(/3 ?files|3/g, '') + (one.ariaChecked === 'true' ? '*' : '')).join()`);
+  check('Stack has its four looks as pictures, and the row Size', (await texts()) === 'Size' && (await looks()) === 'Caption*,Instant photo,Badge,Tray', JSON.stringify([await texts(), await looks()]));
+  for (const look of ['photo', 'badge', 'tray']) {
+    await click(`${pane} .looks [data-id="${look}"]`);
+    check(`a click on the picture stores ${look}`, await until('the look', () => settings().stackLook === look) && await until('the mark', () => js(`document.querySelector('${pane} .looks [data-id="${look}"]').ariaChecked === 'true'`)) && (await reset()) === 'Reset Stack');
+  }
+  const wide = () => js(`[...document.querySelectorAll('${pane} .looks .pile')].map((one) => Math.round(one.getBoundingClientRect().width)).join()`);
+  for (const [size, width] of [['small', 96], ['large', 134], ['medium', 115]]) {
+    await click(`${pane} .seg3 [data-id="${size}"]`);
+    check(`${size} is stored, and all four pictures have that size`, await until('the size', () => settings().stackSize === size) && await until('the pictures', async () => (await wide()) === Array(4).fill(width).join()), await wide());
+    await settled();
+    await shot(`stack-${size}-light`);
+  }
+  await click(`${pane} .seg3 [data-id="large"]`);
+  await click(`${pane} .looks [data-id="photo"]`);
+  await until('photo', () => settings().stackLook === 'photo' && settings().stackSize === 'large');
+  await settled();
   check('another look from the page is refused', (await js('settingsApi.set({ stackLook: "tilted" }).then((s) => s.stackLook)')) === 'photo');
-  await shot('stack-light');
   await click('#page-desktop .up');
   await titled('>Desktop');
-  check('its card has the look too', await js(`!!document.querySelector('${door('stack')} .pile.photo')`));
+  check('its card has the look and the size too', await js(`!!document.querySelector('${door('stack')} .pile.look-photo.large')`));
   await shut();
 }
 
@@ -364,7 +376,7 @@ async function searching() {
   check('"compress" shows the wheel that has it and the part with all its sliders', (await shownPages()) === 'files' && (await found()) === 'Files Tools,Images,Documents,Audio,Video', await found());
   await search('forensic');
   check('"forensic" shows one part, names it in the title and opens the drawer', (await shownPages()) === 'files' && await js('document.querySelector("#page-files h1").textContent') === 'Tools' && (await open()) === 'true', `${await shownPages()} ${await found()}`);
-  for (const [q, want] of [['mp3', 'Files Convert,Audio'], ['jpg', 'Files Convert,Images'], ['tsv', 'Files Convert'], ['forensic', 'Files Tools'], ['tools', 'Files Tools'], ['instant photo', 'Stack'], ['shift twice', 'Desktop Wheel'], ['desktop', 'Desktop Wheel,Stack']]) {
+  for (const [q, want] of [['mp3', 'Files Convert,Audio'], ['jpg', 'Files Convert,Images'], ['tsv', 'Files Convert'], ['forensic', 'Files Tools'], ['tools', 'Files Tools'], ['instant photo', 'Size'], ['shift twice', 'Desktop Wheel'], ['desktop', 'Desktop Wheel,Size,Colour,Show new songs']]) {
     await search(q);
     check(`"${q}" finds ${want}`, (await found()) === want, await found());
   }

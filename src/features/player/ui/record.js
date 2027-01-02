@@ -10,13 +10,13 @@ window.pomeloRecord = (node) => {
     drop,
     get colours() { return colours; },
     get spins() { return Math.abs(push) > 0.02; },
-    async show({ kind, src, logo: mark }) {
+    async show({ kind, src, logo: mark, inPomelo }) {
       const [img, middle] = [src, mark ?? src].map((one) => Object.assign(new Image(), { src: one }));
       document.body.dataset.art = kind;
       if (!(await Promise.all([img, middle].map((one) => one.decode().then(() => true, () => false)))).every(Boolean)) return;
       logo = middle;
       whole = kind === 'cover' && !mark;
-      colours = kind === 'fruit' ? window.pomeloCover.fruit : window.pomeloCover.coloursOf(img);
+      colours = kind === 'fruit' || inPomelo ? window.pomeloCover.fruit : window.pomeloCover.coloursOf(img);
       drawn = false;
       ['lit', 'lit2'].forEach((name, k) => style.setProperty(`--${name}`, waves.css(waves.tint(colours.card, k / 2))));
     },

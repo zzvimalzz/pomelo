@@ -30,11 +30,12 @@ app.whenReady().then(async () => {
   const SONG = { id: 1, app: 'Browser', exe: process.execPath, title: 'Slow Mornings', artist: 'Hana Mori', only: false, playing: true, at: 71, length: 214, previous: true, next: true, seek: true, shuffle: null, repeat: null, volume: 0.6, muted: false };
   const VIDEO = { ...SONG, id: 2, title: 'A film', artist: 'Cinema' };
 
-  const settings = { player: { shown: false } }, told = [], glass = [], music = [];
+  const KEYS = ['shuffle', 'previous', 'play', 'next', 'repeat', 'mute', 'times'];
+  const settings = { player: { shown: false }, playerKeys: KEYS, playerColour: 'cover', playerSongs: true }, told = [], glass = [], music = [];
   let leaves = null, made = null, focused = false, plain = false, broken = false;
   const create = () => createPlayer({
     openWindow: (page, options, onMade) => { if (broken) return; const win = createFloatingWindow(options); win.setIgnoreMouseEvents(true); made?.(win); onMade(win); win.loadFile(page); }, fruit: path.join(__dirname, '..', '..', 'assets', 'icon.png'), isFocused: () => focused,
-    getSaved: () => settings.player, save: (patch) => { settings.player = { ...settings.player, ...patch }; },
+    getSettings: () => settings, getSaved: () => settings.player, save: (patch) => { settings.player = { ...settings.player, ...patch }; },
     glass: { on: (window, ...place) => { glass.push(place.join(' ')); setImmediate(() => player.setGlass({ window, on: !plain })); }, off: () => {} },
     media: { on: (on) => music.push(on), tell: (...what) => { told.push(what.join(' ')); if (what.join(' ') === 'tag off') leaves?.(); } },
   });
@@ -108,6 +109,11 @@ app.whenReady().then(async () => {
   await new Promise((done) => setTimeout(done, 200));
   expect('with Focus on a new song is not announced', await run(`document.body.dataset.mode === 'rest'`));
   focused = false;
+  settings.playerSongs = false;
+  player.setMedia([{ ...SONG, title: 'Quiet Rivers' }]);
+  await new Promise((done) => setTimeout(done, 200));
+  expect('nor when the user does not want new songs shown', await run(`document.body.dataset.mode === 'rest' && $('.meta b').textContent === 'Quiet Rivers'`));
+  settings.playerSongs = true;
   player.setMedia([{ ...SONG, playing: false }]);
   await is('paused', `document.body.classList.contains('paused')`);
   await shot('rest-paused');
@@ -137,7 +143,7 @@ app.whenReady().then(async () => {
   };
   for (const [name, cover] of Object.entries(covers)) {
     player.setCover({ id: 1, picture: cover });
-    await is('the cover', `$('.tile img').complete && ['.tile img', '.song img'].every((one) => $(one).src.endsWith('${shrunk(cover)}'))`);
+    await is('the cover', `$('.cover img').complete && ['.cover img', '.song img'].every((one) => $(one).src.endsWith('${shrunk(cover)}'))`);
     await new Promise((done) => setTimeout(done, 80));
     await readable(`${name} cover`);
     await shot(`open-${name}`, 'dark');
@@ -206,6 +212,47 @@ app.whenReady().then(async () => {
   expect('and says what is on', await is('on', `$('#shuffle').ariaPressed === 'true' && $('#repeat').ariaPressed === 'true' && $('#repeat').title === 'Repeat one'`));
   await shot('all-keys', 'dark');
 
+  console.log('the controls the user wants');
+  const row = () => run(`[...$$('.keys .key, #mute, #times')].filter((one) => one.getClientRects().length).map((one) => one.id).join()`);
+  const middles = () => run(`[...$$('.keys .key')].filter((one) => one.getClientRects().length).map((one) => { const r = one.getBoundingClientRect(); return r.left + r.width / 2 - $('#deck').getBoundingClientRect().left; })`);
+  const wants = async (keys) => {
+    settings.playerKeys = keys;
+    player.draw();
+    const shown = [...keys.filter((key) => !['mute', 'times'].includes(key)), ...['times', 'mute'].filter((key) => keys.includes(key))].join();
+    return [await until('the controls', async () => [...(await row()).split(',')].sort().join() === [...shown.split(',')].sort().join()), await row(), await middles()];
+  };
+  const ring = () => run(`(() => { const canvas = $('#card'), k = canvas.width / canvas.clientWidth, play = $('#play').getBoundingClientRect(), x = play.left + play.width / 2 - $('#deck').getBoundingClientRect().left; const light = (at) => { const [r, g, b] = canvas.getContext('2d').getImageData(Math.round(at * k), Math.round(105 * k), 1, 1).data; return r + g + b; }; return light(x - 18) > 250 && light(x + 18) > 250 && light(x) < 90; })()`);
+  const shipped = await wants(KEYS);
+  expect('as Pomelo comes, Play is in the middle and the others stand evenly beside it', shipped[2].join() === '139,183.5,232,280.5,325', shipped[2].join());
+  for (const key of KEYS.filter((one) => one !== 'play')) {
+    const [gone, now] = await wants(KEYS.filter((one) => one !== key));
+    expect(`without ${key}: it is gone and the keyboard cannot reach it`, gone && !now.split(',').includes(key) && await run(`(() => { const one = $('#${key}'); one.focus(); return document.activeElement !== one && (!one.parentNode.matches('.keys') || one.hidden); })()`), now);
+    expect(`without ${key}: the ring is round Play`, await until('the ring', ring));
+    await shot(`without-${key}`, 'dark');
+  }
+  const [, alone, [centre]] = await wants(['play']);
+  expect('only Play left, it stands in the middle with its ring', alone === 'play' && Math.abs(centre - 232) < 1 && await until('the ring', ring), centre);
+  await shot('only-play', 'dark');
+  const [, , places] = await wants(['play', 'next', 'previous', 'repeat', 'times']);
+  expect('another order: Tab and the eye go the same way', await run(`[...$$('.keys .key:not([hidden])')].map((one) => one.id).join()`) === 'play,next,previous,repeat' && places.every((x, i) => !i || x > places[i - 1]), places.join());
+  expect('and the ring goes with Play', await until('the ring', ring));
+  await shot('other-order', 'dark');
+  await click('#previous');
+  expect('a key that was moved does what it did', await until('it is told', () => last() === 'previous 1'), last());
+  await wants(KEYS);
+
+  console.log('colours and new songs');
+  const coloured = () => run(`JSON.stringify(record.colours) === JSON.stringify(window.pomeloCover.fruit)`);
+  expect('the colours come from the cover', !(await coloured()));
+  settings.playerColour = 'pomelo';
+  player.recolour();
+  expect('or are those of Pomelo, in the open player at once', await until('the colours', coloured) && await run(`document.body.dataset.art === 'cover'`));
+  await run('new Promise((done) => setTimeout(done, 200))');
+  await shot('pomelo-colours', 'dark');
+  settings.playerColour = 'cover';
+  player.recolour();
+  expect('and back', await until('the colours', async () => !(await coloured())));
+
   console.log('several at once');
   player.setMedia([SONG, VIDEO]);
   player.setCover({ id: 2, picture: covers.navy });
@@ -213,7 +260,7 @@ app.whenReady().then(async () => {
   await shot('two');
   const wheelTo = async (deltaY) => { await new Promise((done) => setTimeout(done, 300)); mouse('mouseWheel', line.x, line.y, { deltaX: 0, deltaY, wheelTicksY: Math.sign(deltaY) }); };
   await wheelTo(-120);
-  expect('the mouse wheel turns to the next, with its own cover', await is('the film', `$('.meta b').textContent === 'A film' && $$('.dot')[1].ariaCurrent === 'true' && $('.tile img').src.endsWith('${shrunk(covers.navy)}')`));
+  expect('the mouse wheel turns to the next, with its own cover', await is('the film', `$('.meta b').textContent === 'A film' && $$('.dot')[1].ariaCurrent === 'true' && $('.cover img').src.endsWith('${shrunk(covers.navy)}')`));
   await click('#play');
   expect('its keys are for that one alone', await until('it is told', () => last() === 'play 2'), last());
   player.setMedia([SONG, { ...VIDEO, playing: false }]);

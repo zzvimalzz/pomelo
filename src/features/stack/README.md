@@ -10,7 +10,9 @@ A pile of files that floats above every window, or lies on the desktop once it i
 
 **The pile** (`stack.window.js`) is a small window that never takes focus. The first time it stands in the lower right corner, with room for one notification under it. A click opens it into the card, which does, so that Ctrl + V and Esc reach it. The card always opens round the pile and folds back to it; when it was moved, the pile goes along. It also folds when another window gets the focus (`rest()`), unless that is the large view or files are being dragged out. **Clear** empties the stack and closes it. All its windows are at the level `screen-saver`: at `floating`, Electron puts a window behind the taskbar, and a full-screen program takes the taskbar and that window behind all others.
 
-**Two looks.** As `caption`, the number of files stands under the pile. As `photo`, the top file is an instant photo, with the number on the white edge below the picture. An empty stack says **Drop files** in the same place. **Stack** in **Settings > Customise** chooses it, and `ui/stack.css` holds both.
+**Four looks, three sizes.** As `caption`, the number of files stands under the pile. As `photo`, the top file is an instant photo, with the number on the white edge below the picture. As `badge`, the number is a pink disc at the corner, with a short bar under the pile to move it by. As `tray`, the files stand in an open box with the number on its front. An empty stack says **Drop files** in each of them. **Settings > Customise > Desktop > Stack** chooses the look and the size, and an open stack changes at once (`restyle`). The looks are in `src/ui-shared/stack-look.css`, because Settings shows the same piles.
+
+The sizes are in `PILES` (`places.js`). A pile that gets another size keeps its middle, unless it would leave the screen. So the setting holds the corner that a medium pile would have there, whatever size it is (`savedFrom`, `pilePlace`).
 
 **Pinned.** **Pin to desktop**, in the card and on the pile while the pointer is over it, lays the pile under all other windows, on the desktop, at its place (`settle`, with `layOnDesktop` of the desktop helper). It opens in front of them (`rise`) and lies down again when it folds. A file that lands lifts the pile for 2.5 s (`lift`), so that one sees where it went. While it is pinned, **Stack** on the wheel opens it instead of hiding it, because it may be covered. The same buttons take the pin off, and so does emptying the stack.
 
@@ -40,14 +42,14 @@ A pile of files that floats above every window, or lies on the desktop once it i
 
 - `%APPDATA%\Pomelo\stack.json`: `{ "items": [{ "path", "own" }] }`, oldest first. `own` marks a file the stack made itself.
 - `%APPDATA%\Pomelo\stack\`: the stack's own files.
-- The setting `stack`: `{ shown, x, y, pinned }`. `x` and `y` are missing until the pile has been moved, `pinned` until it has been pinned. The setting `stackLook` is `caption` or `photo`.
+- The setting `stack`: `{ shown, x, y, pinned }`. `x` and `y`, the corner of a medium pile, are missing until the pile has been moved, `pinned` until it has been pinned. The setting `stackLook` is `caption`, `photo`, `badge` or `tray`, and `stackSize` is `small`, `medium` or `large`. The app hands both in as `getLook()`.
 
 The debug log gets `stack shown in`, `stack opened in`, `look shown in` and the time each cover of a PDF took, never the name of a file.
 
 ## Testing
 
 - `node test/unit/stack/stack.test.js`: the list, its file and its own folder.
-- `node test/unit/stack/places.test.js`: the places on one and two screens.
+- `node test/unit/stack/places.test.js`: the places on one and two screens, in each size.
 - `npx electron test/ui/stack-shot.js`: every state of the windows in both themes, about 30 s.
 - The glass is part of `test/integration/desktop-tools/desktop-helper.test.js`.
 

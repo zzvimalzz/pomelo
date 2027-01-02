@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The sizes are those of ../places.js. */
 body { user-select: none; }
+#pile { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
 .paints { position: absolute; width: 0; height: 0; }
 
 :is(.sheet, .picture) > .i { width: 44px; height: 44px; stroke-width: 1.4; }
@@ -43,18 +44,19 @@ body { user-select: none; }
 .tile:hover .off, .off:focus-visible, .gone .off, .pile:hover .corner { opacity: 1; }
 .pile .corner { right: 14px; top: 12px; width: 28px; height: 28px; }
 .pile .corner .i { width: 15px; height: 15px; }
+.look-badge .corner { right: auto; left: 14px; }
 .pile .corner:hover { background: color-mix(in srgb, var(--txt) 14%, var(--menu)); }
 .pile .corner[aria-pressed="true"] { background: var(--accent-2); color: #fff; }
 .pin .i { rotate: 40deg; transition: rotate .2s var(--out); }
 .pin[aria-pressed="true"] .i { rotate: none; }
 .off:hover { background: var(--accent-2); color: #fff; }
-.photo .sheet.video::before, .photo .sheet.video::after { top: 51px; }
+.look-photo .sheet.video::before, .look-photo .sheet.video::after { top: 51px; }
 .gone .show { cursor: default; color: inherit; }
 .gone .picture { opacity: .3; filter: grayscale(1); }
 
-.over .sheet, .over .hole { outline: 3px solid var(--accent); outline-offset: 1px; }
+.over .sheet, .over .hole, .over .look-tray .grip { outline: 3px solid var(--accent); outline-offset: 1px; }
 .over .opencard { outline: 3px solid var(--accent); outline-offset: -1px; }
-.landed :is(.sheets, .hole), .landed .photo .grip { animation: land .38s var(--spring); }
-.photo .grip { transform-origin: 50% -36px; }
+.landed :is(.sheets, .hole, .number), .landed .look-photo .grip { animation: land .38s var(--spring); }
+.look-photo .grip { transform-origin: 50% -36px; }
 @keyframes land { 0% { scale: .86; } 60% { scale: 1.05; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

@@ -40,7 +40,8 @@ expect('a setting that no longer exists leaves the file with the next change', !
 const VIEW = { window: { x: 1, y: 2 } };
 const SETTINGS = {
   enabled: [true, false, 'yes', 1], outputDir: ['', 'C:\\Out', 5, null], openAtLogin: [true, false, 0, null], theme: ['system', 'dark', 'blue', true],
-  desktopKey: ['both', 'shift', 'off', 1], desktopWheel: [true, false, 'off', null], fileTools: [true, false, 'yes', 0], stackLook: ['caption', 'photo', 'tilted', {}], stack: [{ shown: false }, { shown: true, x: 4 }, null, 'on'], player: [{ shown: false }, { shown: true }, [], true],
+  desktopKey: ['both', 'shift', 'off', 1], desktopWheel: [true, false, 'off', null], fileTools: [true, false, 'yes', 0], stackLook: ['caption', 'tray', 'tilted', {}], stackSize: ['medium', 'large', 'huge', 2], stack: [{ shown: false }, { shown: true, x: 4 }, null, 'on'], player: [{ shown: false }, { shown: true }, [], true],
+  playerKeys: [['shuffle', 'previous', 'play', 'next', 'repeat', 'mute', 'times'], ['next', 'play'], ['next'], [], ['play', 'stop'], ['play', 'next', 'play'], ['play', 1], 'play', null, { play: true }], playerColour: ['cover', 'pomelo', 'blue', null], playerSongs: [true, false, 'yes', 0],
   autoUpdate: [false, true, 'true', 1], compressImageLevel: [3, 1, 0, 2.5], compressPdfLevel: [3, 5, 6, '4'], compressAudioLevel: [3, 2, -1, null], compressVideoLevel: [3, 4, 'high', []],
   lastUpdateCheck: [0, 1767225600000, 'today', null], updateNotified: ['', '0.2.0', 2, null], pdfView: [{ window: null, dock: 'bottom' }, VIEW, null, 'left'], pdfRecent: [[], ['C:\\a.pdf'], 'C:\\a.pdf', {}],
   imageView: [{ window: null, sections: ['light', 'colour'], panel: true }, VIEW, [], 3], wheels: [{}, { tools: { on: ['open'], off: ['edit'] } }, [], { tools: { on: ['open'], off: ['open'] } }], forensicsView: [{ window: null }, VIEW, null, false], recentColours: [[], ['#e84d6f'], '#e84d6f', null],
@@ -54,7 +55,7 @@ for (const [key, [preset, good, ...bad]] of Object.entries(SETTINGS)) {
 }
 const old = readBack({ forgotten: 7, theme: 'dark', compressPdfLevel: 9 });
 expect('a file with a key Pomelo does not know keeps it, and one wrong value costs no other', old.forgotten === 7 && old.theme === 'dark' && old.compressPdfLevel === 3);
-expect('the page may set what it shows, to a value that is allowed', pageMaySet('theme', 'dark') && pageMaySet('compressVideoLevel', 5) && pageMaySet('stackLook', 'photo') && !pageMaySet('theme', 'blue') && !pageMaySet('compressVideoLevel', '5'));
+expect('the page may set what it shows, to a value that is allowed', pageMaySet('theme', 'dark') && pageMaySet('compressVideoLevel', 5) && pageMaySet('stackLook', 'badge') && pageMaySet('playerKeys', ['play']) && !pageMaySet('playerKeys', ['mute']) && !pageMaySet('theme', 'blue') && !pageMaySet('compressVideoLevel', '5'));
 expect('it may only clear the folder, and never sets what other windows and the update checker keep', pageMaySet('outputDir', '') && !pageMaySet('outputDir', 'C:\\Windows') && !['pdfView', 'pdfRecent', 'imageView', 'forensicsView', 'stack', 'player', 'lastUpdateCheck', 'updateNotified', 'recentColours'].some((key) => pageMaySet(key, SETTINGS[key][1])));
 expect('a name that every object has is not a setting', !['__proto__', 'constructor', 'toString', 'hasOwnProperty'].some((key) => pageMaySet(key, true)));
 fs.rmSync(file);

@@ -2,7 +2,7 @@
 // A part of Customise: what each type of file can become, in the order of its wheel.
 (() => {
   const { el, reducedMotion } = window.pomeloUi;
-  const { PARTS } = window.pomeloCustomise;
+  const { PARTS, radios, mark } = window.pomeloCustomise;
   const { svg, CX, CY, MOST } = window.pomeloWheelShapes;
   const KINDS = [['doc', 'Documents'], ['pdf', 'PDF'], ['sheet', 'Sheets'], ['slide', 'Slides'], ['image', 'Pictures'], ['video', 'Video'], ['audio', 'Audio'], ['subtitle', 'Subtitles'], ['archive', 'Archives']];
   const SPACING = 76, NEAR = 0.004;
@@ -52,23 +52,6 @@
       if (at !== goal && scene.contains(files[0])) frame = requestAnimationFrame(step);
     })();
   }
-
-  function radios(cls, label, choices, pick) {
-    const box = el('div', cls);
-    box.setAttribute('role', 'radiogroup');
-    box.setAttribute('aria-label', label);
-    box.append(...choices.map(([id, words, image]) => {
-      const button = el('button');
-      button.type = 'button';
-      button.dataset.id = id;
-      button.setAttribute('role', 'radio');
-      button.append(...(image ? [image] : []), el('span', '', words));
-      button.onclick = () => pick(id, button);
-      return button;
-    }));
-    return box;
-  }
-  const mark = (box, id) => { for (const button of box.children) button.setAttribute('aria-checked', String(button.dataset.id === id)); };
 
   function fill(pane, { get, save, paint }) {
     const types = el('div', 'types'), all = el('button', 'btn');

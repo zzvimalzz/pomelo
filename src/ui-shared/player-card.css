@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The places of the parts on the card of the open player: the cover, the words, the line, the times and the keys. */
+:is(.words, .meta) > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; }
+:is(.words, .meta) > b { font-size: 13px; font-weight: 700; line-height: 18px; }
+:is(.words, .meta) > i { font-size: 12px; font-weight: 500; line-height: 16px; font-variant-numeric: tabular-nums; opacity: .86; }
+:is(.words, .meta) > i:empty { display: none; }
+
+.deck { width: 392px; height: 132px; }
+.deck > * { position: absolute; left: 130px; right: 58px; }
+.deck > .cover { left: 18px; top: 18px; right: auto; width: 96px; height: 96px; border-radius: 20px; overflow: hidden; }
+.deck > .meta { top: 12px; padding-right: 32px; }
+.meta > b { font-size: 15px; line-height: 20px; }
+.deck > .line { top: 48px; height: 26px; }
+.deck > .times { top: 72px; display: flex; justify-content: space-between; font-size: 11px; font-weight: 500; line-height: 14px; font-variant-numeric: tabular-nums; color: color-mix(in srgb, currentColor 86%, transparent); }
+.deck > .keys { top: 86px; height: 38px; display: flex; align-items: center; justify-content: center; gap: 14.5px; margin: 0 -6px; }
+.key { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; }
+.key .i { width: 18px; height: 18px; }
+.keys .key:not(.small) .i { fill: currentColor; }
+.key.small { opacity: .72; }
+.key.small .i { width: 16px; height: 16px; }
+.key.big { position: relative; width: 38px; height: 38px; }
+.deck > .mute { left: auto; right: 52px; top: 9px; }

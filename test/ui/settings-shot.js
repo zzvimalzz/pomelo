@@ -26,8 +26,8 @@ const LONG = 'C:\\Users\\someone-with-a-very-long-name\\OneDrive - Contoso Corpo
 // Windows rounds the size of a window on a scaled screen: 880 x 600 is 879 x 601 at 200 %.
 const about = (size, want) => Math.abs(size - want) <= 1;
 const scenarios = {
-  'all-ready': { settings: { enabled: true, openAtLogin: false, wheels: {}, fileTools: true, desktopWheel: true, desktopKey: 'both', stackLook: 'caption', compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: LONG, pandoc: LONG, pdf: LONG, ocr: LONG, heic: LONG, cutout: LONG, ffmpeg: LONG } },
-  'none-installed': { settings: { enabled: false, openAtLogin: true, wheels: {}, fileTools: false, desktopWheel: false, desktopKey: 'both', stackLook: 'photo', compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: null, pandoc: null, pdf: null, ocr: null, heic: null, cutout: null, ffmpeg: null } },
+  'all-ready': { settings: { enabled: true, openAtLogin: false, wheels: {}, fileTools: true, desktopWheel: true, desktopKey: 'both', stackLook: 'caption', stackSize: 'medium', playerKeys: ['shuffle', 'previous', 'play', 'next', 'repeat', 'mute', 'times'], playerColour: 'cover', playerSongs: true, compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: LONG, pandoc: LONG, pdf: LONG, ocr: LONG, heic: LONG, cutout: LONG, ffmpeg: LONG } },
+  'none-installed': { settings: { enabled: false, openAtLogin: true, wheels: {}, fileTools: false, desktopWheel: false, desktopKey: 'both', stackLook: 'photo', stackSize: 'large', playerKeys: ['play'], playerColour: 'pomelo', playerSongs: false, compressImageLevel: 3, compressPdfLevel: 3, compressAudioLevel: 3, compressVideoLevel: 3 }, engines: { soffice: null, pandoc: null, pdf: null, ocr: null, heic: null, cutout: null, ffmpeg: null } },
 };
 scenarios['old-pack'] = { ...scenarios['all-ready'], pending: ['pdf', 'ocr', 'heic'] };
 const SECTIONS = ['general', 'appearance', 'files', 'desktop', 'engines', 'updates', 'help', 'diagnostics', 'about'];
