@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The page of the player: the bud, the pill of a new song, and the open player with its line, its keys and its record.
 const api = window.player, bud = window.pomeloBud, sound = window.pomeloSound, waves = window.pomeloWaves;
-const surfaces = window.pomeloSurfaces, song = window.pomeloSong, { icon } = window.pomeloUi;
+const surfaces = window.pomeloSurfaces, song = window.pomeloSong, { icon, reducedMotion } = window.pomeloUi;
 const $ = (id) => document.getElementById(id);
 const DRAG_PX = 4, VOLUME_MS = 1200, VOLUME_STEP = 0.05, TURN_MS = 260, BALL = 76, BOX = 488, SMALL = 15;
 const FRAME_MS = 28, REST_MS = 80, SLEEPS_MS = 5000, SOON_MS = 150, MEETS_MS = 330, SWALLOWED_MS = 540, GATHERS_MS = 110, OPENS_MS = 200, SPIN = 0.9;
 const NONE = { depth: 0, half: 34, corner: 24, shoulder: 16 }, MEETS = { depth: 38, half: 54, corner: 30, shoulder: 28 }, GATHERS = { depth: 13, half: 25, corner: 13, shoulder: 9 };
 const SVG = 'http://www.w3.org/2000/svg';
 const { body } = document;
-const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 let view = { mode: 'rest', side: 'right', box: { x: 0, y: 0 }, origin: { x: 0, y: 0 }, now: { kind: 'nothing', players: [] } };
 let over = false, passing = 0, listening = false, turnedAt = 0, drawing = 0, drawnAt = 0, ticking = 0, detours = [], detour = null, looked = [], sleeping = 0, seen = '', covered = false;
@@ -39,7 +38,7 @@ function atRest() {
 const grow = () => bud.toward(size(), view.mode === 'song' || song.out);
 
 function goBy(first, ...then) {
-  if (still.matches) return;
+  if (reducedMotion()) return;
   detour = first;
   detours = then.map(([next, ms]) => setTimeout(() => { detour = next; grow(); }, ms));
 }
@@ -68,7 +67,7 @@ function drawCard() {
 
 function paint(ms = 0) {
   const { mode, now } = view, plays = now.playing, { colours } = record;
-  if (still.matches) sound.hold(plays);
+  if (reducedMotion()) sound.hold(plays);
   if (mode === 'rest') bud.show(...waves.slices(colours.black, plays));
   if (song.out) waves.ring($('song').querySelector('canvas'), colours.black, SMALL);
   if (mode !== 'open') return;
@@ -88,7 +87,7 @@ function run(at) {
 }
 
 function move() {
-  if (still.matches) { paint(); return; }
+  if (reducedMotion()) { paint(); return; }
   if (drawing) return;
   drawnAt = performance.now();
   drawing = requestAnimationFrame(run);
@@ -97,7 +96,7 @@ function move() {
 api.onLoud((loud) => { if (listening) sound.hear(loud); });
 
 function listen() {
-  const wanted = !!view.now.playing && !still.matches;
+  const wanted = !!view.now.playing && !reducedMotion();
   if (wanted === listening) return;
   listening = wanted;
   sound.quiet();
@@ -198,13 +197,13 @@ api.onView((next) => {
 function arrive(tag) {
   const there = () => { if (detour === resting) detour = null; api.drawn(); grow(); };
   const [depth, half, corner, shoulder] = tag ?? [], resting = tag ? { depth, half, corner, shoulder } : null;
-  if (still.matches) { requestAnimationFrame(() => requestAnimationFrame(there)); return; }
+  if (reducedMotion()) { requestAnimationFrame(() => requestAnimationFrame(there)); return; }
   if (resting) { bud.from(resting); detour = resting; grow(); }
   setTimeout(there, OPENS_MS);
 }
 
 function turn(before, { id, players }) {
-  if (still.matches) return;
+  if (reducedMotion()) return;
   const place = (one) => players.findIndex((player) => player.id === one), way = place(id) > place(before) ? 1 : -1;
   for (const node of document.querySelectorAll('.tile img, .deck b, .deck i')) node.animate([{ translate: `0 ${way * 22}px`, opacity: 0 }, {}], { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
   record.push(way * SPIN);
@@ -279,6 +278,6 @@ window.addEventListener('wheel', (e) => {
   if (!$('mute').contains(e.target)) turnPlayer(e.deltaY); else if (Number.isFinite(view.now.volume)) turnVolume(e.deltaY);
 });
 
-still.addEventListener('change', draw);
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', draw);
 bud.watch(song.lay);
 api.ready();

@@ -58,7 +58,7 @@ Each feature is a folder in `src/features/<feature>/`. Its `index.js` is the onl
 | `native/` | Two C# helpers. `pomelo-input.cs`: global mouse/trigger-key hook, a key pressed twice, "which files are being dragged?", and whether the clipboard has changed. `pomelo-desktop.cs`: the frost of Focus, windows kept on top, the lid of a laptop while Awake is on, what is playing and its volume, the glass of the stack and the player, and the place of the stack on the desktop. `npm run build:helper` compiles both (`npm start` and `npm test` do that for you) |
 | `test/` | `unit/<feature>/`, `integration/<area>/` and `ui/`, listed in `test/run.js`; `fidelity/` scores PDF to Word. See `test/README.md` |
 | `tools/` | Dev tools: the checks behind `npm run check`, icons, packaging, the installer build and the notices list |
-| `installer/pomelo.iss` | The Inno Setup script (two screens, per-user), which builds the full installer and the app-only update file. `npm run package`, then `npm run build:installer` (needs Inno Setup 6.3+ and downloads the engine packs) |
+| `installer/pomelo.iss` | The Inno Setup script (two screens, per-user) with the `.iss` files beside it, which builds the full installer and the app-only update file. `npm run package`, then `npm run build:installer` (needs Inno Setup 6.3+ and downloads the engine packs) |
 | `.github/workflows/release.yml` | On a `v*` tag: builds both installers and publishes them with their SHA-256 |
 
 ## Adding a format or an engine

@@ -2,11 +2,10 @@
 // The panel beside the picture: the ribbon with a card for each finding and the list of checks, and the details with their search. The text in
 // the file is in string-list.js. Everything that comes from a file goes in as text. A classic script that adds window.forensicsPanel.
 (() => {
-  const { el, icon, fileSize, degrees, detailGroup } = window.pomeloUi;
+  const { el, icon, fileSize, degrees, detailGroup, reducedMotion } = window.pomeloUi;
   const { list, checks, nameOf, spoken, seconds, spanOf } = window.forensicsFindings;
   const { button, copier, marked, seek } = window.forensicsLines;
   const STATES = { ok: 'check', off: 'minus', bad: 'close', later: 'ring' }, WAITING = { state: 'wait', result: '' };
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
 
   // findings, details, strings: the elements it fills. turn(name): bring that one of them on show. reveal(): resolves when the picture is shown
   // with what its file leaves out, or as it was again, by turns. goTo(frame): bring that frame on show. lookAt(view, frame): show that frame that way.
@@ -68,7 +67,7 @@
 
     function paintChecks() {
       // Most checks end at once, so their answers come one after the other for as long as the ribbon moves at least.
-      const all = checks(tab), pace = window.forensicsRibbon.LEAST_MS / (all.length + 1), since = performance.now() - tab.since, open = still.matches || tab.played ? all.length : Math.floor(since / pace);
+      const all = checks(tab), pace = window.forensicsRibbon.LEAST_MS / (all.length + 1), since = performance.now() - tab.since, open = reducedMotion() || tab.played ? all.length : Math.floor(since / pace);
       const quick = all.map((line, i) => (i < open ? line : { ...line, ...WAITING })), further = deep.rows(tab), lines = [...quick, ...further], bad = lines.filter((line) => line.state === 'bad').length;
       clearTimeout(later);
       if (open < all.length) later = setTimeout(paintChecks, (open + 1) * pace - since);

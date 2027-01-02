@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The Pages grid. */
+.pgrid { position: absolute; inset: 6px 3px 6px 0; z-index: 1; box-sizing: border-box; padding: 26px 30px 120px; }
+.well[data-dock="top"] .pgrid { padding: 130px 30px 26px; }
+.well[data-dock="left"] .pgrid, .well[data-dock="right"] .pgrid { padding-bottom: 76px; }
+.well.organising .scroller { visibility: hidden; }
+.well.organising .ticks { display: none; }
+.cells { --size: 160px; display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--size) + 16px), 1fr)); gap: 26px 20px; align-items: start; justify-items: center; }
+.cell { display: grid; gap: 7px; justify-items: center; font-size: 11.5px; color: var(--muted); outline: none; user-select: none; }
+.cell .sheet { position: relative; display: block; width: calc(var(--size) * min(1, 2 / var(--r, 1.414))); aspect-ratio: 1 / var(--r, 1.414); border-radius: 3px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .14); outline: 3px solid transparent; outline-offset: 2px; transition: outline-color .15s; }
+.cell .sheet canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 3px; }
+.cell:hover:not(.sel) .sheet { outline-width: 2px; outline-color: color-mix(in srgb, var(--faint) 55%, transparent); }
+.cell { --ring: color-mix(in srgb, var(--accent) 80%, #000); --num: color-mix(in srgb, var(--accent-ink) 75%, #000); }
+.pgrid .cell:focus-visible { outline: none; }
+/* The keyboard's place is a ring in the text colour outside the selection ring, so it shows inside a selection too. */
+.cell:focus-visible .sheet::before { content: ''; position: absolute; inset: -9px; border: 2px solid var(--txt); border-radius: 9px; pointer-events: none; }
+.cell.sel .sheet { outline-color: var(--ring); }
+.cell.added .sheet::after { content: 'Added'; position: absolute; top: -9px; left: 8px; padding: 2px 8px; border-radius: 999px; background: var(--num); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 1.4; letter-spacing: .02em; pointer-events: none; }
+@media (prefers-color-scheme: dark) { .cell.added .sheet::after { color: #1c1c1e; } }
+.cell.sel { color: var(--num); font-weight: 700; }
+@media (prefers-color-scheme: dark) { .cell { --ring: var(--accent); --num: var(--accent-ink); } }
+.band { position: absolute; z-index: 2; border: 1px solid var(--accent); border-radius: 3px; background: var(--accent-soft); pointer-events: none; }
+.band[hidden] { display: none; }
+.cell.lifted { display: none; }
+.cell.leaving { pointer-events: none; }
+.cell.hole .sheet { display: grid; place-items: center; box-sizing: border-box; background: var(--accent-soft); box-shadow: none; border: 2px dashed var(--ring); color: var(--num); font-size: 12px; font-weight: 700; }
+.ghost { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; will-change: transform; }
+.ghost .gsheet { position: absolute; inset: 0; overflow: hidden; border-radius: 3px; background: #fff; box-shadow: 0 12px 30px rgba(0, 0, 0, .32), 0 1px 3px rgba(0, 0, 0, .24); }
+.ghost canvas { display: block; width: 100%; height: 100%; }
+.ghost .badge { position: absolute; right: -9px; top: -9px; min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; display: grid; place-items: center; border-radius: 11px; background: #1c1c1e; border: 1.5px solid #fff; color: #fff; font-size: 12px; font-weight: 700; }
+.pgrid.dragging { cursor: grabbing; }
+.pgrid.busy { cursor: progress; pointer-events: none; }
+.pgrid.busy .cells { opacity: .55; transition: opacity .2s .4s; }

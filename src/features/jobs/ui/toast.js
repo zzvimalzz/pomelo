@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The page of the notifications: each card is as large as what it says, comes out of its icon and goes back into it.
-const api = window.toast, { el: make, icon } = window.pomeloUi, { luminance, channels } = window.pomeloColour;
-const stack = document.getElementById('stack'), still = matchMedia('(prefers-reduced-motion: reduce)');
+const api = window.toast, { el: make, icon, reducedMotion } = window.pomeloUi, { luminance, channels } = window.pomeloColour;
+const stack = document.getElementById('stack');
 
 const LINGER = { done: 5500, info: 6000, error: 9000 };     // working cards stay until they finish
 const LINGER_BUTTON = 15000;                                // a card with something to click stays a little longer
@@ -43,7 +43,7 @@ function leave(c, then) {
   c.el.classList.remove('new');
   c.el.classList.add('out');
   Object.assign(c.el.style, { width: '56px', height: 0 });
-  setTimeout(() => { c.el.remove(); then?.(); }, still.matches ? 0 : OUT_MS);
+  setTimeout(() => { c.el.remove(); then?.(); }, reducedMotion() ? 0 : OUT_MS);
 }
 
 function dismiss(id) {
@@ -71,7 +71,7 @@ function take() {
 
 function paint(c, data) {
   const { el } = c, lead = el.querySelector('.lead'), disc = el.querySelector('.disc'), works = data.state === 'working';
-  const stateChanged = c.state !== data.state, turned = stateChanged && c.state && !still.matches;
+  const stateChanged = c.state !== data.state, turned = stateChanged && c.state && !reducedMotion();
   c.state = data.state;
   c.outPath = data.outPath || '';
   c.clickable = !!data.clickable;

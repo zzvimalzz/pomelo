@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Pomelo helper: PDF -> Markdown, HTML or plain text, keeping all of the text, in reading order, with headings, lists,
-tables, links, bold/italic, code and pictures (PyMuPDF, AGPL, run as a separate process).
+"""What a PDF holds as a list of blocks, keeping all of the text, in reading order: headings, lists, tables, links, bold/italic, code and
+pictures (PyMuPDF, AGPL, run as a separate process).
 
 How it reads a page: lines come from the PDF's text layer; a line that shares its row with another (a title and its date
 on the right) becomes one line; columns are found and read one after the other; lines are joined into paragraphs
@@ -8,21 +8,21 @@ where the spacing says they belong together; a line is a heading when it is larg
 bold line of its own), and a list item when it starts with a bullet or a number; ruled tables and the aligned rows of
 borderless ones become tables; headers, footers and page numbers that repeat on every page are left out.
 """
-import base64
-import html as htmllib
-import os
 import re
 from collections import Counter
 
 import pymupdf
 
 from pdf_fonts import MATH_LETTERS
+from pdf_grid import lines_of
 from pdf_letters import text_blocks
 from pdf_ocr import MIN_CHARS
+from pdf_pictures import Pictures
 from pdf_spans import dedupe, dominant_size, web_links
 
 BULLETS = set("•●▪◦·‣⁃■○✓✔❖➢–—-*")
-NUMBERED = re.compile(r"^(\(?\d{1,3}[.)]|\(?[a-z][.)])$")
+ROMAN = "i ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx".split()
+NUMBERED = re.compile(rf"^\(?(\d{{1,3}}|[a-z]|{'|'.join(ROMAN)})[.)]$")
 GAP = " "          # an em space: the gap between a title and the date on its right
 SENTENCE_END = re.compile(r"[.!?:;”\")\]]\s*$")
 
@@ -38,6 +38,11 @@ def style_of(span):
 def rect_overlap(a, b):
     ix, iy = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
     return max(0, ix) * max(0, iy)
+
+
+def middle_in(box, rect, slack=0):
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    return rect[0] - slack <= cx <= rect[2] + slack and rect[1] - slack <= cy <= rect[3] + slack
 
 
 class Line:
@@ -88,7 +93,7 @@ def read_lines(page, links):
 
 def is_marker_only(l):
     t = l.text
-    return 0 < len(t) <= 2 and t[0] in BULLETS or bool(re.fullmatch(r"\(?\d{1,3}[.)]|\(?[a-zA-Z][.)]", t))
+    return 0 < len(t) <= 2 and t[0] in BULLETS or bool(NUMBERED.match(t) or re.fullmatch(r"\(?[A-Z][.)]", t))
 
 
 def attach_markers(lines):
@@ -156,6 +161,21 @@ def clean_cell(c):
     return " ".join((c or "").split())
 
 
+def cell_texts(page, table):
+    """The rows of a table with lines. The table finder puts an underscore, which is low, behind the word it is in, so such a cell is read from the words of the page there."""
+    words, rows = page.get_text("words"), []
+    for row, found in zip(table.rows, table.extract()):
+        box = row.bbox                            # worked out anew each time it is read
+        level = [w for w in words if middle_in(w, box)]
+        rows.append([])
+        for cell, text in zip(row.cells, map(clean_cell, found)):
+            here = [w for w in level if middle_in(w, cell)] if text else []
+            if sorted(w[4] for w in here) != sorted(text.split()) and sorted("".join(w[4] for w in here)) == sorted(text.replace(" ", "")):
+                text = " ".join(w[4] for line in lines_of(here) for w in line)
+            rows[-1].append(text)
+    return rows
+
+
 def good_text_table(rows, width, page_width):
     if len(rows) < 3 or width < 0.4 * page_width:
         return False
@@ -173,7 +193,7 @@ def find_tables(page):
     found = []
     try:
         for t in page.find_tables().tables:
-            rows = [[clean_cell(c) for c in r] for r in t.extract()]
+            rows = cell_texts(page, t)
             if any(any(r) for r in rows):
                 found.append((pymupdf.Rect(t.bbox), rows))
     except Exception:
@@ -201,8 +221,7 @@ def trusted_tables(tables, lines):
         rows = [[c.translate(mended) for c in r] for r in rows]
         inside = Counter()
         for l in lines:
-            cx, cy = (l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2
-            if rect.x0 - 1 <= cx <= rect.x1 + 1 and rect.y0 - 1 <= cy <= rect.y1 + 1:
+            if middle_in(l.bbox, rect, 1):
                 inside.update(re.findall(r"\w+", l.text.lower()))
         cells = Counter()
         for r in rows:
@@ -214,57 +233,11 @@ def trusted_tables(tables, lines):
     return ok
 
 
-class Pictures:
-    """Pictures worth keeping: not tiny, not the page-sized background of a page of text, and not a logo repeated on every page."""
-
-    def __init__(self, doc):
-        self.doc = doc
-        self.seen = Counter()
-        for page in doc:
-            for info in page.get_image_info(xrefs=True):
-                if info.get("xref"):
-                    self.seen[info["xref"]] += 1
-        self.count = 0
-
-    def on_page(self, page, has_text):
-        found = []
-        for info in page.get_image_info(xrefs=True):
-            r = pymupdf.Rect(info["bbox"])
-            xref = info.get("xref")
-            if not xref or r.width < 24 or r.height < 24:
-                continue
-            if has_text and r.width * r.height > 0.8 * page.rect.width * page.rect.height:
-                continue
-            if self.seen[xref] > 2 and len(self.doc) > 2:
-                continue
-            data = self.encode(page, xref, r)
-            if data:
-                found.append((r, data))
-        return found
-
-    def encode(self, page, xref, rect):
-        try:
-            pix = pymupdf.Pixmap(self.doc, xref)
-            smask = self.doc.extract_image(xref).get("smask", 0)
-            if smask:
-                pix = pymupdf.Pixmap(pix, pymupdf.Pixmap(self.doc, smask))
-            if pix.colorspace and pix.colorspace.n > 3:
-                pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
-            if pix.width * pix.height > 4_000_000:
-                pix.shrink(1)
-            raw = self.doc.extract_image(xref)
-            if raw["ext"] in ("jpeg", "jpg") and not smask and raw.get("colorspace", 3) in (1, 3):
-                return raw["image"], "jpg"
-            return pix.tobytes("png"), "png"
-        except Exception:
-            return None
-
-
 def body_size(all_lines):
     return dominant_size((r[0], r[5]) for l in all_lines for r in l.runs)
 
 
-def order_units(units, page):
+def order_units(units):
     """Reading order for a page's units (each has .bbox): single column top to bottom; several columns one after another."""
     if len(units) < 3:
         return sorted(units, key=lambda u: (u["bbox"][1], u["bbox"][0]))
@@ -393,8 +366,7 @@ def build(doc, progress):
         tables = trusted_tables(find_tables(page), lines)
         keep, in_table = [], []
         for l in lines:
-            cx, cy = (l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2
-            (in_table if any(r.x0 - 1 <= cx <= r.x1 + 1 and r.y0 - 1 <= cy <= r.y1 + 1 for r, _ in tables) else keep).append(l)
+            (in_table if any(middle_in(l.bbox, r, 1) for r, _ in tables) else keep).append(l)
         upright = merge_rows(attach_markers(dedupe([l for l in keep if not l.rotated], 4)))
         rotated = dedupe([l for l in keep if l.rotated], 4)
 
@@ -409,7 +381,7 @@ def build(doc, progress):
         has_text = bool(upright) and sum(len(re.sub(r"\s", "", l.text)) for l in lines) >= MIN_CHARS
         for r, data in pictures.on_page(page, has_text):
             units.append({"block": None, "items": [], "bbox": list(r), "lines": 1, "kind": "image", "data": data})
-        ordered = order_units(units, page)
+        ordered = order_units(units)
 
         page_blocks = []
         for u in ordered:
@@ -483,159 +455,6 @@ def paragraphs(lines, body, levels):
 
 def cur_y1(block):
     return block.get("y1", 0)
-
-
-def md_escape(t):
-    t = t.replace("\\", "\\\\")
-    for ch in "*_`[]<>|":
-        t = t.replace(ch, "\\" + ch)
-    return t
-
-
-def merge_runs(runs):
-    out = []
-    for r in runs:
-        if out and out[-1][1:5] == r[1:5]:
-            out[-1] = (out[-1][0] + r[0],) + out[-1][1:]
-        else:
-            out.append(r)
-    return out
-
-
-def md_inline(runs, plain_style=False):
-    out = ""
-    for text, bold, ital, mono, link, *_ in merge_runs(runs):
-        if not text.strip():
-            out += text
-            continue
-        lead, core, tail = re.match(r"^(\s*)(.*?)(\s*)$", text, re.S).groups()
-        t = f"`{core}`" if mono else md_escape(core)
-        if not plain_style:
-            if bold and ital and not mono:
-                t = f"***{t}***"
-            elif bold and not mono:
-                t = f"**{t}**"
-            elif ital and not mono:
-                t = f"*{t}*"
-        if link:
-            t = f"[{t}]({link})"
-        out += lead + t + tail
-    return out.replace(GAP, " " + GAP + " ").replace("  ", " ")
-
-
-def html_inline(runs):
-    out = ""
-    for text, bold, ital, mono, link, *_ in merge_runs(runs):
-        if not text.strip():
-            out += htmllib.escape(text)
-            continue
-        lead, core, tail = re.match(r"^(\s*)(.*?)(\s*)$", text, re.S).groups()
-        t = htmllib.escape(core)
-        if mono:
-            t = f"<code>{t}</code>"
-        if bold:
-            t = f"<strong>{t}</strong>"
-        if ital:
-            t = f"<em>{t}</em>"
-        if link:
-            t = f'<a href="{htmllib.escape(link, quote=True)}">{t}</a>'
-        out += htmllib.escape(lead) + t + htmllib.escape(tail)
-    return out
-
-
-def plain_inline(runs):
-    return "".join(r[0] for r in runs).replace(GAP, "  ")
-
-
-def group_lists(blocks):
-    out = []
-    for b in blocks:
-        if b["type"] == "item":
-            if out and out[-1]["type"] == "list" and out[-1]["ordered"] == b["ordered"]:
-                out[-1]["items"].append(b)
-            else:
-                out.append({"type": "list", "ordered": b["ordered"], "items": [b]})
-        else:
-            out.append(b)
-    return out
-
-
-def write_md(blocks, images_dir):
-    parts, n = [], 0
-    for b in group_lists(blocks):
-        t = b["type"]
-        if t == "heading":
-            parts.append("#" * b["level"] + " " + md_inline(b["runs"], True))
-        elif t == "para":
-            text = md_inline(b["runs"])
-            text = re.sub(r"^(\d+)\.(\s)", r"\1\\.\2", re.sub(r"^([#>+-])(\s)", r"\\\1\2", text))
-            parts.append(text)
-        elif t == "list":
-            lines = []
-            for i, it in enumerate(b["items"]):
-                m = (re.sub(r"[.)]$", "", it["marker"]) if it["ordered"] else "-")
-                lines.append((f"{m}. " if it["ordered"] and m.isdigit() else ("- " if it["ordered"] else "- ")) + md_inline(it["runs"]))
-            parts.append("\n".join(lines))
-        elif t == "table":
-            rows = [[c.replace("|", "\\|") for c in r] for r in b["rows"]]
-            width = max(len(r) for r in rows)
-            rows = [r + [""] * (width - len(r)) for r in rows]
-            parts.append("\n".join(["| " + " | ".join(rows[0]) + " |", "|" + "---|" * width] + ["| " + " | ".join(r) + " |" for r in rows[1:]]))
-        elif t == "code":
-            parts.append("```\n" + "\n".join(b["lines"]) + "\n```")
-        elif t == "image" and images_dir:
-            os.makedirs(images_dir, exist_ok=True)
-            n += 1
-            name = f"image-{n}.{b['ext']}"
-            with open(os.path.join(images_dir, name), "wb") as f:
-                f.write(b["data"])
-            parts.append(f"![Image on page {b['page']}]({os.path.basename(images_dir).replace(' ', '%20')}/{name})")
-    return "\n\n".join(parts) + "\n"
-
-
-def write_html(blocks, title):
-    out = []
-    for b in group_lists(blocks):
-        t = b["type"]
-        if t == "heading":
-            out.append(f"<h{b['level']}>{html_inline(b['runs'])}</h{b['level']}>")
-        elif t == "para":
-            out.append(f"<p>{html_inline(b['runs'])}</p>")
-        elif t == "list":
-            tag = "ol" if b["ordered"] else "ul"
-            out.append(f"<{tag}>" + "".join(f"<li>{html_inline(i['runs'])}</li>" for i in b["items"]) + f"</{tag}>")
-        elif t == "table":
-            rows = b["rows"]
-            width = max(len(r) for r in rows)
-            head = "<tr>" + "".join(f"<th>{htmllib.escape(c)}</th>" for c in rows[0] + [""] * (width - len(rows[0]))) + "</tr>"
-            body = "".join("<tr>" + "".join(f"<td>{htmllib.escape(c)}</td>" for c in r + [""] * (width - len(r))) + "</tr>" for r in rows[1:])
-            out.append(f"<table>{head}{body}</table>")
-        elif t == "code":
-            out.append("<pre><code>" + htmllib.escape("\n".join(b["lines"])) + "</code></pre>")
-        elif t == "image":
-            mime = "image/jpeg" if b["ext"] == "jpg" else "image/png"
-            out.append(f'<p><img src="data:{mime};base64,{base64.b64encode(b["data"]).decode()}" alt="Image on page {b["page"]}"/></p>')
-    css = ("body{font:16px/1.55 system-ui,'Segoe UI',sans-serif;max-width:46em;margin:2em auto;padding:0 1em;color:#1a1a1a}"
-           "h1,h2,h3,h4{line-height:1.25}img{max-width:100%;height:auto}table{border-collapse:collapse;margin:1em 0}"
-           "td,th{border:1px solid #bbb;padding:.3em .6em;vertical-align:top}th{background:#f1f1f1;text-align:left}"
-           "pre{background:#f5f5f5;padding:.7em;overflow:auto}code{font-family:Consolas,monospace}")
-    return ('<!doctype html>\n<html xmlns="http://www.w3.org/1999/xhtml"><head><meta charset="utf-8"/><title>' + htmllib.escape(title) +
-            "</title><style>" + css + "</style></head><body>\n" + "\n".join(out) + "\n</body></html>\n")
-
-
-def write_txt(blocks):
-    parts = []
-    for b in group_lists(blocks):
-        t = b["type"]
-        if t in ("heading", "para"):
-            parts.append(plain_inline(b["runs"]))
-        elif t == "list":
-            parts.append("\n".join(("• " if not it["ordered"] else it["marker"] + " ") + plain_inline(it["runs"]) for it in b["items"]))
-        elif t == "table":
-            parts.append("\n".join("\t".join(r) for r in b["rows"]))
-        elif t == "code":
-            parts.append("\n".join(b["lines"]))
-    return "\n\n".join(parts) + "\n"
 
 
 def read(path, progress):

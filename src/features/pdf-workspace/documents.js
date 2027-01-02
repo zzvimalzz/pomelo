@@ -6,7 +6,6 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { pipeline } = require('stream/promises');
 const { oneAtATime } = require('#shared/core/queue');
 const { badName } = require('#shared/core/text');
 const { FREE_MARGIN, freeBytes, keyOf, driveOf, fileIdentity, sameFile, replaceFile, makeTempDir, sweepLeftDirs, dropOwnDirs, removeDirReliably, withTempFile } = require('#shared/node/fs');
@@ -14,13 +13,14 @@ const { took } = require('#shared/node/log');
 const { passwordBuffer } = require('#shared/node/secrets');
 const { check, arrange, OPS } = require('./ops');
 const { createRevisions } = require('./revisions');
+const { createSources } = require('./sources');
+const { lengthWithoutMargin, copyStart } = require('./margin-length');
 
 const MAX_SPAN = 4 * 1048576;
 const NO_ENGINE_SAVE_LIMIT = 100 * 1048576;
 const SESSION_TAG = 'pdfws';
 const MIN_BUDGET = 2 * 1024 ** 3;
 const MAX_TRACKED_PAGES = 50000;
-const MAX_SOURCES = 100;
 const CHANGED = { stop: 'changed' };
 const IN_USE = new Set(['EBUSY', 'EPERM', 'EACCES']);
 // What the signatures of a file may have to say that a person must agree to (python/pdf_ops/signatures.py).
@@ -31,35 +31,13 @@ const addedPages = (rev) => (rev.layout?.pages ?? []).flatMap(([from], i) => (fr
 const info = (doc) => ({ token: doc.token, name: doc.name, size: doc.revisions.current().size, dirty: doc.revisions.dirty(), canUndo: doc.revisions.canUndo(), canRedo: doc.revisions.canRedo(), added: addedPages(doc.revisions.current()), ...(doc.revisions.current().rewrote && { rewrote: true }) });
 const metaOf = (values) => JSON.stringify(['title', 'author', 'subject', 'keywords'].map((key) => values[key] ?? ''));
 
-const MARGIN_LINE = /\n%PomeloMargin (\d{1,15})\n$/;
-
-// A PDF written with its comments drawn in a margin (python/pdf_margin.py) ends with that update and then a line giving the length of the
-// PDF without it. Resolves that length, or null for any other file, which includes one that another program has since added to.
-async function lengthWithoutMargin(file) {
-  const handle = await fs.promises.open(file, 'r');
-  try {
-    const { size } = await handle.stat();
-    const endOf = async (length) => {
-      const bytes = Buffer.alloc(Math.min(40, length));
-      await handle.read(bytes, 0, bytes.length, length - bytes.length);
-      return bytes.toString('latin1');
-    };
-    const plain = Number(MARGIN_LINE.exec(await endOf(size))?.[1]);
-    return plain > 0 && plain < size && /%%EOF\s*$/.test(await endOf(plain)) ? plain : null;
-  } finally {
-    await handle.close();
-  }
-}
-
-const copyStart = (source, target, length) => pipeline(fs.createReadStream(source, { end: length - 1 }), fs.createWriteStream(target, { flags: 'wx' }));
-
 // runPdfTool(script, args, { src, signal, secrets }): runs a PDF editing helper (the app hands in the conversion feature's).
 // checkPassword(file, password): resolves whether a Buffer opens a PDF. makePdf(file, folder, signal): makes a PDF of a document in that
 // folder and resolves [its path].
 function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } = {}) {
   const byToken = new Map();
   const passwords = new Map();
-  const sources = new Map();
+  const sources = createSources(checkPassword);
 
   const get = (token) => {
     const doc = typeof token === 'string' ? byToken.get(token) : null;
@@ -174,46 +152,8 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
     });
   }
 
-  // A file picked or dropped to be inserted into a document. The page gets an id for it and never the path; a list of changes names the
-  // file by that id. Only the newest ones are kept.
-  function addSource(file, kind) {
-    const id = crypto.randomBytes(16).toString('hex');
-    sources.set(id, { file, kind, password: null });
-    if (sources.size > MAX_SOURCES) forgetSources([sources.keys().next().value]);
-    return id;
-  }
-
-  function forgetSources(ids) {
-    for (const id of ids) {
-      sources.get(id)?.password?.fill(0);
-      sources.delete(id);
-    }
-  }
-
-  // Resolves whether the password opens the PDF behind the id, and keeps it in memory for the next list of changes that names it.
-  async function unlockSource(id, password) {
-    const source = typeof id === 'string' ? sources.get(id) : null;
-    if (!source) throw new Error('unknown file');
-    const secret = passwordBuffer(password);
-    const right = await checkPassword(source.file, secret).catch(() => false);
-    if (!right) { secret.fill(0); return false; }
-    source.password?.fill(0);
-    source.password = secret;
-    return true;
-  }
-
-  // The total size of the files named by these ids, which must all still be there.
-  async function sourceBytes(ids) {
-    const files = ids.map((id) => sources.get(id)?.file);
-    if (files.includes(undefined)) throw new Error('A file to insert is no longer available.');
-    return (await Promise.all(files.map((file) => fs.promises.stat(file).then((stat) => stat.size)))).reduce((sum, size) => sum + size, 0);
-  }
-
-  // `pdfs` holds the PDF each document was made into, which the helper reads in its place.
-  const withFiles = (op, pdfs) => (op.sources ? { ...op, sources: op.sources.map((id) => (pdfs.has(id) ? { id, file: pdfs.get(id), kind: 'pdf' } : { id, file: sources.get(id).file, kind: sources.get(id).kind })) } : op);
-
   const sourceSecrets = (token, ids) => {
-    const locked = Object.fromEntries(ids.filter((id) => sources.get(id)?.password).map((id) => [id, sources.get(id).password.toString('utf8')]));
+    const locked = sources.secrets(ids);
     return Object.keys(locked).length ? { ...secretsOf(token), sources: locked } : secretsOf(token);
   };
 
@@ -231,7 +171,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
     const taken = list.flatMap((op) => op.sources ?? []);
     return doc.inTurn(async () => {
       if (accept && accept !== 'rewrite') doc.agreed.add(`${accept} ${kinds}`);
-      const room = await prepare(doc, 2 * doc.revisions.current().size + (await sourceBytes(taken)) + FREE_MARGIN);
+      const room = await prepare(doc, 2 * doc.revisions.current().size + (await sources.bytes(taken)) + FREE_MARGIN);
       if (room.stop) return room;
       const from = doc.revisions.current();
       const source = from.file;
@@ -255,7 +195,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
           if (plain) await copyStart(file, path.join(folder, 'plain.pdf'), plain);
           pdfs.set(id, plain ? path.join(folder, 'plain.pdf') : (await makePdf(file, folder, doc.stop.signal))[0]);
         }
-        await fs.promises.writeFile(listFile, JSON.stringify({ version: 1, ops: list.map((op) => withFiles(op, pdfs)), ...(agreed.length && { accept: agreed }) }));
+        await fs.promises.writeFile(listFile, JSON.stringify({ version: 1, ops: list.map((op) => sources.withFiles(op, pdfs)), ...(agreed.length && { accept: agreed }) }));
         const said = await runPdfTool('pdf_edit.py', [source, out, listFile], { src: source, signal: doc.stop.signal, secrets: sourceSecrets(token, taken) });
         const rule = /^\{"ask": "(\w+)"\}/m.exec(said)?.[1];
         if (rule) { asked = true; return { stop: 'signed', rule }; }
@@ -273,7 +213,7 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
         await fs.promises.rm(out, { force: true });
         throw e;
       } finally {
-        if (!asked) forgetSources(taken);
+        if (!asked) sources.forget(taken);
         await fs.promises.rm(listFile, { force: true });
         await fs.promises.rm(madeIn, { recursive: true, force: true });
       }
@@ -456,13 +396,13 @@ function createDocuments({ runPdfTool, checkPassword, makePdf, log = () => {} } 
     byToken.clear();
     for (const secret of passwords.values()) secret.fill(0);
     passwords.clear();
-    forgetSources([...sources.keys()]);
+    sources.forgetAll();
     return Promise.all(ending);
   }
 
   const served = () => [...byToken.values()].reduce((sum, doc) => sum + doc.served, 0);
 
-  return { open, find, list, read, unlock, password, fileOf, putRevision, apply, addSource, unlockSource, extract, split, facts, details, rename, undo, redo, save, saveCopy, reload, close, closeAll, served };
+  return { open, find, list, read, unlock, password, fileOf, putRevision, apply, addSource: sources.add, unlockSource: sources.unlock, extract, split, facts, details, rename, undo, redo, save, saveCopy, reload, close, closeAll, served };
 }
 
 // Windows gives the number of a process that ended to a new one, so an old folder goes too.

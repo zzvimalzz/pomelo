@@ -57,7 +57,7 @@ def segments_of(drawings):
                         segs.append(("h", (r.y0 + r.y1) / 2, r.x0, r.x1, max(r.height, 0.5), rgb_hex(fill), d))
                     else:
                         segs.append(("v", (r.x0 + r.x1) / 2, r.y0, r.y1, max(r.width, 0.5), rgb_hex(fill), d))
-                elif color and not (fill and not is_white(fill) and False):
+                elif color:
                     for o, pos, a, b in (("h", r.y0, r.x0, r.x1), ("h", r.y1, r.x0, r.x1), ("v", r.x0, r.y0, r.y1), ("v", r.x1, r.y0, r.y1)):
                         segs.append((o, pos, a, b, width, rgb_hex(color), d))
     return dotted(segs)

@@ -2,12 +2,12 @@
 // The ribbon: the file from its first byte to its last as a wave. While the picture is examined the wave moves and fills up as far as the checks are, and
 // then it settles into the colours of its parts. Adds window.forensicsRibbon.
 (() => {
-  const { el } = window.pomeloUi, { nameOf } = window.forensicsFindings;
+  const { el, reducedMotion } = window.pomeloUi, { nameOf } = window.forensicsFindings;
   const CHECKS = ['file', 'details', 'carried', 'layout', 'rows', 'strings', 'picture', 'inside', 'unseen', 'files', 'bits'];
   const PARTS = { details: '--wave-text', picture: '--wave', extra: '--accent' }, AFTER = { data: 'Data', text: 'Text', video: 'Video', program: 'Program' };
   const W = 304, H = 40, GAP = 1.2, BARS = 96, LOW = 3, DIM = .3, AHEAD = .45;
   const LEAST_MS = 3000, FOLLOW_MS = 220, RISE_MS = 110, SETTLE_MS = 420, SWELL = 15, WIDE = 4;
-  const still = matchMedia('(prefers-reduced-motion: reduce)'), dark = matchMedia('(prefers-color-scheme: dark)');
+  const dark = matchMedia('(prefers-color-scheme: dark)');
 
   const isOver = (t) => !!t.complete && !!t.played;
 
@@ -36,10 +36,10 @@
     const canvas = el('canvas'), words = el('div'), box = el('div', 'ribbon');
     let tab = null, part = null, front = 0, calm = 0, heights = [], last = 0, frame = 0;
 
-    const doneOf = (now) => (isOver(tab) ? 1 : Math.min(CHECKS.filter((name) => tab[name]).length / CHECKS.length, still.matches ? 1 : (now - (tab.since ?? now)) / LEAST_MS));
+    const doneOf = (now) => (isOver(tab) ? 1 : Math.min(CHECKS.filter((name) => tab[name]).length / CHECKS.length, reducedMotion() ? 1 : (now - (tab.since ?? now)) / LEAST_MS));
 
     function step(now) {
-      const ms = still.matches ? Infinity : now - last, near = (from, to, pace) => (ms === Infinity ? to : from + (to - from) * Math.min(1, ms / pace));
+      const ms = reducedMotion() ? Infinity : now - last, near = (from, to, pace) => (ms === Infinity ? to : from + (to - from) * Math.min(1, ms / pace));
       last = now;
       front = near(front, doneOf(now), FOLLOW_MS);
       if (isOver(tab) && front > .995) calm = Math.min(1, calm + ms / SETTLE_MS);
@@ -47,12 +47,12 @@
       heights = Array.from({ length: many }, (_, i) => {
         // Compressed data is close to 1 everywhere, so the differences are only seen when they are stretched.
         const own = Math.max(LOW, (bars[i]?.height ?? 0) ** 3 * H), away = (i / many - front) * many;
-        const moving = still.matches || calm === 1 ? 0 : (1 - calm) * ripple(away, i, now);
+        const moving = reducedMotion() || calm === 1 ? 0 : (1 - calm) * ripple(away, i, now);
         const goal = Math.min(H, own * (away > 0 ? AHEAD : 1) + moving);
         return calm === 1 ? goal : near(heights[i] ?? LOW, goal, RISE_MS);
       });
       draw(bars, many);
-      frame = calm < 1 && !still.matches ? requestAnimationFrame(step) : 0;
+      frame = calm < 1 && !reducedMotion() ? requestAnimationFrame(step) : 0;
     }
 
     function draw(bars, many) {

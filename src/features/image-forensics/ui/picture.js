@@ -12,7 +12,7 @@
   // The longest side of the small copy that is drawn when the picture is shown smaller than it is: shrinking 100 megapixels in every frame
   // of a glide would make it stutter.
   const SMALL = 2560;
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const { reducedMotion } = window.pomeloUi;
   const ease = (t) => (t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
   // How many times smaller the small copy of a view is.
@@ -138,7 +138,7 @@
     // Scale and place move in step, which keeps the point the zoom is about where it is and the way there straight.
     function go(to, smooth) {
       stop();
-      if (!smooth || calm.matches) { view = to; draw(); return; }
+      if (!smooth || reducedMotion()) { view = to; draw(); return; }
       const from = view, started = performance.now();
       const frame = (now) => {
         const t = Math.min(1, Math.max(0, now - started) / GLIDE_MS), k = ease(t);
@@ -215,7 +215,7 @@
       shown = { full: bitmap, small: bitmap, factor: 1 };
       if (again) { drawAnother(); return; }
       fit(false);
-      if (!calm.matches) canvas.animate({ opacity: [0, 1] }, FADE_MS);
+      if (!reducedMotion()) canvas.animate({ opacity: [0, 1] }, FADE_MS);
     }
     function leave() {
       if (!behind) return;
@@ -232,7 +232,7 @@
       shutIris();
       const from = layer;
       layer = next;
-      if (!smooth || lens || calm.matches || from === next) {
+      if (!smooth || lens || reducedMotion() || from === next) {
         free(from);
         drawAnother();
         return;

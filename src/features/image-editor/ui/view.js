@@ -24,9 +24,7 @@
   // More kept free above and below a page whose sides can be dragged, for its size and for the pill not to cover the lower one.
   const PAGE_ROOM = [14, 40];
   const GLIDE_MS = 450;
-  const EDGE = 40;
   const MAX_ZOOM = 8;
-  const STEPS = [0.125, 0.25, 1 / 3, 0.5, 2 / 3, 1, 1.5, 2, 3, 4, 6, 8];
   const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
   const { reducedMotion } = window.pomeloUi;
   const dpr = () => window.devicePixelRatio || 1;
@@ -36,7 +34,6 @@
   let lost = false;
   let shown = null;
   let frame = 0;
-  let tween = 0;
   let comparing = false;
   let tool = null;
   let cropping = false;
@@ -76,7 +73,6 @@
   const viewZoom = (tab) => (cropping ? cropZoom(tab) : zoomOf(tab));
   // The size, in picture pixels, of a frame that fills the room at the largest zoom.
   const cropFloor = () => cropRoom().map((side) => side / MAX_ZOOM);
-  const wheelZoom = (e) => Math.exp(-e.deltaY * 0.0015);
   // Starts and ends at rest.
   const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
 
@@ -340,7 +336,7 @@
     update();
     if (how?.turn) [v.panX, v.panY] = how.turn > 0 ? [-v.panY, v.panX] : [v.panY, -v.panX];
     if (how?.flip) v[how.flip === 'h' ? 'panX' : 'panY'] *= -1;
-    cancelAnimationFrame(tween);
+    move.stop();
     if (cropping && !how && !held) glideToFrame(from);
     else {
       if (how) stopGlide();
@@ -351,104 +347,15 @@
     stage.animate([first, { transform: 'none' }], how.turn ? { duration: 320, easing: 'cubic-bezier(.2, .9, .25, 1.12)' } : { duration: 300, easing: 'cubic-bezier(.22, 1, .36, 1)' });
   }
 
-  // The view that shows `zoom` ('fit' or a number) with the point (px, py), measured from the middle of the well in canvas pixels, held still.
-  function target(zoom, px = 0, py = 0) {
-    const fit = fitZoom(shown);
-    if (zoom === 'fit' || zoom <= fit * 1.001) return { fit: true, zoom: fit, x: 0, y: 0 };
-    const next = clamp(zoom, fit, MAX_ZOOM), k = next / zoomOf(shown);
-    return { fit: false, zoom: next, x: (shown.view.panX - px) * k + px, y: (shown.view.panY - py) * k + py };
-  }
-
-  function apply(to) {
-    Object.assign(shown.view, { fit: to.fit, zoom: to.zoom, panX: to.x, panY: to.y });
-    want();
-  }
-
-  // Zoom at once, for the mouse wheel, which follows the hand.
-  function zoomNow(zoom, px, py) {
-    cancelAnimationFrame(tween);
-    apply(target(zoom, px, py));
-  }
-
-  // Glides the view to { fit, zoom, x, y }. curve(t): how far it has come at the time t; both run from 0 to 1.
-  function travel(to, ms, curve) {
-    cancelAnimationFrame(tween);
-    if (reducedMotion()) { apply(to); return; }
-    const v = shown.view, from = { zoom: zoomOf(shown), x: v.panX, y: v.panY }, started = performance.now();
-    v.fit = false;
-    const step = (now) => {
-      const t = Math.min(1, (now - started) / ms), far = curve(t);
-      if (t === 1) { apply(to); draw(); return; }
-      v.zoom = from.zoom * (to.zoom / from.zoom) ** far;
-      v.panX = from.x + (to.x - from.x) * far;
-      v.panY = from.y + (to.y - from.y) * far;
-      draw();
-      tween = requestAnimationFrame(step);
-    };
-    tween = requestAnimationFrame(step);
-  }
-
-  // Zoom with a short glide, for the buttons, the keys and the double-click.
-  function zoomTo(zoom, px, py) {
-    if (shown?.texture && !cropping) travel(target(zoom, px, py), 220, (t) => 1 - (1 - t) ** 3);
-  }
-
-  // Moves a zoomed picture so that a point of it is in the middle, when it is out of sight or close to the edge.
-  function showPoint([px, py]) {
-    const x = placed.x + px * placed.zoom, y = placed.y + py * placed.zoom, v = shown.view, w = well.clientWidth, h = well.clientHeight;
-    if (v.fit || (x > EDGE && x < w - EDGE && y > EDGE && y < h - EDGE)) return;
-    const zoom = zoomOf(shown), [mx, my] = panRoom(shown, zoom), d = dpr();
-    travel({ fit: false, zoom, x: clamp(v.panX + (w / 2 - x) * d, -mx, mx), y: clamp(v.panY + (h / 2 - y) * d, -my, my) }, GLIDE_MS, ease);
-  }
-
-  const here = () => (shown ? zoomOf(shown) : 1);
-  const zoomIn = () => zoomTo(STEPS.find((s) => s > here() * 1.01) ?? MAX_ZOOM);
-  const zoomOut = () => zoomTo([...STEPS].reverse().find((s) => s < here() * 0.99) ?? 'fit');
-  const onCollage = (e) => !!e.target.closest('.cells');
-  const aboutPointer = (e) => { const b = well.getBoundingClientRect(), d = dpr(); return [(e.clientX - b.left - b.width / 2) * d, (e.clientY - b.top - b.height / 2) * d + lift()]; };
-
-  well.addEventListener('wheel', (e) => {
-    if (!shown?.texture || (!e.ctrlKey && ((!tool && !brushing && !onCollage(e)) || cropping))) return;
-    e.preventDefault();
-    if (cropping) return;
-    if (e.ctrlKey) { zoomNow(here() * wheelZoom(e), ...aboutPointer(e)); return; }
-    // Markup, Redact, the brushes of Background and the pictures of a collage take the drag that pans outside them, so there the wheel pans.
-    cancelAnimationFrame(tween);
-    shown.view.panX -= e.deltaX * dpr();
-    shown.view.panY -= e.deltaY * dpr();
-    want();
-  }, { passive: false });
-
-  well.addEventListener('dblclick', (e) => {
-    if (e.target.closest('.pill, .zmenu, .veil, .lines span, .tag, .selbar') || !shown?.texture || tool || brushing || onCollage(e)) return;
-    zoomTo(shown.view.fit ? 1 : 'fit', ...aboutPointer(e));
-  });
-
-  well.addEventListener('pointerdown', (e) => {
-    if (!well.classList.contains('pan') || tool || brushing || onCollage(e) || e.button !== 0 || e.target.closest('.pill, .zmenu, .veil, .lines span, .tag, .selbar, .mover, .h')) return;
-    cancelAnimationFrame(tween);
-    well.setPointerCapture(e.pointerId);
-    well.classList.add('panning');
-    const d = dpr(), v = shown.view, from = { x: e.clientX * d - v.panX, y: e.clientY * d - v.panY };
-    const move = (m) => { v.panX = m.clientX * d - from.x; v.panY = m.clientY * d - from.y; want(); };
-    const up = () => { well.classList.remove('panning'); well.removeEventListener('pointermove', move); well.removeEventListener('pointerup', up); };
-    well.addEventListener('pointermove', move);
-    well.addEventListener('pointerup', up);
-  });
-
   fill(compare, 'compare', 'Compare', 'compare');
-  fill($('zoomout'), 'minus', 'Zoom out', 'zoomOut');
-  fill($('zoomin'), 'plus', 'Zoom in', 'zoomIn');
-  $('zoomout').onclick = zoomOut;
-  $('zoomin').onclick = zoomIn;
   $('gpuicon').innerHTML = window.pomeloUi.icon('image');
 
-  const zoomMenu = window.editorZoomMenu.create({ choose: (zoom) => zoomTo(zoom), state: () => ({ fit: !shown || shown.view.fit, zoom: here(), floor: shown ? fitZoom(shown) : 0 }) });
+  const move = window.editorViewMove.create(well, {
+    tab: () => shown, placed: () => placed, tool: () => tool, brushing: () => brushing, cropping: () => cropping,
+    fitZoom, zoomOf, panRoom, lift, want, draw, ease, maxZoom: MAX_ZOOM, glideMs: GLIDE_MS,
+  });
+  const zoomMenu = window.editorZoomMenu.create({ choose: move.zoomTo, state: () => ({ fit: !shown || shown.view.fit, zoom: move.here(), floor: shown ? fitZoom(shown) : 0 }) });
 
-  bind('fit', () => zoomTo('fit'));
-  bind('actualSize', () => zoomTo(1));
-  bind('zoomIn', zoomIn);
-  bind('zoomOut', zoomOut);
   bind('escape', () => {
     if (zoomMenu.isOpen()) zoomMenu.close();
     else if (tool) return false;
@@ -522,5 +429,5 @@
   const sample = (edit, size) => (renderer && !lost && shown?.texture ? renderer.sample(shown, edit, size) : null);
   const warm = async () => { if (renderer && !lost) await renderer.warm(); };
 
-  window.editorView = { show, renew, dispose, change, crossfade, copyTo, sample, warm, setCompare, setTool, setBrushing, showRemoved, holdView, releaseView, holdPage, releasePage, setPageRoom, cropFloor, extraRow, wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, pointAt, showPoint, onDraw: (listener) => drawn.push(listener) };
+  window.editorView = { show, renew, dispose, change, crossfade, copyTo, sample, warm, setCompare, setTool, setBrushing, showRemoved, holdView, releaseView, holdPage, releasePage, setPageRoom, cropFloor, extraRow, wheelZoom: window.editorViewMove.wheelZoom, ease, glideMs: GLIDE_MS, redraw: want, pointAt, showPoint: move.showPoint, onDraw: (listener) => drawn.push(listener) };
 })();
