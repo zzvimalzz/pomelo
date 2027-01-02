@@ -1,17 +1,19 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* How the pile of the stack looks: up to three sheets, the hole of an empty one, and the grip that says how many files there are. */
-.pile { position: relative; width: 160px; height: 172px; }
+/* How the pile of the stack looks: up to three sheets, the hole of an empty one, and the grip that says how many files there are. --shown is the scale of a picture of it. */
+.pile { position: relative; width: 160px; height: 172px; scale: calc(var(--size, 1) * var(--shown, 1)); transition: scale .28s var(--out); }
+.pile.small { --size: .8333; }
+.pile.large { --size: 1.1667; }
 .sheets, .hole { position: absolute; left: 32px; top: 20px; width: 96px; height: 96px; }
-.photo :is(.sheets, .hole) { left: 29px; width: 102px; height: 122px; }
+.look-photo :is(.sheets, .hole) { left: 29px; width: 102px; height: 122px; }
 .sheets { cursor: grab; }
 .sheet { position: absolute; inset: 0; box-sizing: border-box; display: grid; place-items: center; overflow: hidden; border: 3px solid #fff; border-radius: 16px; background: #f4f1ec; color: #1c1c1e;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, .16), 0 3px 8px rgba(0, 0, 0, .28); rotate: var(--turn); translate: calc(var(--turn) / 1deg * 1px) 0; transition: rotate .26s var(--spring), translate .26s var(--spring); }
 .sheet:last-child { box-shadow: 0 0 0 1px rgba(0, 0, 0, .16), 0 2px 5px rgba(0, 0, 0, .24), 0 10px 21px rgba(0, 0, 0, .42); }
-.photo .sheet { border: 0; border-radius: 10px; padding: 6px 6px 26px; background: linear-gradient(#f0ece6 0 0) content-box, #fff; }
+.look-photo .sheet { border: 0; border-radius: 10px; padding: 6px 6px 26px; background: linear-gradient(#f0ece6 0 0) content-box, #fff; }
 .sheets:hover .sheet { rotate: calc(var(--turn) * 1.5); translate: calc(var(--turn) / 1deg * 1.9px) 0; }
 .sheets:active .sheet { scale: .97; }
 .sheet > img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
-.photo .sheet > img { box-shadow: 0 0 0 1px rgba(0, 0, 0, .08); }
+.look-photo .sheet > img { box-shadow: 0 0 0 1px rgba(0, 0, 0, .08); }
 .sheet.page > img { object-position: top; }
 .sheet.icon > img { width: 48px; height: 48px; object-fit: contain; box-shadow: none; }
 .sheet > .drawing { width: 76px; height: 76px; }
@@ -19,9 +21,22 @@
 
 .hole { box-sizing: border-box; display: grid; place-items: center; border-radius: 16px; background: var(--dock); color: color-mix(in srgb, var(--txt) 64%, transparent); box-shadow: 0 0 0 1px var(--line), 0 2px 5px rgba(0, 0, 0, .2), 0 10px 21px rgba(0, 0, 0, .36); cursor: move; }
 .hole .i { width: 26px; height: 26px; }
-.photo .hole { padding: 6px 6px 26px; border-radius: 10px; background: linear-gradient(color-mix(in srgb, var(--txt) 8%, transparent) 0 0) content-box, var(--menu); }
+.look-photo .hole { padding: 6px 6px 26px; border-radius: 10px; background: linear-gradient(color-mix(in srgb, var(--txt) 8%, transparent) 0 0) content-box, var(--menu); }
 
 .grip { position: absolute; left: 50%; translate: -50% 0; display: grid; place-items: center; box-sizing: border-box; height: 24px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: move; }
-.caption .grip { top: 128px; padding: 0 12px; border-radius: 12px; background: var(--menu); box-shadow: 0 0 0 1px var(--field-line), 0 2px 8px rgba(0, 0, 0, .3); }
-.photo .grip { top: 117px; width: 82px; background: var(--menu); }
-.photo .sheets:not([hidden]) ~ .grip { background: #fff; color: #1c1c1e; }
+.small .grip { font-size: 13.2px; }
+.look-caption .grip { top: 128px; padding: 0 12px; border-radius: 12px; background: var(--menu); box-shadow: 0 0 0 1px var(--field-line), 0 2px 8px rgba(0, 0, 0, .3); }
+.look-photo .grip { top: 117px; width: 82px; background: var(--menu); }
+.look-photo .sheets:not([hidden]) ~ .grip { background: #fff; color: #1c1c1e; }
+
+.number, .hole span { display: none; }
+.look-badge .number { position: absolute; right: 19px; top: 9px; display: grid; place-items: center; box-sizing: border-box; min-width: 28px; height: 28px; padding: 0 7px; border-radius: 14px; background: var(--accent-2); color: #fff; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2.5px #fff, 0 3px 8px rgba(0, 0, 0, .35); pointer-events: none; }
+.look-badge .grip { top: 122px; width: 96px; color: transparent; }
+.look-badge .grip::after { content: ""; position: absolute; inset: 0; width: 40px; height: 5px; margin: auto; border-radius: 3px; background: color-mix(in srgb, var(--txt) 48%, var(--menu)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--menu) 72%, transparent); }
+.look-badge .hole { align-content: center; gap: 7px; }
+.look-badge .hole span { display: block; font-size: 11.5px; line-height: 14px; font-weight: 600; }
+.look-badge.small .hole span { font-size: 13.2px; }
+
+.look-tray:has(.sheets:not([hidden]))::before { content: ""; position: absolute; left: 25px; top: 78px; width: 110px; height: 32px; border-radius: 8px 8px 0 0; background: var(--dock); box-shadow: 0 0 0 1px var(--field-line); }
+.look-tray .grip { top: 98px; width: 126px; height: 36px; border-radius: 9px 9px 18px 18px; background: var(--menu); font-weight: 700; box-shadow: 0 0 0 1px var(--field-line), 0 6px 14px rgba(0, 0, 0, .22); }
+.look-tray .hole { left: 39px; top: 26px; width: 82px; height: 76px; padding-bottom: 8px; border-radius: 14px 14px 0 0; box-shadow: 0 0 0 1px var(--field-line); }

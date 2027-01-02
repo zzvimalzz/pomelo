@@ -66,6 +66,18 @@
     window.addEventListener('keydown', key, true);
   }
 
+  function glide(list, change) {
+    const before = [...list.children].map((one) => [one, one.getBoundingClientRect()]);
+    change();
+    if (reducedMotion()) return;
+    for (const [one, was] of before) {
+      if (!one.isConnected) continue;
+      for (const running of one.getAnimations()) running.cancel();
+      const now = one.getBoundingClientRect(), by = now.width / one.offsetWidth;
+      if (now.left !== was.left || now.top !== was.top) one.animate([{ translate: `${(was.left - now.left) / by}px ${(was.top - now.top) / by}px` }, { translate: '0 0' }], { duration: 280, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+    }
+  }
+
   function tray({ press, show }) {
     const box = el('div', 'bin'), list = el('div', 'bin-list');
     const chipOf = (id) => [...list.children].find((chip) => chip.dataset.id === id);
@@ -95,17 +107,9 @@
         const { left, top, width, height } = chipOf(id).getBoundingClientRect();
         return { x: left + width / 2, y: top + height / 2 };
       },
-      draw(items) {
-        const before = new Map([...list.children].map((chip) => [chip, chip.getBoundingClientRect()]));
-        list.replaceChildren(...items.map((item) => chipOf(item.id) ?? make(item)));
-        if (reducedMotion()) return;
-        for (const [chip, was] of before) {
-          const now = chip.isConnected && chip.getBoundingClientRect();
-          if (now && (now.left !== was.left || now.top !== was.top)) chip.animate([{ translate: `${was.left - now.left}px ${was.top - now.top}px` }, { translate: '0 0' }], { duration: 280, easing: 'cubic-bezier(.22, 1, .36, 1)' });
-        }
-      },
+      draw: (items) => glide(list, () => list.replaceChildren(...items.map((item) => chipOf(item.id) ?? make(item)))),
     };
   }
 
-  window.pomeloCarry = { carry, drawIcon, fly, tray };
+  window.pomeloCarry = { carry, drawIcon, fly, glide, tray };
 })();

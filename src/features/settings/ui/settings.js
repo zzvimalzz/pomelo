@@ -258,7 +258,7 @@ function sync() {
   const title = $('#statusTitle');
   if (title) title.textContent = settings.enabled ? 'Pomelo is running' : 'Pomelo is paused';
   const theme = ['light', 'dark'].includes(settings.theme) ? settings.theme : 'system';
-  for (const b of $$('.tc')) b.setAttribute('aria-checked', String(b.dataset.v === theme));
+  for (const b of $$('.themes .tc')) b.setAttribute('aria-checked', String(b.dataset.v === theme));
   for (const m of $$('.meter i')) m.style.width = `${m.dataset.w}%`;
   paintInstall();
   paintUpdate();

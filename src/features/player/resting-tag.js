@@ -59,6 +59,11 @@ class RestingTag {
     this.onWake();
   }
 
+  forget() {
+    this.look = null;
+    this.wake();
+  }
+
   wanted() {
     const { wants } = this;
     this.wants = null;

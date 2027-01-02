@@ -13,7 +13,6 @@ const pins = document.querySelectorAll('.pin');
 for (const pin of pins) { pin.innerHTML = icon('pushpin'); pin.addEventListener('click', api.pin); }
 $('clear').innerHTML = icon('trash');
 $('fold').innerHTML = icon('close');
-$('hole').innerHTML = icon('layers');
 
 const countOf = () => (items.length === 1 ? '1 file' : `${items.length} files`);
 
@@ -52,6 +51,8 @@ function drawPile() {
   }));
   $('sheets').hidden = !items.length;
   $('hole').hidden = items.length > 0;
+  $('number').hidden = !items.length;
+  $('number').textContent = items.length;
   $('grip').textContent = items.length ? countOf() : 'Drop files';
 }
 
@@ -135,7 +136,8 @@ for (const handle of [$('grip'), $('hole'), document.querySelector('header')]) {
 api.onView((view) => {
   items = view.items;
   $('pile').hidden = view.opened;
-  $('pile').className = `pile ${view.look}`;
+  $('pile').className = `pile look-${view.look} ${view.size}`;
+  $('hole').innerHTML = `${icon(view.look === 'tray' ? 'arrow-down' : 'layers')}<span>Drop files</span>`;
   $('card').hidden = !view.opened;
   for (const pin of pins) pin.setAttribute('aria-pressed', view.pinned);
   if (view.opened) drawCard(); else { emptyCard(); document.body.classList.remove('glass'); drawPile(); }

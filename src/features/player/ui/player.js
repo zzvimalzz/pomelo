@@ -9,8 +9,8 @@ const NONE = { depth: 0, half: 34, corner: 24, shoulder: 16 }, MEETS = { depth: 
 const SVG = 'http://www.w3.org/2000/svg';
 const { body } = document;
 
-let view = { mode: 'rest', side: 'right', box: { x: 0, y: 0 }, origin: { x: 0, y: 0 }, now: { kind: 'nothing', players: [] } };
-let over = false, passing = 0, listening = false, turnedAt = 0, drawing = 0, drawnAt = 0, ticking = 0, detours = [], detour = null, looked = [], sleeping = 0, seen = '', covered = false;
+let view = { keys: [], mode: 'rest', side: 'right', box: { x: 0, y: 0 }, origin: { x: 0, y: 0 }, now: { kind: 'nothing', players: [] } };
+let over = false, passing = 0, listening = false, turnedAt = 0, drawing = 0, drawnAt = 0, ticking = 0, detours = [], detour = null, looked = [], sleeping = 0, seen = '', covered = false, laid = '', playAt = 0;
 
 const clamp = (v, low, high) => Math.max(low, Math.min(v, high));
 const byVolume = () => view.now.kind === 'sound' || !!passing;
@@ -57,12 +57,12 @@ function sleep() {
 }
 
 function drawCard() {
-  const { side, now, plain } = view, { colours } = record, behind = clamp(now.players.length - 1, 0, 2), looks = [side, now.kind, plain, behind, devicePixelRatio, colours];
+  const { side, now, plain } = view, { colours } = record, behind = clamp(now.players.length - 1, 0, 2), looks = [side, now.kind, plain, behind, playAt, devicePixelRatio, colours];
   if (looks.every((one, k) => one === looked[k])) return;
   looked = looks;
   surfaces.glow($('glow'), colours);
   surfaces.shade($('shade'), colours, behind);
-  surfaces.card($('card'), colours, { side, plain, kind: now.kind });
+  surfaces.card($('card'), colours, { side, plain, kind: now.kind, playAt });
 }
 
 function paint(ms = 0) {
@@ -125,6 +125,15 @@ function drawDots() {
   }));
 }
 
+function layKeys({ keys, now }) {
+  const row = $('keys'), missing = { shuffle: typeof now.shuffle !== 'boolean', repeat: typeof now.repeat !== 'string' };
+  if (laid !== keys.join()) row.append(...keys.map($).filter((key) => row.contains(key)));
+  laid = keys.join();
+  for (const key of [...row.children, $('mute'), $('times')]) key.hidden = !keys.includes(key.id) || !!missing[key.id];
+  const play = $('play').getBoundingClientRect();
+  playAt = play.left + play.width / 2 - $('deck').getBoundingClientRect().left;
+}
+
 function draw() {
   const { mode, side, box, origin, now } = view, x = origin.x + box.x, y = origin.y + box.y;
   Object.assign(body.dataset, { mode, side, kind: now.kind });
@@ -144,10 +153,9 @@ function draw() {
   $('previous').disabled = !now.previous;
   $('next').disabled = !now.next;
   drawKey($('repeat'), now.repeat === 'track' ? 'repeatOne' : 'repeat', { list: 'Repeat all', track: 'Repeat one' }[now.repeat] ?? 'Repeat');
-  for (const [key, on] of [['shuffle', now.shuffle], ['repeat', now.repeat && now.repeat !== 'none']]) {
-    $(key).hidden = typeof now[key] !== (key === 'shuffle' ? 'boolean' : 'string');
-    $(key).setAttribute('aria-pressed', !!on);
-  }
+  $('shuffle').setAttribute('aria-pressed', !!now.shuffle);
+  $('repeat').setAttribute('aria-pressed', !!now.repeat && now.repeat !== 'none');
+  layKeys(view);
   line.as({ byVolume: byVolume(), forMoment: !!passing, level: now.volume });
   say();
   grow();
@@ -205,12 +213,12 @@ function arrive(tag) {
 function turn(before, { id, players }) {
   if (reducedMotion()) return;
   const place = (one) => players.findIndex((player) => player.id === one), way = place(id) > place(before) ? 1 : -1;
-  for (const node of document.querySelectorAll('.tile img, .deck b, .deck i')) node.animate([{ translate: `0 ${way * 22}px`, opacity: 0 }, {}], { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+  for (const node of document.querySelectorAll('.cover img, .deck b, .deck i')) node.animate([{ translate: `0 ${way * 22}px`, opacity: 0 }, {}], { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' });
   record.push(way * SPIN);
 }
 
 api.onCover(async (cover) => {
-  document.querySelector('.tile img').src = cover.src;
+  document.querySelector('.cover img').src = cover.src;
   song.show(cover.src);
   covered = false;
   await record.show(cover);

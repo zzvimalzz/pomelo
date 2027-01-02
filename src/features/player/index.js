@@ -4,9 +4,9 @@ const { NowPlaying } = require('./now-playing');
 const { PlayerWindow } = require('./player.window');
 const { registerPlayerIpc, registerCarryIpc } = require('./player.ipc');
 
-function createPlayer({ openWindow, getSaved, save, glass, media, isFocused, fruit }) {
+function createPlayer({ openWindow, getSettings, getSaved, save, glass, media, isFocused, fruit }) {
   const playing = new NowPlaying();
-  const player = new PlayerWindow({ playing, openWindow, getSaved, save, glass, tell: media.tell, isFocused, fruit, onPutAway: () => set(false, false) });
+  const player = new PlayerWindow({ playing, openWindow, getSettings, getSaved, save, glass, tell: media.tell, isFocused, fruit, onPutAway: () => set(false, false) });
   playing.on('change', () => player.changed());
   playing.on('song', () => player.announce());
   registerPlayerIpc(player);
@@ -23,6 +23,8 @@ function createPlayer({ openWindow, getSaved, save, glass, media, isFocused, fru
   return {
     toggle: () => set(!player.on, true),
     isOn: () => player.on,
+    draw: () => player.draw(),
+    recolour: () => player.recolour(),
     lost: () => { playing.clear(); player.stop(); },
     setGlass: (glassNow) => player.setGlass(glassNow),
     onTag: (what) => player.onTag(what),

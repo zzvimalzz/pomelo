@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Where the pile and the open card are on the screens. The sizes are those of ui/stack.css and ui-shared/stack-look.css.
-const PILE = { width: 160, height: 172 };
+const PILES = { small: { width: 134, height: 144 }, medium: { width: 160, height: 172 }, large: { width: 188, height: 202 } };
 const MARGIN = 32;
 const RIM = 7;
 const RADIUS = 26;
@@ -22,12 +22,13 @@ const within = (r, area) => ({
 const middle = (r) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 const around = (point, size) => ({ x: point.x - size.width / 2, y: point.y - size.height / 2, ...size });
 
-function pilePlace(saved, areas) {
-  const [main] = areas;
+const savedFrom = (pile) => { const { x, y } = around(middle(pile), PILES.medium); return { x, y }; };
+
+function pilePlace(saved, areas, size) {
+  const [main] = areas, pile = PILES[size];
   const known = Number.isFinite(saved?.x) && Number.isFinite(saved?.y);
-  const pile = known ? { x: saved.x, y: saved.y, ...PILE } : { x: main.x + main.width - PILE.width - CORNER.x, y: main.y + main.height - PILE.height - CORNER.y, ...PILE };
-  const { x, y } = middle(pile);
-  return within(pile, areas.find((a) => x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height) ?? main);
+  const { x, y } = middle(known ? { ...saved, ...PILES.medium } : { x: main.x + main.width - pile.width - CORNER.x, y: main.y + main.height - pile.height - CORNER.y, ...pile });
+  return within(around({ x, y }, pile), areas.find((a) => x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height) ?? main);
 }
 
-module.exports = { PILE, MARGIN, RADIUS, cardSize, within, middle, around, pilePlace };
+module.exports = { PILES, MARGIN, RADIUS, cardSize, within, middle, around, savedFrom, pilePlace };

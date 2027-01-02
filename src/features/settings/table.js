@@ -10,6 +10,8 @@ const ID = /^[a-z0-9]{1,12}$/;
 const ids = (value) => list(value) && value.length <= 40 && [...value].every((id) => typeof id === 'string' && ID.test(id));
 const wheel = (value) => record(value) && Object.keys(value).sort().join() === 'off,on' && ids(value.on) && ids(value.off) && new Set([...value.on, ...value.off]).size === value.on.length + value.off.length;
 const wheels = (value) => record(value) && Object.keys(value).length <= 80 && Object.entries(value).every(([key, one]) => ID.test(key) && wheel(one));
+const PLAYER_KEYS = ['shuffle', 'previous', 'play', 'next', 'repeat', 'mute', 'times'];
+const playerKeys = (value) => list(value) && value.includes('play') && new Set(value).size === value.length && [...value].every((key) => PLAYER_KEYS.includes(key));
 const level = { value: 3, ok: oneOf(1, 2, 3, 4, 5), page: true };
 
 const TABLE = {
@@ -21,7 +23,11 @@ const TABLE = {
   fileTools: { value: true, ok: yesOrNo, page: true },
   desktopWheel: { value: true, ok: yesOrNo, page: true },
   desktopKey: { value: 'both', ok: oneOf('both', 'ctrl', 'shift'), page: true },
-  stackLook: { value: 'caption', ok: oneOf('caption', 'photo'), page: true },
+  stackLook: { value: 'caption', ok: oneOf('caption', 'photo', 'badge', 'tray'), page: true },
+  stackSize: { value: 'medium', ok: oneOf('small', 'medium', 'large'), page: true },
+  playerKeys: { value: PLAYER_KEYS, ok: playerKeys, page: true },
+  playerColour: { value: 'cover', ok: oneOf('cover', 'pomelo'), page: true },
+  playerSongs: { value: true, ok: yesOrNo, page: true },
   stack: { value: { shown: false }, ok: record },
   player: { value: { shown: false }, ok: record },
   autoUpdate: { value: false, ok: yesOrNo, page: true },

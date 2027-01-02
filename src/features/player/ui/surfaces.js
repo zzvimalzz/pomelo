@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The parts of the player that keep still, drawn once each: Chromium holds megabytes for every kind of shadow, gradient and mask that it draws itself.
 window.pomeloSurfaces = (() => {
-  const CARD = { width: 392, height: 132, radius: 34 }, MARGIN = 44, TILE = { x: 18, y: 18, size: 96, radius: 20 }, PLAY = { x: 232, y: 105, radius: 18 }, BESIDE = 40;
+  const CARD = { width: 392, height: 132, radius: 34 }, MARGIN = 44, TILE = { x: 18, y: 18, size: 96, radius: 20 }, PLAY = { y: 105, radius: 18 }, BESIDE = 40;
   const FAR = 2000, BLACK = [8, 6, 12];
   const { css, tint, pen } = window.pomeloWaves;
   const mix = (a, b, part) => a.map((v, k) => v * part + b[k] * (1 - part));
@@ -55,7 +55,7 @@ window.pomeloSurfaces = (() => {
         }
       });
     },
-    card(canvas, colours, { plain, side, kind }) {
+    card(canvas, colours, { plain, side, kind, playAt }) {
       const { to } = pen(canvas), { width: w, height: h } = CARD, [a, , c] = threeOf(colours.black), beside = side === 'left' ? BESIDE : 0;
       const wash = (x, y, wide, high, colour) => {
         to.save();
@@ -92,15 +92,15 @@ window.pomeloSurfaces = (() => {
       tile(0)();
       to.fill();
       if (kind !== 'song') return;
-      const ring = () => { to.beginPath(); to.arc(PLAY.x, PLAY.y, PLAY.radius, 0, Math.PI * 2); };
-      const round = to.createLinearGradient(PLAY.x - 13, PLAY.y - 13, PLAY.x + 13, PLAY.y + 13);
+      const ring = () => { to.beginPath(); to.arc(playAt, PLAY.y, PLAY.radius, 0, Math.PI * 2); };
+      const round = to.createLinearGradient(playAt - 13, PLAY.y - 13, playAt + 13, PLAY.y + 13);
       [0, 1].forEach((at) => round.addColorStop(at, css(tint(colours.card, at / 2))));
-      const lit = to.createRadialGradient(PLAY.x, PLAY.y, 14, PLAY.x, PLAY.y, 26);
+      const lit = to.createRadialGradient(playAt, PLAY.y, 14, playAt, PLAY.y, 26);
       lit.addColorStop(0, css(a, 0.34));
       lit.addColorStop(1, css(a, 0));
       to.fillStyle = lit;
       to.beginPath();
-      to.arc(PLAY.x, PLAY.y, 26, 0, Math.PI * 2);
+      to.arc(playAt, PLAY.y, 26, 0, Math.PI * 2);
       to.fill();
       to.fillStyle = '#17171f';
       ring();

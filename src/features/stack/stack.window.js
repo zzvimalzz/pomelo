@@ -5,11 +5,11 @@ const path = require('path');
 const { app, nativeImage, nativeTheme, screen } = require('electron');
 const log = require('#shared/node/log');
 const { PutAway } = require('#shared/electron/put-away/put-away.window');
-const { PILE, MARGIN, RADIUS, cardSize, within, middle, around, pilePlace } = require('./places');
+const { PILES, MARGIN, RADIUS, cardSize, within, middle, around, savedFrom, pilePlace } = require('./places');
 
 const STIR_PX = 4;
 const RESTED_MS = 1000;
-const COVER = 320;
+const COVER = 320, PICTURE = 117;
 const SEEN_MS = 2500;
 
 const areaAt = (point) => screen.getDisplayNearestPoint({ x: Math.round(point.x), y: Math.round(point.y) }).workArea;
@@ -50,7 +50,7 @@ class StackWindow {
     this.save({ shown: true });
     const startedAt = Date.now();
     // At a level below this one Windows puts the pile behind the taskbar, which a full-screen program takes behind every window with it.
-    this.openWindow(path.join(__dirname, 'ui', 'stack.html'), { ...PILE, preload: path.join(__dirname, 'ui', 'preload.js'), level: 'screen-saver', type: 'toolbar' }, (win) => this.begin(win, startedAt));
+    this.openWindow(path.join(__dirname, 'ui', 'stack.html'), { ...PILES[this.getLook().size], preload: path.join(__dirname, 'ui', 'preload.js'), level: 'screen-saver', type: 'toolbar' }, (win) => this.begin(win, startedAt));
   }
 
   begin(win, startedAt) {
@@ -117,13 +117,18 @@ class StackWindow {
     this.lifted = setTimeout(() => { if (this.win) this.settle(); }, SEEN_MS);
   }
 
-  place() { this.win.setBounds(pilePlace(this.getSaved(), this.areas())); }
+  place() { this.win.setBounds(pilePlace(this.getSaved(), this.areas(), this.getLook().size)); }
+
+  restyle() {
+    if (this.win && !this.opened) this.place();
+    this.draw();
+  }
 
   draw(extra = {}) {
     if (!this.win) return;
     if (this.opened && !this.stack.items.length) { this.fold(); return; }
     if (this.opened) this.fit();
-    this.win.webContents.send('stack:view', { opened: this.opened, pinned: this.pinned, look: this.getLook(), items: this.stack.items.map(({ id, path: file, gone }) => ({ id, name: path.basename(file), gone })), ...extra });
+    this.win.webContents.send('stack:view', { opened: this.opened, pinned: this.pinned, ...this.getLook(), items: this.stack.items.map(({ id, path: file, gone }) => ({ id, name: path.basename(file), gone })), ...extra });
   }
 
   landed() {
@@ -162,7 +167,7 @@ class StackWindow {
   fold() {
     if (!this.opened) return;
     this.opened = false;
-    if (this.dragged) this.keep(within(around(middle(this.win.getBounds()), PILE), areaAt(middle(this.win.getBounds()))));
+    if (this.dragged) this.keep(within(around(middle(this.win.getBounds()), PILES[this.getLook().size]), areaAt(middle(this.win.getBounds()))));
     this.win.setFocusable(false);
     this.win.moveTop();       // Windows gives the front to another window, which can cover the pile
     this.place();
@@ -171,7 +176,7 @@ class StackWindow {
     this.glass.off(this.handle);
   }
 
-  keep({ x, y }) { this.save({ x, y }); }
+  keep(pile) { this.save(savedFrom(pile)); }
 
   layGlass() {
     if (!this.opened) return;
@@ -221,7 +226,7 @@ class StackWindow {
     return icon ? { kind: 'icon', src: icon.toDataURL() } : { kind: 'drawing', ext, group };
   }
 
-  picture(id, size = Math.round(100 * screen.getPrimaryDisplay().scaleFactor)) {
+  picture(id, size = Math.round(PICTURE * screen.getPrimaryDisplay().scaleFactor)) {
     const item = this.stack.find(id);
     const next = this.turn.then(() => (item && !item.gone ? this.pictureFor(item, size) : null));
     this.turn = next.catch(() => {});

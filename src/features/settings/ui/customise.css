@@ -25,12 +25,12 @@
 .arrive .door:nth-child(2) { animation-delay: 50ms; }
 @keyframes door-in { from { opacity: 0; translate: 0 18px; scale: .97; } }
 
-.pane { display: grid; gap: 16px; }
+.pane { --bar: var(--raise); display: grid; gap: 16px; }
 .pane, .home:not(.arrive) { animation: fade .3s; }
 .pane .group { margin: 0; }
 .pane .row { min-height: 52px; }
-.preview { height: 200px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
-.scene, .preview { display: grid; place-items: center; overflow: hidden; pointer-events: none; }
+.pane .row .seg3 { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.scene { display: grid; place-content: center; overflow: hidden; pointer-events: none; }
 
 /* While the whole page is part of a transition, Chromium gives no click to what is on it. */
 :root { view-transition-name: none; }
@@ -111,8 +111,10 @@
 .carried { position: fixed; z-index: 20; left: 0; top: 0; display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 15px; border-radius: 13px; background: var(--hot); color: #fff; font-size: 14px; font-weight: 700; white-space: nowrap; pointer-events: none; box-shadow: 0 10px 24px rgba(0, 0, 0, .3); }
 .carrying { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 
-.pane .pile, .scene .pile { --menu: var(--raise); --field-line: var(--line); display: block; scale: .84; translate: 0 6px; }
-.preview .pile { scale: 1; }
+.looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.spot { display: grid; place-content: center; height: 136px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); overflow: hidden; }
+.pane .pile, .scene .pile { --menu: var(--raise); --dock: var(--raise); --field-line: color-mix(in srgb, var(--txt) 14%, transparent); --shown: .84; display: block; translate: 0 6px; }
+.looks .pile { --shown: .72; }
 .pile :is(.sheets, .grip) { cursor: inherit; }
 .pile .sheet > svg { display: block; min-height: 0; }
 @media (prefers-reduced-motion: no-preference) {
@@ -169,6 +171,7 @@
   .home { grid-template-columns: 1fr; }
   .door:first-child:nth-last-child(odd) { grid-row: auto; height: 212px; }
   .arrange { grid-template-columns: 292px; justify-content: center; }
+  .looks { grid-template-columns: 1fr 1fr; }
   .holder:has(.wheelpages:not([hidden])) { margin-bottom: 16px; }
   .kinds { grid-template-columns: repeat(5, 1fr); }
 }

@@ -8,7 +8,7 @@ const { app, BrowserWindow, nativeTheme, screen } = require('electron');
 const sharp = require('sharp');
 const { createFloatingWindow } = require('../../src/shared/electron/windows');
 const { createStack } = require('../../src/features/stack');
-const { cardSize, PILE } = require('../../src/features/stack/places');
+const { cardSize, PILES } = require('../../src/features/stack/places');
 const { extOf, groupOf } = require('../../src/features/conversion/catalog/formats');
 const { PDFDocument, rgb } = require('pdf-lib');
 const { uniquePath, coverOf } = require('../../src/features/conversion');
@@ -52,11 +52,11 @@ app.whenReady().then(async () => {
   const sheet = path.join(dir, 'budget.xlsx');
   fs.writeFileSync(sheet, Buffer.from('PK\x03\x04\0\0\0\0', 'latin1'));
 
-  const settings = { stack: { shown: false }, stackLook: 'caption' }, notes = [], opened = [], glass = [], laid = [];
+  const settings = { stack: { shown: false }, look: 'caption', size: 'medium' }, notes = [], opened = [], glass = [], laid = [];
   const make = () => createStack({
     openWindow: (page, options, onMade) => { const win = createFloatingWindow(options); onMade(win); win.loadFile(page); },
     file: path.join(dir, 'kept', 'stack.json'), dir: path.join(dir, 'kept', 'stack'), temp: path.join(os.tmpdir(), 'pomelo-nothing-is-here'), uniquePath, icon: path.join(__dirname, '..', '..', 'assets', 'icon.png'),
-    getSaved: () => settings.stack, getLook: () => settings.stackLook, save: (patch) => { settings.stack = { ...settings.stack, ...patch }; }, notify: (note) => notes.push(note), log: console.log,
+    getSaved: () => settings.stack, getLook: () => ({ look: settings.look, size: settings.size }), save: (patch) => { settings.stack = { ...settings.stack, ...patch }; }, notify: (note) => notes.push(note), log: console.log,
     glass: { on: (...place) => glass.push(place.join(' ')), off: (window) => glass.push(`${window} off`) }, layOnDesktop: (window, on) => laid.push(on),
     kindOf: (file) => ({ ext: extOf(file), group: groupOf(extOf(file)) }), coverOf, canEdit: (file) => ['jpg', 'png'].includes(extOf(file)), open: (file) => opened.push(file),
   });
@@ -69,19 +69,26 @@ app.whenReady().then(async () => {
   const is = (what, code, page) => until(what, async () => !!windowWith(page ?? 'stack') && run(code, page).catch(() => false));
   const shot = async (name, page = 'stack') => {
     await run('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))', page);
-    fs.writeFileSync(path.join(out, `stack-${name}.png`), await sharp((await windowWith(page).webContents.capturePage()).toPNG()).flatten({ background: '#6b7280' }).toBuffer());
+    let picture = null;
+    await until('a picture of it', async () => { picture = await windowWith(page).webContents.capturePage().catch(() => null); return picture; });
+    fs.writeFileSync(path.join(out, `stack-${name}.png`), await sharp(picture.toPNG()).flatten({ background: '#6b7280' }).toBuffer());
   };
   const readable = async (what, selector, page) => { const { text: ink, back } = await run(`ink($('${selector}'))`, page); expect(`${what} has 4.5:1 contrast or more`, contrast(ink, back) >= 4.5, contrast(ink, back).toFixed(2)); };
   const both = async (each) => { for (const theme of ['dark', 'light']) { nativeTheme.themeSource = theme; await is(`the ${theme} theme`, `matchMedia('(prefers-color-scheme: ${theme})').matches`, each.page); await each(theme); } };
   const pictures = `$$('.sheet, .picture').every((one) => !one.querySelector('span')) && $$('.sheet img, .picture img').every((img) => img.naturalWidth > 0)`;
-  const looks = async (each) => {
-    for (const look of ['caption', 'photo']) {
-      settings.stackLook = look;
-      stack.toggle();
-      stack.toggle();
-      await is(`the ${look}`, `$('#pile').classList.contains('${look}') && ${pictures}`);
-      await both((theme) => each(`${look}-${theme}`));
+  const wear = async (look, size) => {
+    Object.assign(settings, { look, size });
+    stack.restyle();
+    await is(`${look}, ${size}`, `$('#pile').classList.contains('look-${look}') && $('#pile').classList.contains('${size}') && innerWidth === ${PILES[size].width} && !document.getAnimations().length && ${pictures}`);
+  };
+  const looks = async (name, each) => {
+    for (const look of ['caption', 'photo', 'badge', 'tray']) for (const size of ['small', 'large', 'medium']) {
+      await wear(look, size);
+      const now = windowWith('stack').getBounds(), seen = await run(`[innerWidth, innerHeight, ...['left', 'top', 'right', 'bottom'].map((side) => $('#pile').getBoundingClientRect()[side])]`);
+      expect(`${look}, ${size}: the window has its size and the pile fills it`, now.width === PILES[size].width && now.height === PILES[size].height && seen[2] >= -1 && seen[3] >= -1 && seen[4] <= seen[0] + 1 && seen[5] <= seen[1] + 1, JSON.stringify([now, seen]));
+      await both(async (theme) => { await shot(`${name}-${look}-${size}-${theme}`); await each(look, `${look}, ${size}, ${theme}`); });
     }
+    await wear('caption', 'medium');
   };
   const fire = (selector, type, more = '') => run(`$('${selector}').dispatchEvent(new MouseEvent('${type}', { bubbles: true, cancelable: true ${more} }))`);
   const drag = (type, more = '') => run(`(() => { const data = new DataTransfer(); data.items.add(new File(['x'], 'x.txt')); window.dispatchEvent(Object.assign(new DragEvent('${type}', { bubbles: true, cancelable: true, dataTransfer: data ${more} }))); })()`);
@@ -89,11 +96,16 @@ app.whenReady().then(async () => {
   console.log('empty');
   stack.toggle();
   await is('the empty pile', `!$('#hole').hidden && !$('#pile').hidden`);
-  expect('the number stands under the pile unless the other look was chosen', await run(`$('#pile').classList.contains('caption')`));
+  expect('the number stands under the pile unless the other look was chosen', await run(`$('#pile').classList.contains('look-caption')`));
   expect('it says what to do', await run(`$('#grip').textContent === 'Drop files' && $('#sheets').hidden`));
   const area = screen.getPrimaryDisplay().workArea, at = windowWith('stack').getBounds();
-  expect('it stands in the lower right corner of the main screen', at.width === PILE.width && at.height === PILE.height && at.x + at.width <= area.x + area.width && at.x > area.x + area.width / 2 && at.y > area.y + area.height / 2, JSON.stringify(at));
-  await looks(async (look) => { await shot(`empty-${look}`); await readable(`${look}: Drop files`, '#grip'); });
+  expect('it stands in the lower right corner of the main screen', at.width === PILES.medium.width && at.height === PILES.medium.height && at.x + at.width <= area.x + area.width && at.x > area.x + area.width / 2 && at.y > area.y + area.height / 2, JSON.stringify(at));
+  await looks('empty', async (look, name) => {
+    await readable(`${name}: Drop files`, look === 'badge' ? '#hole span' : '#grip');
+    await drag('dragover');
+    await shot(`empty-over-${name.replaceAll(', ', '-')}`);
+    await drag('dragleave');
+  });
   await drag('dragover');
   expect('a file over it rings it', await run(`document.body.classList.contains('over')`));
   await shot('empty-over');
@@ -107,7 +119,22 @@ app.whenReady().then(async () => {
   await stack.add([blue, green, text]);
   await is('three sheets', `$$('.sheet').length === 3 && $('#grip').textContent === '4 files' && ${pictures}`);
   expect('the last three are on show, the newest on top', await run(`$$('.sheet').map((s) => s.dataset.id).join() === '2,3,4'`));
-  await looks(async (look) => { await shot(`pile-${look}`); await readable(`${look}: the count`, '#grip'); });
+  const before = windowWith('stack').getBounds();
+  await looks('pile', async (look, name) => {
+    await readable(`${name}: the count`, look === 'badge' ? '#number' : '#grip');
+    expect(`${name}: the count is right`, await run(`$('${look === 'badge' ? '#number' : '#grip'}').textContent === '${look === 'badge' ? '4' : '4 files'}'`));
+  });
+  expect('after all of them it stands where it stood', JSON.stringify(windowWith('stack').getBounds()) === JSON.stringify(before));
+  for (const look of ['badge', 'tray']) {
+    await wear(look, 'medium');
+    await drag('dragover');
+    await shot(`pile-over-${look}`);
+    await drag('dragleave');
+    await run(`$('#pin-pile').focus()`);
+    await shot(`pile-focus-${look}`);
+    await run(`document.activeElement.blur()`);
+  }
+  await wear('caption', 'medium');
   await drag('dragover');
   await shot('pile-over');
   await drag('dragleave');
@@ -270,9 +297,9 @@ app.whenReady().then(async () => {
   await run(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
   await is('the pile', `!$('#pile').hidden && $('#card').hidden && $('#grip').textContent === '100 files' && $$('.tile').length === 0`);
   const now = boundsNow(), moved = { x: card.x + by.x + card.width / 2, y: card.y + by.y + card.height / 2 };
-  expect('Esc folds it to the pile, which went along with the card', now.width === PILE.width && Math.abs(now.x + now.width / 2 - moved.x) <= 1 && Math.abs(now.y + now.height / 2 - moved.y) <= 1 && settings.stack.x === now.x && glass.at(-1).endsWith(' off'), JSON.stringify([now, moved]));
+  expect('Esc folds it to the pile, which went along with the card', now.width === PILES.medium.width && Math.abs(now.x + now.width / 2 - moved.x) <= 1 && Math.abs(now.y + now.height / 2 - moved.y) <= 1 && settings.stack.x === now.x && glass.at(-1).endsWith(' off'), JSON.stringify([now, moved]));
   const cross = { x: area.x + area.width / 2, y: area.y + area.height - 60 };
-  await pull({ x: now.x + 80, y: now.y + 126 }, cross);
+  await pull({ x: now.x + 80, y: now.y + 140 }, cross);
   await is('it lights up', `$('#cross').classList.contains('near')`, 'put-away');
   await shot('put-away-near', 'put-away');
   await mouse('mouseUp', cross.x, cross.y);

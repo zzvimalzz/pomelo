@@ -27,7 +27,8 @@ What the wheel, toast, settings, downloader, PDF, image editor and Forensic page
 | `wheel-glyphs.js` | `window.pomeloGlyphs`: the small white picture of every format Pomelo reads |
 | `wheel-icons.js`, `wheel-icons.css` | `window.pomeloIcons.draw(el, parent, info, cx, cy)` draws the file or folder icon of a format (put `picon` on the parent group); `addDefs` adds the gradient it needs |
 | `tool-icons.js` | `window.pomeloToolIcons`: the line icon of every tool on the wheel, as the paths it is drawn with |
-| `stack-look.css` | The pile of the stack in each of its looks (`caption` or `photo`, a class on `.pile`). It needs `--menu`, `--dock` and `--field-line` |
+| `stack-look.css` | The pile of the stack in each of its looks (`look-caption`, `look-photo`, `look-badge` or `look-tray`, a class on `.pile`) and sizes (`small`, `medium` or `large`, a second class). `--shown` scales a picture of it. It needs `--menu`, `--dock` and `--field-line` |
+| `player-card.css` | Where the parts of the open player stand on its card (`.deck`): the cover, the words, the line, the times, the keys and mute. The colours are the page's own |
 
 This folder holds only what two or more pages use.
 
